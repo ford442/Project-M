@@ -106,6 +106,9 @@ target_include_directories(projectM_main
         "${MSVC_EXTRA_INCLUDE_DIR}"
         )
 
+# The objects of an external projectM-Eval library can't be pulled in, it has to be linked instead.
+get_target_property(PROJECTM_EVAL_IMPORTED projectM::Eval IMPORTED)
+
 # CMake cannot combine multiple static libraries using target_link_libraries.
 # This syntax will pull in the compiled object files into the final library.
 add_library(projectM
@@ -118,7 +121,7 @@ add_library(projectM
         $<TARGET_OBJECTS:stb_image>
         $<TARGET_OBJECTS:cgltf>
         $<TARGET_OBJECTS:projectM_main>
-        $<TARGET_OBJECTS:projectM::Eval>
+        $<$<NOT:$<BOOL:${PROJECTM_EVAL_IMPORTED}>>:$<TARGET_OBJECTS:projectM::Eval>>
         $<TARGET_OBJECTS:glad_obj>
         )
 
@@ -153,6 +156,20 @@ endif()
 if(ENABLE_WEBGPU AND NOT ENABLE_EMSCRIPTEN)
     # Not in the public headers: projectM-4/render_webgpu.h only names Dawn's handle types.
     target_link_libraries(projectM PRIVATE Dawn::webgpu_dawn)
+endif()
+
+if(PROJECTM_EVAL_IMPORTED)
+    if(BUILD_SHARED_LIBS)
+        target_link_libraries(projectM
+                PRIVATE
+                projectM::Eval
+                )
+    else()
+        target_link_libraries(projectM
+                PUBLIC
+                projectM::Eval
+                )
+    endif()
 endif()
 
 if(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
@@ -366,6 +383,10 @@ if(ENABLE_INSTALL)
             # We will just assume the build uses Boost from the default location (e.g. not a custom CMAKE_PREFIX_PATH) and
             # the library name is correct.
             set(PKGCONFIG_LIBS "${PKGCONFIG_LIBS} -lboost_filesystem")
+        endif()
+
+        if(PROJECTM_EVAL_IMPORTED AND NOT BUILD_SHARED_LIBS)
+            set(PKGCONFIG_PACKAGE_REQUIREMENTS_ALL "projectm-eval")
         endif()
 
         set(PKGCONFIG_PACKAGE_NAME "${PROJECTM_LIBRARY_BASE_OUTPUT_NAME}")

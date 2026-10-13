@@ -499,17 +499,10 @@ auto ParsePresetShader(M4::HLSLParser& parser,
     //       The below code causes invalid syntax as it leaves part of the expression.
     //       Leaving it in causes HLSLParser to add "sampler_XYZ = sampler2D( <unknown expression> );"
     //       in the main() function, which is also bad...
-    std::smatch matches;
-    while (std::regex_search(sourcePreprocessed, matches, std::regex("sampler(2D|3D|)(\\s+|\\().*")))
-    {
-        sourcePreprocessed.replace(matches.position(), matches.length(), "");
-    }
+    Utils::EraseRegexMatches(sourcePreprocessed, "sampler", std::regex("sampler(2D|3D|)(\\s+|\\().*"));
 
     // Remove previous texsize declarations
-    while (std::regex_search(sourcePreprocessed, matches, std::regex("float4\\s+texsize_.*")))
-    {
-        sourcePreprocessed.replace(matches.position(), matches.length(), "");
-    }
+    Utils::EraseRegexMatches(sourcePreprocessed, "float4", std::regex("float4\\s+texsize_.*"));
 
     // Now insert the given declarations on top: the texsize inputs as one uniform block, the
     // samplers as plain uniforms (bind group entries).

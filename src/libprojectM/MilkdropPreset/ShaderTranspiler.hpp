@@ -68,6 +68,13 @@ struct ShaderOptions {
 auto GetReferencedSamplers(const std::string& program) -> std::set<std::string>;
 
 /**
+ * @brief Removes the preset's own sampler and texsize declarations from macro-expanded shader code.
+ *
+ * The transpiler declares both itself.
+ */
+void RemoveSamplerAndTexSizeDeclarations(std::string& program);
+
+/**
  * @brief The uniform block the texsize_* inputs are members of (Renderer::TexSizeUniforms).
  */
 constexpr std::string_view TexSizeBlockName = "_pm_texsize";

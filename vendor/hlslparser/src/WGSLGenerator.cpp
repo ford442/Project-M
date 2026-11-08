@@ -2844,6 +2844,12 @@ std::string WGSLGenerator::Intrinsic(HLSLFunctionCall* call, bool& handled)
         {
             return "saturate(" + Expr(argument[0]) + ")";
         }
+        if (Numeric(argument[0]->expressionType.baseType) == NumericType_Bool)
+        {
+            // HLSL converts booleans to float; clamp() and saturate() take none.
+            const HLSLType floatType(VectorType(NumericType_Float, std::max(1, Components(argument[0]->expressionType.baseType))));
+            return "saturate(" + Expr(argument[0], &floatType) + ")";
+        }
         return "clamp(" + Expr(argument[0]) + ", 0, 1)";
     }
     if (String_Equal(name, "rsqrt"))

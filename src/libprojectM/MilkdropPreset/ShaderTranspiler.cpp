@@ -400,6 +400,14 @@ auto IsIdentifierCharacter(char character) -> bool
 
 } // namespace
 
+void RemoveSamplerAndTexSizeDeclarations(std::string& program)
+{
+    // Only blanks may follow the keyword: "\s" also matches a line break, so a comment ending with the
+    // word "sampler" erased the whole line of code after it.
+    Utils::EraseRegexMatches(program, "sampler", std::regex("sampler(2D|3D|)([ \\t]+|\\().*"));
+    Utils::EraseRegexMatches(program, "float4", std::regex("float4\\s+texsize_.*"));
+}
+
 auto TexSizeBlock(const std::set<std::string>& texSizeDeclarations) -> std::string
 {
     constexpr std::string_view prefix = "texsize_";
@@ -494,15 +502,7 @@ auto ParsePresetShader(M4::HLSLParser& parser,
         return false;
     }
 
-    // Remove previous shader declarations
-    // ToDo: Quite some presets declare a sampler_state{} struct to change the wrap mode.
-    //       The below code causes invalid syntax as it leaves part of the expression.
-    //       Leaving it in causes HLSLParser to add "sampler_XYZ = sampler2D( <unknown expression> );"
-    //       in the main() function, which is also bad...
-    Utils::EraseRegexMatches(sourcePreprocessed, "sampler", std::regex("sampler(2D|3D|)(\\s+|\\().*"));
-
-    // Remove previous texsize declarations
-    Utils::EraseRegexMatches(sourcePreprocessed, "float4", std::regex("float4\\s+texsize_.*"));
+    RemoveSamplerAndTexSizeDeclarations(sourcePreprocessed);
 
     // Now insert the given declarations on top: the texsize inputs as one uniform block, the
     // samplers as plain uniforms (bind group entries).

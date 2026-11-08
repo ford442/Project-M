@@ -59,6 +59,7 @@ add_executable(projectM-unittest
         HLSLParserTest.cpp
         HLSLAlternateMultiplyTest.cpp
         HLSLModuloTest.cpp
+        MilkdropShaderPreprocessTest.cpp
         EquationCompileErrorTest.cpp
         HLSLMilkdropCompatTest.cpp
         HLSLUnusedFunctionTest.cpp

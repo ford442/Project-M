@@ -155,6 +155,8 @@ void PreprocessPresetShader(ShaderType type, std::string& program, const ShaderO
     found = stripped.find("sampler_state");
     while (found != std::string::npos)
     {
+        auto const samplerStatePos = found;
+
         // Now go backwards and find the assignment
         found = stripped.rfind('=', found);
         auto startPos = found;
@@ -163,9 +165,12 @@ void PreprocessPresetShader(ShaderType type, std::string& program, const ShaderO
         found = stripped.find('}', found);
         found = stripped.find(';', found);
 
-        if (found != std::string::npos)
+        // Only remove the range if it contains this sampler_state, so unrelated code never goes.
+        if (startPos != std::string::npos && found != std::string::npos && found > samplerStatePos)
         {
-            stripped.replace(startPos, found - startPos, "");
+            // From the program itself, then strip again, so positions keep mapping 1:1.
+            program.erase(startPos, found - startPos);
+            stripped = Utils::StripComments(program);
         }
         else
         {

@@ -1038,6 +1038,9 @@ bool WGSLGenerator::Generate(HLSLTree* tree, Target target, const char* entryNam
         return false;
     }
 
+    // As for GLSL: HLSL never compiles a function nothing calls, so it may hold invalid code.
+    HideUnusedFunctions(m_tree, entryName);
+
     CollectGlobals(root->statement);
 
     std::string declarations;

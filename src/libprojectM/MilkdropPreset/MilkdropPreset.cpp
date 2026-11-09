@@ -756,6 +756,12 @@ void MilkdropPreset::LowerPerPixelCodeToGlsl()
     }
 #endif
 
+    if (m_perPixelContext.perPixelCodeHandle == nullptr)
+    {
+        m_state.perPixelGpuReason = "per-pixel code does not compile and is skipped";
+        return;
+    }
+
     const auto lowering = PerPixelGlslLowering::Lower(m_perPixelContext.perPixelCodeHandle);
     if (!lowering.lowered)
     {
@@ -805,6 +811,10 @@ void MilkdropPreset::CompileCodeAndRunInitExpressions()
 
     // Per-vertex code
     m_perPixelContext.CompilePerPixelCode(m_state.perPixelCode);
+    if (m_perPixelContext.perPixelCodeHandle == nullptr)
+    {
+        m_perPixelContextPool.clear(); // Nothing to run, so no thread needs a context (or repeats the warning).
+    }
     ClassifyPerPixelEvaluationOrder();
     for (auto& perPixelContext : m_perPixelContextPool)
     {

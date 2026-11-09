@@ -57,6 +57,7 @@ add_executable(projectM-unittest
         GltfMeshTest.cpp
         HeadlessGlContext.cpp
         HLSLParserTest.cpp
+        HLSLAlternateMultiplyTest.cpp
         HLSLModuloTest.cpp
         IdleTexturesTest.cpp
         LineRenderingTest.cpp

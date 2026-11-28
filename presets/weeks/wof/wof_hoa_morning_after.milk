@@ -1,0 +1,96 @@
+MILKDROP_PRESET_VERSION=201
+PSVERSION=3
+PSVERSION_WARP=3
+PSVERSION_COMP=3
+[preset00]
+fRating=4.500000
+fGammaAdj=1.050
+fDecay=0.960
+fVideoEchoZoom=1.050
+fVideoEchoAlpha=0.100
+nVideoEchoOrientation=0
+nWaveMode=1
+bAdditiveWaves=0
+bWaveDots=1
+bWaveThick=0
+bModWaveAlphaByVolume=0
+bMaximizeWaveColor=0
+bTexWrap=1
+bDarkenCenter=0
+bRedBlueStereo=0
+bBrighten=0
+bDarken=0
+bSolarize=0
+bInvert=0
+fWaveAlpha=0.400
+fWaveScale=1.000
+fWaveSmoothing=0.400
+fWaveParam=0.000
+fModWaveAlphaStart=0.300
+fModWaveAlphaEnd=0.700
+fWarpAnimSpeed=0.500
+fWarpScale=0.800
+fZoomExponent=1.0
+fShader=0.0
+zoom=1.000
+rot=0.000
+cx=0.500
+cy=0.500
+dx=0.000
+dy=0.000
+warp=0.600
+sx=1.000
+sy=1.000
+wave_r=0.700
+wave_g=0.600
+wave_b=0.900
+wave_x=0.500
+wave_y=0.500
+ob_size=0.015
+ob_r=0.400
+ob_g=0.300
+ob_b=0.800
+ob_a=0.200
+ib_size=0.008
+ib_r=0.300
+ib_g=0.400
+ib_b=1.000
+ib_a=0.300
+mv_x=48.0
+mv_y=36.0
+mv_dx=0.0
+mv_dy=0.0
+mv_l=0.9
+mv_r=0.5
+mv_g=0.6
+mv_b=1.0
+mv_a=0.3
+per_frame_1=vol = mid * 0.6 + treb * 0.3;
+per_frame_2=q1 = time * 0.25;
+per_frame_3=q2 = abs(sin(time * 0.8));
+per_frame_4=q3 = bass * 0.4;
+per_frame_5=rot = sin(time * 0.1) * 0.003;
+per_frame_6=zoom = 1.0 + q3 * 0.01;
+per_frame_7=warp = 0.5 + q2 * 0.4;
+per_frame_8=dx = sin(time * 0.3) * 0.001;
+per_frame_9=wave_r = 0.5 + sin(time * 0.4) * 0.2;
+per_frame_10=wave_g = 0.4 + q2 * 0.3;
+per_frame_11=wave_b = 0.8 + cos(time * 0.5) * 0.2;
+warp_1=`shader_body {
+warp_2=`  float2 grid = floor(uv * 12.0) / 12.0;
+warp_3=`  float2 local = frac(uv * 12.0);
+warp_4=`  float memo = step(0.1, local.x) * step(local.x, 0.9) * step(0.1, local.y) * step(local.y, 0.9);
+warp_5=`  float2 uv_shift = uv + float2(sin(grid.y * 3.0 + q1) * 0.01 * q3, cos(grid.x * 2.0 + q1 * 0.7) * 0.01);
+warp_6=`  float3 col = tex2D(sampler_main, uv_shift).xyz;
+warp_7=`  col = lerp(col, float3(0.2, 0.3, 0.5), memo * 0.15);
+warp_8=`  float fire_edge = pow(abs(sin(uv.y * 20.0 + q1 * 4.0)), 6.0) * q2 * 0.3;
+warp_9=`  col += float3(1.0, 0.4, 0.1) * fire_edge;
+warp_10=`  col *= 0.98;
+warp_11=`  ret = col;
+warp_12=`}
+comp_1=`shader_body {
+comp_2=`  float3 col = tex2D(sampler_main, uv).xyz;
+comp_3=`  float paper = 0.95 + sin(uv.x * 50.0) * 0.02;
+comp_4=`  col *= paper;
+comp_5=`  ret = col * (1.0 + vol * 0.15);
+comp_6=`}

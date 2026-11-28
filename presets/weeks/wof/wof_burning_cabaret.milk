@@ -1,0 +1,96 @@
+MILKDROP_PRESET_VERSION=201
+PSVERSION=3
+PSVERSION_WARP=3
+PSVERSION_COMP=3
+[preset00]
+fRating=5.000000
+fGammaAdj=1.100
+fDecay=0.970
+fVideoEchoZoom=0.980
+fVideoEchoAlpha=0.200
+nVideoEchoOrientation=1
+nWaveMode=2
+bAdditiveWaves=1
+bWaveDots=0
+bWaveThick=0
+bModWaveAlphaByVolume=1
+bMaximizeWaveColor=1
+bTexWrap=1
+bDarkenCenter=1
+bRedBlueStereo=0
+bBrighten=0
+bDarken=0
+bSolarize=0
+bInvert=0
+fWaveAlpha=0.600
+fWaveScale=0.800
+fWaveSmoothing=0.600
+fWaveParam=0.000
+fModWaveAlphaStart=0.400
+fModWaveAlphaEnd=0.900
+fWarpAnimSpeed=0.800
+fWarpScale=1.200
+fZoomExponent=1.2
+fShader=0.0
+zoom=1.000
+rot=0.000
+cx=0.500
+cy=0.500
+dx=0.000
+dy=0.000
+warp=0.800
+sx=1.000
+sy=1.000
+wave_r=1.000
+wave_g=0.300
+wave_b=0.050
+wave_x=0.500
+wave_y=0.500
+ob_size=0.020
+ob_r=1.000
+ob_g=0.400
+ob_b=0.000
+ob_a=0.400
+ib_size=0.010
+ib_r=0.800
+ib_g=0.200
+ib_b=0.000
+ib_a=0.600
+mv_x=32.0
+mv_y=24.0
+mv_dx=0.0
+mv_dy=0.0
+mv_l=0.9
+mv_r=1.0
+mv_g=0.4
+mv_b=0.1
+mv_a=0.5
+per_frame_1=vol = (bass_att + mid_att + treb_att) * 0.5;
+per_frame_2=q1 = time * 0.3;
+per_frame_3=q2 = sin(time * 0.5) * 0.5 + 0.5;
+per_frame_4=q3 = pow(bass, 1.5) * 0.5;
+per_frame_5=rot = sin(time * 0.2) * 0.008;
+per_frame_6=zoom = 1.0 + sin(time * 0.4) * 0.02 + q3 * 0.05;
+per_frame_7=cx = 0.5 + sin(time * 0.15) * 0.05;
+per_frame_8=cy = 0.5 + cos(time * 0.18) * 0.04;
+per_frame_9=wave_r = 0.8 + q2 * 0.2;
+per_frame_10=wave_g = 0.2 + sin(time * 0.7) * 0.15;
+per_frame_11=wave_b = 0.05 + q3 * 0.1;
+warp_1=`shader_body {
+warp_2=`  float2 center = float2(0.5, 0.5);
+warp_3=`  float2 dir = uv - center;
+warp_4=`  float dist = length(dir);
+warp_5=`  float flame = pow(1.0 - dist, 2.0) * (0.5 + 0.5 * sin(atan2(dir.y, dir.x) * 6.0 + q1 * 2.0 + q3 * 4.0));
+warp_6=`  float2 uv_warp = uv + dir * flame * 0.15 * q3;
+warp_7=`  float3 col = tex2D(sampler_main, uv_warp).xyz;
+warp_8=`  col += float3(1.0, 0.4, 0.05) * flame * 0.4 * (0.7 + vol);
+warp_9=`  col *= 0.97;
+warp_10=`  ret = col;
+warp_11=`}
+comp_1=`shader_body {
+comp_2=`  float3 col = tex2D(sampler_main, uv).xyz;
+comp_3=`  float heat = pow(max(0.0, col.r - col.b), 1.5);
+comp_4=`  col += float3(1.0, 0.3, 0.0) * heat * 0.3;
+comp_5=`  col = pow(col, float3(0.85));
+comp_6=`  ret = col * (1.1 + vol * 0.2);
+comp_7=`}

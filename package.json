@@ -9,7 +9,7 @@
   ],
   "scripts": {
     "test": "scripts/test_web_embed.sh",
-    "typecheck": "npm run typecheck --workspace=html && npm run typecheck:wrappers --workspace=packages/web",
+    "typecheck": "tsc -p tests/web/tsconfig.json && npm run typecheck --workspace=html && npm run typecheck:wrappers --workspace=packages/web",
     "build": "npm run build --workspace=packages/web",
     "check:api": "scripts/check_wasm_public_api.sh",
     "check:globals": "scripts/check_host_globals.sh",

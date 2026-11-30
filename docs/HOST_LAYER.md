@@ -111,6 +111,10 @@ Ratchet, one step per change. Never take a step back:
    TypeScript programs (`tsconfig.strict.json`, `tsconfig.worker.json`, which
    also covers `worker/*.js`).
 3. `// @ts-check` in `tests/web/*.mjs`, one file at a time.
+   `npm run typecheck` runs `tests/web/tsconfig.json` (also used by ESLint);
+   the web host and web lint CI gates both invoke it.
+   Opted-in tests can type the Node APIs they use locally, without introducing
+   Node globals into the browser programs or declarations into other tests.
 4. `noUncheckedIndexedAccess` in `tsconfig.json` (the JSDoc modules).
 5. An ESLint rule that bans new `any`.
 

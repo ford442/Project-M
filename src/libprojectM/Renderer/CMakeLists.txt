@@ -54,6 +54,7 @@ add_library(Renderer OBJECT
         FlashLimiter.hpp
         Framebuffer.cpp
         Framebuffer.hpp
+        IdleTextures.cpp
         IdleTextures.hpp
         Mesh.cpp
         Mesh.hpp

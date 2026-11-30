@@ -43,6 +43,7 @@ add_executable(projectM-unittest
         HeadlessGlContext.cpp
         HLSLParserTest.cpp
         HLSLModuloTest.cpp
+        IdleTexturesTest.cpp
         LiveInputTest.cpp
         LoggingTest.cpp
         MilkdropShaderCommentParsingTest.cpp

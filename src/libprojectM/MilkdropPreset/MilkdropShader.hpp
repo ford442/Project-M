@@ -38,9 +38,9 @@ class PresetState;
  * and hand the result to MilkdropShader::LoadPrepared().
  */
 struct MilkdropShaderSource {
-    std::string fragmentShaderCode;                                              //!< The original preset fragment shader code.
-    std::string preprocessedCode;                                                //!< The preprocessed preset shader code.
-    std::set<std::string> samplerNames;                                          //!< All sampler names referenced in the shader code.
+    std::string fragmentShaderCode;                                            //!< The original preset fragment shader code.
+    std::string preprocessedCode;                                              //!< The preprocessed preset shader code.
+    std::set<std::string> samplerNames;                                        //!< All sampler names referenced in the shader code.
     BlurTexture::BlurLevel maxBlurLevelRequired{BlurTexture::BlurLevel::None}; //!< Max blur level of main texture required by this shader.
 };
 
@@ -90,11 +90,11 @@ struct MilkdropFrameUniforms {
     static constexpr const char* BlockName = "_milkdrop_frame";
     static constexpr int Slot = Renderer::UniformSlot::Frame; //!< The uniform buffer slot the block reads from.
 
-    Vec4 randFrame{};               //!< rand_frame
-    Vec4 randPreset{};              //!< rand_preset
-    std::array<Vec4, 18> c{};       //!< _c0 .. _c17
-    std::array<Vec4, 8> q{};        //!< _qa .. _qh (q1 .. q32)
-    std::array<Mat3x4, 24> rot{};   //!< rot_s1..4, rot_d1..4, rot_f1..4, rot_vf1..4, rot_uf1..4, rot_rand1..4
+    Vec4 randFrame{};             //!< rand_frame
+    Vec4 randPreset{};            //!< rand_preset
+    std::array<Vec4, 18> c{};     //!< _c0 .. _c17
+    std::array<Vec4, 8> q{};      //!< _qa .. _qh (q1 .. q32)
+    std::array<Mat3x4, 24> rot{}; //!< rot_s1..4, rot_d1..4, rot_f1..4, rot_vf1..4, rot_uf1..4, rot_rand1..4
 };
 static_assert(sizeof(MilkdropFrameUniforms) == (2 + 18 + 8) * 16 + 24 * 48, "MilkdropFrameUniforms must match the std140 block");
 
@@ -334,7 +334,7 @@ private:
     uint64_t m_bindGroupLinkCount{}; //!< Renderer::Shader::LinkCount() the cached groups' uniforms belong to.
     Renderer::Device::IRenderDevice* m_device{&Renderer::Device::Current()};
 
-    MilkdropFrameUniforms m_frameUniforms{};                      //!< Filled by LoadVariables(), then copied to the ring.
+    MilkdropFrameUniforms m_frameUniforms{}; //!< Filled by LoadVariables(), then copied to the ring.
 
     Renderer::Shader m_shader;
 };

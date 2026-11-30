@@ -47,7 +47,7 @@ public:
     void ExecutePerPointCode();
 
     projectm_eval_context* perPointCodeContext{nullptr}; //!< The code runtime context, holds memory buffers and variables.
-    projectm_eval_code* perPointCodeHandle{nullptr}; //!< The compiled waveform per-point code handle.
+    projectm_eval_code* perPointCodeHandle{nullptr};     //!< The compiled waveform per-point code handle.
 
     PRJM_EVAL_F* time{};
     PRJM_EVAL_F* fps{};

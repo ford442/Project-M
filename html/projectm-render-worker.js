@@ -10,8 +10,6 @@ function postToHost(message, transfer = []) {
 let Module = null;
 let engineHost = NO_HOST;
 let statsInterval = 0;
-let lastFrameTime = 0;
-let lastFps = 0;
 let surface = null;
 let surfaceWidth = 0;
 let surfaceHeight = 0;
@@ -82,7 +80,14 @@ function hostView(module, host) {
         },
     });
 }
-importScripts('./worker/engine-hooks.js', './worker/pcm-ring.js', './worker/capture.js', './worker/live-texture.js');
+importScripts(
+    './worker/engine-hooks.js',
+    './worker/pcm-ring.js',
+    './worker/capture.js',
+    './worker/live-texture.js',
+    './worker/message-handlers.js',
+    './worker/stats.js'
+);
 const { flushPerfFrames } = self.installWorkerEngineHooks({
     getEngineHost: () => engineHost,
     postToHost,
@@ -97,6 +102,14 @@ const { publishPcmRing, writePcmToRing, readPcmRingCounters } = self.createWorke
 });
 const { applyFlashLimit, captureFrame } = self.createWorkerCapture({ selectEngine, postToHost });
 const { writeTextureFrame } = self.createWorkerLiveTexture({ selectEngine, postToHost });
+const { handlePreset, handleCcall } = self.createWorkerMessageHandlers(postToHost);
+const postStats = self.createWorkerStats({
+    flushPerfFrames,
+    getEngine: () => selectEngine(engineHost),
+    getRenderScale: () => renderScale,
+    readPcmRingCounters,
+    postToHost,
+});
 function installContextLossHandlers(canvas) {
     if (typeof canvas.addEventListener !== 'function') return;
     canvas.addEventListener('webglcontextlost', (event) => {
@@ -145,76 +158,6 @@ function contextSnapshotField() {
         field.contextLimits = CONTEXT_LIMIT_ORDER.map((which) => getLimit(which));
     }
     return field;
-}
-function postStats() {
-    flushPerfFrames();
-    const engine = selectEngine(engineHost);
-    if (!engine) return;
-    const now = performance.now();
-    if (lastFrameTime) {
-        const delta = now - lastFrameTime;
-        if (delta > 0) {
-            lastFps = 1e3 / delta;
-        }
-    }
-    lastFrameTime = now;
-    const pcmRing = readPcmRingCounters();
-    postToHost({
-        type: 'stats',
-        fps: lastFps,
-        fboFormat: engine._dual_fbo_get_format ? engine._dual_fbo_get_format() : -1,
-        qualityTier: engine._get_quality_tier ? engine._get_quality_tier() : -1,
-        renderScale,
-        renderPathOverrides: engine._get_render_path_overrides ? engine._get_render_path_overrides() : -1,
-        ...(pcmRing ? { pcmRing } : {}),
-    });
-}
-function handlePreset(module, msg) {
-    const fs = module.FS;
-    if (!fs) {
-        postToHost({ type: 'error', message: 'preset write failed: module has no FS' });
-        return;
-    }
-    try {
-        const dir = msg.vfsPath.slice(0, msg.vfsPath.lastIndexOf('/'));
-        if (dir && fs.mkdirTree) fs.mkdirTree(dir);
-    } catch (_) {}
-    try {
-        fs.writeFile(msg.vfsPath, msg.bytes);
-    } catch (error) {
-        postToHost({ type: 'error', message: `preset write failed for ${msg.vfsPath}: ${String(error)}` });
-        return;
-    }
-    const symbol =
-        msg.mode === 'add'
-            ? 'add_preset_file'
-            : msg.mode === 'load-hard'
-              ? 'load_preset_file_hard'
-              : 'load_preset_file';
-    try {
-        module.ccall(symbol, null, ['string'], [msg.vfsPath]);
-    } catch (error) {
-        postToHost({ type: 'error', message: `${symbol} failed for ${msg.vfsPath}: ${String(error)}` });
-    }
-}
-function handleCcall(module, msg) {
-    let result;
-    try {
-        const argTypes = msg.argTypes || [];
-        const args = msg.args || [];
-        result = module.ccall(msg.name, msg.returnType || null, argTypes, args);
-    } catch (error) {
-        const message = `ccall ${msg.name} failed: ${String(error)}`;
-        if (msg.requestId !== void 0) {
-            postToHost({ type: 'ccall-rejected', requestId: msg.requestId, message });
-        } else {
-            postToHost({ type: 'error', message });
-        }
-        return;
-    }
-    if (msg.requestId !== void 0) {
-        postToHost({ type: 'ccall-result', requestId: msg.requestId, result });
-    }
 }
 let bootState = 'idle';
 function stopStats() {
@@ -402,7 +345,7 @@ async function init(msg) {
     }
     publishPcmRing();
     stopStats();
-    statsInterval = setInterval(postStats, 500);
+    statsInterval = self.setInterval(postStats, 500);
     postToHost({ type: 'ready', host: engineHost, ...contextSnapshotField() });
     return true;
 }

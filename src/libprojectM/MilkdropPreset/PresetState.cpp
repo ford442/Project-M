@@ -5,8 +5,8 @@
 #include "MilkdropStaticShaders.hpp"
 #include "PresetFileParser.hpp"
 
-#include <Renderer/ShaderCache.hpp>
 #include <RandomSeed.hpp>
+#include <Renderer/ShaderCache.hpp>
 
 #include <glm/gtc/matrix_transform.hpp>
 
@@ -213,7 +213,7 @@ void PresetState::LoadShaders()
     {
         untexturedShaderShared = std::make_shared<Renderer::Shader>();
         untexturedShaderShared->CompileProgram(staticShaders->GetUntexturedDrawVertexShader(),
-                                        staticShaders->GetUntexturedDrawFragmentShader());
+                                               staticShaders->GetUntexturedDrawFragmentShader());
         renderContext.shaderCache->Insert("milkdrop_generic_untextured", untexturedShaderShared);
     }
     untexturedShader = untexturedShaderShared;
@@ -223,7 +223,7 @@ void PresetState::LoadShaders()
     {
         texturedShaderShared = std::make_shared<Renderer::Shader>();
         texturedShaderShared->CompileProgram(staticShaders->GetTexturedDrawVertexShader(),
-                                      staticShaders->GetTexturedDrawFragmentShader());
+                                             staticShaders->GetTexturedDrawFragmentShader());
         renderContext.shaderCache->Insert("milkdrop_generic_textured", texturedShaderShared);
     }
     texturedShader = texturedShaderShared;

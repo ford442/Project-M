@@ -3,9 +3,9 @@
 #include "PerFrameContext.hpp"
 #include "PresetFileParser.hpp"
 
+#include <OpenMpConfig.hpp>
 #include <Renderer/Device/RenderDevice.hpp>
 #include <Renderer/UniformBlocks.hpp>
-#include <OpenMpConfig.hpp>
 #include <Utils.hpp>
 
 #include <algorithm>
@@ -150,7 +150,7 @@ void CustomWaveform::Draw(const PerFrameContext& presetPerFrameContext)
 
     // Scale waveform to final size
 #ifdef PRJM_ENABLE_OPENMP
-#pragma omp parallel for schedule(static) if(sampleCount >= libprojectM::OpenMp::kMinParallelLoopIters)
+#pragma omp parallel for schedule(static) if (sampleCount >= libprojectM::OpenMp::kMinParallelLoopIters)
 #endif
     for (int sample = 0; sample < sampleCount; sample++)
     {
@@ -190,18 +190,18 @@ void CustomWaveform::Draw(const PerFrameContext& presetPerFrameContext)
         }
         else
 #endif
-        for (int sample = 0; sample < sampleCount; sample++)
-        {
-            float const value1 = sampleDataL[sample];
-            float const value2 = sampleDataR[sample];
+            for (int sample = 0; sample < sampleCount; sample++)
+            {
+                float const value1 = sampleDataL[sample];
+                float const value2 = sampleDataR[sample];
 
-            // x = 0.5 + value1, y = 0.5 + value2
-            // x' = (x * 2.0 - 1.0) * invAspectX = ((0.5 + value1) * 2.0 - 1.0) * invAspectX = 2.0 * value1 * invAspectX
-            // y' = (y * -2.0 + 1.0) * invAspectY = ((0.5 + value2) * -2.0 + 1.0) * invAspectY = -2.0 * value2 * invAspectY
+                // x = 0.5 + value1, y = 0.5 + value2
+                // x' = (x * 2.0 - 1.0) * invAspectX = ((0.5 + value1) * 2.0 - 1.0) * invAspectX = 2.0 * value1 * invAspectX
+                // y' = (y * -2.0 + 1.0) * invAspectY = ((0.5 + value2) * -2.0 + 1.0) * invAspectY = -2.0 * value2 * invAspectY
 
-            points[sample] = Renderer::Point(value1 * 2.0f * invAspectX, value2 * -2.0f * invAspectY);
-            colors[sample] = Renderer::Color::Modulo(Renderer::Color(r, g, b, a));
-        }
+                points[sample] = Renderer::Point(value1 * 2.0f * invAspectX, value2 * -2.0f * invAspectY);
+                colors[sample] = Renderer::Color::Modulo(Renderer::Color(r, g, b, a));
+            }
     }
     else
     {
@@ -229,7 +229,7 @@ void CustomWaveform::Draw(const PerFrameContext& presetPerFrameContext)
     // Additive wave drawing (vice overwrite)
     auto shader = m_presetState.untexturedShader.lock();
     Renderer::Device::SetPipeline(m_mesh.Pipeline(*shader, m_additive ? Renderer::Device::BlendState::AdditiveAlpha()
-                                                                       : Renderer::Device::BlendState::Alpha()));
+                                                                      : Renderer::Device::BlendState::Alpha()));
     m_uniforms.Write(Renderer::TransformUniforms{PresetState::orthogonalProjection, m_drawThick ? 2.0f : 1.0f});
 
     auto iterations = (m_drawThick && !m_useDots) ? 4 : 1;
@@ -326,7 +326,7 @@ void CustomWaveform::SmoothWave(const std::vector<Renderer::Point>& points, cons
     auto& outColors = m_mesh.Colors();
 
 #ifdef PRJM_ENABLE_OPENMP
-#pragma omp parallel for schedule(static) if(vertexCount >= libprojectM::OpenMp::kMinPerPixelMeshVerts)
+#pragma omp parallel for schedule(static) if (vertexCount >= libprojectM::OpenMp::kMinPerPixelMeshVerts)
 #endif
     for (size_t inputIndex = 0; inputIndex < vertexCount - 1; inputIndex++)
     {

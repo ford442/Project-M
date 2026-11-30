@@ -247,9 +247,9 @@ private:
     Renderer::VertexBuffer<Renderer::Point> m_distanceBuffer{Renderer::VertexBufferUsage::StreamDraw}; //!< Vertex attribute buffer for distance values.
     Renderer::VertexBuffer<Renderer::Point> m_stretchBuffer{Renderer::VertexBufferUsage::StreamDraw};  //!< Vertex attribute buffer for stretch values.
 
-    std::shared_ptr<Renderer::Shader> m_perPixelMeshShader;           //!< Special shader which calculates the per-pixel UV coordinates.
-    std::string m_perPixelMeshShaderKey;                              //!< Cache key the above was built for, so a preset switch cannot reuse the wrong program.
-    std::unique_ptr<MilkdropShader> m_warpShader;                     //!< The warp shader. Either preset-defined or a default shader.
+    std::shared_ptr<Renderer::Shader> m_perPixelMeshShader;                                                             //!< Special shader which calculates the per-pixel UV coordinates.
+    std::string m_perPixelMeshShaderKey;                                                                                //!< Cache key the above was built for, so a preset switch cannot reuse the wrong program.
+    std::unique_ptr<MilkdropShader> m_warpShader;                                                                       //!< The warp shader. Either preset-defined or a default shader.
     ShaderPassChain m_warpPasses{MilkdropShader::ShaderType::WarpShader};                                               //!< Extra passes before m_warpShader (warp_nPasses).
     Renderer::Sampler m_perPixelSampler{Renderer::Device::WrapMode::ClampToEdge, Renderer::Device::FilterMode::Linear}; //!< The main texture sampler.
 };

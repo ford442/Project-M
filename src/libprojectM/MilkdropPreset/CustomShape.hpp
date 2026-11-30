@@ -47,18 +47,18 @@ public:
 
 private:
     Renderer::UniformBlockWriter m_uniforms; //!< Writes this object's uniform blocks (UniformBlocks.hpp).
-    Renderer::Mesh m_outlineMesh; //!< The shape's border/outline mesh.
-    Renderer::Mesh m_fillMesh; //!< The shape's color/texture mesh.
+    Renderer::Mesh m_outlineMesh;            //!< The shape's border/outline mesh.
+    Renderer::Mesh m_fillMesh;               //!< The shape's color/texture mesh.
 
     std::string m_image; //!< Texture filename to be rendered on this shape.
 
-    int m_index{0};        //!< The custom shape index in the preset.
+    int m_index{0};             //!< The custom shape index in the preset.
     bool m_enabled{false};      //!< If false, the shape isn't drawn.
-    int m_sides{4};        //!< Number of sides (vertices)
+    int m_sides{4};             //!< Number of sides (vertices)
     bool m_additive{false};     //!< Flag that specifies whether the shape should be drawn additive.
     bool m_thickOutline{false}; //!< If true, the shape is rendered with a thick line, otherwise a single-pixel line.
     bool m_textured{false};     //!< If true, the shape will be rendered with the given texture.
-    int m_instances{1};    //!< Number of shape instances to render
+    int m_instances{1};         //!< Number of shape instances to render
 
     float m_x{0.5f};      //!< The shape x position.
     float m_y{0.5f};      //!< The shape y position.

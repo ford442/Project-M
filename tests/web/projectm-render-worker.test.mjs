@@ -33,7 +33,7 @@ const WORKER_SOURCE = readFileSync(WORKER_PATH, 'utf8');
 // The parts the entry importScripts() from html/worker/ (classic scripts in the
 // same worker scope). The fake importScripts() evaluates them in the vm context
 // under their real paths, so they run - and are covered - like the entry.
-const WORKER_PARTS = ['engine-hooks.js', 'pcm-ring.js', 'capture.js', 'live-texture.js'].map((name) => {
+const WORKER_PARTS = ['engine-hooks.js', 'pcm-ring.js', 'capture.js', 'live-texture.js', 'message-handlers.js', 'stats.js'].map((name) => {
     const path = fileURLToPath(new URL(`../../html/worker/${name}`, import.meta.url));
     return { url: `./worker/${name}`, path, source: readFileSync(path, 'utf8') };
 });
@@ -201,6 +201,7 @@ function loadWorker({
     };
     if (!sharedArrayBuffer) delete sandbox.SharedArrayBuffer;
     if (!offscreenCanvas) delete sandbox.OffscreenCanvas;
+    self.setInterval = sandbox.setInterval;
 
     vm.createContext(sandbox);
     const source = bundlerScope
@@ -712,6 +713,39 @@ test('an empty or absent PCM buffer is a no-op', async () => {
 
     assert.deepEqual([...module.data], [0, 0, 0, 0, 0, 0, 0, 0]);
     assert.equal(Atomics.load(module.header, 0), 0);
+});
+
+test('classic worker writes presets before dispatching each load mode, including in bundler scope', async () => {
+    for (const bundlerScope of [false, true]) {
+        const module = fakeRingModule();
+        const writes = [];
+        module.FS = {
+            mkdirTree: (dir) => writes.push(['mkdir', dir]),
+            writeFile: (path, bytes) => writes.push(['write', path, [...bytes]]),
+        };
+        const worker = loadWorker({ createModule: async () => module, bundlerScope });
+        await worker.send(initMessage());
+        worker.posted.length = 0;
+        for (const mode of ['load', 'load-hard', 'add']) {
+            await worker.send({ type: 'preset', vfsPath: '/presets/test.milk', bytes: Uint8Array.of(7), mode });
+        }
+        assert.deepEqual(writes, Array.from({ length: 3 }, () => [
+            ['mkdir', '/presets'], ['write', '/presets/test.milk', [7]],
+        ]).flat());
+        assert.deepEqual(module.ccalls.map((call) => call.name), ['load_preset_file', 'load_preset_file_hard', 'add_preset_file']);
+        assert.deepEqual(worker.posted, []);
+    }
+});
+
+test('preset write errors are reported without attempting to load', async () => {
+    const module = fakeRingModule();
+    module.FS = { writeFile: () => { throw new Error('disk full'); } };
+    const worker = loadWorker({ createModule: async () => module });
+    await worker.send(initMessage());
+    worker.posted.length = 0;
+    await worker.send({ type: 'preset', vfsPath: '/presets/test.milk', bytes: Uint8Array.of(1), mode: 'load' });
+    assert.deepEqual(module.ccalls, []);
+    assert.match(worker.posted[0].message, /preset write failed.*disk full/);
 });
 
 test('a ccall carrying a requestId is answered with ccall-result', async () => {

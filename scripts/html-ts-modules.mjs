@@ -22,7 +22,7 @@ const SKIP_DIRS = new Set(['node_modules', 'generated', 'flac-decode', 'xm-playe
  * The classic (non-module) scripts among them: they run as a Worker's script,
  * so the emitted .js must have no import/export left (the build checks).
  */
-export const CLASSIC_SCRIPTS = new Set(['projectm-render-worker.ts']);
+export const CLASSIC_SCRIPTS = new Set(['projectm-render-worker.ts', 'worker/message-handlers.ts', 'worker/stats.ts']);
 
 /**
  * @returns {{ ts: string, js: string }[]} Paths relative to html/, posix

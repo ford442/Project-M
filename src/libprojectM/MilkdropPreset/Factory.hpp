@@ -37,7 +37,6 @@ public:
     {
         return ".milk .prjm";
     }
-
 };
 
 } // namespace MilkdropPreset

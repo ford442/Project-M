@@ -12,6 +12,9 @@ d6b90ab159500b45dc5e5cb1a6c4f949101989c0
 # style(audio): mechanical clang-format reformat of src/libprojectM/Audio/
 fe07fb3e95e0cb2ad45611319d3550837914b2fb
 
+# style: mechanical clang-format reformat of src/libprojectM/MilkdropPreset/
+01aa28bed28b4eea39d6c52d3a74621bed313df5
+
 # style(web): Prettier reformats of the browser host layer go here, one
 # directory per commit, each followed by adding that directory to the PATHS
 # list in scripts/check_web_format.sh. The files that gate starts with were

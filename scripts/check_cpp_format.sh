@@ -48,6 +48,7 @@ fi
 PATHS=(
     "src/wasm"
     "src/libprojectM/Audio"
+    "src/libprojectM/MilkdropPreset"
     "src/libprojectM/Renderer/Platform"
     "tests/cxx-interface"
     "tests/fuzz"

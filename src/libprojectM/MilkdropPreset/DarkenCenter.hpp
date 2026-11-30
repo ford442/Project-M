@@ -25,9 +25,9 @@ public:
 
 private:
     Renderer::UniformBlockWriter m_uniforms; //!< Writes this object's uniform blocks (UniformBlocks.hpp).
-    PresetState& m_presetState; //!< The global preset state.
-    Renderer::Mesh m_mesh; //!< The "diamond" mesh.
-    float m_aspectY{}; //!< Previous Y aspect ratio.
+    PresetState& m_presetState;              //!< The global preset state.
+    Renderer::Mesh m_mesh;                   //!< The "diamond" mesh.
+    float m_aspectY{};                       //!< Previous Y aspect ratio.
 };
 
 } // namespace MilkdropPreset

@@ -82,8 +82,7 @@ constexpr const char* kGpuSetup =
  * These are the locations the CPU path uses for its ten transform channels. The GPU path
  * does not declare them otherwise, and PerPixelMesh fills them from the slice instead.
  */
-struct CpuValueAttribute
-{
+struct CpuValueAttribute {
     int location;
     int width;
 };
@@ -214,8 +213,7 @@ auto PerPixelGlslLowering::CpuSlice::CostShare() const -> double
 
 #ifndef PROJECTM_EVAL_INTERNAL_TREE_AVAILABLE
 
-struct PerPixelGlslLowering::CpuSlice::Step
-{
+struct PerPixelGlslLowering::CpuSlice::Step {
 };
 
 PerPixelGlslLowering::CpuSlice::CpuSlice() = default;
@@ -259,8 +257,7 @@ auto PerPixelGlslLowering::ClassifyEvaluationOrder(projectm_eval_code* code) -> 
  * or a single rand() call inside a statement the shader runs, whose result the shader reads
  * in its place.
  */
-struct PerPixelGlslLowering::CpuSlice::Step
-{
+struct PerPixelGlslLowering::CpuSlice::Step {
     prjm_eval_exptreenode_t* node{};          //!< A top-level statement, or a rand() call.
     bool captureResult{false};                //!< Hand the node's own value to the shader first.
     std::vector<const PRJM_EVAL_F*> captures; //!< Read right after the node runs, in slot order.
@@ -312,8 +309,7 @@ const char* const kPerVertexBuiltins[] = {
     "cx", "cy", "dx", "dy", "sx", "sy"};
 
 /** @brief The ten channels the per-pixel code hands back to the warp vertex shader. */
-struct OutputChannel
-{
+struct OutputChannel {
     const char* name;
     const char* target;
 };
@@ -332,8 +328,7 @@ const OutputChannel kOutputChannels[] = {
 };
 
 /** @brief Per-frame scalars that are loaded once per frame and never re-seeded per vertex. */
-struct ReadOnlyBuiltin
-{
+struct ReadOnlyBuiltin {
     std::string name;
     std::string uniform;
     std::uint32_t flag;
@@ -588,8 +583,7 @@ private:
 };
 
 /** @brief What one statement reads and writes, found by walking it in execution order. */
-struct Effects
-{
+struct Effects {
     VariableSet reads;      //!< Every variable read anywhere in the statement.
     VariableSet mayWrites;  //!< Every variable the statement may assign.
     VariableSet mustWrites; //!< Variables assigned on every path through the statement.
@@ -873,8 +867,7 @@ private:
 };
 
 /** @brief The GLSL for one top-level statement, and what it needs declared. */
-struct StatementCode
-{
+struct StatementCode {
     std::string text;
     std::uint32_t uniforms{};
     std::uint32_t qVectors{};
@@ -1054,7 +1047,7 @@ private:
                 if (CanonicalQIndex(name) > 0 || IsReadOnlyBuiltin(name))
                 {
                     throw Unsupported("reads '" + name + "' before assigning it while also writing it, "
-                                      "which carries state between vertices on the CPU path");
+                                                         "which carries state between vertices on the CPU path");
                 }
                 throw Unsupported("reads the local variable '" + name +
                                   "' before assigning it, which carries state between vertices on "
@@ -1397,72 +1390,244 @@ private:
 
     auto UnaryOperator(prjm_eval_expr_func_t* func) -> UnaryEmitter
     {
-        if (func == prjm_eval_func_neg) { return [](const std::string& a) { return "-" + a; }; }
-        if (func == prjm_eval_func_bnot) { return [](const std::string& a) { return "float(abs(" + a + ") < 1e-5)"; }; }
-        if (func == prjm_eval_func_sin) { return [](const std::string& a) { return "sin(" + a + ")"; }; }
-        if (func == prjm_eval_func_cos) { return [](const std::string& a) { return "cos(" + a + ")"; }; }
-        if (func == prjm_eval_func_tan) { return [](const std::string& a) { return "tan(" + a + ")"; }; }
-        if (func == prjm_eval_func_atan) { return [](const std::string& a) { return "atan(" + a + ")"; }; }
-        if (func == prjm_eval_func_exp) { return [](const std::string& a) { return "exp(" + a + ")"; }; }
-        if (func == prjm_eval_func_floor) { return [](const std::string& a) { return "floor(" + a + ")"; }; }
-        if (func == prjm_eval_func_ceil) { return [](const std::string& a) { return "ceil(" + a + ")"; }; }
-        if (func == prjm_eval_func_abs) { return [](const std::string& a) { return "abs(" + a + ")"; }; }
-        if (func == prjm_eval_func_sign) { return [](const std::string& a) { return "sign(" + a + ")"; }; }
-        if (func == prjm_eval_func_sqr) { return [](const std::string& a) { return "(" + a + " * " + a + ")"; }; }
-        if (func == prjm_eval_func_sqrt) { Use(HelperSqrt); return [](const std::string& a) { return "prjm_sqrt(" + a + ")"; }; }
-        if (func == prjm_eval_func_log) { Use(HelperLog); return [](const std::string& a) { return "prjm_log(" + a + ")"; }; }
-        if (func == prjm_eval_func_log10) { Use(HelperLog10); return [](const std::string& a) { return "prjm_log10(" + a + ")"; }; }
-        if (func == prjm_eval_func_asin) { Use(HelperAsin); return [](const std::string& a) { return "prjm_asin(" + a + ")"; }; }
-        if (func == prjm_eval_func_acos) { Use(HelperAcos); return [](const std::string& a) { return "prjm_acos(" + a + ")"; }; }
+        if (func == prjm_eval_func_neg)
+        {
+            return [](const std::string& a) { return "-" + a; };
+        }
+        if (func == prjm_eval_func_bnot)
+        {
+            return [](const std::string& a) { return "float(abs(" + a + ") < 1e-5)"; };
+        }
+        if (func == prjm_eval_func_sin)
+        {
+            return [](const std::string& a) { return "sin(" + a + ")"; };
+        }
+        if (func == prjm_eval_func_cos)
+        {
+            return [](const std::string& a) { return "cos(" + a + ")"; };
+        }
+        if (func == prjm_eval_func_tan)
+        {
+            return [](const std::string& a) { return "tan(" + a + ")"; };
+        }
+        if (func == prjm_eval_func_atan)
+        {
+            return [](const std::string& a) { return "atan(" + a + ")"; };
+        }
+        if (func == prjm_eval_func_exp)
+        {
+            return [](const std::string& a) { return "exp(" + a + ")"; };
+        }
+        if (func == prjm_eval_func_floor)
+        {
+            return [](const std::string& a) { return "floor(" + a + ")"; };
+        }
+        if (func == prjm_eval_func_ceil)
+        {
+            return [](const std::string& a) { return "ceil(" + a + ")"; };
+        }
+        if (func == prjm_eval_func_abs)
+        {
+            return [](const std::string& a) { return "abs(" + a + ")"; };
+        }
+        if (func == prjm_eval_func_sign)
+        {
+            return [](const std::string& a) { return "sign(" + a + ")"; };
+        }
+        if (func == prjm_eval_func_sqr)
+        {
+            return [](const std::string& a) { return "(" + a + " * " + a + ")"; };
+        }
+        if (func == prjm_eval_func_sqrt)
+        {
+            Use(HelperSqrt);
+            return [](const std::string& a) { return "prjm_sqrt(" + a + ")"; };
+        }
+        if (func == prjm_eval_func_log)
+        {
+            Use(HelperLog);
+            return [](const std::string& a) { return "prjm_log(" + a + ")"; };
+        }
+        if (func == prjm_eval_func_log10)
+        {
+            Use(HelperLog10);
+            return [](const std::string& a) { return "prjm_log10(" + a + ")"; };
+        }
+        if (func == prjm_eval_func_asin)
+        {
+            Use(HelperAsin);
+            return [](const std::string& a) { return "prjm_asin(" + a + ")"; };
+        }
+        if (func == prjm_eval_func_acos)
+        {
+            Use(HelperAcos);
+            return [](const std::string& a) { return "prjm_acos(" + a + ")"; };
+        }
         return nullptr;
     }
 
     auto BinaryOperator(prjm_eval_expr_func_t* func) -> BinaryEmitter
     {
-        if (func == prjm_eval_func_add) { return [](const std::string& a, const std::string& b) { return "(" + a + " + " + b + ")"; }; }
-        if (func == prjm_eval_func_sub) { return [](const std::string& a, const std::string& b) { return "(" + a + " - " + b + ")"; }; }
-        if (func == prjm_eval_func_mul) { return [](const std::string& a, const std::string& b) { return "(" + a + " * " + b + ")"; }; }
-        if (func == prjm_eval_func_min) { return [](const std::string& a, const std::string& b) { return "min(" + a + ", " + b + ")"; }; }
-        if (func == prjm_eval_func_max) { return [](const std::string& a, const std::string& b) { return "max(" + a + ", " + b + ")"; }; }
-        if (func == prjm_eval_func_equal) { return [](const std::string& a, const std::string& b) { return "float(abs(" + a + " - " + b + ") < 1e-5)"; }; }
-        if (func == prjm_eval_func_notequal) { return [](const std::string& a, const std::string& b) { return "float(abs(" + a + " - " + b + ") > 1e-5)"; }; }
-        if (func == prjm_eval_func_below) { return [](const std::string& a, const std::string& b) { return "float(" + a + " < " + b + ")"; }; }
-        if (func == prjm_eval_func_above) { return [](const std::string& a, const std::string& b) { return "float(" + a + " > " + b + ")"; }; }
-        if (func == prjm_eval_func_beloweq) { return [](const std::string& a, const std::string& b) { return "float(" + a + " <= " + b + ")"; }; }
-        if (func == prjm_eval_func_aboveeq) { return [](const std::string& a, const std::string& b) { return "float(" + a + " >= " + b + ")"; }; }
-        if (func == prjm_eval_func_div) { Use(HelperDiv); return [](const std::string& a, const std::string& b) { return "prjm_div(" + a + ", " + b + ")"; }; }
-        if (func == prjm_eval_func_mod) { Use(HelperMod); return [](const std::string& a, const std::string& b) { return "prjm_mod(" + a + ", " + b + ")"; }; }
-        if (func == prjm_eval_func_pow) { Use(HelperPow); return [](const std::string& a, const std::string& b) { return "prjm_pow(" + a + ", " + b + ")"; }; }
-        if (func == prjm_eval_func_atan2) { Use(HelperAtan2); return [](const std::string& a, const std::string& b) { return "prjm_atan2(" + a + ", " + b + ")"; }; }
-        if (func == prjm_eval_func_sigmoid) { Use(HelperSigmoid); return [](const std::string& a, const std::string& b) { return "prjm_sigmoid(" + a + ", " + b + ")"; }; }
-        if (func == prjm_eval_func_boolean_and_func) { Use(HelperBand); return [](const std::string& a, const std::string& b) { return "prjm_band(" + a + ", " + b + ")"; }; }
-        if (func == prjm_eval_func_boolean_or_func) { Use(HelperBor); return [](const std::string& a, const std::string& b) { return "prjm_bor(" + a + ", " + b + ")"; }; }
-        if (func == prjm_eval_func_bitwise_and) { Use(HelperBitAnd); return [](const std::string& a, const std::string& b) { return "prjm_bitand(" + a + ", " + b + ")"; }; }
-        if (func == prjm_eval_func_bitwise_or) { Use(HelperBitOr); return [](const std::string& a, const std::string& b) { return "prjm_bitor(" + a + ", " + b + ")"; }; }
+        if (func == prjm_eval_func_add)
+        {
+            return [](const std::string& a, const std::string& b) { return "(" + a + " + " + b + ")"; };
+        }
+        if (func == prjm_eval_func_sub)
+        {
+            return [](const std::string& a, const std::string& b) { return "(" + a + " - " + b + ")"; };
+        }
+        if (func == prjm_eval_func_mul)
+        {
+            return [](const std::string& a, const std::string& b) { return "(" + a + " * " + b + ")"; };
+        }
+        if (func == prjm_eval_func_min)
+        {
+            return [](const std::string& a, const std::string& b) { return "min(" + a + ", " + b + ")"; };
+        }
+        if (func == prjm_eval_func_max)
+        {
+            return [](const std::string& a, const std::string& b) { return "max(" + a + ", " + b + ")"; };
+        }
+        if (func == prjm_eval_func_equal)
+        {
+            return [](const std::string& a, const std::string& b) { return "float(abs(" + a + " - " + b + ") < 1e-5)"; };
+        }
+        if (func == prjm_eval_func_notequal)
+        {
+            return [](const std::string& a, const std::string& b) { return "float(abs(" + a + " - " + b + ") > 1e-5)"; };
+        }
+        if (func == prjm_eval_func_below)
+        {
+            return [](const std::string& a, const std::string& b) { return "float(" + a + " < " + b + ")"; };
+        }
+        if (func == prjm_eval_func_above)
+        {
+            return [](const std::string& a, const std::string& b) { return "float(" + a + " > " + b + ")"; };
+        }
+        if (func == prjm_eval_func_beloweq)
+        {
+            return [](const std::string& a, const std::string& b) { return "float(" + a + " <= " + b + ")"; };
+        }
+        if (func == prjm_eval_func_aboveeq)
+        {
+            return [](const std::string& a, const std::string& b) { return "float(" + a + " >= " + b + ")"; };
+        }
+        if (func == prjm_eval_func_div)
+        {
+            Use(HelperDiv);
+            return [](const std::string& a, const std::string& b) { return "prjm_div(" + a + ", " + b + ")"; };
+        }
+        if (func == prjm_eval_func_mod)
+        {
+            Use(HelperMod);
+            return [](const std::string& a, const std::string& b) { return "prjm_mod(" + a + ", " + b + ")"; };
+        }
+        if (func == prjm_eval_func_pow)
+        {
+            Use(HelperPow);
+            return [](const std::string& a, const std::string& b) { return "prjm_pow(" + a + ", " + b + ")"; };
+        }
+        if (func == prjm_eval_func_atan2)
+        {
+            Use(HelperAtan2);
+            return [](const std::string& a, const std::string& b) { return "prjm_atan2(" + a + ", " + b + ")"; };
+        }
+        if (func == prjm_eval_func_sigmoid)
+        {
+            Use(HelperSigmoid);
+            return [](const std::string& a, const std::string& b) { return "prjm_sigmoid(" + a + ", " + b + ")"; };
+        }
+        if (func == prjm_eval_func_boolean_and_func)
+        {
+            Use(HelperBand);
+            return [](const std::string& a, const std::string& b) { return "prjm_band(" + a + ", " + b + ")"; };
+        }
+        if (func == prjm_eval_func_boolean_or_func)
+        {
+            Use(HelperBor);
+            return [](const std::string& a, const std::string& b) { return "prjm_bor(" + a + ", " + b + ")"; };
+        }
+        if (func == prjm_eval_func_bitwise_and)
+        {
+            Use(HelperBitAnd);
+            return [](const std::string& a, const std::string& b) { return "prjm_bitand(" + a + ", " + b + ")"; };
+        }
+        if (func == prjm_eval_func_bitwise_or)
+        {
+            Use(HelperBitOr);
+            return [](const std::string& a, const std::string& b) { return "prjm_bitor(" + a + ", " + b + ")"; };
+        }
         return nullptr;
     }
 
     auto CompoundAssignment(prjm_eval_expr_func_t* func) -> CompoundEmitter
     {
-        if (func == prjm_eval_func_add_op) { return [](const std::string& v, const std::string& a) { return "(" + v + " + " + a + ")"; }; }
-        if (func == prjm_eval_func_sub_op) { return [](const std::string& v, const std::string& a) { return "(" + v + " - " + a + ")"; }; }
-        if (func == prjm_eval_func_mul_op) { return [](const std::string& v, const std::string& a) { return "(" + v + " * " + a + ")"; }; }
-        if (func == prjm_eval_func_div_op) { Use(HelperDiv); return [](const std::string& v, const std::string& a) { return "prjm_div(" + v + ", " + a + ")"; }; }
-        if (func == prjm_eval_func_mod_op) { Use(HelperMod); return [](const std::string& v, const std::string& a) { return "prjm_mod(" + v + ", " + a + ")"; }; }
-        if (func == prjm_eval_func_pow_op) { Use(HelperPow); return [](const std::string& v, const std::string& a) { return "prjm_pow(" + v + ", " + a + ")"; }; }
-        if (func == prjm_eval_func_bitwise_and_op) { Use(HelperBitAnd); return [](const std::string& v, const std::string& a) { return "prjm_bitand(" + v + ", " + a + ")"; }; }
-        if (func == prjm_eval_func_bitwise_or_op) { Use(HelperBitOr); return [](const std::string& v, const std::string& a) { return "prjm_bitor(" + v + ", " + a + ")"; }; }
+        if (func == prjm_eval_func_add_op)
+        {
+            return [](const std::string& v, const std::string& a) { return "(" + v + " + " + a + ")"; };
+        }
+        if (func == prjm_eval_func_sub_op)
+        {
+            return [](const std::string& v, const std::string& a) { return "(" + v + " - " + a + ")"; };
+        }
+        if (func == prjm_eval_func_mul_op)
+        {
+            return [](const std::string& v, const std::string& a) { return "(" + v + " * " + a + ")"; };
+        }
+        if (func == prjm_eval_func_div_op)
+        {
+            Use(HelperDiv);
+            return [](const std::string& v, const std::string& a) { return "prjm_div(" + v + ", " + a + ")"; };
+        }
+        if (func == prjm_eval_func_mod_op)
+        {
+            Use(HelperMod);
+            return [](const std::string& v, const std::string& a) { return "prjm_mod(" + v + ", " + a + ")"; };
+        }
+        if (func == prjm_eval_func_pow_op)
+        {
+            Use(HelperPow);
+            return [](const std::string& v, const std::string& a) { return "prjm_pow(" + v + ", " + a + ")"; };
+        }
+        if (func == prjm_eval_func_bitwise_and_op)
+        {
+            Use(HelperBitAnd);
+            return [](const std::string& v, const std::string& a) { return "prjm_bitand(" + v + ", " + a + ")"; };
+        }
+        if (func == prjm_eval_func_bitwise_or_op)
+        {
+            Use(HelperBitOr);
+            return [](const std::string& v, const std::string& a) { return "prjm_bitor(" + v + ", " + a + ")"; };
+        }
         return nullptr;
     }
 
     static auto UnsupportedFunctionReason(prjm_eval_expr_func_t* func) -> std::string
     {
-        if (func == prjm_eval_func_mem) { return "uses megabuf()/gmegabuf(), which has no GPU equivalent"; }
-        if (func == prjm_eval_func_freembuf) { return "uses freembuf()"; }
-        if (func == prjm_eval_func_memcpy) { return "uses memcpy()"; }
-        if (func == prjm_eval_func_memset) { return "uses memset()"; }
-        if (func == prjm_eval_func_execute_while) { return "uses while(), which is unbounded"; }
-        if (func == prjm_eval_func_rand) { return "uses rand(), which the CPU draws from a Mersenne Twister"; }
+        if (func == prjm_eval_func_mem)
+        {
+            return "uses megabuf()/gmegabuf(), which has no GPU equivalent";
+        }
+        if (func == prjm_eval_func_freembuf)
+        {
+            return "uses freembuf()";
+        }
+        if (func == prjm_eval_func_memcpy)
+        {
+            return "uses memcpy()";
+        }
+        if (func == prjm_eval_func_memset)
+        {
+            return "uses memset()";
+        }
+        if (func == prjm_eval_func_execute_while)
+        {
+            return "uses while(), which is unbounded";
+        }
+        if (func == prjm_eval_func_rand)
+        {
+            return "uses rand(), which the CPU draws from a Mersenne Twister";
+        }
         if (func == prjm_eval_func_invsqrt)
         {
             return "uses invsqrt(), which the CPU computes with a 64-bit fast inverse square "
@@ -1483,14 +1648,13 @@ private:
     std::uint32_t m_qVectors{};
     int m_tempCounter{};
 
-    std::vector<Node*> m_randSites;              //!< rand() calls of the current statement.
-    int m_conditionalDepth{};                    //!< > 0 inside a branch, loop body or short-circuit operand.
-    const VariableSet* m_statementWrites{};      //!< What the current statement may assign.
+    std::vector<Node*> m_randSites;         //!< rand() calls of the current statement.
+    int m_conditionalDepth{};               //!< > 0 inside a branch, loop body or short-circuit operand.
+    const VariableSet* m_statementWrites{}; //!< What the current statement may assign.
 };
 
 /** @brief Everything Lower() works out about one top-level statement. */
-struct StatementPlan
-{
+struct StatementPlan {
     Node* node{};
     Effects effects;
 
@@ -1498,9 +1662,9 @@ struct StatementPlan
     std::string hoistReason; //!< Why, if hoisted.
     StatementCode code;      //!< The GPU translation, if not hoisted.
 
-    bool gpuKept{false};                //!< The shader needs this statement.
-    bool cpuKept{false};                //!< The CPU slice runs this statement.
-    std::vector<VariableKey> captures;  //!< Values handed to the shader after a hoisted statement.
+    bool gpuKept{false};               //!< The shader needs this statement.
+    bool cpuKept{false};               //!< The CPU slice runs this statement.
+    std::vector<VariableKey> captures; //!< Values handed to the shader after a hoisted statement.
 
     std::vector<Effects> randSites; //!< What each of code.randSites reads, and costs, on the CPU.
 };

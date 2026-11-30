@@ -15,7 +15,7 @@
 // `transport.feedPcm`.
 
 import { ensureAudioRunning, getAudioContext } from './projectm-audio-bootstrap.js';
-import { claimGlobal } from './projectm-globals.js';
+import { createWorkletSafetyNetInstaller } from './projectm-worklet-safety-net.js';
 // The router registry lives in the hand-written router module — that is where
 // AudioSourceRouter registers itself. This used to import the same-named
 // function from generated/projectm-wasm-api.js, a second registry that nothing
@@ -553,99 +553,6 @@ export async function loadWavBytesIntoWorklet(wavBytes, loop = true, startPlayin
 }
 
 /**
- * @typedef {object} SafetyNet
- * @property {BroadcastChannel | null} channel
- * @property {Set<ReturnType<typeof setTimeout>>} timers
- * @property {() => void} releaseLoadHook
- * @property {boolean} disposed
- * @property {string | null} latestToken The newest 'file' message; an older
- *   message's retry timer sees a different token and stands down.
- */
-
-/** How many live callers hold the safety net; the last release tears it down. */
-let safetyNetRefs = 0;
-/** @type {SafetyNet | null} */
-let safetyNet = null;
-
-/**
- * Build the BroadcastChannel('file') listener and the host load hook.
- * @returns {SafetyNet}
- */
-function createSafetyNet() {
-    /** @type {SafetyNet} */
-    const net = {
-        channel: null,
-        timers: new Set(),
-        // Prefer the host load path even after a WASM rebuild, so repair + logging
-        // stay in one place deployable with html/ alone. Returns the promise so a
-        // caller can await the load; loadSongIntoWorklet reports failure through
-        // its result rather than by rejecting.
-        releaseLoadHook: claimGlobal(
-            globalThis,
-            'projectMLoadSongIntoWorklet',
-            /**
-             * @param {string} path
-             * @param {boolean} [loop]
-             * @param {boolean} [startPlaying]
-             */
-            (path, loop, startPlaying) => loadSongIntoWorklet(path, loop !== false, startPlaying !== false)
-        ),
-        disposed: false,
-        latestToken: null,
-    };
-
-    if (typeof BroadcastChannel === 'undefined') {
-        return net;
-    }
-
-    const channel = new BroadcastChannel('file');
-    net.channel = channel;
-    channel.addEventListener('message', (ea) => {
-        const token = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-        net.latestToken = token;
-        const payload = ea?.data?.data;
-
-        // Beat WASM's 250ms pl() timer so the worklet node exists first.
-        ensureWorkletReady().catch((err) => {
-            console.error('[projectM] worklet safety-net ensure failed:', err);
-        });
-
-        const timer = setTimeout(async () => {
-            net.timers.delete(timer);
-            if (net.disposed || net.latestToken !== token) {
-                return;
-            }
-            try {
-                const ready = await ensureWorkletReady();
-                if (!ready || net.disposed) {
-                    return;
-                }
-                const state = getSongLoadState();
-                // Baked EM_JS used to return without setting state when the worklet
-                // was missing; retry from VFS path (new builds) or raw WAV bytes.
-                if (state === 'loaded' || state === 'loading') {
-                    return;
-                }
-                const path = globalThis.projectMLastSongPath;
-                if (path) {
-                    console.warn('[projectM] pl() did not load song; retrying via host VFS path:', path);
-                    await loadSongIntoWorklet(path, true, true);
-                    return;
-                }
-                if (payload) {
-                    console.warn('[projectM] pl() did not load song; retrying from BroadcastChannel WAV bytes');
-                    await loadWavBytesIntoWorklet(payload, true, true);
-                }
-            } catch (err) {
-                console.error('[projectM] worklet safety-net retry failed:', err);
-            }
-        }, 400);
-        net.timers.add(timer);
-    });
-    return net;
-}
-
-/**
  * Install a BroadcastChannel('file') safety-net that:
  * 1. Ensures the worklet is ready before WASM's 250ms `pl()` timer fires
  * 2. Retries host-side load from the BroadcastChannel payload if `pl()` no-op'd
@@ -658,30 +565,9 @@ function createSafetyNet() {
  *
  * @returns {() => void} Releases this caller's hold. Idempotent.
  */
-export function installWorkletPlaybackSafetyNet() {
-    safetyNetRefs += 1;
-    if (!safetyNet) {
-        safetyNet = createSafetyNet();
-    }
-
-    let released = false;
-    return () => {
-        if (released) {
-            return;
-        }
-        released = true;
-        safetyNetRefs -= 1;
-        if (safetyNetRefs > 0 || !safetyNet) {
-            return;
-        }
-        const net = safetyNet;
-        safetyNet = null;
-        net.disposed = true;
-        for (const timer of net.timers) {
-            clearTimeout(timer);
-        }
-        net.timers.clear();
-        net.releaseLoadHook();
-        net.channel?.close();
-    };
-}
+export const installWorkletPlaybackSafetyNet = createWorkletSafetyNetInstaller({
+    ensureWorkletReady,
+    getSongLoadState,
+    loadSongIntoWorklet,
+    loadWavBytesIntoWorklet,
+});

@@ -9,7 +9,7 @@
     "run by `npm run typecheck` (and therefore by scripts/check_html_types.sh).",
     "",
     "The entry is TypeScript and held to the settings of tsconfig.strict.json;",
-    "the parts it importScripts() (worker/*.js) are JSDoc, checked here too.",
+    "the parts it importScripts() (worker/*) are checked here too.",
     "",
     "The wire format between the two sides is defined once in",
     "@projectm/types/render-worker (packages/types/src/render-worker.ts)."
@@ -33,5 +33,5 @@
     "skipLibCheck": true,
     "lib": ["ES2022", "WebWorker"]
   },
-  "include": ["projectm-render-worker.ts", "worker/**/*.js"]
+  "include": ["projectm-render-worker.ts", "worker/**/*.js", "worker/**/*.ts"]
 }

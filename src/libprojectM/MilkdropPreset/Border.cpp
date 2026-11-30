@@ -15,17 +15,14 @@ Border::Border(PresetState& presetState)
     m_borderMesh.SetRenderPrimitiveType(Renderer::Mesh::PrimitiveType::Triangles);
     m_borderMesh.SetVertexCount(8);
 
-    m_borderMesh.Indices().Set({
-    {
-        0, 1, 4,
-        1, 4, 5,
-        2, 3, 6,
-        3, 7, 6,
-        2, 0, 6,
-        0, 4, 6,
-        3, 7, 5,
-        1, 3, 5
-    }});
+    m_borderMesh.Indices().Set({{0, 1, 4,
+                                 1, 4, 5,
+                                 2, 3, 6,
+                                 3, 7, 6,
+                                 2, 0, 6,
+                                 0, 4, 6,
+                                 3, 7, 5,
+                                 1, 3, 5}});
 }
 
 void Border::Draw(const PerFrameContext& presetPerFrameContext)
@@ -55,14 +52,14 @@ void Border::Draw(const PerFrameContext& presetPerFrameContext)
             float innerRadius = (border == 0) ? 1.0f - outerBorderSize : 1.0f - outerBorderSize - innerBorderSize;
             float outerRadius = (border == 0) ? 1.0f : 1.0f - outerBorderSize;
 
-             m_borderMesh.Vertices().Set({{outerRadius, outerRadius},
-                                                     {outerRadius, -outerRadius},
-                                                     {-outerRadius, outerRadius},
-                                                     {-outerRadius, -outerRadius},
-                                                     {innerRadius, innerRadius},
-                                                     {innerRadius, -innerRadius},
-                                                     {-innerRadius, innerRadius},
-                                                     {-innerRadius, -innerRadius}});
+            m_borderMesh.Vertices().Set({{outerRadius, outerRadius},
+                                         {outerRadius, -outerRadius},
+                                         {-outerRadius, outerRadius},
+                                         {-outerRadius, -outerRadius},
+                                         {innerRadius, innerRadius},
+                                         {innerRadius, -innerRadius},
+                                         {-innerRadius, innerRadius},
+                                         {-innerRadius, -innerRadius}});
 
             m_borderMesh.Update();
             m_borderMesh.Draw();

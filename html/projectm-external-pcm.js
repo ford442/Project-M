@@ -1,6 +1,9 @@
 import { feedPcm } from './projectm-pcm-ring.js';
 import { DEFAULT_HOST } from './generated/projectm-wasm-api.js';
 import { acceptExternalPcmChunk, pcmStats, resetIngressPolicy, resetIngressState } from './projectm-external-pcm-ingress.js';
+import { logExternalPcmRms, normalizePcmPayload, preprocessExternalPcm, setExternalPcmGain } from './projectm-external-pcm-preprocess.js';
+
+export { setExternalPcmGain } from './projectm-external-pcm-preprocess.js';
 
 export {
     TAGGED_PRODUCER_HOLD_MS,
@@ -115,11 +118,8 @@ const LOCAL_STORAGE_ORIGIN_KEYS = [
 ];
 const MAX_PENDING_EXTERNAL_PCM = 24;
 const DEFAULT_PCM_TRANSFER_CAP = 2048;
-const GAIN_STORAGE_KEYS = ['externalPcmGain'];
-const DEFAULT_EXTERNAL_PCM_GAIN = 1.0;
 /** @type {string[] | null} */
 let configuredAllowedOrigins = null;
-let configuredGain = DEFAULT_EXTERNAL_PCM_GAIN;
 let debugRmsEnabled = false;
 /**
  * Per-chunk feed logging. Off unless the page asks (`?pcmDebug=1`, or
@@ -248,7 +248,7 @@ export function resetExternalPcmStateForTests() {
     receivers.length = 0;
     teardownIngress();
     configuredAllowedOrigins = null;
-    configuredGain = DEFAULT_EXTERNAL_PCM_GAIN;
+    setExternalPcmGain(1);
     debugRmsEnabled = false;
     pcmDebugEnabled = readPcmDebugFlag();
     transportClaims.length = 0;
@@ -263,57 +263,6 @@ export function resetExternalPcmStateForTests() {
  */
 export function getExternalPcmReceiverCount() {
     return receivers.length;
-}
-
-// Reads an optional input-gain multiplier for external PCM. External players feed
-// raw AnalyserNode time-domain data, whose amplitude can differ from the decoded
-// levels the internal worklet path sees, making presets look less reactive at the
-// same beat-sensitivity. A gain lets operators match flac/mod loudness to #track on
-// a reference preset without rebuilding the WASM module. Default 1.0 (no change).
-function externalPcmGain() {
-    let gain = configuredGain;
-    try {
-        for (const key of GAIN_STORAGE_KEYS) {
-            const raw = localStorage.getItem(key);
-            if (raw === null || raw === '') continue;
-            const parsed = Number(raw);
-            if (Number.isFinite(parsed) && parsed > 0) {
-                gain = parsed;
-                break;
-            }
-        }
-    } catch (_) {
-        // localStorage unavailable; fall back to the configured/default gain.
-    }
-    return Number.isFinite(gain) && gain > 0 ? gain : DEFAULT_EXTERNAL_PCM_GAIN;
-}
-
-// Applies the configured input gain. Returns the caller's buffer unchanged when
-// the gain is unity, otherwise a fresh scaled copy — never mutates the caller's
-// buffer, since queued chunks are reused on the next flush.
-//
-// This no longer trims to projectM's 576-sample analysis window. That trim
-// existed to mirror the old AnalyserNode poll, which could only forward one
-// window per animation frame and threw the rest away; feeding the whole chunk
-// into the PCM ring instead is the point of the ring — the engine drains
-// everything that arrived since the last frame.
-/**
- * @param {Float32Array} buffer
- * @param {number} channels
- * @param {number} samplesPerChannel
- * @returns {{ samples: Float32Array; samplesPerChannel: number }}
- */
-function preprocessExternalPcm(buffer, channels, samplesPerChannel) {
-    const gain = externalPcmGain();
-    if (gain === 1) {
-        return { samples: buffer, samplesPerChannel };
-    }
-
-    const scaled = new Float32Array(buffer.length);
-    for (let i = 0; i < buffer.length; i++) {
-        scaled[i] = buffer[i] * gain;
-    }
-    return { samples: scaled, samplesPerChannel };
 }
 
 /**
@@ -380,7 +329,7 @@ export function defaultFeedPCMToModule(buffer, channels, sampleRate, samplesPerC
     // same signal.
     const transport = currentTransport();
     if (transport && transport.topology === 'worker') {
-        const { samples } = preprocessExternalPcm(buffer, channels, samplesPerChannel);
+        const { samples } = preprocessExternalPcm(buffer, samplesPerChannel);
         transport.feedPcm(samples, channels);
         return true;
     }
@@ -395,7 +344,7 @@ export function defaultFeedPCMToModule(buffer, channels, sampleRate, samplesPerC
     const host = transport?.host ?? DEFAULT_HOST;
 
     const { samples, samplesPerChannel: framesPerChannel } = preprocessExternalPcm(
-        buffer, channels, samplesPerChannel
+        buffer, samplesPerChannel
     );
 
     // The ring when the bundle has one; otherwise the marshaling fallback,
@@ -417,57 +366,6 @@ export function defaultFeedPCMToModule(buffer, channels, sampleRate, samplesPerC
         });
     }
     return fed;
-}
-
-/**
- * @param {unknown} buffer
- * @param {number} [channels]
- * @param {number} [sampleRate]
- * @returns {{ buffer: Float32Array; channels: number; sampleRate: number | undefined; samplesPerChannel: number } | null}
- */
-function normalizePcmPayload(buffer, channels, sampleRate) {
-    if (!(buffer instanceof Float32Array)) {
-        console.debug('[projectM external PCM] ignored non-Float32Array payload');
-        return null;
-    }
-
-    const normalizedChannels = channels === 1 ? 1 : 2;
-    if (channels !== undefined && channels !== 1 && channels !== 2) {
-        console.debug('[projectM external PCM] invalid channels value; defaulting to stereo:', channels);
-    }
-
-    if (normalizedChannels === 2 && (buffer.length % 2) !== 0) {
-        console.debug('[projectM external PCM] rejected odd-length stereo payload:', buffer.length);
-        return null;
-    }
-
-    const samplesPerChannel = normalizedChannels === 1 ? buffer.length : buffer.length / 2;
-    if (samplesPerChannel <= 0) return null;
-
-    return {
-        buffer,
-        channels: normalizedChannels,
-        sampleRate,
-        samplesPerChannel
-    };
-}
-
-/** @param {Float32Array} buffer */
-function logExternalPcmRms(buffer) {
-    let sumSquares = 0;
-    for (let i = 0; i < buffer.length; i++) sumSquares += buffer[i] * buffer[i];
-    const rms = buffer.length > 0 ? Math.sqrt(sumSquares / buffer.length) : 0;
-    let peak = 0;
-    for (let i = 0; i < buffer.length; i++) {
-        const abs = Math.abs(buffer[i]);
-        if (abs > peak) peak = abs;
-    }
-    console.debug('[projectM external PCM] chunk RMS', {
-        rms: rms.toFixed(4),
-        peak: peak.toFixed(4),
-        gain: externalPcmGain(),
-        samples: buffer.length
-    });
 }
 
 /**
@@ -606,15 +504,6 @@ function installIngress() {
     }
 
     flushInterval = setInterval(flushQueuedExternalPCM, 100);
-}
-
-/**
- * @param {number} gain
- * @returns {number}
- */
-export function setExternalPcmGain(gain) {
-    configuredGain = Number.isFinite(gain) && gain > 0 ? gain : DEFAULT_EXTERNAL_PCM_GAIN;
-    return configuredGain;
 }
 
 /**

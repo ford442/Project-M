@@ -246,7 +246,7 @@ void PerPixelMesh::InitializeMesh(const PresetState& presetState)
     // Either viewport size or mesh size changed, reinitialize the vertices.
     auto& vertices = m_warpMesh.Vertices();
 #ifdef PRJM_ENABLE_OPENMP
-#pragma omp parallel for collapse(2) schedule(static) if(((m_gridSizeX + 1) * (m_gridSizeY + 1)) >= libprojectM::OpenMp::kMinPerPixelMeshVerts)
+#pragma omp parallel for collapse(2) schedule(static) if (((m_gridSizeX + 1) * (m_gridSizeY + 1)) >= libprojectM::OpenMp::kMinPerPixelMeshVerts)
 #endif
     for (int gridY = 0; gridY <= m_gridSizeY; gridY++)
     {
@@ -279,7 +279,7 @@ void PerPixelMesh::InitializeMesh(const PresetState& presetState)
     const int totalCells = 4 * cellsPerQuadrant;
 
 #ifdef PRJM_ENABLE_OPENMP
-#pragma omp parallel for schedule(static) if(totalCells >= libprojectM::OpenMp::kMinPerPixelMeshVerts)
+#pragma omp parallel for schedule(static) if (totalCells >= libprojectM::OpenMp::kMinPerPixelMeshVerts)
 #endif
     for (int cellIndex = 0; cellIndex < totalCells; cellIndex++)
     {
@@ -358,7 +358,7 @@ void PerPixelMesh::CalculateMesh(const PresetState& presetState, const PerFrameC
         // raise that later (omp_set_num_threads, OMP_NUM_THREADS). Never run more threads
         // than there are contexts: thread 0 uses perPixelContext, thread N pool[N - 1].
         const int contextCount = static_cast<int>(perPixelContextPool.size()) + 1;
-#pragma omp parallel for schedule(static) num_threads(contextCount) if(vertexCount >= libprojectM::OpenMp::kMinPerPixelMeshVerts)
+#pragma omp parallel for schedule(static) num_threads(contextCount) if (vertexCount >= libprojectM::OpenMp::kMinPerPixelMeshVerts)
 #endif
         for (int vertex = 0; vertex < vertexCount; vertex++)
         {
@@ -393,7 +393,7 @@ void PerPixelMesh::CalculateMesh(const PresetState& presetState, const PerFrameC
         // raise that later (omp_set_num_threads, OMP_NUM_THREADS). Never run more threads
         // than there are contexts: thread 0 uses perPixelContext, thread N pool[N - 1].
         const int contextCount = static_cast<int>(perPixelContextPool.size()) + 1;
-#pragma omp parallel for schedule(static) num_threads(contextCount) if(vertexCount >= libprojectM::OpenMp::kMinPerPixelMeshVerts)
+#pragma omp parallel for schedule(static) num_threads(contextCount) if (vertexCount >= libprojectM::OpenMp::kMinPerPixelMeshVerts)
 #endif
         for (int vertex = 0; vertex < vertexCount; vertex++)
         {
@@ -603,8 +603,7 @@ void PerPixelMesh::WarpedBlit(const PresetState& presetState,
         // Extra passes (warp_nPasses) draw the same mesh into their own targets first.
         m_warpShader->SetLastPassTexture(m_warpPasses.Render(presetState, perFrameContext, [&](MilkdropShader& pass) {
             writeWarpUniforms(pass);
-            DrawWarpMesh(presetState, perFrameContext, pass.Shader());
-        }, presetState.warpPassTargets));
+            DrawWarpMesh(presetState, perFrameContext, pass.Shader()); }, presetState.warpPassTargets));
 
         m_warpShader->LoadVariables(presetState, perFrameContext);
         auto& shader = m_warpShader->Shader();

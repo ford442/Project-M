@@ -78,7 +78,7 @@ public:
     void ExecutePerFrameCode();
 
     projectm_eval_context* perFrameCodeContext{nullptr}; //!< The code runtime context, holds memory buffers and variables.
-    projectm_eval_code* perFrameCodeHandle{nullptr}; //!< The compiled per-frame code handle.
+    projectm_eval_code* perFrameCodeHandle{nullptr};     //!< The compiled per-frame code handle.
 
     PRJM_EVAL_F* zoom{};
     PRJM_EVAL_F* zoomexp{};

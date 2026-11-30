@@ -79,9 +79,9 @@ void MotionVectors::Draw(const PerFrameContext& presetPerFrameContext, std::shar
     motionTexture->Bind(0, m_sampler);
 
     Renderer::Device::Commands().SetConstantVertexAttribute(1, {static_cast<float>(*presetPerFrameContext.mv_r),
-                                                              static_cast<float>(*presetPerFrameContext.mv_g),
-                                                              static_cast<float>(*presetPerFrameContext.mv_b),
-                                                              static_cast<float>(*presetPerFrameContext.mv_a)});
+                                                                static_cast<float>(*presetPerFrameContext.mv_g),
+                                                                static_cast<float>(*presetPerFrameContext.mv_b),
+                                                                static_cast<float>(*presetPerFrameContext.mv_a)});
 
     Renderer::Device::Commands().SetLineWidth(1.0f);
 

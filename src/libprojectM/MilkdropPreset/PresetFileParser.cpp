@@ -78,7 +78,7 @@ auto PresetFileParser::GetCode(const std::string& keyPrefix) const -> std::strin
 {
     auto lowerKey = ToLower(keyPrefix);
 
-    std::stringstream code;                        //!< The parsed code
+    std::stringstream code;                       //!< The parsed code
     std::string key(lowerKey.length() + 5, '\0'); //!< Allocate a string that can hold up to 5 digits.
 
     key.replace(0, lowerKey.length(), lowerKey);
@@ -209,8 +209,7 @@ void PresetFileParser::ParseLine(const std::string& line)
 auto PresetFileParser::ToLower(std::string str) -> std::string
 {
     std::transform(str.begin(), str.end(), str.begin(),
-                   [](unsigned char c){ return std::tolower(c); }
-    );
+                   [](unsigned char c) { return std::tolower(c); });
 
     return str;
 }

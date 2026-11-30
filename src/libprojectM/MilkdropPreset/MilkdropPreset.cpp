@@ -28,8 +28,8 @@
 #include "PresetFileParser.hpp"
 
 #include <Logging.hpp>
-#include <Utils.hpp>
 #include <PerfTimers.hpp>
+#include <Utils.hpp>
 
 #include <algorithm>
 #include <limits>
@@ -228,8 +228,7 @@ void MilkdropPreset::RenderFrame(const libprojectM::Audio::FrameAudioData& audio
         m_perPixelMesh.Draw(m_state, m_perFrameContext, m_perPixelContext, m_perPixelContextPool);
         m_state.warpPassTargets = {};
     };
-    graph.AddPass("warp", {.target = current, .binding = TargetBinding::ReadDraw, .viewport = viewport,
-                           .reads = {customWarp ? flipped : previous, blur}, .writes = {warpTargets[0], warpTargets[1], motionUv}},
+    graph.AddPass("warp", {.target = current, .binding = TargetBinding::ReadDraw, .viewport = viewport, .reads = {customWarp ? flipped : previous, blur}, .writes = {warpTargets[0], warpTargets[1], motionUv}},
                   warp);
 
     // Remove the u/v texture from the framebuffer.
@@ -292,8 +291,7 @@ void MilkdropPreset::RenderFrame(const libprojectM::Audio::FrameAudioData& audio
         m_finalComposite.Draw(m_state, m_perFrameContext);
         m_state.compositePassTargets = {};
     };
-    graph.AddPass("composite", {.target = previous, .binding = TargetBinding::Draw, .viewport = viewport,
-                                .reads = {flipped, blur}, .writes = {compositeTargets[0], compositeTargets[1]}},
+    graph.AddPass("composite", {.target = previous, .binding = TargetBinding::Draw, .viewport = viewport, .reads = {flipped, blur}, .writes = {compositeTargets[0], compositeTargets[1]}},
                   composite);
 
     // Flip texture again in "previous" framebuffer as old-school effects are still upside down.

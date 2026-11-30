@@ -10,7 +10,8 @@ namespace MilkdropPreset {
 
 // Original preset name: "Geiss & Sperl - Feedback (projectM idle HDR mix).milk"
 std::string IdlePresets::presetText()
-{    return R"([preset00]
+{
+    return R"([preset00]
 fRating=2.000000
 fGammaAdj=1.700000
 fDecay=0.940000

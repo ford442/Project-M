@@ -56,7 +56,7 @@ private:
     Renderer::Mesh m_filterMesh;
     const Renderer::Shader* m_shader{nullptr}; //!< The untextured shader, during Draw().
 
-    int m_viewportWidth{}; //!< Last known viewport width
+    int m_viewportWidth{};  //!< Last known viewport width
     int m_viewportHeight{}; //!< Last known viewport height
 };
 

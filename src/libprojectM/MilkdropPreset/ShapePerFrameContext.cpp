@@ -191,7 +191,7 @@ void ShapePerFrameContext::CompilePerFrameCode(const std::string& perFrameCode,
         {
             error = "[ShapePerFrameContext] Could not compile custom shape ";
             error += std::to_string(shape.m_index);
-            error +=  " per-frame code: ";
+            error += " per-frame code: ";
             error += errmsg;
             error += "(L" + std::to_string(line) + " C" + std::to_string(col) + ")";
         }

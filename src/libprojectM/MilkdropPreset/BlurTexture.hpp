@@ -6,8 +6,8 @@
 
 #include <Renderer/Framebuffer.hpp>
 #include <Renderer/Mesh.hpp>
-#include <Renderer/RenderGraph.hpp>
 #include <Renderer/RenderContext.hpp>
+#include <Renderer/RenderGraph.hpp>
 #include <Renderer/Shader.hpp>
 #include <Renderer/TextureSamplerDescriptor.hpp>
 #include <Renderer/UniformBlocks.hpp>
@@ -233,8 +233,8 @@ private:
         void operator()(Renderer::RenderGraph::PassContext& context) const;
     };
     std::array<Step, NumBlurTextures + 3> m_steps{};
-    const Renderer::Texture* m_prepareSource{nullptr};     //!< AddPasses(): what the prepare step blurs.
-    const PerFrameContext* m_prepareContext{nullptr};      //!< AddPasses(): the per-frame variables it reads.
+    const Renderer::Texture* m_prepareSource{nullptr}; //!< AddPasses(): what the prepare step blurs.
+    const PerFrameContext* m_prepareContext{nullptr};  //!< AddPasses(): the per-frame variables it reads.
 
     Renderer::Mesh m_blurMesh; //!< The blur mesh (a simple quad).
 
@@ -244,16 +244,16 @@ private:
     int m_sourceTextureWidth{};  //!< Width of the source texture used to create the blur textures.
     int m_sourceTextureHeight{}; //!< Height of the source texture used to create the blur textures.
 
-    float m_resolutionScale{1.0f};         //!< Governor-requested extra downscale, see SetResolutionScale().
-    float m_appliedResolutionScale{1.0f};  //!< Scale actually baked into the currently allocated textures.
+    float m_resolutionScale{1.0f};        //!< Governor-requested extra downscale, see SetResolutionScale().
+    float m_appliedResolutionScale{1.0f}; //!< Scale actually baked into the currently allocated textures.
 
-    Renderer::Framebuffer m_blurFramebuffer;                                        //!< Scratch framebuffer, only used by the legacy copy path.
+    Renderer::Framebuffer m_blurFramebuffer; //!< Scratch framebuffer, only used by the legacy copy path.
     // TEMPORARY: raw render target instead of Renderer::Framebuffer. It predates
     // Framebuffer::AttachmentStorage::External, which now lets a Framebuffer hold
     // caller-owned textures without SetSize() reallocating them (see FramebufferTest).
     // Migrating also needs SetAttachment() to bind while the FBO has no size of its own,
     // because each pass targets a differently sized blur texture.
-    Renderer::Device::IRenderDevice* m_device{&Renderer::Device::Current()};       //!< The device that owns the direct render target.
+    Renderer::Device::IRenderDevice* m_device{&Renderer::Device::Current()};        //!< The device that owns the direct render target.
     Renderer::Device::RenderTargetHandle m_directFramebufferId;                     //!< FBO used to render blur passes straight into the blur textures.
     RenderPath m_renderPath{RenderPath::Undecided};                                 //!< How blur results reach the blur textures.
     std::shared_ptr<Renderer::Sampler> m_blurSampler;                               //!< The blur sampler.

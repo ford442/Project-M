@@ -403,8 +403,7 @@ void MilkdropShader::FinishCompile(PresetState& presetState)
             throw;
         }
         // What the non-deferred path does when cached GLSL fails to compile.
-        LOG_WARN("[MilkdropShader] Cached transpiled GLSL failed to compile; re-transpiling "
-                 + std::string(m_type == ShaderType::WarpShader ? "warp" : "composite") + " shader");
+        LOG_WARN("[MilkdropShader] Cached transpiled GLSL failed to compile; re-transpiling " + std::string(m_type == ShaderType::WarpShader ? "warp" : "composite") + " shader");
         TranspileHLSLShader(presetState, m_source.preprocessedCode, false, false);
     }
 
@@ -937,8 +936,7 @@ void MilkdropShader::TranspileHLSLShader(const PresetState& presetState, std::st
             }
             catch (const Renderer::ShaderException&)
             {
-                LOG_WARN("[MilkdropShader] Cached transpiled GLSL failed to compile; re-transpiling "
-                         + shaderTypeString + " shader");
+                LOG_WARN("[MilkdropShader] Cached transpiled GLSL failed to compile; re-transpiling " + shaderTypeString + " shader");
             }
         }
     }

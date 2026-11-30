@@ -27,8 +27,8 @@ public:
 
 private:
     Renderer::UniformBlockWriter m_uniforms; //!< Writes this object's uniform blocks (UniformBlocks.hpp).
-    PresetState& m_presetState; //!< The global preset state.
-    Renderer::Mesh m_borderMesh; //!< The border geometry.
+    PresetState& m_presetState;              //!< The global preset state.
+    Renderer::Mesh m_borderMesh;             //!< The border geometry.
 };
 
 } // namespace MilkdropPreset

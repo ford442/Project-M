@@ -139,7 +139,7 @@ private:
      */
     static auto ToLower(std::string str) -> std::string;
 
-    ValueMap m_presetValues;            //!< Map with preset keys and their value.
+    ValueMap m_presetValues;              //!< Map with preset keys and their value.
     std::string m_experimentalDirectives; //!< Text after the first "// pm:experimental", if any.
 };
 

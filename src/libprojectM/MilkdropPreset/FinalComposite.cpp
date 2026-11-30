@@ -196,8 +196,7 @@ void FinalComposite::Draw(const PresetState& presetState, const PerFrameContext&
         // Extra passes (comp_nPasses) draw the same mesh into their own targets first.
         m_compositeShader->SetLastPassTexture(m_compositePasses.Render(presetState, perFrameContext, [this](MilkdropShader& pass) {
             Renderer::Device::SetPipeline(m_compositeMesh.Pipeline(pass.Shader(), Renderer::Device::BlendState::Replace()));
-            m_compositeMesh.Draw();
-        }, presetState.compositePassTargets));
+            m_compositeMesh.Draw(); }, presetState.compositePassTargets));
 
         // Render the grid, no blending.
         m_compositeShader->LoadVariables(presetState, perFrameContext);
@@ -242,7 +241,7 @@ void FinalComposite::InitializeMesh(const PresetState& presetState)
     auto& uvs = m_compositeMesh.UVs();
 
 #ifdef PRJM_ENABLE_OPENMP
-#pragma omp parallel for schedule(static) if((compositeGridWidth * compositeGridHeight) >= libprojectM::OpenMp::kMinPerPixelMeshVerts)
+#pragma omp parallel for schedule(static) if ((compositeGridWidth * compositeGridHeight) >= libprojectM::OpenMp::kMinPerPixelMeshVerts)
 #endif
     for (int gridY = 0; gridY < compositeGridHeight; gridY++)
     {
@@ -458,7 +457,7 @@ void FinalComposite::ApplyHueShaderColors(const PresetState& presetState)
     // reads are from vertices[] (read-only here) and shade[] (read-only), writes only to
     // colors[vertexIndex]. collapse(2) distributes 32×64 = 2048 iterations across threads.
 #ifdef PRJM_ENABLE_OPENMP
-#pragma omp parallel for collapse(2) schedule(static) if((compositeGridWidth * compositeGridHeight) >= libprojectM::OpenMp::kMinPerPixelMeshVerts)
+#pragma omp parallel for collapse(2) schedule(static) if ((compositeGridWidth * compositeGridHeight) >= libprojectM::OpenMp::kMinPerPixelMeshVerts)
 #endif
     for (int gridY = 0; gridY < compositeGridHeight; gridY++)
     {

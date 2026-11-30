@@ -77,6 +77,8 @@ ALLOWED_FILES=(
     "html/worker/pcm-ring.js"
     "html/worker/capture.js"
     "html/worker/live-texture.js"
+    "html/worker/message-handlers.js"
+    "html/worker/stats.js"
 )
 
 # Modules under html/, plus the first-party host pages (their inline scripts

@@ -54,7 +54,7 @@
 // declares globally (the parts use these names) and esbuild erases
 // (scripts/build_html_ts.mjs checks the emitted .js has no import/export).
 // Some of the aliases are only read by the parts, hence:
-/* exported PcmRingDescriptor, PerfFrameStats, RhythmEvent, RenderWorkerCaptureFrameMessage, RenderWorkerTextureFrameMessage, FlashLimitSettings */
+/* exported PcmRingDescriptor, PerfFrameStats, RhythmEvent, RenderWorkerCaptureFrameMessage, RenderWorkerTextureFrameMessage, FlashLimitSettings, RenderWorkerCcallMessage, RenderWorkerPresetMessage */
 
 type PcmRingDescriptor = import('@projectm/types/render-worker').PcmRingDescriptor;
 type RenderWorkerHostMessage = import('@projectm/types/render-worker').RenderWorkerHostMessage;
@@ -90,14 +90,15 @@ type CreateModule = (config: Record<string, unknown>) => Promise<WorkerModule>;
 
 /**
  * The factories the parts in html/worker/ publish on `self` (each part's last
- * line). Declared here, where they are read: the parts are JSDoc scripts and
- * their `self.x = x` is not a declaration TypeScript carries into this file.
+ * line). Declared here, where they are read.
  */
 interface WorkerGlobalScope {
     installWorkerEngineHooks: typeof installWorkerEngineHooks;
     createWorkerPcmRing: typeof createWorkerPcmRing;
     createWorkerCapture: typeof createWorkerCapture;
     createWorkerLiveTexture: typeof createWorkerLiveTexture;
+    createWorkerMessageHandlers: typeof createWorkerMessageHandlers;
+    createWorkerStats: typeof createWorkerStats;
 }
 
 /** DEFAULT_HOST (generated/projectm-wasm-api.js), which this script cannot import. */
@@ -137,8 +138,6 @@ let Module: WorkerModule | null = null;
 /** This worker's engine: create_host_with_config()'s handle, NO_HOST until it exists. */
 let engineHost: HostHandle = NO_HOST;
 let statsInterval = 0;
-let lastFrameTime = 0;
-let lastFps = 0;
 
 /**
  * The transferred canvas. The host cannot touch its width/height any more —
@@ -265,7 +264,14 @@ function hostView(module: WorkerModule, host: HostHandle): WorkerModule {
  * resolve against this script). Each publishes one factory on `self`; the
  * state they read stays here and is handed over as accessors.
  */
-importScripts('./worker/engine-hooks.js', './worker/pcm-ring.js', './worker/capture.js', './worker/live-texture.js');
+importScripts(
+    './worker/engine-hooks.js',
+    './worker/pcm-ring.js',
+    './worker/capture.js',
+    './worker/live-texture.js',
+    './worker/message-handlers.js',
+    './worker/stats.js'
+);
 
 const { flushPerfFrames } = self.installWorkerEngineHooks({
     getEngineHost: () => engineHost,
@@ -281,6 +287,14 @@ const { publishPcmRing, writePcmToRing, readPcmRingCounters } = self.createWorke
 });
 const { applyFlashLimit, captureFrame } = self.createWorkerCapture({ selectEngine, postToHost });
 const { writeTextureFrame } = self.createWorkerLiveTexture({ selectEngine, postToHost });
+const { handlePreset, handleCcall } = self.createWorkerMessageHandlers(postToHost);
+const postStats = self.createWorkerStats({
+    flushPerfFrames,
+    getEngine: () => selectEngine(engineHost),
+    getRenderScale: () => renderScale,
+    readPcmRingCounters,
+    postToHost,
+});
 
 /**
  * `webglcontextlost` / `webglcontextrestored` fire on the OffscreenCanvas, which
@@ -359,100 +373,6 @@ function contextSnapshotField(): { contextSnapshot?: number; contextLimits?: num
         field.contextLimits = CONTEXT_LIMIT_ORDER.map((which) => getLimit(which));
     }
     return field;
-}
-
-function postStats() {
-    // A render loop that stopped (hidden tab, lost context) would otherwise
-    // strand the last partial batch until it resumed.
-    flushPerfFrames();
-    const engine = selectEngine(engineHost);
-    if (!engine) return;
-
-    const now = performance.now();
-    if (lastFrameTime) {
-        const delta = now - lastFrameTime;
-        if (delta > 0) {
-            lastFps = 1000 / delta;
-        }
-    }
-    lastFrameTime = now;
-
-    const pcmRing = readPcmRingCounters();
-    postToHost({
-        type: 'stats',
-        fps: lastFps,
-        fboFormat: engine._dual_fbo_get_format ? engine._dual_fbo_get_format() : -1,
-        qualityTier: engine._get_quality_tier ? engine._get_quality_tier() : -1,
-        renderScale,
-        renderPathOverrides: engine._get_render_path_overrides ? engine._get_render_path_overrides() : -1,
-        ...(pcmRing ? { pcmRing } : {}),
-    });
-}
-
-/**
- * Writes a preset into the module's VFS and acts on it.
- *
- * The write and the call belong together: a load against a path that was never
- * written is a preset-parser error with no useful message, so a failure on
- * either half is reported the same way.
- */
-function handlePreset(module: WorkerModule, msg: RenderWorkerPresetMessage): void {
-    const fs = module.FS;
-    if (!fs) {
-        postToHost({ type: 'error', message: 'preset write failed: module has no FS' });
-        return;
-    }
-    try {
-        // A bundle that preloads no presets has no /presets to write into, and
-        // the failure is a bare ErrnoError 44 that says nothing useful.
-        const dir = msg.vfsPath.slice(0, msg.vfsPath.lastIndexOf('/'));
-        if (dir && fs.mkdirTree) fs.mkdirTree(dir);
-    } catch (_) {
-        // Already there, or the FS has no mkdirTree; the write below reports it.
-    }
-    try {
-        fs.writeFile(msg.vfsPath, msg.bytes);
-    } catch (error) {
-        postToHost({ type: 'error', message: `preset write failed for ${msg.vfsPath}: ${String(error)}` });
-        return;
-    }
-
-    const symbol =
-        msg.mode === 'add'
-            ? 'add_preset_file'
-            : msg.mode === 'load-hard'
-              ? 'load_preset_file_hard'
-              : 'load_preset_file';
-    try {
-        module.ccall(symbol, null, ['string'], [msg.vfsPath]);
-    } catch (error) {
-        postToHost({ type: 'error', message: `${symbol} failed for ${msg.vfsPath}: ${String(error)}` });
-    }
-}
-
-/** @param module Passed in so the caller's readiness check narrows here too. */
-function handleCcall(module: WorkerModule, msg: RenderWorkerCcallMessage): void {
-    let result: unknown;
-    try {
-        // The message's own arrays, not copies: ccall only reads them (the
-        // readonly in the protocol type is the sender's promise, not the glue's).
-        const argTypes = (msg.argTypes || []) as string[];
-        const args = (msg.args || []) as unknown[];
-        result = module.ccall(msg.name, msg.returnType || null, argTypes, args);
-    } catch (error) {
-        const message = `ccall ${msg.name} failed: ${String(error)}`;
-        // A call with a requestId has a promise waiting on the host; settle it.
-        // Fire-and-forget calls have nobody to answer, so they stay an error.
-        if (msg.requestId !== undefined) {
-            postToHost({ type: 'ccall-rejected', requestId: msg.requestId, message });
-        } else {
-            postToHost({ type: 'error', message });
-        }
-        return;
-    }
-    if (msg.requestId !== undefined) {
-        postToHost({ type: 'ccall-result', requestId: msg.requestId, result });
-    }
 }
 
 /**
@@ -706,7 +626,7 @@ async function init(msg: RenderWorkerInitMessage): Promise<boolean> {
     publishPcmRing();
 
     stopStats();
-    statsInterval = setInterval(postStats, 500);
+    statsInterval = self.setInterval(postStats, 500);
 
     postToHost({ type: 'ready', host: engineHost, ...contextSnapshotField() });
     return true;

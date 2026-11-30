@@ -33,7 +33,7 @@ import type {
 } from './generated/projectm-wasm-api.js';
 import { CONTEXT_LIMITS } from './projectm-context-config.js';
 import { captureFrameFromModule } from './projectm-frame-capture.js';
-import { createLiveTextureWriter, createLiveTextures, pixelsOf, sourceSize } from './projectm-live-texture.js';
+import { createLiveTextureWriter, createLiveTextures } from './projectm-live-texture.js';
 import { claimGlobal } from './projectm-globals.js';
 import { feedPcm } from './projectm-pcm-ring.js';
 import {
@@ -42,7 +42,8 @@ import {
     setupRenderWorker,
 } from './projectm-render-worker-host.js';
 import { subscribeWasmCallback } from './projectm-wasm-callbacks.js';
-import type { ProjectMLiveTextureSource } from '@projectm/types/context';
+import { createWorkerLiveTextures, defaultCreateImageBitmap } from './projectm-render-worker-textures.js';
+import type { CreateImageBitmapFn } from './projectm-render-worker-textures.js';
 import type {
     FlashLimitSettings,
     RenderPathOverrides,
@@ -54,7 +55,7 @@ import type {
 import type { RenderTransport } from '@projectm/types/transport';
 
 /** How live-texture frames become transferable bitmaps (the page's createImageBitmap). */
-export type CreateImageBitmapFn = (source: ImageBitmapSource, options?: ImageBitmapOptions) => Promise<ImageBitmap>;
+export type { CreateImageBitmapFn } from './projectm-render-worker-textures.js';
 
 /** What the main-thread transport needs of the module beyond the generated surface. */
 type TransportModule = ProjectMModule & {
@@ -285,43 +286,6 @@ export function createModuleTransport(
     };
 }
 
-/** The page's createImageBitmap(), or null where there is none (Node). */
-function defaultCreateImageBitmap(): CreateImageBitmapFn | null {
-    return typeof globalThis.createImageBitmap === 'function'
-        ? (globalThis.createImageBitmap.bind(globalThis) as CreateImageBitmapFn)
-        : null;
-}
-
-/**
- * An ImageBitmap of `source` at `size`. Pixels of the right size never get
- * here; anything else (a <video>, a canvas, an image) is resized by the
- * browser. A browser that rejects the resize options gets the frame at its own
- * size, and the worker scales it while drawing.
- */
-async function scaledBitmap(
-    create: CreateImageBitmapFn,
-    source: ProjectMLiveTextureSource,
-    size: { width: number; height: number }
-): Promise<ImageBitmap> {
-    // Plain `{ width, height, data }` pixels of another size: an ImageData is
-    // something createImageBitmap() takes (a copy, since it takes no shared view).
-    const data = (source as { data?: unknown }).data;
-    const natural = sourceSize(source);
-    const isImageData = typeof ImageData === 'function' && source instanceof ImageData;
-    const bitmapSource =
-        !isImageData && (data instanceof Uint8Array || data instanceof Uint8ClampedArray) && natural
-            ? new ImageData(new Uint8ClampedArray(data), natural.width, natural.height)
-            : (source as ImageBitmapSource);
-    try {
-        return await create(bitmapSource, { resizeWidth: size.width, resizeHeight: size.height, resizeQuality: 'low' });
-    } catch (error) {
-        if (!(error instanceof TypeError)) {
-            throw error;
-        }
-        return create(bitmapSource);
-    }
-}
-
 export interface WorkerTransportOptions {
     /**
      * Symbols the worker's bundle exports (the build manifest's `api`, no
@@ -347,35 +311,7 @@ export function createWorkerTransport(
     }
     const exported = exports ? new Set(exports) : null;
 
-    const ccallNumber = async (symbol: string, argTypes: Array<'number' | 'string'>, args: unknown[]) =>
-        Number(await handle.ccall(symbol, 'number', argTypes, args));
-
-    // Live textures: the frame is scaled to the slot's size here
-    // (createImageBitmap's resize runs off the main thread in browsers) and
-    // the bitmap is transferred; html/worker/live-texture.js writes it into
-    // the slot's staging buffer on the worker's heap.
-    const liveTextures = createLiveTextures({
-        registerSlot: async (name, width, height) =>
-            !!(await ccallNumber('texture_slot_register', ['string', 'number', 'number'], [name, width, height])),
-        unregisterSlot: async (name) => !!(await ccallNumber('texture_slot_unregister', ['string'], [name])),
-        async writeFrame(name, size, source) {
-            const pixels = pixelsOf(source, size);
-            if (pixels) {
-                // A copy: the caller keeps its buffer, and the copy is transferred.
-                const copy = new Uint8Array(pixels);
-                handle.postTextureFrame(name, size.width, size.height, { pixels: copy.buffer });
-                return true;
-            }
-            if (!createImageBitmap) {
-                throw new Error(
-                    'updateTexture(): this browser has no createImageBitmap() to hand frames to the render worker'
-                );
-            }
-            const bitmap = await scaledBitmap(createImageBitmap, source, size);
-            handle.postTextureFrame(name, size.width, size.height, { bitmap });
-            return true;
-        },
-    });
+    const liveTextures = createWorkerLiveTextures(handle, createImageBitmap);
 
     return {
         topology: 'worker',

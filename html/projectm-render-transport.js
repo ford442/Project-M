@@ -4,7 +4,7 @@ import { DEFAULT_HOST, WASM_API_SIGNATURES, bindModuleToHost } from './generated
 import * as wasmApi from './generated/projectm-wasm-api.js';
 import { CONTEXT_LIMITS } from './projectm-context-config.js';
 import { captureFrameFromModule } from './projectm-frame-capture.js';
-import { createLiveTextureWriter, createLiveTextures, pixelsOf, sourceSize } from './projectm-live-texture.js';
+import { createLiveTextureWriter, createLiveTextures } from './projectm-live-texture.js';
 import { claimGlobal } from './projectm-globals.js';
 import { feedPcm } from './projectm-pcm-ring.js';
 import {
@@ -13,6 +13,7 @@ import {
     setupRenderWorker,
 } from './projectm-render-worker-host.js';
 import { subscribeWasmCallback } from './projectm-wasm-callbacks.js';
+import { createWorkerLiveTextures, defaultCreateImageBitmap } from './projectm-render-worker-textures.js';
 function signatureFor(name) {
     if (!Object.prototype.hasOwnProperty.call(WASM_API_SIGNATURES, name)) {
         throw new Error(`Unknown projectM API call: ${name}`);
@@ -147,53 +148,12 @@ export function createModuleTransport(module, { host = DEFAULT_HOST } = {}) {
         },
     };
 }
-function defaultCreateImageBitmap() {
-    return typeof globalThis.createImageBitmap === 'function' ? globalThis.createImageBitmap.bind(globalThis) : null;
-}
-async function scaledBitmap(create, source, size) {
-    const data = source.data;
-    const natural = sourceSize(source);
-    const isImageData = typeof ImageData === 'function' && source instanceof ImageData;
-    const bitmapSource =
-        !isImageData && (data instanceof Uint8Array || data instanceof Uint8ClampedArray) && natural
-            ? new ImageData(new Uint8ClampedArray(data), natural.width, natural.height)
-            : source;
-    try {
-        return await create(bitmapSource, { resizeWidth: size.width, resizeHeight: size.height, resizeQuality: 'low' });
-    } catch (error) {
-        if (!(error instanceof TypeError)) {
-            throw error;
-        }
-        return create(bitmapSource);
-    }
-}
 export function createWorkerTransport(handle, { exports = null, createImageBitmap = defaultCreateImageBitmap() } = {}) {
     if (!handle) {
         throw new Error('createWorkerTransport requires a render worker handle');
     }
     const exported = exports ? new Set(exports) : null;
-    const ccallNumber = async (symbol, argTypes, args) => Number(await handle.ccall(symbol, 'number', argTypes, args));
-    const liveTextures = createLiveTextures({
-        registerSlot: async (name, width, height) =>
-            !!(await ccallNumber('texture_slot_register', ['string', 'number', 'number'], [name, width, height])),
-        unregisterSlot: async (name) => !!(await ccallNumber('texture_slot_unregister', ['string'], [name])),
-        async writeFrame(name, size, source) {
-            const pixels = pixelsOf(source, size);
-            if (pixels) {
-                const copy = new Uint8Array(pixels);
-                handle.postTextureFrame(name, size.width, size.height, { pixels: copy.buffer });
-                return true;
-            }
-            if (!createImageBitmap) {
-                throw new Error(
-                    'updateTexture(): this browser has no createImageBitmap() to hand frames to the render worker'
-                );
-            }
-            const bitmap = await scaledBitmap(createImageBitmap, source, size);
-            handle.postTextureFrame(name, size.width, size.height, { bitmap });
-            return true;
-        },
-    });
+    const liveTextures = createWorkerLiveTextures(handle, createImageBitmap);
     return {
         topology: 'worker',
         module: null,

@@ -74,11 +74,11 @@ auto PresetFileParser::Read(std::istream& presetStream) -> bool
     return !m_presetValues.empty();
 }
 
-auto PresetFileParser::GetCode(const std::string& keyPrefix) const -> std::string
+auto PresetFileParser::GetCodeLines(const std::string& keyPrefix) const -> std::vector<std::string>
 {
     auto lowerKey = ToLower(keyPrefix);
 
-    std::stringstream code;                       //!< The parsed code
+    std::vector<std::string> lines;
     std::string key(lowerKey.length() + 5, '\0'); //!< Allocate a string that can hold up to 5 digits.
 
     key.replace(0, lowerKey.length(), lowerKey);
@@ -86,24 +86,173 @@ auto PresetFileParser::GetCode(const std::string& keyPrefix) const -> std::strin
     for (int index{1}; index <= 99999; ++index)
     {
         key.replace(lowerKey.length(), 5, std::to_string(index));
-        if (m_presetValues.find(key) == m_presetValues.end())
+        auto it = m_presetValues.find(key);
+        if (it == m_presetValues.end())
         {
             break;
         }
+        lines.push_back(it->second);
+    }
 
-        auto line = m_presetValues.at(key);
+    return lines;
+}
 
+auto PresetFileParser::GetCode(const std::string& keyPrefix) const -> std::string
+{
+    std::string code;
+    for (auto line : GetCodeLines(keyPrefix))
+    {
         // Remove backtick char in shader code
         if (!line.empty() && line.at(0) == '`')
         {
             line.erase(0, 1);
         }
-        code << line << std::endl;
+        code.append(line).push_back('\n');
     }
 
-    auto codeStr = code.str();
+    return code;
+}
 
-    return codeStr;
+auto PresetFileParser::GetEquationCode(const std::string& keyPrefix) const -> std::string
+{
+    auto lines = GetCodeLines(keyPrefix);
+    for (auto& line : lines)
+    {
+        // Same as GetCode(): a leading backtick is dropped (some presets put one on equation lines too).
+        if (!line.empty() && line.at(0) == '`')
+        {
+            line.erase(0, 1);
+        }
+    }
+    return JoinEquationLines(lines);
+}
+
+namespace {
+
+/**
+ * @brief Scans one equation line for comments, carrying an open block comment across lines.
+ * @param line The line.
+ * @param inBlockComment In: a block comment is open at the line start. Out: one is open at its end.
+ * @param firstCode Out: index of the first code character, or npos.
+ * @param lastCode Out: index of the last code character, or npos.
+ * @param depth In/out: open '(' and '[' count, carried across lines.
+ */
+void ScanEquationLine(const std::string& line, bool& inBlockComment, size_t& firstCode, size_t& lastCode, int& depth)
+{
+    firstCode = std::string::npos;
+    lastCode = std::string::npos;
+    for (size_t i = 0; i < line.size(); ++i)
+    {
+        char const chr = line[i];
+        char const next = i + 1 < line.size() ? line[i + 1] : '\0';
+        if (inBlockComment)
+        {
+            if (chr == '*' && next == '/')
+            {
+                inBlockComment = false;
+                ++i;
+            }
+            continue;
+        }
+        if ((chr == '/' && next == '/') || (chr == '\\' && next == '\\'))
+        {
+            break;
+        }
+        if (chr == '/' && next == '*')
+        {
+            inBlockComment = true;
+            ++i;
+            continue;
+        }
+        if (chr == ' ' || chr == '\t' || chr == '\r')
+        {
+            continue;
+        }
+        if (chr == '(' || chr == '[')
+        {
+            ++depth;
+        }
+        else if ((chr == ')' || chr == ']') && depth > 0)
+        {
+            --depth;
+        }
+        if (firstCode == std::string::npos)
+        {
+            firstCode = i;
+        }
+        lastCode = i;
+    }
+}
+
+/// A line ending in one of these continues on the next line (an unfinished expression).
+auto EndsExpressionOpen(char chr) -> bool
+{
+    static const std::string open = ";(,+-*/%=&|^<>!?:{[";
+    return open.find(chr) != std::string::npos;
+}
+
+/// A line starting with one of these continues the previous one. '-' and '!' are left out: they start statements too.
+auto StartsContinuation(char chr) -> bool
+{
+    static const std::string cont = ")]},+*/%=&|^<>?:;";
+    return cont.find(chr) != std::string::npos;
+}
+
+} // namespace
+
+auto PresetFileParser::JoinEquationLines(const std::vector<std::string>& lines) -> std::string
+{
+    struct LineInfo {
+        size_t firstCode;
+        size_t lastCode;
+        int depthAtEnd;
+    };
+
+    std::vector<LineInfo> info(lines.size());
+    bool inBlockComment{false};
+    int depth{0};
+    for (size_t i = 0; i < lines.size(); ++i)
+    {
+        ScanEquationLine(lines[i], inBlockComment, info[i].firstCode, info[i].lastCode, depth);
+        info[i].depthAtEnd = depth;
+    }
+
+    std::string code;
+    for (size_t i = 0; i < lines.size(); ++i)
+    {
+        const auto& line = lines[i];
+        auto const last = info[i].lastCode;
+        // Inside an open '(' or '[' the statement continues (e.g. an if() argument list over several lines).
+        bool separate = last != std::string::npos && info[i].depthAtEnd == 0 && !EndsExpressionOpen(line[last]);
+        if (separate)
+        {
+            // Only add a separator if a later line holds another statement.
+            separate = false;
+            for (size_t j = i + 1; j < lines.size(); ++j)
+            {
+                if (info[j].firstCode != std::string::npos)
+                {
+                    separate = !StartsContinuation(lines[j][info[j].firstCode]);
+                    break;
+                }
+            }
+        }
+
+        if (separate)
+        {
+            // Insert right after the last code character: every column before it is unchanged,
+            // and a trailing "// comment" cannot swallow the separator.
+            code.append(line, 0, last + 1).push_back(';');
+            code.append(line, last + 1, std::string::npos);
+        }
+        else
+        {
+            code.append(line);
+        }
+        code.push_back('\n');
+    }
+
+    return code;
 }
 
 auto PresetFileParser::GetInt(const std::string& key, int defaultValue) -> int

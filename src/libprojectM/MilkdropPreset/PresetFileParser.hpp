@@ -2,6 +2,7 @@
 
 #include <map>
 #include <string>
+#include <vector>
 
 namespace libprojectM {
 namespace MilkdropPreset {
@@ -49,6 +50,30 @@ public:
      * @return The code that was parsed from the given prefix. Empty if no code was found.
      */
     [[nodiscard]] auto GetCode(const std::string& keyPrefix) const -> std::string;
+
+    /**
+     * @brief Returns an equation code block (per_frame_, per_pixel_, wave/shape init/per_frame/per_point)
+     *        joined the way Milkdrop accepts it.
+     *
+     * Milkdrop treats the end of an equation line as a statement separator, so presets often leave out
+     * the ';'. projectm-eval requires one, so a ';' is inserted right after the last code character of a
+     * line when the line does not already end in one, does not end in an operator or open bracket, and
+     * the next line holding code does not start with a continuing operator. The line count and every
+     * column up to the insertion are unchanged, so compile errors still name the author's line and column.
+     *
+     * Shader code must use GetCode(): it is never touched.
+     *
+     * @param keyPrefix The key prefix for the code block to be returned.
+     * @return The joined code, one line per key. Empty if no code was found.
+     */
+    [[nodiscard]] auto GetEquationCode(const std::string& keyPrefix) const -> std::string;
+
+    /**
+     * @brief Joins equation lines, adding ';' where a newline separates two statements (see GetEquationCode()).
+     * @param lines The equation lines, without newlines.
+     * @return The joined code, each line followed by a newline.
+     */
+    [[nodiscard]] static auto JoinEquationLines(const std::vector<std::string>& lines) -> std::string;
 
     /**
      * @brief Returns the given key value as an integer.
@@ -120,6 +145,11 @@ public:
     auto ExperimentalDirectives() const -> const std::string&;
 
 protected:
+    /**
+     * @brief Returns the raw values of <prefix>1, <prefix>2, ... up to the first missing index.
+     */
+    [[nodiscard]] auto GetCodeLines(const std::string& keyPrefix) const -> std::vector<std::string>;
+
     /**
      * @brief Parses a single line and stores the result in the value map.
      *

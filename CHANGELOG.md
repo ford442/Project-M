@@ -35,6 +35,15 @@ whose registration commit comes after it on `main`: "in the tree when that bundl
 ## Unreleased (after 039, up to 2026-11-08; the next bundle is not cut)
 
 Engine and C API
+- **Equation lines no longer need a trailing `;`**: per-frame, per-pixel, wave, shape and sprite
+  equation lines are joined the way Milkdrop reads them, with a `;` inserted where a newline ends a
+  statement (not inside open brackets or before a continuing operator). Error line/column positions
+  are unchanged; code that already uses semicolons and all shader code are byte-identical. Output
+  changes only for presets that previously failed with `[PerFrameContext] Could not compile ...
+  unexpected VAR` and now draw: in `presets/custom/`, `milk013`, `milk014`,
+  `cinematic_pedal_steel_{horizon,rain,watershed}`, `orbital_rave_{aurora,neon,zephyr}`,
+  `redwood_dreams_{canopy,firefly,fog}` and `shader_swarm_{candy,galaxy,reactive}`. See
+  `docs/MILK_PRESET_GUIDE.md` "Code Assembly".
 - **Live input** (#348): live textures by name (`projectm_texture_slot_*`) and host values for per-frame
   variables (`projectm_eval_set/clear`), in both browser topologies, `?liveTex=1`. `docs/LIVE_INPUT.md`.
 - **Offline rendering** (#341): `projectm_render_offline_frame()` renders on a virtual clock, and the headless EGL

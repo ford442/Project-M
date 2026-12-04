@@ -33,3 +33,30 @@ multiline_comment_3=... ends here */b = 1.0;
 warp_1=`r=1.0;
 warp_2=`g=1.0;
 warp_3=`b=1.0;
+
+// Milkdrop equations: a newline separates statements, no ';' needed
+nosemi_1=r=1.0
+nosemi_2=g=1.0;
+nosemi_3=b=sin(time) // comment
+nosemi_4=
+nosemi_5=a=(1 +
+nosemi_6=2)
+nosemi_7=q1=3
+nosemi_8=+4
+nosemi_9=q2=5 /* open
+nosemi_10=still comment */ q3=6
+nosemi_11=x=7
+nosemi_12=y=if(x, 1 + 2
+nosemi_13=   - 3,
+nosemi_14=   4)
+
+// A syntax error on the third line
+nosemi_error_1=r=1.0
+nosemi_error_2=g=1.0
+nosemi_error_3=b=)1.0
+
+// Shader body without semicolons stays byte-identical
+warp_nosemi_1=`shader_body
+warp_nosemi_2=`{
+warp_nosemi_3=`  ret = 1
+warp_nosemi_4=`}

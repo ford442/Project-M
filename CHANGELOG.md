@@ -111,6 +111,22 @@ Engine and C API
   before the page has handled the loss is no longer activated on the lost context (that aborted the runtime
   with `std::terminate`); it stays queued until the context is back.
 
+Presets
+- **Weeks on Fire presets, production pass** (`presets/weeks/wof/`): `wof_laser_serpent`, `wof_burning_cabaret`,
+  `wof_hoa_morning_after` and `wof_night_basketball_court` are rewritten. The first drafts added light in the
+  warp shader every frame and washed out to flat yellow or white (mean 130-238 of 255 on the synthetic test
+  track). Now each has layered warp and composite shaders (bloom from two blur levels, a filmic shoulder, its own
+  colour grade, an aspect-correct vignette, grain), a documented q1-q12 bridge built on the `pm_*` musical-time
+  variables with a `bass_att` fallback, per-pixel mesh motion that stays on the GPU path, and custom waves and
+  shapes (serpents with glowing heads, embers and sequins, falling HOA memo sheets, laser fans and a ball that
+  lands on the beat). The composite draws a backdrop from the first frame, so a soft cut into one never blends
+  against black, and once running the picture holds a mean of about 15-75 (Laser Serpent darkest, HOA
+  brightest). New ctests cover the folder, which the flat corpus scans
+  never reached: `WeeksOnFire/PresetCompat*`, a `weeks/wof` corpus in `PresetCompatWgsl`, and
+  `PerPixelGpuRenderTest.WeeksOnFirePresetsRender` (GPU path, lit first frame, no saturation, reacts to a
+  tempo hint). `scripts/render_hash_corpus.sh` and `scripts/hazard_inventory.sh` include it by default.
+  `presets/weeks/wof/README.md`.
+
 Browser host and hosting
 - **Fix: an export bound to the wrong function.** The link minifies export names to one or two letters, and the
   song export was called `pl`, one of those names: the glue then bound a second export to `pl()`. In this tree's

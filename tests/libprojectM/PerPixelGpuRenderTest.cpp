@@ -943,3 +943,103 @@ TEST_F(PerPixelGpuRenderTest, RhythmShowcasePresetsFollowTheRhythm)
         EXPECT_GT(Compare(withoutHint, withHint).maxAbsolute, 16.0) << "does not react to the pm_* variables";
     }
 }
+
+/**
+ * @brief The Weeks on Fire presets (presets/weeks/wof/) run their per-pixel code on the GPU,
+ *        show a picture on their first frame, hold a mid level instead of saturating, and
+ *        follow the pm_* variables.
+ *
+ * The first frame matters for soft cuts: the transition blends the new preset's output from
+ * its first frame on, so a preset that needs its feedback to build up blends against black.
+ * These presets draw their backdrop in the composite shader for that reason. Saturation is the
+ * failure their first drafts had: light added in the warp shader every frame built up until
+ * the picture was flat yellow or white.
+ */
+TEST_F(PerPixelGpuRenderTest, WeeksOnFirePresetsRender)
+{
+    // A steady 55 Hz bass tone, the same in both runs: it has no onsets, so without the hint
+    // the tracker stays unsure and the presets fall back to bass_att, while with the hint the
+    // kick lands on the beat. They scale their beat pulse with the bass level, so the
+    // comparison needs some music playing (a silent render only shows the pulse's floor).
+    static constexpr int samplesPerFrame = 44100 / 60;
+    const FrameHook bassTone = [](projectm_handle instance, int frame) {
+        std::vector<float> samples(samplesPerFrame);
+        for (int i = 0; i < samplesPerFrame; i++)
+        {
+            const double t = static_cast<double>(frame * samplesPerFrame + i) / 44100.0;
+            samples[static_cast<std::size_t>(i)] = static_cast<float>(0.5 * std::sin(2.0 * 3.14159265358979 * 55.0 * t));
+        }
+        projectm_pcm_add_float(instance, samples.data(), samplesPerFrame, PROJECTM_MONO);
+    };
+    const FrameHook bassToneWithHint = [&bassTone](projectm_handle instance, int frame) {
+        if (frame == 0)
+        {
+            projectm_set_rhythm_hint(instance, 128.0f);
+        }
+        bassTone(instance, frame);
+    };
+    // At 128 BPM a beat lasts 28.1 frames: frame 29 is just after the second one.
+    constexpr int onBeatFrames = 29;
+
+    // Colour channels only: alpha is opaque and would count as lit everywhere.
+    const auto colorStats = [](const std::vector<unsigned char>& pixels, double& mean, double& litShare, double& saturatedShare) {
+        double sum = 0.0;
+        std::size_t lit = 0;
+        std::size_t saturated = 0;
+        std::size_t channels = 0;
+        for (std::size_t i = 0; i < pixels.size(); i++)
+        {
+            if (i % 4 == 3)
+            {
+                continue;
+            }
+            sum += pixels[i];
+            lit += pixels[i] > 16 ? 1 : 0;
+            saturated += pixels[i] >= 250 ? 1 : 0;
+            channels++;
+        }
+        mean = channels > 0 ? sum / static_cast<double>(channels) : 0.0;
+        litShare = channels > 0 ? static_cast<double>(lit) / static_cast<double>(channels) : 0.0;
+        saturatedShare = channels > 0 ? static_cast<double>(saturated) / static_cast<double>(channels) : 0.0;
+    };
+
+    for (const char* name : {"wof_burning_cabaret.milk", "wof_hoa_morning_after.milk",
+                             "wof_laser_serpent.milk", "wof_night_basketball_court.milk"})
+    {
+        SCOPED_TRACE(name);
+        const auto path = std::string(PROJECTM_WEEKS_PRESETS_DIR) + "/wof/" + name;
+        ASSERT_TRUE(std::filesystem::exists(path)) << path;
+
+        std::string reason;
+        bool cpuSlice = false;
+        EXPECT_TRUE(Lowers(path, reason, cpuSlice)) << "per-pixel code stays on the CPU: " << reason;
+
+        std::string error;
+        double mean = 0.0;
+        double litShare = 0.0;
+        double saturatedShare = 0.0;
+
+        const auto firstFrame = RenderPreset(path, false, 1, error);
+        ASSERT_FALSE(firstFrame.empty()) << error;
+        colorStats(firstFrame, mean, litShare, saturatedShare);
+        EXPECT_GT(litShare, 0.05) << "the first frame is (nearly) black; a soft cut into it would blend against black";
+
+        const auto withoutHint = RenderPreset(path, false, kLongFrames, error);
+        ASSERT_FALSE(withoutHint.empty()) << error;
+        colorStats(withoutHint, mean, litShare, saturatedShare);
+        std::cout << "[  RENDER  ] " << name << ": " << kLongFrames << " frames mean " << mean << ", lit "
+                  << litShare * 100.0 << "%, saturated " << saturatedShare * 100.0 << "%\n";
+        EXPECT_GT(mean, 6.0) << "renders (nearly) black";
+        EXPECT_LT(mean, 160.0) << "renders washed out";
+        EXPECT_LT(saturatedShare, 0.05) << "too much of the picture is clipped";
+
+        const auto music = RenderPreset(path, false, onBeatFrames, error, bassTone);
+        ASSERT_FALSE(music.empty()) << error;
+        const auto musicWithHint = RenderPreset(path, false, onBeatFrames, error, bassToneWithHint);
+        ASSERT_FALSE(musicWithHint.empty()) << error;
+        const auto difference = Compare(music, musicWithHint);
+        std::cout << "[  RENDER  ] " << name << ": tempo hint changes the frame by up to " << difference.maxAbsolute
+                  << ", mean " << difference.meanAbsolute << "\n";
+        EXPECT_GT(difference.maxAbsolute, 16.0) << "does not react to the pm_* variables";
+    }
+}

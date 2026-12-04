@@ -9,7 +9,7 @@
 # output is the WebGPU risk list before any WGSL exists.
 #
 # usage: scripts/hazard_inventory.sh <projectm-render> <out-dir> [preset-dir...]
-#   default preset dirs: presets/tests presets/custom presets/weeks
+#   default preset dirs: presets/tests presets/custom presets/weeks presets/weeks/wof
 # env:   HAZARD_DURATION (seconds per preset, default 2), HAZARD_SIZE (default 320x180),
 #        HAZARD_AUDIO (optional FLAC/WAV/MP3; default tests/tools/data/beat-10s.flac if present)
 #        HAZARD_FAIL_ON_HAZARD=1 exits 1 when any preset reports a hazard.
@@ -27,7 +27,7 @@ shift 2
 root=$(cd "$(dirname "$0")/.." && pwd)
 dirs=("$@")
 if [[ ${#dirs[@]} -eq 0 ]]; then
-    dirs=("$root/presets/tests" "$root/presets/custom" "$root/presets/weeks")
+    dirs=("$root/presets/tests" "$root/presets/custom" "$root/presets/weeks" "$root/presets/weeks/wof")
 fi
 [[ -x $render ]] || { echo "hazard_inventory: not executable: $render" >&2; exit 2; }
 

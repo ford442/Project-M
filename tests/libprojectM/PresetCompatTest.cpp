@@ -40,6 +40,9 @@ namespace ShaderTranspiler = libprojectM::MilkdropPreset::ShaderTranspiler;
 
 static constexpr auto presetTestsDir{PROJECTM_PRESET_TESTS_DIR};
 static constexpr auto customMilkFixedDir{PROJECTM_CUSTOM_MILK_FIXED_DIR};
+// The Weeks on Fire presets: a subfolder of presets/weeks/ (which the corpus scans do not
+// descend into), checked by default because every one of them is expected to pass.
+static constexpr auto weeksOnFireDir{PROJECTM_WEEKS_PRESETS_DIR "/wof"};
 static constexpr auto presetCompatTestDataPath{PROJECTM_TEST_DATA_DIR "/PresetCompat/"};
 static constexpr auto presetPrepareTestDataDir{PROJECTM_TEST_DATA_DIR "/PresetPrepare"};
 
@@ -686,6 +689,10 @@ INSTANTIATE_TEST_SUITE_P(CustomMilkFixed, PresetCompat,
                                                   : std::vector<std::string>{}),
                          PresetFileTestName);
 
+INSTANTIATE_TEST_SUITE_P(WeeksOnFire, PresetCompat,
+                         ::testing::ValuesIn(CollectPresetFiles(weeksOnFireDir)),
+                         PresetFileTestName);
+
 // Allows ad-hoc runs against an arbitrary preset directory, e.g. presets/weeks/, via
 // `PROJECTM_PRESET_COMPAT_DIR=<path> ctest -R PresetCompat`. Empty/missing by default.
 INSTANTIATE_TEST_SUITE_P(ExtraPresetDir, PresetCompat,
@@ -704,6 +711,10 @@ INSTANTIATE_TEST_SUITE_P(CustomMilkFixed, PresetCompatPrepared,
                          ::testing::ValuesIn(std::getenv("PROJECTM_TEST_CUSTOM_MILK_FIXED")
                                                  ? CollectPresetFiles(customMilkFixedDir)
                                                  : std::vector<std::string>{}),
+                         PresetFileTestName);
+
+INSTANTIATE_TEST_SUITE_P(WeeksOnFire, PresetCompatPrepared,
+                         ::testing::ValuesIn(CollectPresetFiles(weeksOnFireDir)),
                          PresetFileTestName);
 
 INSTANTIATE_TEST_SUITE_P(ExtraPresetDir, PresetCompatPrepared,
@@ -1210,6 +1221,7 @@ TEST(PresetCompatWgsl, CorporaTranspileExceptTheLedger)
         {"tests", presetTestsDir},
         {"custom", customMilkFixedDir},
         {"weeks", PROJECTM_WEEKS_PRESETS_DIR},
+        {"weeks/wof", weeksOnFireDir},
     };
 
     const char* outDirValue = std::getenv("PROJECTM_WGSL_OUT_DIR");

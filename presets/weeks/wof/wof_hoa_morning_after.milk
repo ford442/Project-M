@@ -1,96 +1,192 @@
+// Weeks on Fire | episode 4 | HOA Morning After
+// tags: weeks-on-fire, hoa, memo, smoke, dawn, embers, pm-rhythm, medium
+// tier: medium
+// reactivity: medium
+// author: weeks-on-fire-2026-12
+// version: 2
+// project: weeks-on-fire
+// music: deadpan indie / lo-fi / slow-burn post-rock
+// Look: the morning after the fire. HOA notices (shape 0, seven memo sheets) drift and
+// tumble across ruled legal-pad paper while the warp smears what they leave behind into
+// cold blue-grey smoke that creeps upward. The paper edges smoulder: the composite finds
+// edges (main minus blur1) and lights them orange on the kick. A compliance chart
+// (custom wave 0, the spectrum) runs along the bottom margin. Pale dawn from the
+// upper right, lifted desaturated blacks, cold bloom, vignette and paper grain.
+// Q bridge: q1 kick envelope (pm_beat_phase, bass_att while the tempo is unsure), q2 mid
+// energy, q3 treble/hi-hat sparkle, q4 music clock, q5 warp decay, q6 bar phase, q7 wave y
+// extent (1/aspecty), q8 section look (pm_section % 3), q9 smoothed loudness, q10 wind.
+// Transition-friendly: the ruled paper is drawn from frame 1, so a soft cut into this
+// preset never blends against black.
 MILKDROP_PRESET_VERSION=201
 PSVERSION=3
 PSVERSION_WARP=3
 PSVERSION_COMP=3
 [preset00]
+presetname=WoF - HOA Morning After
 fRating=4.500000
-fGammaAdj=1.050
-fDecay=0.960
-fVideoEchoZoom=1.050
-fVideoEchoAlpha=0.100
+fGammaAdj=1.000
+fDecay=0.975
+fVideoEchoZoom=1.000
+fVideoEchoAlpha=0.000
 nVideoEchoOrientation=0
-nWaveMode=1
-bAdditiveWaves=0
-bWaveDots=1
+nWaveMode=0
+bAdditiveWaves=1
+bWaveDots=0
 bWaveThick=0
 bModWaveAlphaByVolume=0
 bMaximizeWaveColor=0
-bTexWrap=1
+bTexWrap=0
 bDarkenCenter=0
 bRedBlueStereo=0
 bBrighten=0
 bDarken=0
 bSolarize=0
 bInvert=0
-fWaveAlpha=0.400
+fWaveAlpha=0.000
 fWaveScale=1.000
-fWaveSmoothing=0.400
+fWaveSmoothing=0.750
 fWaveParam=0.000
-fModWaveAlphaStart=0.300
-fModWaveAlphaEnd=0.700
-fWarpAnimSpeed=0.500
-fWarpScale=0.800
-fZoomExponent=1.0
-fShader=0.0
+fModWaveAlphaStart=0.750
+fModWaveAlphaEnd=0.950
+fWarpAnimSpeed=1.000
+fWarpScale=1.000
+fZoomExponent=1.000
+fShader=0.000
 zoom=1.000
 rot=0.000
 cx=0.500
 cy=0.500
 dx=0.000
 dy=0.000
-warp=0.600
+warp=0.000
 sx=1.000
 sy=1.000
 wave_r=0.700
-wave_g=0.600
-wave_b=0.900
+wave_g=0.800
+wave_b=1.000
 wave_x=0.500
 wave_y=0.500
-ob_size=0.015
-ob_r=0.400
-ob_g=0.300
-ob_b=0.800
-ob_a=0.200
-ib_size=0.008
-ib_r=0.300
-ib_g=0.400
-ib_b=1.000
-ib_a=0.300
-mv_x=48.0
-mv_y=36.0
-mv_dx=0.0
-mv_dy=0.0
-mv_l=0.9
-mv_r=0.5
-mv_g=0.6
-mv_b=1.0
-mv_a=0.3
-per_frame_1=vol = mid * 0.6 + treb * 0.3;
-per_frame_2=q1 = time * 0.25;
-per_frame_3=q2 = abs(sin(time * 0.8));
-per_frame_4=q3 = bass * 0.4;
-per_frame_5=rot = sin(time * 0.1) * 0.003;
-per_frame_6=zoom = 1.0 + q3 * 0.01;
-per_frame_7=warp = 0.5 + q2 * 0.4;
-per_frame_8=dx = sin(time * 0.3) * 0.001;
-per_frame_9=wave_r = 0.5 + sin(time * 0.4) * 0.2;
-per_frame_10=wave_g = 0.4 + q2 * 0.3;
-per_frame_11=wave_b = 0.8 + cos(time * 0.5) * 0.2;
-warp_1=`shader_body {
-warp_2=`  float2 grid = floor(uv * 12.0) / 12.0;
-warp_3=`  float2 local = frac(uv * 12.0);
-warp_4=`  float memo = step(0.1, local.x) * step(local.x, 0.9) * step(0.1, local.y) * step(local.y, 0.9);
-warp_5=`  float2 uv_shift = uv + float2(sin(grid.y * 3.0 + q1) * 0.01 * q3, cos(grid.x * 2.0 + q1 * 0.7) * 0.01);
-warp_6=`  float3 col = tex2D(sampler_main, uv_shift).xyz;
-warp_7=`  col = lerp(col, float3(0.2, 0.3, 0.5), memo * 0.15);
-warp_8=`  float fire_edge = pow(abs(sin(uv.y * 20.0 + q1 * 4.0)), 6.0) * q2 * 0.3;
-warp_9=`  col += float3(1.0, 0.4, 0.1) * fire_edge;
-warp_10=`  col *= 0.98;
-warp_11=`  ret = col;
-warp_12=`}
-comp_1=`shader_body {
-comp_2=`  float3 col = tex2D(sampler_main, uv).xyz;
-comp_3=`  float paper = 0.95 + sin(uv.x * 50.0) * 0.02;
-comp_4=`  col *= paper;
-comp_5=`  ret = col * (1.0 + vol * 0.15);
-comp_6=`}
+ob_size=0.000
+ob_r=0.000
+ob_g=0.000
+ob_b=0.000
+ob_a=0.000
+ib_size=0.000
+ib_r=0.000
+ib_g=0.000
+ib_b=0.000
+ib_a=0.000
+nMotionVectorsX=12.000
+nMotionVectorsY=9.000
+mv_dx=0.000
+mv_dy=0.000
+mv_l=0.000
+mv_r=0.000
+mv_g=0.000
+mv_b=0.000
+mv_a=0.000
+b1n=0.000
+b1x=1.000
+b2n=0.000
+b2x=1.000
+b3n=0.000
+b3x=1.000
+wavecode_0_enabled=1
+wavecode_0_samples=96
+wavecode_0_sep=0
+wavecode_0_bSpectrum=1
+wavecode_0_bUseDots=0
+wavecode_0_bDrawThick=0
+wavecode_0_bAdditive=1
+wavecode_0_scaling=1.000
+wavecode_0_smoothing=0.600
+wavecode_0_r=0.600
+wavecode_0_g=0.780
+wavecode_0_b=1.000
+wavecode_0_a=0.600
+wave_0_per_frame1=t2=q7; t3=q1;
+wave_0_per_point1=v=min(abs(value1),1.5); x=0.12+0.82*sample; y=0.5+(-0.4+v*0.3)*t2;
+wave_0_per_point2=hot=min(v*t3,1); r=0.55+0.45*hot; g=0.72-0.25*hot; b=1.0-0.75*hot; a=0.3+0.3*min(v,1);
+shapecode_0_enabled=1
+shapecode_0_sides=4
+shapecode_0_additive=0
+shapecode_0_thickOutline=1
+shapecode_0_textured=0
+shapecode_0_num_inst=7
+shapecode_0_x=0.500
+shapecode_0_y=0.500
+shapecode_0_rad=0.070
+shapecode_0_ang=0.000
+shapecode_0_r=0.930
+shapecode_0_g=0.920
+shapecode_0_b=0.840
+shapecode_0_a=0.300
+shapecode_0_r2=0.780
+shapecode_0_g2=0.820
+shapecode_0_b2=0.900
+shapecode_0_a2=0.200
+shapecode_0_border_r=0.550
+shapecode_0_border_g=0.700
+shapecode_0_border_b=1.000
+shapecode_0_border_a=0.350
+shape_0_per_frame1=s=instance*0.618+0.11; v=0.6+0.5*s;
+shape_0_per_frame2=fx=s+q4*0.016*v+q10*0.05; fx=fx-int(fx);
+shape_0_per_frame3=fy=instance*0.377+0.2+q4*0.007*v; fy=fy-int(fy);
+shape_0_per_frame4=x=-0.08+1.16*fx; y=1.05-1.1*fy+0.02*sin(q4*1.3+instance*2.0);
+shape_0_per_frame5=ang=0.25*sin(q4*0.6+instance*1.7)+0.08*q2*sin(time*3+instance); rad=0.085+0.035*s;
+shape_0_per_frame6=burn=min(0.35+0.65*q1,1); border_r=0.55+0.45*burn; border_g=0.7-0.3*burn; border_b=1.0-0.85*burn; border_a=0.35+0.4*q1;
+per_frame_init_1=mt=0; lt=0; e=0.5; sk=0;
+per_frame_1=dt=min(max(time-lt,0),0.1); lt=time; conf=pm_rhythm_conf;
+per_frame_2=beatk=pow(1-pm_beat_phase,4)*(0.35+0.55*min(bass_att,1.2));
+per_frame_3=fallk=min(max(bass_att-0.8,0)*1.5,1);
+per_frame_4=k=conf*beatk+(1-conf)*fallk; sk=max(k,sk*0.9);
+per_frame_5=e=e+(min(vol_att,2.5)*0.5-e)*min(dt*1.5,1);
+per_frame_6=mt=mt+dt*(0.3+0.6*e);
+per_frame_7=fb=time*0.125-int(time*0.125);
+per_frame_8=q1=min(sk,1.2); q2=min(mid_att,2)*0.5;
+per_frame_9=q3=min(min(max(treb_att-0.6,0),1.5)*0.7+0.6*pm_onset_hi*conf,1.5);
+per_frame_10=q4=mt; q6=conf*pm_bar_phase+(1-conf)*fb; q7=1/aspecty; q8=pm_section%3; q9=e;
+per_frame_11=q10=sin(mt*0.07);
+per_frame_12=decay=0.955+0.015*min(e,1); q5=decay;
+per_frame_13=zoom=1.0; rot=0.0008*sin(mt*0.09);
+per_pixel_1=dx=dx+0.0009*sin(y*14+q4*0.8)*(0.3+q2);
+per_pixel_2=dy=dy+0.0004*sin(x*9-q4*0.6);
+warp_1=`shader_body
+warp_2=`{
+warp_3=`    float2 n = tex2D(sampler_noise_hq, uv * 0.6 + float2(q4 * 0.01, q4 * 0.02)).xy - 0.5;
+warp_4=`    float2 cell = floor(uv * float2(10.0, 6.0));
+warp_5=`    float2 cn = tex2D(sampler_noise_mq, cell * 0.071 + float2(q4 * 0.003, 0.0)).xy - 0.5;
+warp_6=`    float2 suv = uv + n * 0.0045 + cn * 0.0012 * (0.3 + q2) + float2(-0.0003 * q10, 0.0011);
+warp_7=`    float3 c = tex2D(sampler_main, suv).xyz;
+warp_8=`    float l = lum(c);
+warp_9=`    c = lerp(c, float3(l, l, l) * float3(0.86, 0.93, 1.08), 0.02);
+warp_10=`    ret = max(c * q5 - 0.0015, 0.0);
+warp_11=`}
+comp_1=`shader_body
+comp_2=`{
+comp_3=`    float2 p = (uv - 0.5) * aspect.xy;
+comp_4=`    float3 col = tex2D(sampler_main, uv).xyz;
+comp_5=`    float3 b1 = GetBlur1(uv);
+comp_6=`    float3 b2 = GetBlur2(uv);
+comp_7=`    float edge = saturate(lum(abs(col - b1)) * 6.0);
+comp_8=`    float ember = tex2D(sampler_noise_hq, uv * 0.8 + float2(0.0, -q4 * 0.05)).x;
+comp_9=`    col += float3(1.0, 0.45, 0.12) * edge * (0.45 + 0.8 * q1) * (0.4 + ember);
+comp_10=`    col += b2 * float3(0.5, 0.62, 0.85) * 0.6;
+comp_11=`    float d = abs(frac(p.y * 14.0 + 0.5) - 0.5) / 14.0;
+comp_12=`    float rule = 1.0 - smoothstep(0.0008, 0.0022, d);
+comp_13=`    float margin = 1.0 - smoothstep(0.001, 0.003, abs(p.x + 0.36));
+comp_14=`    float fiber = tex2D(sampler_noise_hq, uv * float2(5.0, 2.8)).x;
+comp_15=`    float3 paper = float3(0.15, 0.18, 0.24) * (0.9 + 0.18 * fiber);
+comp_16=`    paper += rule * float3(0.05, 0.09, 0.16) + margin * float3(0.2, 0.035, 0.035);
+comp_17=`    col += paper * (1.0 - saturate(lum(col) * 1.2));
+comp_18=`    float2 sd = p - float2(0.46, -0.34);
+comp_19=`    float sun = exp(-dot(sd, sd) * 3.0);
+comp_20=`    float warmth = 0.6 + 0.4 * q2 + 0.3 * step(1.5, q8);
+comp_21=`    col += float3(0.42, 0.24, 0.1) * sun * warmth;
+comp_22=`    col = 1.0 - exp(-col * 1.0);
+comp_23=`    float l = lum(col);
+comp_24=`    col = lerp(float3(l, l, l), col, 0.8) * float3(0.93, 1.0, 1.08) + float3(0.015, 0.02, 0.03);
+comp_25=`    col *= 1.0 - 0.45 * pow(saturate(length(p) * 1.4), 2.4);
+comp_26=`    col += (tex2D(sampler_noise_lq, uv * float2(6.1, 3.7) + rand_frame.xy).x - 0.5) * 0.025;
+comp_27=`    ret = saturate(col);
+comp_28=`}

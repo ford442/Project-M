@@ -182,6 +182,33 @@ per_frame_3=cx=0.5+0.1*sin(time);
 
 If `per_frame_2` is missing, parsing stops after `per_frame_1`.
 
+**Semicolons between lines are optional in equation code** (`per_frame_init_*`, `per_frame_*`,
+`per_pixel_*`, wave `init`/`per_frame`/`per_point`, shape `init`/`per_frame`, sprite `init_`/`code_`),
+as in Milkdrop: the end of an equation line separates statements. The loader
+(`PresetFileParser::GetEquationCode()`) inserts a `;` right after the last code character of a line
+unless that line
+
+- already ends in `;`,
+- is blank or only a comment (`//`, `\\`, or inside `/* ... */`),
+- ends in an operator, `,` or an opening bracket (`x = a +`),
+- is inside an unclosed `(` or `[` (an `if(...)` argument list over several lines), or
+- is followed by a line whose first code character continues the expression (`)`, `,`, `+`, `*`, `/`,
+  `=`, `&`, `|`, `<`, `>`, `?`, `:`, ... but not `-` or `!`, which also start statements).
+
+So both of these compile:
+
+```
+per_frame_1=q1=time*0.6
+per_frame_2=q2=bass_att
+per_frame_3=zoom = zoom + 0.02*(bass_att
+per_frame_4=   - 1)
+```
+
+A line that continues a statement and starts with `-` outside brackets (`x = a` then `- b`) is read as
+two statements: end the first line with the operator instead. Line numbers and columns are
+unchanged by the insertion, so a compile error (`[PerFrameContext] ... (L3 C5)`) still names the
+author's line. Shader code (`warp_*`, `comp_*`, extra passes) is never changed.
+
 ### Variable Communication via Q Variables
 
 The primary inter-context channel: **32 Q variables** (`q1` through `q32`)

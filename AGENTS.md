@@ -621,11 +621,12 @@ To check an arbitrary preset collection without using the script, build `project
 and set `PROJECTM_PRESET_COMPAT_DIR` to its path before running the binary with
 `--gtest_filter=*PresetCompat*`.
 
-A parse/transpile pass does not mean a preset runs: `presets/custom/milk013`–`milk015` have
-`per_frame` code without `;` between statements, pass `PresetCompat`, and fail in the engine
-with `[PerFrameContext] Could not compile per-frame code ... unexpected VAR(L2 C1)` (on every
-build, not a regression). Keep them out of the CI screenshot smoke list in `build_emscripten.yml`
-until the preset is repaired; see `docs/agents/kimi_preset_authoring_plan.md`.
+A parse/transpile pass does not mean a preset runs: `PresetCompat` never compiles equation code.
+Equation lines are joined like Milkdrop (`PresetFileParser::GetEquationCode()`, a `;` where a newline
+ends a statement), so `presets/custom/milk013`/`milk014`, which used to fail with
+`[PerFrameContext] ... unexpected VAR`, now load; `PresetFileParserTest`'s
+`EquationsWithoutSemicolonsCompile` compiles their equations with projectm-eval. Shader code goes
+through `GetCode()` and is never joined (`docs/MILK_PRESET_GUIDE.md` "Code Assembly").
 
 ---
 

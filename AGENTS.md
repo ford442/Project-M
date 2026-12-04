@@ -346,7 +346,7 @@ Third-party code that is compiled as part of the project:
 - Device changes must stay bit-identical unless they mean to change output. Check
   with the WASM goldens and `PresetCompat`, plus a before/after render of the preset
   corpora if the change touches draw order: `scripts/render_hash_corpus.sh <projectm-render> <out>`
-  on both builds, then `diff` (2032 renders, four render-path variants including transitions).
+  on both builds, then `diff` (2048 renders, four render-path variants including transitions).
 
 ### Engine state
 - State that belongs to one engine (a `ProjectM` instance) lives in its `EngineContext`

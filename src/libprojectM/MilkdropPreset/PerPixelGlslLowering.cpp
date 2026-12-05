@@ -392,6 +392,7 @@ enum Helper
     HelperSigmoid,
     HelperBand,
     HelperBor,
+    HelperInt64,
     HelperBitAnd,
     HelperBitOr,
     HelperCount
@@ -400,13 +401,15 @@ enum Helper
 const char* const kHelperSource[HelperCount] = {
     // HelperDiv: the evaluator returns 0 instead of dividing by a divisor within 1e-5 of zero.
     "float prjm_div(float a, float b) { return (abs(b) < 1e-5) ? 0.0 : a / b; }\n",
-    // HelperMod: the evaluator truncates both operands to integer and takes a C
-    // remainder. GLSL ES leaves integer % undefined for negative operands, so the
-    // same result is built from trunc() in floating point instead.
+    // HelperMod: the evaluator converts both operands to a 64-bit integer, saturating
+    // (truncate; NaN is 0, beyond +/-2^63 the extreme, which is 2^63 as a float), and
+    // takes a C remainder; a divisor of 0 or -1 gives 0. GLSL ES leaves integer % undefined
+    // for negative operands, so the same result is built from trunc() in floating point.
+    // Without the clamp, x % 1e308 (an infinity here) would be NaN instead of trunc(x).
     "float prjm_mod(float a, float b) {\n"
-    "    float fb = trunc(b);\n"
-    "    if (fb == 0.0) { return 0.0; }\n"
-    "    float fa = trunc(a);\n"
+    "    float fb = isnan(b) ? 0.0 : clamp(trunc(b), -9223372036854775808.0, 9223372036854775808.0);\n"
+    "    if (fb == 0.0 || fb == -1.0) { return 0.0; }\n"
+    "    float fa = isnan(a) ? 0.0 : clamp(trunc(a), -9223372036854775808.0, 9223372036854775808.0);\n"
     "    return fa - fb * trunc(fa / fb);\n"
     "}\n",
     // HelperPow: matches the evaluator's near-zero-base and NaN handling, and keeps C
@@ -447,8 +450,37 @@ const char* const kHelperSource[HelperCount] = {
     "}\n",
     "float prjm_band(float a, float b) { return (abs(a) > 1e-5 && abs(b) > 1e-5) ? 1.0 : 0.0; }\n",
     "float prjm_bor(float a, float b) { return (abs(a) > 1e-5 || abs(b) > 1e-5) ? 1.0 : 0.0; }\n",
-    "float prjm_bitand(float a, float b) { return float(int(a) & int(b)); }\n",
-    "float prjm_bitor(float a, float b) { return float(int(a) | int(b)); }\n",
+    // HelperInt64: & and | work on the evaluator's saturating 64-bit integer conversion
+    // (see HelperMod), so a 32-bit int(), undefined beyond +/-2^31, would disagree with the
+    // CPU from 2^31 on. The integer is held as two's-complement halves (x low, y high);
+    // only uint arithmetic is used, as int/uint conversions of negative values are not
+    // portable in GLSL ES. Every float of magnitude below 2^63 converts exactly; the way
+    // back rounds once more than the CPU's int64 -> double -> float, so a result of
+    // magnitude 2^32 or more can differ in the last float bit.
+    "uvec2 prjm_neg64(uvec2 r) {\n"
+    "    r = ~r;\n"
+    "    r.x += 1u;\n"
+    "    r.y += (r.x == 0u) ? 1u : 0u;\n"
+    "    return r;\n"
+    "}\n"
+    "uvec2 prjm_toint64(float v) {\n"
+    "    if (isnan(v)) { return uvec2(0u); }\n"
+    "    float t = trunc(v);\n"
+    "    if (t >= 9223372036854775808.0) { return uvec2(0xFFFFFFFFu, 0x7FFFFFFFu); }\n"
+    "    if (t <= -9223372036854775808.0) { return uvec2(0u, 0x80000000u); }\n"
+    "    float m = abs(t);\n"
+    "    float h = floor(m / 4294967296.0);\n"
+    "    uvec2 r = uvec2(uint(m - h * 4294967296.0), uint(h));\n"
+    "    return (t < 0.0) ? prjm_neg64(r) : r;\n"
+    "}\n"
+    "float prjm_fromint64(uvec2 r) {\n"
+    "    bool neg = (r.y & 0x80000000u) != 0u;\n"
+    "    if (neg) { r = prjm_neg64(r); }\n"
+    "    float m = float(r.y) * 4294967296.0 + float(r.x);\n"
+    "    return neg ? -m : m;\n"
+    "}\n",
+    "float prjm_bitand(float a, float b) { return prjm_fromint64(prjm_toint64(a) & prjm_toint64(b)); }\n",
+    "float prjm_bitor(float a, float b) { return prjm_fromint64(prjm_toint64(a) | prjm_toint64(b)); }\n",
 };
 
 /**
@@ -994,6 +1026,10 @@ private:
         {
             // prjm_pow() calls prjm_mod() for the odd/even exponent test.
             m_helpers.insert(HelperMod);
+        }
+        if (helper == HelperBitAnd || helper == HelperBitOr)
+        {
+            m_helpers.insert(HelperInt64);
         }
     }
 

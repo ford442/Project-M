@@ -141,8 +141,10 @@ fork-specific surrounding code.
 ```
 
 The pin is whatever `git ls-tree HEAD vendor/projectm-eval` says. At the time of writing
-(2026-11-13) that is `6f87e32` ("Give each context its own rand() stream"), a single commit on top
-of upstream projectm-eval 1.0.7 (`22fb0cf`, "Bump version to 1.0.7"). The `branch = context-rng`
+(2026-12-05) that is `8e330d1` ("Fix compile-error leak and saturate float-to-integer
+conversions"), two commits on top of upstream projectm-eval 1.0.7 (`22fb0cf`, "Bump version to
+1.0.7"): `6f87e32` ("Give each context its own rand() stream"), then the fuzzing fixes
+(`docs/FUZZING.md` "Findings so far"). The `branch = context-rng`
 line only tells `git submodule update --remote` which branch to follow; the commit recorded in
 this repo is what is checked out. It landed in [#341](https://github.com/ford442/Project-M/pull/341).
 
@@ -157,6 +159,11 @@ follows the engine's seed (`projectm_set_seed()`, see `EngineContext`) and engin
 each other. An installed (system or vcpkg) projectM-eval does not have the symbol; with one,
 `SeedEvalRandom()` compiles to a no-op and `rand()` stays on the single process-wide stream. The
 default `ENABLE_SYSTEM_PROJECTM_EVAL=ON` falls back to the vendored sources when nothing is installed.
+
+The fork also fixes two fuzzing findings (`8e330d1`): a leak on the compile-error path of a function
+call, and the float-to-integer conversions of `%`, `|`, `&`, `loop()` and memory indices, which are
+now defined (saturating, NaN to 0) instead of undefined behavior. An installed upstream
+projectM-eval still has the old behavior: `x % 1e308` and similar give the platform's result there.
 
 **Re-syncing with upstream.** Merge upstream into the fork's branch, then bump the submodule here:
 
@@ -232,6 +239,7 @@ directory is empty. Without the check, a stale submodule failed deep in the comp
 | 2026-10-08 | `6dc41fa` / `bc78b7f` build-doc consolidation | **Skipped** | Fork removed `BUILDING*.md`/`EMSCRIPTEN.md` and keeps its own `AGENTS.md` + `docs/` |
 | 2026-10-08 | `2fc0d00` PNG oxipng | **Skipped** | Fork deleted those `docs/web/` images |
 | 2026-10-29 | (fork change, not an upstream commit) `vendor/projectm-eval` moved to `ford442/projectm-eval` at `6f87e32` | **Fork divergence** | Landed in [#341](https://github.com/ford442/Project-M/pull/341). Gives each evaluator context its own `rand()` stream so engines can be seeded independently; see [projectm-eval fork](#projectm-eval-fork) |
+| 2026-12-05 | (fork change, not an upstream commit) `vendor/projectm-eval` pin `6f87e32` → `8e330d1` | **Fork divergence** | Compile-error leak fix and saturating float-to-integer conversions (`docs/FUZZING.md` "Findings so far"). Candidates to offer upstream: neither depends on the `rand()` change |
 | 2026-11-06 | `7b6b04d` VCS version only from projectM's own `.git` | **Backported** | Clean cherry-pick; `EXISTS` also matches the `.git` file of a worktree |
 | 2026-11-06 | `349b7cc` README Android TV / Google TV section | **Skipped** | End-user README; fork keeps its own docs |
 

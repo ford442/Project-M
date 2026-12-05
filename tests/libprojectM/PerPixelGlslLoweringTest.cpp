@@ -835,6 +835,25 @@ TEST_F(PerPixelGlslLoweringTest, ModuloIsIntegerTruncatingLikeTheEvaluator)
     ExpectAgrees("zoom = (x*10) % 3; rot = (y*7) % (x*2); warp = (rad*5) % 0;");
 }
 
+TEST_F(PerPixelGlslLoweringTest, ModuloSaturatesOutOfRangeOperandsLikeTheEvaluator)
+{
+    // The evaluator converts to int64 saturating, so a divisor beyond the range is
+    // INT64_MAX and the (truncated) dividend comes back. 1e308 is an infinity on the GPU:
+    // without the clamp, trunc(fa / inf) * inf is NaN.
+    ExpectAgrees("zoom = 1 + ((x*10) % 1e308)*0.1; rot = ((y*10 - 5) % -1e308)*0.01;"
+                 "warp = (x*10) % (y*1e30 + 1); sx = 1 + ((x*7 - 3) % -1)*0.1;");
+}
+
+TEST_F(PerPixelGlslLoweringTest, BitwiseOperatorsSaturateTo64BitsLikeTheEvaluator)
+{
+    // Beyond 2^31 a 32-bit int() is undefined; the evaluator works on int64 and saturates
+    // at +/-2^63. x*1e30 is beyond the range for every x but 0.
+    ExpectAgrees("zoom = 1 + ((x*1e30) | 0)*1e-19; rot = ((-y*1e30) | 0)*1e-20;"
+                 "warp = ((x*1e30) & (6 + y)) + ((-x*1e30) & 7);"
+                 "sx = 1 + ((x*1e10) | 3)*1e-11; sy = 1 + ((-y*1e12) & -4096)*1e-13;"
+                 "cx = 0.5 + ((x*8) | 3)*0.01 + ((y*-9) & -2)*0.01;");
+}
+
 TEST_F(PerPixelGlslLoweringTest, ComparisonOperatorsReturnFloats)
 {
     ExpectAgrees("zoom = above(x, 0.5) + below(y, 0.5)*0.25;"

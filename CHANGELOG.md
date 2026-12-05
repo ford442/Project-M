@@ -35,6 +35,17 @@ whose registration commit comes after it on `main`: "in the tree when that bundl
 ## Unreleased (after 039, up to 2026-11-08; the next bundle is not cut)
 
 Engine and C API
+- **Preset equations: integer conversions are defined.** `%`, `|`, `&` (and `%=`, `|=`, `&=`),
+  `loop()` counts and `megabuf`/`gmegabuf`/`memcpy`/`memset`/`freembuf` arguments now convert a
+  value to an integer by saturating: truncate, out of range becomes the extreme of the integer type
+  (64-bit for operators and loops, 32-bit for memory), NaN becomes 0. Before, an out-of-range value
+  was undefined behavior: native x86 builds produced the smallest integer and the browser
+  saturated, so `x % 1e308` or `1e30 | 0` differed between the two, and `-1e308 % -1` could crash a
+  native build. Results change only for expressions that already overflowed; native builds now
+  match the browser. The GPU per-pixel path does the same (`&`/`|` now use the evaluator's 64-bit
+  range instead of 32-bit `int`). Also fixes a small leak when a preset calls a function with the
+  wrong number of arguments or an unknown name. Both are in the `vendor/projectm-eval` fork, pin
+  `8e330d1` (`docs/FUZZING.md` "Findings so far").
 - **Equation lines no longer need a trailing `;`**: per-frame, per-pixel, wave, shape and sprite
   equation lines are joined the way Milkdrop reads them, with a `;` inserted where a newline ends a
   statement (not inside open brackets or before a continuing operator). Error line/column positions

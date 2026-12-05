@@ -104,25 +104,22 @@ thread or the WASM prepare thread.
 | `fuzz_hlsl_transpile` | A `#define` that failed to parse (e.g. a bare `#define` before a NUL) stayed registered with a null value, which the next pass passed to `strlen()`: a segfault | the macro gets an empty value when it is registered |
 | `fuzz_hlsl_transpile` | **Hang.** A macro whose value names itself (`#define t (t + 1)`), or a cycle of macros, was re-expanded forever, growing each round. (`c779916` only caught the exact `#define t t` case) | the preprocessor gives up after 64 expansion rounds or a 64 KiB value |
 
-### Known findings, not yet fixed
+Both projectm-eval findings were fixed in the fork `ford442/projectm-eval` (see
+`docs/UPSTREAM_SYNC.md` "projectm-eval fork"), commit `8e330d1` on its `context-rng` branch, and
+pinned here. A fix there lands by pushing to that branch and bumping the submodule pin, not by
+changing files under `vendor/projectm-eval/` in this repo.
 
-Both are in projectm-eval, which is the fork `ford442/projectm-eval` (see `docs/UPSTREAM_SYNC.md`
-"projectm-eval fork"). A fix there lands by pushing to the fork's `context-rng` branch and bumping
-the submodule pin, not by changing files under `vendor/projectm-eval/` in this repo.
+| Found by | Bug | Fix |
+|---|---|---|
+| `fuzz_eval_compile` | **Leak.** A function call with the wrong argument count or an unknown name, such as `loop(x)`, leaked the argument list and the function name: `prjm_eval_compiler_create_function()` returned an error and the grammar action `YYERROR`ed, and Bison runs no `%destructor` on the RHS of the rule that raised the error. `tests/sanitizers/lsan.supp` hid it with `leak:prjm_eval_parse`, which matched every leak allocated during parsing | `create_function()` frees the argument list on both error paths, the `PRJM_EVAL_FUNC` macro frees the name before `YYERROR`. The suppression is gone. Input: `regressions/fuzz_eval_compile/wrong-arg-count-leak` |
+| `fuzz_eval_compile` | **UB.** `%`, `\|`, `&`, `loop()` counts, `megabuf`/`gmegabuf` indices and the `memcpy`/`memset`/`freembuf` arguments cast doubles to integers unchecked, so `x % 1e308` was `float-cast-overflow` (and `-1e308 % -1` an `INT64_MIN % -1` trap on x86). x86 produced `INT_MIN`, wasm saturated, so native and browser builds disagreed | The conversion saturates (`projectm-eval/Saturate.h`), below. `tests/fuzz/CMakeLists.txt` no longer builds projectm-eval with `-fno-sanitize=float-cast-overflow`. Input: `regressions/fuzz_eval_compile/float-to-int-saturation` |
 
-- **Compile-error leak.** A function call with the wrong argument count or an unknown name, such as
-  `loop(x)`, leaks the argument list and the function name.
-  `prjm_eval_compiler_create_function()` returns an error, and the grammar action `YYERROR`s
-  without freeing them: Bison runs no `%destructor` on the RHS of the rule that raised the error.
-  The fix is for `create_function()` to free the argument list on both error paths, and for the
-  `PRJM_EVAL_FUNC` macro to free the name before `YYERROR`. The regression input is
-  `regressions/fuzz_eval_compile/wrong-arg-count-leak`. Until the fix is pinned,
-  `tests/sanitizers/lsan.supp` suppresses `leak:prjm_eval_parse`, which hides every leak allocated
-  during parsing. Remove that entry with the pin bump.
-- **Float-to-integer casts.** `%`, `|`, `&`, `loop()` counts and `megabuf` indices cast doubles to
-  integers without a range check, so `x % 1e308` is UB (`float-cast-overflow`). In practice the
-  result is the platform's (x86: `INT_MIN`; wasm: saturated), so native and browser builds can
-  disagree, but nothing reads out of bounds. Fixing it changes evaluator semantics that the GPU
-  per-pixel path mirrors (`docs/GPU_PERPIXEL_EVAL.md`), so it needs its own change. Until then,
-  `tests/fuzz/CMakeLists.txt` builds projectm-eval with `-fno-sanitize=float-cast-overflow` in
-  fuzzing builds only. Every other check stays on.
+**The evaluator's integer conversion.** Every float-to-integer conversion in projectm-eval is
+WebAssembly's saturating truncation, on every platform: truncate toward zero; a value above the
+destination type's maximum becomes the maximum, one below its minimum the minimum (infinities
+included); NaN becomes 0. The destination is `int64_t` for `%`, `|`, `&` and `loop()` counts and
+`int32_t` for memory indices and counts. `x % -1` is 0 (so `INT64_MIN % -1` never runs), and
+`memcpy()`/`memset()` do their offset arithmetic in 64 bits. So `5 % 1e308` is `5`, `1e308 | 0` is
+`INT64_MAX` (`2^63` as a double), and `megabuf(1e308)` addresses nothing. This changed the result of
+expressions that already overflowed; nothing in range changed. `PerPixelGlslLowering` saturates the
+same way (`docs/GPU_PERPIXEL_EVAL.md`), so the CPU and GPU per-pixel paths still agree.

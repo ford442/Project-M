@@ -219,13 +219,13 @@ exact comparison against zero.)
 | `add_op` … `pow_op` | `v = v OP rhs` | The evaluator reads `v` **after** the right-hand side has run. Emit in that order |
 | `add` `sub` `mul` `neg` | `+ - * -` | |
 | `div`, `div_op` | `(abs(b) < 1e-5) ? 0.0 : a / b` | **The evaluator returns 0 for a divisor within 1e-5 of zero.** Not a bare `/` |
-| `mod`, `mod_op` | `fa - fb*trunc(fa/fb)` on `trunc()`ed operands, 0 when the divisor truncates to 0 | **Integer C remainder, not floating `mod()`.** The evaluator casts both operands to `PRJM_EVAL_I` and takes `%`. GLSL ES leaves integer `%` and `/` undefined for negative operands, so it is rebuilt in floating point |
+| `mod`, `mod_op` | `fa - fb*trunc(fa/fb)` on saturated operands, 0 when the divisor is 0 or -1 | **Integer C remainder, not floating `mod()`.** The evaluator converts both operands to `PRJM_EVAL_I` (int64) with its saturating conversion (truncate; NaN is 0; beyond the range, the extreme) and takes `%`. The GLSL clamps `trunc()` to +/-2^63 and maps NaN to 0 the same way, so `x % 1e308` is `trunc(x)` on both paths. GLSL ES leaves integer `%` and `/` undefined for negative operands, so it is rebuilt in floating point (exact while the operands fit a float's 24-bit mantissa) |
 | `equal` `notequal` | `float(abs(a - b) < 1e-5)` / `float(abs(a - b) > 1e-5)` | See the epsilon above |
 | `below` `above` `beloweq` `aboveeq` | `float(a < b)` etc. | Returns 0.0/1.0 floats, not bools |
 | `bnot` | `float(abs(a) < 1e-5)` | |
 | `boolean_and_op` / `boolean_or_op` (`&&`, `||`) | `if (abs(a) > 1e-5)` / `if (abs(a) < 1e-5)` on the first operand, second emitted inside | The evaluator short-circuits these. Emitting a GLSL `&&` would be right for the value and wrong for any side effect in the second operand |
 | `boolean_and_func` / `boolean_or_func` (`band` / `bor`) | `abs(a) > 1e-5 && abs(b) > 1e-5` | Unlike `&&`, both arguments always run |
-| `bitwise_and` `bitwise_or` (+ `_op`) | `float(int(a) & int(b))` | `(5&(x*10-0.5))` appears in the worklist. Exact only within 32 bits; the evaluator truncates to 64 |
+| `bitwise_and` `bitwise_or` (+ `_op`) | `prjm_fromint64(prjm_toint64(a) & prjm_toint64(b))` | `(5&(x*10-0.5))` appears in the worklist. The evaluator works on its saturating int64 conversion, so the GLSL emulates int64 as two `uint` halves (`prjm_toint64()` saturates the same way). Exact for every float operand; a result of magnitude 2^32 or more can differ from the CPU in the last float bit |
 | `sin` `cos` `tan` `atan` `exp` `floor` `ceil` `abs` `min` `max` | same | `int()` is an alias of `floor` in `TreeFunctions.c`, not a truncation |
 | `sign` | `sign(x)` | GLSL `sign` returns 0 for 0; so does the evaluator. Exact match |
 | `sqr` | `x*x` | |

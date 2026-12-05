@@ -21,16 +21,6 @@ if(NOT ENABLE_FUZZING)
     add_library(projectM_fuzz_replay_main OBJECT FuzzReplayMain.cpp)
 endif()
 
-if(ENABLE_FUZZING AND TARGET projectM_eval)
-    # Known, not yet fixed: the evaluator casts doubles to integers unchecked for %, |, &, loop()
-    # counts and megabuf indices (TreeFunctions.c), so "x % 1e308" is a float-cast-overflow
-    # within seconds of fuzzing. The result is the platform's (x86: INT_MIN, wasm: saturated),
-    # not a memory error; changing it changes evaluator semantics, which the GPU per-pixel path
-    # mirrors, so it is fixed in the fork, not here (docs/FUZZING.md "Known findings"). Every
-    # other UBSan check, and ASan, stays on for projectm-eval.
-    target_compile_options(projectM_eval PRIVATE -fno-sanitize=float-cast-overflow)
-endif()
-
 find_package(OpenGL REQUIRED)
 
 foreach(_target IN LISTS PROJECTM_FUZZ_TARGETS)

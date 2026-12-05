@@ -4,6 +4,7 @@
 
 //#include "libprojectM/Logging.hpp"
 
+#include <cmath>   // isfinite
 #include <cstdio>  // vsnprintf
 #include <cstring> // strcmp, strcasecmp
 #include <cstdlib> // strtol
@@ -46,12 +47,50 @@ int String_Printf(char * buffer, int size, const char * format, ...) {
 	return n;
 }
 
-int String_FormatFloat(char * buffer, int size, float value) {
-    std::ostringstream oss;
-    oss.imbue(std::locale("C"));
-    oss << value;
+// float's max_digits10: this many significant digits always read back as the same float.
+static const int kFloatLiteralMaxDigits = 9;
 
-    return String_Printf(buffer, size, "float(%s)", oss.str().c_str());
+// The digits the printers have always used. A float that is exact at six digits ("0.1", "2.5")
+// keeps its text, so only a literal that six digits rounded changes. Set to
+// kFloatLiteralMaxDigits to print every float with nine digits ("0.100000001").
+static const int kFloatLiteralMinDigits = 6;
+
+// Reads text the way the tokenizer reads a literal of the preset (a double, then a float). Not
+// "iss >> float": libc++ reports a denormal as a failed read, which would print those with nine digits
+// and the same float differently on the browser's library than on the native one.
+static bool ReadsBackAs(const std::string & text, float value) {
+    std::istringstream iss(text);
+    iss.imbue(std::locale::classic());
+    double parsed = 0.0;
+    iss >> parsed;
+    return !iss.fail() && static_cast<float>(parsed) == value;
+}
+
+int String_FormatFloatLiteral(char * buffer, int size, float value) {
+    if (!std::isfinite(value)) return -1;
+
+    std::string text;
+    for (int digits = kFloatLiteralMinDigits; digits <= kFloatLiteralMaxDigits; ++digits) {
+        // Not the process or global locale: it can write "0,5".
+        std::ostringstream oss;
+        oss.imbue(std::locale::classic());
+        oss.precision(digits);
+        oss << value;
+        text = oss.str();
+
+        if (ReadsBackAs(text, value)) break;
+    }
+
+    // The loop ends on nine digits whatever the last read said: nine are always enough.
+    const int n = String_Printf(buffer, size, "%s", text.c_str());
+    return n >= size ? -1 : n;
+}
+
+int String_FormatFloat(char * buffer, int size, float value) {
+    char literal[64];
+    if (String_FormatFloatLiteral(literal, sizeof(literal), value) < 0) return -1;
+
+    return String_Printf(buffer, size, "float(%s)", literal);
 }
 
 bool String_Equal(const char * a, const char * b) {

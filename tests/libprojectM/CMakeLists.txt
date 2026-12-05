@@ -38,6 +38,7 @@ add_executable(projectM-unittest
         OfflineRenderTest.cpp
         ExperimentalDepthSamplerTest.cpp
         FinalCompositeMeshTest.cpp
+        FloatLiteralTest.cpp
         FlashLimiterTest.cpp
         FramebufferTest.cpp
         HeadlessGlContext.cpp

@@ -89,13 +89,18 @@ parity reference. Neither is linked into anything.
 ### 3. Semantics kept from the GLSL path
 
 Each of the quirks under Context is implemented the same way, most as small WGSL functions the
-module carries (`pmw_mul_*`, `pmw_mod_*`, `pmw_acos_*`, `pmw_<matrix>_from_*`, `pmw_row_*`). One
-deliberate bug-for-bug match: **float literals have six significant digits**, because the GLSL
-generator prints them through an `ostream` at its default precision (`String_FormatFloat()`), so
-`43758.5453` is `43758.5` on GL today. Printing the exact value made the two `frac(sin(x) *
-43758.5453)` hash presets of `presets/custom` differ on 1.5% and 3.5% of their pixels. Fixing it
-changes GL's output, so it is a separate change that fixes both printers and updates the golden
-images (follow-up below).
+module carries (`pmw_mul_*`, `pmw_mod_*`, `pmw_acos_*`, `pmw_<matrix>_from_*`, `pmw_row_*`).
+**Float literals** come from one helper both generators call, `String_FormatFloatLiteral()`
+(`vendor/hlslparser/src/Engine.cpp`): the C locale and the fewest significant digits, six to nine,
+that read back as the same float, so `43758.5453` is `43758.547`. A literal that six digits already
+got right keeps its text (`0.1`, `2.5`, `1e+20`). The GLSL generator used to print them through an
+`ostream` at its default precision (`String_FormatFloat()`), six digits, so `43758.5453` was
+`43758.5` on GL, and this generator matched it bug for bug: printing the exact value on WGSL alone
+made the two `frac(sin(x) * 43758.5453)` hash presets of `presets/custom` differ on 1.5% and 3.5%
+of their pixels. Follow-up 1 fixed both printers in one change; the CHANGELOG entry lists the
+presets whose shaders it changed. A literal that overflows a float is an error in both generators
+(WGSL and GLSL have no spelling for infinity), and WGSL no longer rounds an integer literal used as
+a float, which GL prints as the integer.
 
 ### 4. What WGSL needs that GLSL did not
 
@@ -146,7 +151,7 @@ than 8/255 in any channel (`TOLERANCE` in `wgsl_parity.mjs`). It is not zero bec
 the two APIs reach the driver through different compilers (ANGLE vs Tint/Dawn), which may
 contract multiply-adds or choose other transcendental approximations differently; on SwiftShader
 both end in the same backend and agree exactly. Shaders that hash a coordinate
-(`frac(sin(x) * 43758.5)`) magnify any such difference to a different noise value, so they are
+(`frac(sin(x) * 43758.5453)`) magnify any such difference to a different noise value, so they are
 where a GPU run will show the budget's limits first.
 
 The issue's acceptance criterion of ≥ 95% of `presets/custom` rendering within tolerance is met
@@ -171,8 +176,8 @@ The three checks share `tests/libprojectM/data/PresetCompat/wgsl_known_failures.
 
 ### Follow-ups
 
-1. Print float literals exactly in both generators (nine significant digits), with the golden
-   images updated in the same change.
+1. Print float literals exactly in both generators (up to nine significant digits), with the
+   golden images and the corpus hashes checked in the same change. Done: section 3.
 2. Phase D, `WgpuDevice` (`Renderer/Device/Wgpu/`, `ENABLE_WEBGPU`): emdawnwebgpu
    (`--use-port=emdawnwebgpu`) in the browser, Dawn natively; bind group layouts from the
    reflection; the pipeline cache keyed by `Device::Hash(PipelineDesc)`; hand-written WGSL twins

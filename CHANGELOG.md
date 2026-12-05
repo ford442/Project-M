@@ -95,7 +95,39 @@ Engine and C API
   modules pass naga (`scripts/check_wgsl_corpus.sh`), and every `presets/tests` + `presets/custom` shader renders
   bit-identically on WebGPU (Tint) and WebGL 2 on SwiftShader (`tests/webgpu/wgsl_parity.mjs`); `wgsl_corpus.yml`
   runs all three. No WebGPU renderer yet. Found on the way: the GLSL generator prints float literals with six
-  significant digits (`43758.5453` is `43758.5`), kept on both paths for now. `docs/adr/0002-wgsl-shader-path.md`.
+  significant digits (`43758.5453` is `43758.5`), kept on both paths for that entry and fixed in the next one.
+  `docs/adr/0002-wgsl-shader-path.md`.
+- **Float literals in generated shaders keep the preset author's digits** (WebGPU backend, ADR 0002 follow-up 1): both
+  shader printers wrote every float literal through an `ostream` at its default precision, six significant digits, so
+  the `43758.5453` of a `frac(sin(x) * 43758.5453)` hash reached the shader as `43758.5`. The GLSL and WGSL generators
+  now call one helper, `String_FormatFloatLiteral()` (`vendor/hlslparser/src/Engine.cpp`): the C locale, and the fewest
+  significant digits, six to nine, that read back as the same float (nine always do). A literal that six digits already
+  got right keeps its text byte for byte (`0.1`, `2.5`, `1e+20`), so only a rounded literal changes: `6.28319` is now
+  `6.2831855`, `0.159155` `0.15915494`, `0.866025` `0.8660254`, `3.14159` `3.1415927`, `43758.5` `43758.547`
+  (`43758.5453` itself is the float `43758.546875`, which is `43758.547`). Two related fixes: a literal that overflows a
+  float (`1e40`) is now a transpile error in the GLSL generator, as it already was in the WGSL one, instead of
+  `float(inf)` for the driver to reject (no preset of the corpora has one); and the WGSL generator no longer rounds an
+  integer literal used as a float (`55667788` was `5.56678e+07`; GL printed the integer), so that shader of
+  `presets/weeks` (`shifter - Y.A.K. ... phemeralphulgent`) now has the same literal as its GLSL. Output, from
+  `scripts/render_hash_corpus.sh` on llvmpipe (512 presets, four render-path variants, 2048 renders, before and after
+  on an idle machine): 27 presets have a rounded literal in a GLSL shader. 17 render different pixels, the same 17 on
+  the default, `copypaths` and `cpu` paths:
+    - presets/custom (8): `cinematic_pedal_steel_rain`, `custom_fractal_echo_gemini`, `fractal_tunnel_grok`,
+      `milk014`, `milk018`, `orbital_rave_beatlock`, `redwood_dreams_firefly`, `shader_swarm_onsets`.
+    - presets/weeks (9): `!!!---flexi - target practice-4-digi tech`, `!!!---flexi - target practice-4-digi tech2`,
+      `@ HDFX with Flexi - AdamFX n Martin - Bubble Gum in our Mindz Ft Aramandio G`, `AdamFX 2 Geiss - Mash-Up
+      Sphere Xibit Graffiti Warp me Tydye`, `An AdamFX Mashup 2 martin - Geiss - Psychotic Roulette
+      (AdamFXMashed)3`, `Flexi, BDRV, rce, Aderrasi et al - Potion of Resurrection [omen]`, `[dylan] LED
+      (spectratex)`, `bane bane`, `rediculator wax surroundings`.
+  Two more (`orbital_rave_aurora`, `raron, martin + flexi - squatting`) differ only inside the longer transition
+  renders, and eight change no pixel the harness renders. The other 485 presets render bit-identically, which includes
+  every preset of `presets/tests` and `custom/milk011`: none of the 15 presets of the WASM golden set has a rounded
+  literal, so those goldens are unchanged. WGSL: all 871 modules still pass naga, the Tint-vs-WebGL 2
+  parity run is unchanged (`presets/tests` + `presets/custom` 70/70 modules bit-identical, including the three
+  `43758.5453` presets, now with the exact constant on both sides), and `wgsl_known_failures.txt` does not grow. Cached
+  transpiled GLSL from older engines is re-transpiled: the host's cache key is `shader::<bundle>::<generator>::<preset
+  hash>` and the store is cleared when the bundle version changes (`ensureShaderCacheEngineVersion()`), so the next
+  bundle never reads GLSL printed with six digits. `docs/adr/0002-wgsl-shader-path.md` section 3.
 - **Built-in shader uniforms in blocks** (WebGPU backend, Phase C): every value a built-in program reads is now a
   member of a std140 uniform block written per draw to the engine's uniform ring, as WebGPU requires: the draw
   transform (`_pm_transform`), texture copies, motion vectors, the warp mesh (`_pm_warp`, including `u_flipMainTex`),

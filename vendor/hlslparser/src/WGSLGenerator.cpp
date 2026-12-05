@@ -16,8 +16,6 @@
 #include <cstdarg>
 #include <cstdio>
 #include <cstring>
-#include <locale>
-#include <sstream>
 
 namespace M4 {
 
@@ -2100,18 +2098,16 @@ std::string WGSLGenerator::Literal(HLSLLiteralExpression* literal, const HLSLTyp
         case NumericType_Float:
         default: {
             const float floatValue = literal->type == HLSLBaseType_Float ? literal->fValue : static_cast<float>(value);
-            if (!std::isfinite(floatValue))
+            // The same digits as the GLSL generator (String_FormatFloatLiteral()), so the two
+            // paths read the same constant. WGSL needs a float literal to look like one: "1" is
+            // an abstract integer.
+            char buffer[64];
+            if (String_FormatFloatLiteral(buffer, sizeof(buffer), floatValue) < 0)
             {
                 Error("Literal is not finite");
                 return "0.0";
             }
-            // The GLSL generator prints literals with an ostream's default precision, six
-            // significant digits (String_FormatFloat()): 43758.5453 is 43758.5 on GL. The same
-            // rounding here keeps the two paths' pixels together; fix both at once (ADR 0002).
-            std::ostringstream stream;
-            stream.imbue(std::locale::classic());
-            stream << floatValue;
-            std::string text = stream.str();
+            std::string text = buffer;
             if (text.find_first_of(".eE") == std::string::npos)
             {
                 text += ".0";

@@ -14,6 +14,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <set>
 #include <string>
 
@@ -272,6 +273,78 @@ TEST(WgslGenerator, ArrayInitializedFromAFlatComponentList)
                                            "}");
     EXPECT_TRUE(Contains(shader.code, "array<vec4f, 2>(vec4f(0.0, 1.0, 2.0, 3.0), vec4f(4.0, 5.0, 6.0, 7.0))")) << shader.code;
     EXPECT_EQ(NagaErrors(shader.code), "");
+}
+
+TEST(WgslGenerator, FloatLiteralsKeepTheDigitsOfTheGlslPath)
+{
+    // Both printers write a float literal through String_FormatFloatLiteral(): the fewest
+    // significant digits, six to nine, that give the author's float back. They used to write six, so
+    // the 43758.5453 of the frac(sin(x) * 43758.5453) hash was 43758.5. Each row is a literal of the
+    // HLSL source, the digits both printers write, and WGSL's spelling of it (a float literal needs
+    // a '.' or an exponent there; GLSL wraps it in float()).
+    struct Literal {
+        const char* source;
+        const char* digits;
+        const char* wgsl;
+    };
+    const Literal literals[] = {
+        {"43758.5453", "43758.547", "43758.547"},
+        {"98765.4321", "98765.43", "98765.43"},
+        {"12345.6789", "12345.679", "12345.679"},
+        {"3.14159265", "3.1415927", "3.1415927"},
+        {"0.123456789", "0.12345679", "0.12345679"},
+        {"123456789.0", "1.2345679e+08", "1.2345679e+08"},
+        {"0.00001234567", "1.234567e-05", "1.234567e-05"},
+        {"16777217.0", "16777216", "16777216.0"}, // not a float: the nearest one
+        // These were exact at six digits and print as they always did.
+        {"0.1", "0.1", "0.1"},
+        {"0.7", "0.7", "0.7"},
+        {"1.5", "1.5", "1.5"},
+        {"2.0", "2", "2.0"},
+        {"1e20", "1e+20", "1e+20"},
+    };
+
+    std::string body = "shader_body {\n";
+    for (size_t i = 0; i < std::size(literals); i++)
+    {
+        body += "float lit" + std::to_string(i) + " = " + literals[i].source + ";\n";
+    }
+    body += "ret = float3(lit0, lit1, lit2);\n}";
+
+    const auto wgsl = TranspileComposite(body);
+    EXPECT_EQ(NagaErrors(wgsl.code), "");
+
+    ShaderTranspiler::ShaderType type = ShaderTranspiler::ShaderType::CompositeShader;
+    std::string program = body;
+    ShaderTranspiler::PreprocessPresetShader(type, program);
+    std::string glsl;
+    std::string error;
+    ASSERT_TRUE(ShaderTranspiler::TranspileToGlsl(program, {"uniform sampler2D sampler_main;\n"}, {"uniform float4 texsize_main;\n"},
+                                                  M4::GLSLGenerator::Version_330, glsl, error))
+        << error;
+
+    for (size_t i = 0; i < std::size(literals); i++)
+    {
+        const auto& literal = literals[i];
+        EXPECT_TRUE(Contains(glsl, std::string("float(") + literal.digits + ")")) << literal.source << "\n" << glsl;
+        EXPECT_TRUE(Contains(wgsl.code, "var lit" + std::to_string(i) + ": f32 = " + literal.wgsl + ";")) << literal.source << "\n" << wgsl.code;
+    }
+    // Nothing is left of the six-digit text.
+    EXPECT_FALSE(Contains(glsl, "float(43758.5)")) << glsl;
+    EXPECT_FALSE(Contains(wgsl.code, "= 43758.5;")) << wgsl.code;
+}
+
+TEST(WgslGenerator, ALiteralThatOverflowsAFloatIsAnError)
+{
+    // 1e40 is infinity as a float, and WGSL has no literal for it. The GLSL generator refuses it
+    // too (FloatLiteralTest.cpp).
+    std::string error;
+    TranspileComposite("shader_body { float a = 1e40; ret = a * float3(uv, 1); }", &error);
+    EXPECT_TRUE(Contains(error, "WGSL generating failed")) << error;
+
+    error.clear();
+    TranspileComposite("shader_body { float a = 3e38; ret = a * float3(uv, 1); }", &error);
+    EXPECT_EQ(error, "");
 }
 
 TEST(WgslGenerator, UnsupportedConstructsFailWithAReason)

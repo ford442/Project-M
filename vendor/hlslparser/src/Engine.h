@@ -48,6 +48,18 @@ public:
 
 int String_Printf(char * buffer, int size, const char * format, ...);
 int String_PrintfArgList(char * buffer, int size, const char * format, va_list args);
+
+// Writes the text both shader printers (GLSLGenerator, WGSLGenerator) use for a float literal:
+// the C locale, and the fewest significant digits, six to nine, that read back as the same float
+// (nine always do, float's max_digits10). Short literals keep the text they always had
+// ("0.1", "2.5", "100"); one that needs more is no longer rounded to six digits, so the shader
+// sees the constant the preset author wrote (43758.5453 is "43758.547", not "43758.5").
+// The text is not made to look like a float: it can be "1" or "1e+20", and a caller whose language
+// needs a '.' adds it. Returns the length written, or -1 for NaN or infinity (neither language has a
+// literal for them, so the caller reports an error) or if the buffer is too small.
+int String_FormatFloatLiteral(char * buffer, int size, float value);
+
+// "float(<String_FormatFloatLiteral>)", or -1 as above.
 int String_FormatFloat(char * buffer, int size, float value);
 bool String_Equal(const char * a, const char * b);
 bool String_EqualNoCase(const char * a, const char * b);

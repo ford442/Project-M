@@ -653,10 +653,20 @@ void GLSLGenerator::OutputExpression(HLSLExpression* expression, const HLSLType*
         {
         case HLSLBaseType_Float:
             {
-                // Don't use printf directly so that we don't use the system locale.
+                // Don't use printf directly so that we don't use the system locale. The digits are
+                // the WGSL generator's too (String_FormatFloatLiteral()).
                 char buffer[64];
-                String_FormatFloat(buffer, sizeof(buffer), literalExpression->fValue);
-                m_writer.Write("%s", buffer);
+                if (String_FormatFloat(buffer, sizeof(buffer), literalExpression->fValue) < 0)
+                {
+                    // A literal like 1e40 overflows a float. GLSL has no spelling for infinity: the
+                    // driver would reject "inf", so refuse the shader here with a reason.
+                    Error("Literal is not finite");
+                    m_writer.Write("float(0.0)");
+                }
+                else
+                {
+                    m_writer.Write("%s", buffer);
+                }
             }
             break;
         case HLSLBaseType_Int:

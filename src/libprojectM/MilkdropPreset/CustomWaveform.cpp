@@ -37,7 +37,6 @@ CustomWaveform::CustomWaveform(PresetState& presetState)
 void CustomWaveform::Initialize(PresetFileParser& parsedFile, int index)
 {
     std::string const wavecodePrefix = "wavecode_" + std::to_string(index) + "_";
-    std::string const wavePrefix = "wave_" + std::to_string(index) + "_";
 
     m_index = index;
     m_enabled = parsedFile.GetBool(wavecodePrefix + "enabled", m_enabled);

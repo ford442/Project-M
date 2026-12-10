@@ -128,6 +128,7 @@ float dual_fbo_get_idle_release_seconds(WasmHost& host);
 bool dual_fbo_is_preset_b_ready(WasmHost& host);
 int dual_fbo_get_format(WasmHost& host);
 int get_context_snapshot(WasmHost& host);
+int get_context_snapshot_ext(WasmHost& host);
 int get_context_limit(WasmHost& host, int which);
 void dual_fbo_render_preset_a(WasmHost& host);
 void dual_fbo_render_preset_b(WasmHost& host);

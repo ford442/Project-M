@@ -258,6 +258,8 @@ void CustomShape::Draw()
                             points[j].SetX(points[j].X() - incrementX);
                         }
                         break;
+                    default:
+                        break;
                 }
 
                 m_outlineMesh.Update();

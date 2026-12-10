@@ -35,6 +35,20 @@ whose registration commit comes after it on `main`: "in the tree when that bundl
 ## Unreleased (after 039, up to 2026-11-08; the next bundle is not cut)
 
 Engine and C API
+- **Context ABI v2.** The WebGL context config is one table, `cmake/WasmContextManifest.json`,
+  from which the C++ header, the JS encoder's `CONTEXT_CONFIG_FLAGS` and `@projectm/types`'
+  `WasmContextConfig` are generated (`npm run check:wasm-dts` checks they agree). The snapshot is
+  versioned: `get_context_snapshot()` keeps the version-1 layout and sets bit 30, and the new export
+  `get_context_snapshot_ext()` returns the version-2 word (every attribute flag, a backend id); the
+  worker reports it as `contextSnapshotExt`. `contextSnapshot` gains `version` and `backend`, and its
+  `attributes` gain `xrCompatible`. An unknown snapshot version is rejected, not misread. Reserved,
+  not enabled: `xrCompatible` (#288) is a logged no-op, `backend` is always `webgl` (#370). Defaults
+  are unchanged; an unknown `powerPreference`/`fboPrecision` still falls back to high-performance/RGBA16F.
+- **clang-tidy over MilkdropPreset.** `scripts/check_cpp_tidy_native.sh` runs the WASM gate's check
+  list over `src/libprojectM/MilkdropPreset` with the native `compile_commands.json`
+  (`build_linux.yml`). Its first run's findings are fixed: a custom wave's per-frame compile error
+  printed the wave index as a character code instead of a number, and the rest are explicit casts,
+  `default:` cases and catch bodies with no change in behaviour.
 - **Preset equations: integer conversions are defined.** `%`, `|`, `&` (and `%=`, `|=`, `&=`),
   `loop()` counts and `megabuf`/`gmegabuf`/`memcpy`/`memset`/`freembuf` arguments now convert a
   value to an integer by saturating: truncate, out of range becomes the extreme of the integer type

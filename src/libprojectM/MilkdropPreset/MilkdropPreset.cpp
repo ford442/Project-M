@@ -519,6 +519,7 @@ void MilkdropPreset::LowerPerPixelCodeToGlsl()
     m_state.perPixelGpuQVectors = lowering.qVectors;
     // The slice runs on m_perPixelContext, whose program it was lowered from.
     m_state.perPixelGpuCpuSlice = lowering.cpuSlice;
+    // NOLINTNEXTLINE(bugprone-branch-clone): LOG_DEBUG compiles to nothing in release builds, which leaves both branches empty.
     if (lowering.cpuSlice)
     {
         LOG_DEBUG("[MilkdropPreset] Per-pixel code compiled to GLSL, running on the GPU; " + lowering.cpuSliceReason);

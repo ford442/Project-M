@@ -218,7 +218,7 @@ void PerPixelMesh::InitializeMesh(const PresetState& presetState)
         m_gridSizeY = presetState.renderContext.perPixelMeshY;
 
         // Grid size has changed, resize buffers accordingly
-        const size_t vertexCount = (m_gridSizeX + 1) * (m_gridSizeY + 1);
+        const size_t vertexCount = static_cast<size_t>(m_gridSizeX + 1) * static_cast<size_t>(m_gridSizeY + 1);
 
         m_warpMesh.SetVertexCount(vertexCount);
         m_radiusAngleBuffer.Resize(vertexCount);
@@ -227,7 +227,7 @@ void PerPixelMesh::InitializeMesh(const PresetState& presetState)
         m_distanceBuffer.Resize(vertexCount);
         m_stretchBuffer.Resize(vertexCount);
 
-        m_warpMesh.Indices().Resize(m_gridSizeX * m_gridSizeY * 6);
+        m_warpMesh.Indices().Resize(static_cast<size_t>(m_gridSizeX) * static_cast<size_t>(m_gridSizeY) * 6);
     }
     else if (m_viewportWidth == presetState.renderContext.viewportSizeX &&
              m_viewportHeight == presetState.renderContext.viewportSizeY)
@@ -403,9 +403,12 @@ void PerPixelMesh::CalculateMesh(const PresetState& presetState, const PerFrameC
             const int threadIndex = 0;
 #endif
             // perPixelContext is not re-entrant, so only thread 0 may use it.
-            assert(threadIndex == 0 || static_cast<std::size_t>(threadIndex - 1) < perPixelContextPool.size());
+            // Signed: without OpenMP threadIndex is the constant 0, and an unsigned
+            // comparison against it is tautological.
+            const int poolSize = static_cast<int>(perPixelContextPool.size());
+            assert(threadIndex == 0 || threadIndex <= poolSize);
             PerPixelContext* threadContext = &perPixelContext;
-            if (threadIndex > 0 && static_cast<std::size_t>(threadIndex - 1) < perPixelContextPool.size())
+            if (threadIndex > 0 && threadIndex <= poolSize)
             {
                 threadContext = perPixelContextPool[threadIndex - 1].get();
             }

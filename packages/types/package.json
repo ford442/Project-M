@@ -7,6 +7,7 @@
   "type": "module",
   "exports": {
     "./context": { "types": "./src/context.ts" },
+    "./context-fields": { "types": "./src/context-fields.ts" },
     "./element": { "types": "./src/element.ts" },
     "./host": { "types": "./src/host.ts" },
     "./preset": { "types": "./src/preset.ts" },

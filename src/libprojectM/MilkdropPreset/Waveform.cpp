@@ -97,6 +97,8 @@ void Waveform::Draw(const PerFrameContext& presetPerFrameContext)
                         smoothedWave[j].SetX(smoothedWave[j].X() - incrementX);
                     }
                     break;
+                default:
+                    break;
             }
 
             m_waveMesh.Vertices().Set(smoothedWave);

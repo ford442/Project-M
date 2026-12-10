@@ -19,7 +19,7 @@ VideoEcho::VideoEcho(const PresetState& presetState)
 
 void VideoEcho::Draw()
 {
-    float const aspect = m_presetState.renderContext.viewportSizeX / static_cast<float>(m_presetState.renderContext.viewportSizeY * m_presetState.renderContext.invAspectY);
+    float const aspect = static_cast<float>(m_presetState.renderContext.viewportSizeX) / (static_cast<float>(m_presetState.renderContext.viewportSizeY) * m_presetState.renderContext.invAspectY);
     float aspectMultX = 1.0f;
     float aspectMultY = 1.0f;
 

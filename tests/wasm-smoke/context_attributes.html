@@ -133,14 +133,16 @@
       let snapshot = null;
       let fboFormat = null;
       let limits = null;
+      let snapshotExt = null;
       if (handle) {
         attributes = Module.ctx ? { ...Module.ctx.getContextAttributes() } : null;
         snapshot = typeof Module._get_context_snapshot === 'function' ? Module._get_context_snapshot() : null;
         fboFormat = typeof Module._dual_fbo_get_format === 'function' ? Module._dual_fbo_get_format() : null;
         limits = typeof Module._get_context_limit === 'function' ? [0, 1, 2].map((which) => Module._get_context_limit(which)) : null;
+        snapshotExt = typeof Module._get_context_snapshot_ext === 'function' ? Module._get_context_snapshot_ext() : null;
         Module.ccall('destroy_host', null, ['number'], [handle]);
       }
-      return { cameUp: handle !== 0, initCode: code, attributes, snapshot, fboFormat, limits };
+      return { cameUp: handle !== 0, initCode: code, attributes, snapshot, snapshotExt, fboFormat, limits };
     }
 
     // An explicitSwapControl host. On the explicit-swap flavor, binding FBO 0

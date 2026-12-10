@@ -42,7 +42,7 @@ MilkdropShader::MilkdropShader(ShaderType type)
         for (int i = 0; i < 4; i++)
         {
             float const m_randTranslationMult = 1;
-            float const rotMult = 0.9f * powf(index / 8.0f, 3.2f);
+            float const rotMult = 0.9f * powf(static_cast<float>(index) / 8.0f, 3.2f);
             m_randTranslation[index].x = (floatRand() * 2 - 1) * m_randTranslationMult;
             m_randTranslation[index].y = (floatRand() * 2 - 1) * m_randTranslationMult;
             m_randTranslation[index].z = (floatRand() * 2 - 1) * m_randTranslationMult;
@@ -196,6 +196,7 @@ void MilkdropShader::PrepareTranspile(ShaderType type, PreparedMilkdropShader& s
             }
             catch (...)
             {
+                randomSlot = -1; // Not a number: no slot, the texture is picked at random.
             }
 
             if (randomSlot >= 0 && randomSlot <= 15)
@@ -337,6 +338,7 @@ void MilkdropShader::LoadTexturesAndCompile(PresetState& presetState)
             }
             catch (...) // Ignore any conversion errors.
             {
+                randomSlot = -1;
             }
 
             if (randomSlot >= 0 && randomSlot <= 15)
@@ -422,7 +424,7 @@ void MilkdropShader::LoadVariables(const PresetState& presetState, const PerFram
     // These are the inputs: http://www.geisswerks.com/milkdrop/milkdrop_preset_authoring.html#3f6
 
     auto floatTime = static_cast<float>(presetState.renderContext.time);
-    auto timeSincePresetStartWrapped = floatTime - static_cast<int>(floatTime / 10000.0) * 10000;
+    auto timeSincePresetStartWrapped = floatTime - static_cast<float>(static_cast<int>(floatTime / 10000.0) * 10000);
     auto mipX = logf(static_cast<float>(presetState.renderContext.viewportSizeX)) / logf(2.0f);
     auto mipY = logf(static_cast<float>(presetState.renderContext.viewportSizeY)) / logf(2.0f);
     auto mipAvg = 0.5f * (mipX + mipY);
@@ -726,8 +728,7 @@ void MilkdropShader::PreprocessPresetShader(ShaderType type, std::string& progra
     }
     catch (const Renderer::ShaderException&)
     {
-        std::string shaderTypeString = (type == ShaderType::WarpShader) ? "warp" : "composite";
-        LOG_DEBUG("[MilkdropShader] Failed " + shaderTypeString + " shader code:\n" + program);
+        LOG_DEBUG(std::string("[MilkdropShader] Failed ") + ((type == ShaderType::WarpShader) ? "warp" : "composite") + " shader code:\n" + program);
         throw;
     }
 }

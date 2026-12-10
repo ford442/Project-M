@@ -29,7 +29,7 @@ public:
         size_t size{};
     };
 
-    static constexpr size_t DefaultCapacity = 64 * 1024;
+    static constexpr size_t DefaultCapacity = size_t{64} * 1024;
 
     /**
      * @brief A ring on @a device; the GPU buffer is created on the first Write().

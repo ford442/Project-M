@@ -23,38 +23,14 @@ constexpr size_t kCanvasSelectorMax = 256;
 // high-performance GPU, RGBA16F dual-FBO precision, software GL accepted,
 // implicit (browser) present, no desynchronized hint.
 // =============================================================================
-struct WasmContextConfig {
-    int antialias = 0;                    //!< 0/1 — multisampled canvas (default off, #178).
-    int preserveDrawingBuffer = 0;        //!< 0/1 — stable back-buffer for capture/readback.
-    int depth = 0;                        //!< 0/1 — canvas depth attachment (default off, #246; sprites-with-depth opt in).
-    int stencil = 0;                      //!< 0/1 — canvas stencil attachment (default off, #246).
-    int alpha = 0;                        //!< 0/1 — WebGL alpha channel; only transparency mode needs one (default off).
-    int premultipliedAlpha = 1;           //!< 0/1 — canvas compositing assumes premultiplied colour.
-    int failIfMajorPerformanceCaveat = 0; //!< 0/1 — refuse a software (SwiftShader / llvmpipe) context.
-    int explicitSwapControl = 0;          //!< 0/1 — present only on emscripten_webgl_commit_frame().
-    int desynchronized = 0;               //!< 0/1 — low-latency (desynchronized) canvas hint.
-    int powerPreference = 2;              //!< 0 default, 1 low-power, 2 high-performance.
-    int fboPrecision = 0;                 //!< Preferred dual-FBO format, as FboFloatFormat: 0 half (RGBA16F), 1 high (RGBA32F), 2 byte (RGBA8).
-};
-
-// Bits of create_host_with_config()'s `flags` argument. The JS encoder
-// (html/projectm-context-config.js) mirrors these; tests/web reads this header
-// to keep the two numberings identical.
-enum WasmContextConfigFlag : int
-{
-    kContextFlagAntialias = 1 << 0,
-    kContextFlagPreserveDrawingBuffer = 1 << 1,
-    kContextFlagDepth = 1 << 2,
-    kContextFlagStencil = 1 << 3,
-    kContextFlagAlpha = 1 << 4,
-    kContextFlagPremultipliedAlpha = 1 << 5,
-    kContextFlagFailIfMajorPerformanceCaveat = 1 << 6,
-    kContextFlagExplicitSwapControl = 1 << 7,
-    kContextFlagDesynchronized = 1 << 8,
-};
+// The struct, WasmContextConfigFlag, the enum ranges and the snapshot layout
+// are generated from cmake/WasmContextManifest.json (one line per field), as
+// are the JS encoder's CONTEXT_CONFIG_FLAGS and @projectm/types' WasmContextConfig.
+#include "generated/WasmContextFields.hpp"
 
 // Decodes create_host_with_config()'s arguments. Out-of-range enums fall back
-// to the defaults (high-performance, RGBA16F).
+// to the table's defaults (high-performance, RGBA16F); a reserved flag
+// (xrCompatible before #288) is logged and dropped, never passed to WebGL.
 WasmContextConfig WasmContextConfigFromArgs(int flags, int powerPreference, int fboPrecision);
 
 // The bits of `flags` this config sets (WasmContextConfigFlag numbering).
@@ -123,12 +99,10 @@ enum WasmContextLimit : int
     kContextLimitMaxSamples = 2,
 };
 
-constexpr int kSnapshotFormatShift = 8;        //!< The active dual-FBO format (FboFloatFormat) sits at this bit...
-constexpr int kSnapshotFormatMask = 0x3;       //!< ...in two bits.
-constexpr int kSnapshotPowerShift = 12;        //!< WasmContextCaps::powerPreference sits at this bit...
-constexpr int kSnapshotPowerMask = 0x3;        //!< ...in two bits.
-constexpr int kSnapshotAttributesShift = 16;   //!< WasmContextCaps::attributeFlags sits at this bit...
-constexpr int kSnapshotAttributesMask = 0x1FF; //!< ...in nine bits (every WasmContextConfigFlag).
+// The dual-FBO format, powerPreference and attribute fields of the snapshot
+// (kSnapshotFboPrecisionShift, kSnapshotPowerPreferenceShift,
+// kSnapshotAttributesShift, and the version-2 word's kSnapshotExt*) are in
+// generated/WasmContextFields.hpp.
 
 struct WasmHost;
 

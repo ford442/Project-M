@@ -126,6 +126,7 @@ PROJECTM_WASM_EXPORTED_FUNCTIONS=(
     _dual_fbo_is_preset_b_ready
     _dual_fbo_get_format
     _get_context_snapshot
+    _get_context_snapshot_ext
     _get_context_limit
     _dual_fbo_render_preset_a
     _dual_fbo_render_preset_b
@@ -259,6 +260,7 @@ PROJECTM_WASM_EXPORTED_FUNCTIONS=(
     _pm_dual_fbo_is_preset_b_ready
     _pm_dual_fbo_get_format
     _pm_get_context_snapshot
+    _pm_get_context_snapshot_ext
     _pm_get_context_limit
     _pm_dual_fbo_render_preset_a
     _pm_dual_fbo_render_preset_b

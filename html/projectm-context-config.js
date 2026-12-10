@@ -16,6 +16,28 @@ import {
     setContextConfig,
 } from './generated/projectm-wasm-api.js';
 import { FORMAT_NAMES } from './projectm-fbo-format.js';
+import {
+    CONTEXT_BACKEND_NAMES,
+    CONTEXT_CONFIG_ENUMS,
+    CONTEXT_CONFIG_FLAGS,
+    CONTEXT_FBO_PRECISION_NAMES,
+    CONTEXT_POWER_PREFERENCE_NAMES,
+    CONTEXT_RESERVED_FLAGS,
+    CONTEXT_SNAPSHOT_LAYOUT,
+} from './generated/projectm-context-fields.js';
+
+// The flag bits, enum numberings and snapshot layout are generated from
+// cmake/WasmContextManifest.json, as are the C++ header and the TypeScript type
+// (`npm run check:wasm-dts` fails when the three disagree).
+export {
+    CONTEXT_BACKEND_NAMES,
+    CONTEXT_CONFIG_ENUMS,
+    CONTEXT_CONFIG_FLAGS,
+    CONTEXT_FBO_PRECISION_NAMES,
+    CONTEXT_POWER_PREFERENCE_NAMES,
+    CONTEXT_RESERVED_FLAGS,
+    CONTEXT_SNAPSHOT_LAYOUT,
+};
 
 /**
  * @typedef {import('@projectm/types/context').ProjectMContextOptions} ProjectMContextOptions
@@ -26,24 +48,6 @@ import { FORMAT_NAMES } from './projectm-fbo-format.js';
  * @typedef {import('@projectm/types/context').ProjectMContextAttributeMismatch} ProjectMContextAttributeMismatch
  * @typedef {import('@projectm/types/render-worker').WasmContextConfig} WasmContextConfig
  */
-
-/**
- * Bits of create_host_with_config()'s `flags`. Mirrors WasmContextConfigFlag in
- * src/wasm/WasmWebGLContext.hpp (tests/web/projectm-context-config.test.mjs
- * keeps the two identical).
- */
-export const CONTEXT_CONFIG_FLAGS = Object.freeze({
-    antialias: 1 << 0,
-    preserveDrawingBuffer: 1 << 1,
-    depth: 1 << 2,
-    stencil: 1 << 3,
-    /** The WebGL `alpha` attribute — not the `alpha` option, which is a CSS hint. */
-    contextAlpha: 1 << 4,
-    premultipliedAlpha: 1 << 5,
-    failIfMajorPerformanceCaveat: 1 << 6,
-    explicitSwapControl: 1 << 7,
-    desynchronized: 1 << 8,
-});
 
 /**
  * Bits of get_context_snapshot()'s result. Mirrors WasmContextSnapshotBit in
@@ -68,6 +72,8 @@ export const CONTEXT_SNAPSHOT_BITS = Object.freeze({
     timerQuery: 1 << 14,
     /** get_context_limit() answers on this bundle (bundles before it leave this 0). */
     limitsKnown: 1 << 15,
+    /** get_context_snapshot_ext() holds the version-2 word (bundles before it leave this 0). */
+    extended: CONTEXT_SNAPSHOT_LAYOUT.extended,
 });
 
 /**
@@ -96,19 +102,41 @@ const SNAPSHOT_EXTENSIONS = Object.freeze([
     ['WEBGL_lose_context', 'loseContext'],
 ]);
 /** Where the active dual-FBO format (FboFloatFormat) sits in the result, and how wide it is. */
-export const CONTEXT_SNAPSHOT_FORMAT_SHIFT = 8;
-export const CONTEXT_SNAPSHOT_FORMAT_MASK = 0x3;
+export const CONTEXT_SNAPSHOT_FORMAT_SHIFT = CONTEXT_CONFIG_ENUMS.fboPrecision.shift;
+export const CONTEXT_SNAPSHOT_FORMAT_MASK = CONTEXT_CONFIG_ENUMS.fboPrecision.mask;
 /** The context's real powerPreference, in the create_host_with_config() numbering. */
-export const CONTEXT_SNAPSHOT_POWER_SHIFT = 12;
-export const CONTEXT_SNAPSHOT_POWER_MASK = 0x3;
-/** The context's real attributes, as {@link CONTEXT_CONFIG_FLAGS} bits. */
-export const CONTEXT_SNAPSHOT_ATTRIBUTES_SHIFT = 16;
-export const CONTEXT_SNAPSHOT_ATTRIBUTES_MASK = 0x1ff;
+export const CONTEXT_SNAPSHOT_POWER_SHIFT = CONTEXT_CONFIG_ENUMS.powerPreference.shift;
+export const CONTEXT_SNAPSHOT_POWER_MASK = CONTEXT_CONFIG_ENUMS.powerPreference.mask;
+/** The context's real attributes, as {@link CONTEXT_CONFIG_FLAGS} bits (version 1: the first nine). */
+export const CONTEXT_SNAPSHOT_ATTRIBUTES_SHIFT = CONTEXT_SNAPSHOT_LAYOUT.attributesShift;
+export const CONTEXT_SNAPSHOT_ATTRIBUTES_MASK = CONTEXT_SNAPSHOT_LAYOUT.attributesMask;
 
-/** @type {Record<string, number>} */
-const POWER_PREFERENCE = { 'default': 0, 'low-power': 1, 'high-performance': 2 };
-/** @type {ReadonlyArray<'default' | 'low-power' | 'high-performance'>} */
-const POWER_PREFERENCE_NAMES = ['default', 'low-power', 'high-performance'];
+/**
+ * A name → its index in a generated numbering, or the field's default for a
+ * name the table does not have (an unknown powerPreference is high-performance,
+ * an unknown fboPrecision RGBA16F: the documented defaults, not a clamp).
+ *
+ * @param {ReadonlyArray<string>} names
+ * @param {unknown} name
+ * @param {number} fallback
+ */
+function enumIndex(names, name, fallback) {
+    const i = typeof name === 'string' ? names.indexOf(name) : -1;
+    return i >= 0 ? i : fallback;
+}
+
+/**
+ * An index → its name, or the default's name for an index the table does not have.
+ *
+ * @template {string} T
+ * @param {ReadonlyArray<T>} names
+ * @param {number} index
+ * @param {number} fallback
+ * @returns {T}
+ */
+function enumName(names, index, fallback) {
+    return names[index] ?? /** @type {T} */ (names[fallback]);
+}
 
 /**
  * Attribute flags (+ power preference) → named attributes, in the option names
@@ -119,19 +147,14 @@ const POWER_PREFERENCE_NAMES = ['default', 'low-power', 'high-performance'];
  * @returns {ProjectMContextAttributes}
  */
 export function decodeContextAttributes(flags, powerPreference) {
-    const f = CONTEXT_CONFIG_FLAGS;
-    return Object.freeze({
-        antialias: (flags & f.antialias) !== 0,
-        preserveDrawingBuffer: (flags & f.preserveDrawingBuffer) !== 0,
-        depth: (flags & f.depth) !== 0,
-        stencil: (flags & f.stencil) !== 0,
-        contextAlpha: (flags & f.contextAlpha) !== 0,
-        premultipliedAlpha: (flags & f.premultipliedAlpha) !== 0,
-        failIfMajorPerformanceCaveat: (flags & f.failIfMajorPerformanceCaveat) !== 0,
-        explicitSwapControl: (flags & f.explicitSwapControl) !== 0,
-        desynchronized: (flags & f.desynchronized) !== 0,
-        powerPreference: POWER_PREFERENCE_NAMES[powerPreference] ?? 'high-performance',
-    });
+    /** @type {Record<string, boolean | string>} */
+    const attributes = {};
+    for (const [name, bit] of Object.entries(CONTEXT_CONFIG_FLAGS)) {
+        attributes[name] = (flags & bit) !== 0;
+    }
+    attributes.powerPreference = enumName(
+        CONTEXT_POWER_PREFERENCE_NAMES, powerPreference, CONTEXT_CONFIG_ENUMS.powerPreference.default);
+    return /** @type {ProjectMContextAttributes} */ (Object.freeze(attributes));
 }
 
 /**
@@ -167,6 +190,33 @@ export function contextAttributeMismatches(requested, effective) {
 }
 
 /**
+ * The snapshot's version-2 word (get_context_snapshot_ext()), or null for a
+ * version-1 snapshot (the packed int does not set `extended`: an older bundle).
+ * Throws on a word whose version this page does not know, rather than reading
+ * its fields with this version's layout.
+ *
+ * @param {number} bits get_context_snapshot()'s result.
+ * @param {number | null | undefined} ext get_context_snapshot_ext()'s result.
+ * @returns {{ attributeFlags: number, backend: import('@projectm/types/context-fields').ContextBackend } | null}
+ */
+export function decodeSnapshotExt(bits, ext) {
+    const L = CONTEXT_SNAPSHOT_LAYOUT;
+    if ((bits & L.extended) === 0) {
+        return null;
+    }
+    const word = Number(ext);
+    const version = Number.isInteger(word) ? (word >>> L.extVersionShift) & L.extVersionMask : 0;
+    if (version !== L.version) {
+        throw new RangeError(`[projectM] context snapshot version ${version} is not supported (this page reads 1 and ${L.version})`);
+    }
+    const backend = CONTEXT_CONFIG_ENUMS.backend;
+    return {
+        attributeFlags: (word >>> L.extAttributesShift) & L.extAttributesMask,
+        backend: enumName(CONTEXT_BACKEND_NAMES, (word >>> backend.shift) & backend.mask, backend.default),
+    };
+}
+
+/**
  * get_context_snapshot()'s packed int → what the host negotiated with WebGL, or
  * null when it says the host has no context (before init, or after teardown).
  * The result is frozen, so a host cannot edit what the engine reported.
@@ -177,25 +227,33 @@ export function contextAttributeMismatches(requested, effective) {
  * a bundle that predates reporting it. Given the config the engine was created
  * with, `mismatches` lists where the two differ; without it, it is empty.
  *
+ * A packed int with the `extended` bit is version 2: `ext` must then be
+ * get_context_snapshot_ext()'s word, and a version this page does not know
+ * throws ({@link decodeSnapshotExt}).
+ *
  * @param {number} packed
  * @param {WasmContextConfig} [requested]
+ * @param {number | null} [ext] get_context_snapshot_ext()'s result.
  * @returns {ProjectMContextSnapshot | null}
  */
-export function decodeContextSnapshot(packed, requested) {
+export function decodeContextSnapshot(packed, requested, ext) {
     const bits = Number(packed);
     const b = CONTEXT_SNAPSHOT_BITS;
     if (!Number.isInteger(bits) || (bits & b.valid) === 0) {
         return null;
     }
+    const v2 = decodeSnapshotExt(bits, ext);
     const raw = (bits >> CONTEXT_SNAPSHOT_FORMAT_SHIFT) & CONTEXT_SNAPSHOT_FORMAT_MASK;
     // An index the table does not know degrades to RGBA8, like getFboFormatName().
     const fboFormat = /** @type {0 | 1 | 2} */ (raw < FORMAT_NAMES.length ? raw : 2);
     const attributes = (bits & b.attributesKnown) !== 0
         ? decodeContextAttributes(
-            (bits >> CONTEXT_SNAPSHOT_ATTRIBUTES_SHIFT) & CONTEXT_SNAPSHOT_ATTRIBUTES_MASK,
+            v2 ? v2.attributeFlags : (bits >> CONTEXT_SNAPSHOT_ATTRIBUTES_SHIFT) & CONTEXT_SNAPSHOT_ATTRIBUTES_MASK,
             (bits >> CONTEXT_SNAPSHOT_POWER_SHIFT) & CONTEXT_SNAPSHOT_POWER_MASK)
         : null;
     return Object.freeze({
+        version: v2 ? CONTEXT_SNAPSHOT_LAYOUT.version : 1,
+        backend: v2 ? v2.backend : 'webgl',
         floatColorBuffer: (bits & b.floatColorBuffer) !== 0,
         floatBlend: (bits & b.floatBlend) !== 0,
         loseContext: (bits & b.loseContext) !== 0,
@@ -246,10 +304,11 @@ export function readContextLimits(packed, getLimit) {
  *
  * @param {number} packed get_context_snapshot()'s result.
  * @param {ProjectMContextLimits | null} [limits] {@link readContextLimits}'s result.
+ * @param {number | null} [ext] get_context_snapshot_ext()'s result.
  * @returns {ProjectMContextCaps | null}
  */
-export function decodeContextCaps(packed, limits = null) {
-    const snapshot = decodeContextSnapshot(packed);
+export function decodeContextCaps(packed, limits = null, ext = null) {
+    const snapshot = decodeContextSnapshot(packed, undefined, ext);
     if (!snapshot) {
         return null;
     }
@@ -275,10 +334,6 @@ export function decodeContextCaps(packed, limits = null) {
         attributes: snapshot.attributes,
     });
 }
-
-/** The FboFloatFormat numbering, which dual_fbo_get_format() also reports. */
-/** @type {Record<string, number>} */
-const FBO_PRECISION = { 'half': 0, 'high': 1, 'byte': 2 };
 
 /**
  * The context profiles (`contextProfile` option, `?profile=`): named attribute
@@ -412,8 +467,10 @@ export function resolveWasmContextConfig(options = {}) {
         | (options.desynchronized ? f.desynchronized : 0);
     return {
         flags,
-        powerPreference: POWER_PREFERENCE[options.powerPreference ?? 'high-performance'] ?? 2,
-        fboPrecision: FBO_PRECISION[options.fboPrecision ?? 'half'] ?? 0,
+        powerPreference: enumIndex(
+            CONTEXT_POWER_PREFERENCE_NAMES, options.powerPreference, CONTEXT_CONFIG_ENUMS.powerPreference.default),
+        fboPrecision: enumIndex(
+            CONTEXT_FBO_PRECISION_NAMES, options.fboPrecision, CONTEXT_CONFIG_ENUMS.fboPrecision.default),
     };
 }
 

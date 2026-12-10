@@ -50,7 +50,6 @@ PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$PROJECT_ROOT"
 
 BUILD_DIR="${1:-$PROJECT_ROOT/cmake-build}"
-MIN_CLANG_TIDY_MAJOR=22
 
 missing_prerequisite() {
     echo "check_cpp_tidy.sh: $*" >&2
@@ -60,6 +59,10 @@ missing_prerequisite() {
     echo "check_cpp_tidy.sh: skipping (set CPP_TIDY_REQUIRED=1 to make this fatal)." >&2
     exit 0
 }
+
+# shellcheck source=scripts/cpp_tidy_checks.inc.sh
+source "$PROJECT_ROOT/scripts/cpp_tidy_checks.inc.sh"
+MIN_CLANG_TIDY_MAJOR="$CPP_TIDY_MIN_MAJOR"
 
 clang_tidy_major() {
     "$1" --version 2>/dev/null | sed -n 's/.*version \([0-9][0-9]*\)\..*/\1/p' | head -n1
@@ -100,16 +103,8 @@ if [[ ! -s "$BUILD_DIR/compile_commands.json" ]] || ! grep -q 'src/wasm/WasmHost
     missing_prerequisite "$BUILD_DIR/compile_commands.json has no src/wasm/ entries (configure with -DCMAKE_EXPORT_COMPILE_COMMANDS=ON; scripts/build_wasm_install.sh does)."
 fi
 
-# Narrow, hand-picked check list — deliberately not the full .clang-tidy
-# groups. -checks= on the command line resets the effective list (the
-# leading -* disables everything .clang-tidy would otherwise enable) before
-# re-enabling just these. Excluded from the groups:
-#   bugprone-easily-swappable-parameters - also off in .clang-tidy; every
-#       (width, height) / EMSCRIPTEN_KEEPALIVE int-parameter export trips it.
-#   performance-no-int-to-ptr - JS hands engine handles and heap offsets
-#       across the boundary as integers; the casts are the contract.
-#   performance-enum-size - int-backed enums mirror GL/JS integer values.
-CHECKS='-*,bugprone-*,-bugprone-easily-swappable-parameters,performance-*,-performance-no-int-to-ptr,-performance-enum-size,modernize-use-nullptr,readability-braces-around-statements'
+# The check list, shared with scripts/check_cpp_tidy_native.sh (sourced above).
+CHECKS="$CPP_TIDY_CHECKS"
 
 # Only report diagnostics in src/wasm/ (clang-tidy 22 defaults the header
 # filter to every header, which would drag in vendor/ and the sysroot).

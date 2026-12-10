@@ -16,6 +16,9 @@ import {
     CONTEXT_SNAPSHOT_FORMAT_SHIFT,
     CONTEXT_SNAPSHOT_POWER_MASK,
     CONTEXT_SNAPSHOT_POWER_SHIFT,
+    CONTEXT_SNAPSHOT_LAYOUT,
+    CONTEXT_CONFIG_ENUMS,
+    CONTEXT_RESERVED_FLAGS,
     contextAttributeMismatches,
     createConfiguredHost,
     decodeContextAttributes,
@@ -110,8 +113,14 @@ test('powerPreference and fboPrecision map to the C++ numbering, unknown values 
     assert.equal(resolveWasmContextConfig({ fboPrecision: /** @type {any} */ ('quad') }).fboPrecision, 0);
 });
 
-test('the flag bits match WasmContextConfigFlag in WasmWebGLContext.hpp', () => {
-    const header = readFileSync(new URL('../../src/wasm/WasmWebGLContext.hpp', import.meta.url), 'utf8');
+const CONTEXT_TABLE = JSON.parse(readFileSync(new URL('../../cmake/WasmContextManifest.json', import.meta.url), 'utf8'));
+const CONTEXT_HEADER = readFileSync(new URL('../../src/wasm/generated/WasmContextFields.hpp', import.meta.url), 'utf8');
+/** @param {string} name */
+const headerConstant = (name) =>
+    Number(CONTEXT_HEADER.match(new RegExp(`\\b${name}\\s*=\\s*(0x[0-9a-fA-F]+|\\d+)`))?.[1]);
+
+test('the flag bits match WasmContextConfigFlag in the generated WasmContextFields.hpp', () => {
+    const header = CONTEXT_HEADER;
     /** @type {Record<string, string>} C++ enumerator → JS key */
     const names = {
         kContextFlagAntialias: 'antialias',
@@ -123,6 +132,7 @@ test('the flag bits match WasmContextConfigFlag in WasmWebGLContext.hpp', () => 
         kContextFlagFailIfMajorPerformanceCaveat: 'failIfMajorPerformanceCaveat',
         kContextFlagExplicitSwapControl: 'explicitSwapControl',
         kContextFlagDesynchronized: 'desynchronized',
+        kContextFlagXrCompatible: 'xrCompatible',
     };
     const found = [...header.matchAll(/(kContextFlag\w+)\s*=\s*1\s*<<\s*(\d+)/g)];
     assert.equal(found.length, Object.keys(names).length, 'every C++ flag has a JS counterpart');
@@ -226,27 +236,26 @@ test('the snapshot layout matches WasmContextSnapshotBit and the format field in
         assert.equal(CONTEXT_SNAPSHOT_BITS[key], 1 << Number(shift), `${cxxName} / ${key}`);
     }
 
-    const formatShift = header.match(/kSnapshotFormatShift\s*=\s*(\d+)/);
-    const formatMask = header.match(/kSnapshotFormatMask\s*=\s*(0x[0-9a-fA-F]+|\d+)/);
-    assert.equal(Number(formatShift?.[1]), CONTEXT_SNAPSHOT_FORMAT_SHIFT);
-    assert.equal(Number(formatMask?.[1]), CONTEXT_SNAPSHOT_FORMAT_MASK);
-
-    /** @param {string} name */
-    const constant = (name) => Number(header.match(new RegExp(`${name}\\s*=\\s*(0x[0-9a-fA-F]+|\\d+)`))?.[1]);
-    assert.equal(constant('kSnapshotPowerShift'), CONTEXT_SNAPSHOT_POWER_SHIFT);
-    assert.equal(constant('kSnapshotPowerMask'), CONTEXT_SNAPSHOT_POWER_MASK);
+    const constant = headerConstant;
+    assert.equal(constant('kSnapshotFboPrecisionShift'), CONTEXT_SNAPSHOT_FORMAT_SHIFT);
+    assert.equal(constant('kSnapshotFboPrecisionMask'), CONTEXT_SNAPSHOT_FORMAT_MASK);
+    assert.equal(constant('kSnapshotPowerPreferenceShift'), CONTEXT_SNAPSHOT_POWER_SHIFT);
+    assert.equal(constant('kSnapshotPowerPreferenceMask'), CONTEXT_SNAPSHOT_POWER_MASK);
     assert.equal(constant('kSnapshotAttributesShift'), CONTEXT_SNAPSHOT_ATTRIBUTES_SHIFT);
     assert.equal(constant('kSnapshotAttributesMask'), CONTEXT_SNAPSHOT_ATTRIBUTES_MASK);
-    // The attribute field holds every flag, and stays inside a signed 32-bit int.
+    // Version 1 is frozen: today's nine attribute bits at 16. Flags past it travel in the
+    // version-2 word, which has room for every flag.
+    assert.equal(CONTEXT_SNAPSHOT_ATTRIBUTES_SHIFT, 16);
+    assert.equal(CONTEXT_SNAPSHOT_ATTRIBUTES_MASK, 0x1ff);
     const allFlags = Object.values(F).reduce((all, bit) => all | bit, 0);
-    assert.equal(allFlags & ~CONTEXT_SNAPSHOT_ATTRIBUTES_MASK, 0);
+    assert.equal(allFlags & ~CONTEXT_SNAPSHOT_LAYOUT.extAttributesMask, 0);
     assert.ok(CONTEXT_SNAPSHOT_ATTRIBUTES_MASK << CONTEXT_SNAPSHOT_ATTRIBUTES_SHIFT > 0);
 });
 
 test('decodeContextSnapshot reads each capability and the format on its own', () => {
     assert.deepEqual(decodeContextSnapshot(packSnapshot()), {
         floatColorBuffer: false, floatBlend: false, loseContext: false, fboFormat: 0, fboFormatName: 'RGBA16F',
-        extensions: null, attributes: null, mismatches: [],
+        extensions: null, attributes: null, mismatches: [], version: 1, backend: 'webgl',
     });
     assert.equal(decodeContextSnapshot(packSnapshot({ floatColorBuffer: true }))?.floatColorBuffer, true);
     assert.equal(decodeContextSnapshot(packSnapshot({ floatBlend: true }))?.floatBlend, true);
@@ -255,7 +264,7 @@ test('decodeContextSnapshot reads each capability and the format on its own', ()
     // One capability set must not leak into the others.
     assert.deepEqual(decodeContextSnapshot(packSnapshot({ floatBlend: true })), {
         floatColorBuffer: false, floatBlend: true, loseContext: false, fboFormat: 0, fboFormatName: 'RGBA16F',
-        extensions: null, attributes: null, mismatches: [],
+        extensions: null, attributes: null, mismatches: [], version: 1, backend: 'webgl',
     });
 });
 
@@ -476,4 +485,88 @@ test('context profiles: governor ceiling and name parsing', () => {
     assert.equal(parseContextProfile('toString'), null);
     assert.equal(parseContextProfile(null), null);
     assert.equal(parseContextProfile(3), null);
+});
+
+// ---- context ABI v2: the table, the version-2 snapshot word, the documented defaults ----
+
+/** get_context_snapshot_ext()'s word, packed from the exported layout. */
+function packExt({ version = CONTEXT_SNAPSHOT_LAYOUT.version, attributes = 0, backend = 0 } = {}) {
+    const L = CONTEXT_SNAPSHOT_LAYOUT;
+    return ((version & L.extVersionMask) << L.extVersionShift)
+        | ((attributes & L.extAttributesMask) << L.extAttributesShift)
+        | ((backend & CONTEXT_CONFIG_ENUMS.backend.mask) << CONTEXT_CONFIG_ENUMS.backend.shift);
+}
+
+test('every table field is in the generated header, the JS encoder and the enum ranges', () => {
+    for (const field of CONTEXT_TABLE.fields) {
+        const pascal = field.name[0].toUpperCase() + field.name.slice(1);
+        assert.match(CONTEXT_HEADER, new RegExp(`int ${field.name} = ${field.default};`), `${field.name} default`);
+        if (field.kind === 'flag') {
+            assert.equal(/** @type {any} */ (F)[field.js], 1 << field.bit, field.js);
+            assert.match(CONTEXT_HEADER, new RegExp(`kContextFlag${pascal} = 1 << ${field.bit},`));
+        } else {
+            const e = /** @type {any} */ (CONTEXT_CONFIG_ENUMS)[field.js];
+            assert.equal(e.default, field.default, field.js);
+            assert.equal(e.count, field.values.length, field.js);
+            assert.equal(headerConstant(`kContext${pascal}Default`), field.default);
+            assert.equal(headerConstant(`kContext${pascal}Count`), field.values.length);
+        }
+    }
+    assert.equal(headerConstant('kSnapshotExtVersion'), CONTEXT_SNAPSHOT_LAYOUT.version);
+    assert.equal(CONTEXT_SNAPSHOT_BITS.extended, 1 << 30);
+    assert.equal(CONTEXT_RESERVED_FLAGS, F.xrCompatible, 'xrCompatible is reserved until #288');
+});
+
+test('defaults are the documented ones: MSAA, alpha, depth and stencil off, premultiplied on, high-performance, RGBA16F', () => {
+    const config = resolveWasmContextConfig();
+    for (const off of ['antialias', 'contextAlpha', 'depth', 'stencil', 'preserveDrawingBuffer', 'failIfMajorPerformanceCaveat', 'desynchronized', 'xrCompatible']) {
+        assert.equal(config.flags & /** @type {any} */ (F)[off], 0, `${off} is off`);
+    }
+    assert.notEqual(config.flags & F.premultipliedAlpha, 0);
+    assert.equal(config.powerPreference, CONTEXT_CONFIG_ENUMS.powerPreference.default);
+    assert.equal(config.powerPreference, 2, 'high-performance');
+    assert.equal(config.fboPrecision, CONTEXT_CONFIG_ENUMS.fboPrecision.default);
+    assert.equal(config.fboPrecision, 0, 'RGBA16F');
+    assert.equal('backend' in config, false, 'backend is not an argument before #370');
+});
+
+test('an unknown powerPreference or fboPrecision falls back to the named default, not a clamp', () => {
+    for (const bad of ['turbo', '', 'HIGH-PERFORMANCE', 7, null]) {
+        const config = resolveWasmContextConfig({ powerPreference: /** @type {any} */ (bad), fboPrecision: /** @type {any} */ (bad) });
+        assert.equal(config.powerPreference, 2, `powerPreference ${String(bad)} -> high-performance`);
+        assert.equal(config.fboPrecision, 0, `fboPrecision ${String(bad)} -> half (RGBA16F)`);
+    }
+    // And an index out of the numbering decodes to the default's name.
+    assert.equal(decodeContextAttributes(0, 3).powerPreference, 'high-performance');
+});
+
+test('a version-1 snapshot (older bundle) decodes as before: no extended bit, nine attribute bits, webgl', () => {
+    const flags = F.premultipliedAlpha | F.desynchronized;
+    const snapshot = decodeContextSnapshot(packSnapshot({ attributes: flags, power: 1 }), undefined, 12345);
+    assert.equal(snapshot?.version, 1);
+    assert.equal(snapshot?.backend, 'webgl');
+    assert.deepEqual(snapshot?.attributes, decodeContextAttributes(flags, 1));
+    assert.equal(snapshot?.attributes?.xrCompatible, false);
+});
+
+test('a version-2 snapshot reads its attributes (all flags) and backend from the second word', () => {
+    const flags = F.premultipliedAlpha | F.xrCompatible;
+    // The version-1 field cannot hold xrCompatible; the word can.
+    const packed = packSnapshot({ attributes: flags & CONTEXT_SNAPSHOT_ATTRIBUTES_MASK, power: 2 }) | CONTEXT_SNAPSHOT_BITS.extended;
+    const snapshot = decodeContextSnapshot(packed, undefined, packExt({ attributes: flags, backend: 1 }));
+    assert.equal(snapshot?.version, 2);
+    assert.equal(snapshot?.backend, 'webgpu');
+    assert.equal(snapshot?.attributes?.xrCompatible, true);
+    assert.equal(snapshot?.attributes?.premultipliedAlpha, true);
+    // An unknown backend id reads as the default.
+    assert.equal(decodeContextSnapshot(packed, undefined, packExt({ backend: 9 }))?.backend, 'webgl');
+    // decodeContextCaps reads the same word.
+    assert.equal(decodeContextCaps(packed, null, packExt({ attributes: flags }))?.attributes?.xrCompatible, true);
+});
+
+test('the decoder rejects an unknown snapshot version instead of reading past the mask', () => {
+    const packed = packSnapshot({ attributes: F.premultipliedAlpha }) | CONTEXT_SNAPSHOT_BITS.extended;
+    assert.throws(() => decodeContextSnapshot(packed, undefined, packExt({ version: 3 })), RangeError);
+    assert.throws(() => decodeContextSnapshot(packed, undefined, null), RangeError, 'extended bit without its word');
+    assert.throws(() => decodeContextCaps(packed, null, packExt({ version: 15 })), RangeError);
 });

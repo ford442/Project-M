@@ -206,6 +206,8 @@ export type ProjectMModule = EmscriptenModule & {
     _pm_dual_fbo_get_format?: (host: HostHandle) => number;
     _get_context_snapshot: () => number;
     _pm_get_context_snapshot?: (host: HostHandle) => number;
+    _get_context_snapshot_ext: () => number;
+    _pm_get_context_snapshot_ext?: (host: HostHandle) => number;
     _get_context_limit: (which: number) => number;
     _pm_get_context_limit?: (host: HostHandle, which: number) => number;
     _dual_fbo_render_preset_a: () => void;
@@ -425,6 +427,7 @@ export declare const WASM_API_SYMBOLS: {
     readonly dualFboIsPresetBReady: 'dual_fbo_is_preset_b_ready';
     readonly dualFboGetFormat: 'dual_fbo_get_format';
     readonly getContextSnapshot: 'get_context_snapshot';
+    readonly getContextSnapshotExt: 'get_context_snapshot_ext';
     readonly getContextLimit: 'get_context_limit';
     readonly dualFboRenderPresetA: 'dual_fbo_render_preset_a';
     readonly dualFboRenderPresetB: 'dual_fbo_render_preset_b';
@@ -721,8 +724,10 @@ export interface WasmApiCalls {
     dualFboIsPresetBReady(): boolean;
     /** Dual-FBO format (0=RGBA16F, 1=RGBA32F, 2=RGBA8 — the fboPrecision numbering) */
     dualFboGetFormat(): number;
-    /** What this host negotiated with WebGL, packed in an int (0 before init): bit0 has a context, bit1 EXT_color_buffer_float, bit2 EXT_float_blend, bit3 WEBGL_lose_context present, bits 8-9 active dual-FBO format (0=RGBA16F, 1=RGBA32F, 2=RGBA8), bit14 EXT_disjoint_timer_query_webgl2 offered, bit15 get_context_limit() answers. Decoded into ProjectMContext.contextSnapshot and contextCaps */
+    /** What this host negotiated with WebGL, packed in an int (0 before init): bit0 has a context, bit1 EXT_color_buffer_float, bit2 EXT_float_blend, bit3 WEBGL_lose_context present, bits 8-9 active dual-FBO format (0=RGBA16F, 1=RGBA32F, 2=RGBA8), bit14 EXT_disjoint_timer_query_webgl2 offered, bit15 get_context_limit() answers, bit30 get_context_snapshot_ext() answers. Decoded into ProjectMContext.contextSnapshot and contextCaps */
     getContextSnapshot(): number;
+    /** The context snapshot's version-2 word (0 before init): bits 28-31 the version (2), bits 0-15 every attribute flag the context has, bits 16-19 the backend (0 webgl). Present when get_context_snapshot() has bit 30. Decoded into ProjectMContext.contextSnapshot */
+    getContextSnapshotExt(): number;
     /** One limit of this host's WebGL context, read when it was created (which: 0 MAX_TEXTURE_SIZE, 1 MAX_RENDERBUFFER_SIZE, 2 MAX_SAMPLES), 0 without a context. Decoded into ProjectMContext.contextCaps */
     getContextLimit(which: number): number;
     /** Render preset A into dual FBO */
@@ -1242,8 +1247,11 @@ export declare function dualFboIsPresetBReady(module: ProjectMModule): boolean;
 /** Dual-FBO format (0=RGBA16F, 1=RGBA32F, 2=RGBA8 — the fboPrecision numbering) */
 export declare function dualFboGetFormat(module: ProjectMModule): number;
 
-/** What this host negotiated with WebGL, packed in an int (0 before init): bit0 has a context, bit1 EXT_color_buffer_float, bit2 EXT_float_blend, bit3 WEBGL_lose_context present, bits 8-9 active dual-FBO format (0=RGBA16F, 1=RGBA32F, 2=RGBA8), bit14 EXT_disjoint_timer_query_webgl2 offered, bit15 get_context_limit() answers. Decoded into ProjectMContext.contextSnapshot and contextCaps */
+/** What this host negotiated with WebGL, packed in an int (0 before init): bit0 has a context, bit1 EXT_color_buffer_float, bit2 EXT_float_blend, bit3 WEBGL_lose_context present, bits 8-9 active dual-FBO format (0=RGBA16F, 1=RGBA32F, 2=RGBA8), bit14 EXT_disjoint_timer_query_webgl2 offered, bit15 get_context_limit() answers, bit30 get_context_snapshot_ext() answers. Decoded into ProjectMContext.contextSnapshot and contextCaps */
 export declare function getContextSnapshot(module: ProjectMModule): number;
+
+/** The context snapshot's version-2 word (0 before init): bits 28-31 the version (2), bits 0-15 every attribute flag the context has, bits 16-19 the backend (0 webgl). Present when get_context_snapshot() has bit 30. Decoded into ProjectMContext.contextSnapshot */
+export declare function getContextSnapshotExt(module: ProjectMModule): number;
 
 /** One limit of this host's WebGL context, read when it was created (which: 0 MAX_TEXTURE_SIZE, 1 MAX_RENDERBUFFER_SIZE, 2 MAX_SAMPLES), 0 without a context. Decoded into ProjectMContext.contextCaps */
 export declare function getContextLimit(module: ProjectMModule, which: number): number;
@@ -1588,8 +1596,10 @@ export interface HostApi {
     dualFboIsPresetBReady(): boolean;
     /** Dual-FBO format (0=RGBA16F, 1=RGBA32F, 2=RGBA8 — the fboPrecision numbering) */
     dualFboGetFormat(): number;
-    /** What this host negotiated with WebGL, packed in an int (0 before init): bit0 has a context, bit1 EXT_color_buffer_float, bit2 EXT_float_blend, bit3 WEBGL_lose_context present, bits 8-9 active dual-FBO format (0=RGBA16F, 1=RGBA32F, 2=RGBA8), bit14 EXT_disjoint_timer_query_webgl2 offered, bit15 get_context_limit() answers. Decoded into ProjectMContext.contextSnapshot and contextCaps */
+    /** What this host negotiated with WebGL, packed in an int (0 before init): bit0 has a context, bit1 EXT_color_buffer_float, bit2 EXT_float_blend, bit3 WEBGL_lose_context present, bits 8-9 active dual-FBO format (0=RGBA16F, 1=RGBA32F, 2=RGBA8), bit14 EXT_disjoint_timer_query_webgl2 offered, bit15 get_context_limit() answers, bit30 get_context_snapshot_ext() answers. Decoded into ProjectMContext.contextSnapshot and contextCaps */
     getContextSnapshot(): number;
+    /** The context snapshot's version-2 word (0 before init): bits 28-31 the version (2), bits 0-15 every attribute flag the context has, bits 16-19 the backend (0 webgl). Present when get_context_snapshot() has bit 30. Decoded into ProjectMContext.contextSnapshot */
+    getContextSnapshotExt(): number;
     /** One limit of this host's WebGL context, read when it was created (which: 0 MAX_TEXTURE_SIZE, 1 MAX_RENDERBUFFER_SIZE, 2 MAX_SAMPLES), 0 without a context. Decoded into ProjectMContext.contextCaps */
     getContextLimit(which: number): number;
     /** Render preset A into dual FBO */
@@ -1782,6 +1792,7 @@ export declare const PUBLIC_WASM_API: readonly [
     typeof dualFboIsPresetBReady,
     typeof dualFboGetFormat,
     typeof getContextSnapshot,
+    typeof getContextSnapshotExt,
     typeof getContextLimit,
     typeof transitionStart,
     typeof transitionCancel,

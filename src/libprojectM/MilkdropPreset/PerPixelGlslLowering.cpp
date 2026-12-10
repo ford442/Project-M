@@ -337,6 +337,7 @@ struct ReadOnlyBuiltin {
 static_assert(PerPixelGlslLowering::RhythmUniformFirstBit + RhythmVariables::Count <= 32u,
               "The pm_* variables no longer fit into the 32-bit uniform mask");
 
+// NOLINTNEXTLINE(bugprone-throwing-static-initialization): string literals into a constant table; std::bad_alloc at load time ends the process anyway.
 const ReadOnlyBuiltin kFrameBuiltins[] = {
     {"time", kFrameScalarNames[0], PerPixelGlslLowering::UniformTime},
     {"fps", kFrameScalarNames[1], PerPixelGlslLowering::UniformFps},
@@ -568,7 +569,8 @@ auto CanonicalQIndex(const std::string& name) -> int
     {
         return 0;
     }
-    const int index = std::atoi(name.c_str() + 1);
+    // name is q1..q99 (checked above), so this cannot fail.
+    const int index = static_cast<int>(std::strtol(name.c_str() + 1, nullptr, 10));
     return index <= QVarCount ? index : 0;
 }
 
@@ -1241,7 +1243,11 @@ private:
             for (const auto* item = node->list; item != nullptr; item = item->next)
             {
                 const auto value = EmitExpression(item->expr, indent);
-                Line(indent, temp + " = " + value + ";");
+                std::string statement = temp;
+                statement += " = ";
+                statement += value;
+                statement += ";";
+                Line(indent, statement);
             }
             return temp;
         }
@@ -1997,6 +2003,8 @@ auto PerPixelGlslLowering::ClassifyProgramOrder(projectm_eval_code* code) -> Eva
     // Walk the vertex: what is read before this vertex has assigned it, and is written by
     // the program, is what the previous vertex on the same context left behind.
     VariableSet assigned;
+    // Order-independent: every match goes into a set.
+    // NOLINTNEXTLINE(bugprone-nondeterministic-pointer-iteration-order)
     for (const auto& entry : variableNames)
     {
         if (IsPerVertexBuiltin(entry.second))

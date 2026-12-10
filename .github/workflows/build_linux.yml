@@ -80,10 +80,25 @@ jobs:
             -DENABLE_CXX_INTERFACE=YES \
             -DENABLE_WERROR_RATCHET=ON \
             -DENABLE_RENDER_TOOL=ON \
+            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
             -DBUILD_TESTING=YES
 
       - name: Build Debug
         run: cmake --build "${{ github.workspace }}/cmake-build" --config "Debug" --parallel
+
+      # The same narrow clang-tidy check list build_emscripten.yml runs over src/wasm/
+      # (scripts/cpp_tidy_checks.inc.sh), over src/libprojectM/MilkdropPreset with this
+      # build's native command lines. One matrix leg is enough: the command lines differ
+      # only in the library type and the filesystem library. clang-tidy is pinned from
+      # PyPI like the WASM gate; CPP_TIDY_REQUIRED=1 makes a missing prerequisite fatal.
+      - name: clang-tidy (MilkdropPreset, native compile_commands.json)
+        if: matrix.libs == 'shared' && matrix.fslib == 'stl' && matrix.runs-on == 'ubuntu-24.04'
+        env:
+          CPP_TIDY_REQUIRED: '1'
+        run: |
+          pipx install clang-tidy==22.1.8
+          CLANG_TIDY="$(pipx environment --value PIPX_BIN_DIR)/clang-tidy" \
+            scripts/check_cpp_tidy_native.sh "${{ github.workspace }}/cmake-build"
 
       - name: Run Unit Tests
         run: ctest --test-dir "${{ github.workspace }}/cmake-build" --verbose --build-config "Debug"

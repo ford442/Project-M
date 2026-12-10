@@ -112,7 +112,7 @@ try {
         for (const [name, precision] of [['withoutCaveat', 0], ['highPrecision', 1], ['bytePrecision', 2]]) {
             const run = result[name];
             if (!run?.cameUp || run.snapshot === null) continue;
-            const snapshot = decodeContextSnapshot(run.snapshot);
+            const snapshot = decodeContextSnapshot(run.snapshot, undefined, run.snapshotExt);
             if (!snapshot) {
                 console.error(`FAIL: ${name}: get_context_snapshot() is ${run.snapshot} on a host with a context.`);
                 failed = true;
@@ -132,7 +132,7 @@ try {
             // contextCaps: the timer and the limits, against the browser's own context.
             if (run.limits) {
                 const limits = readContextLimits(run.snapshot, (which) => run.limits[which]);
-                const engineCaps = decodeContextCaps(run.snapshot, limits);
+                const engineCaps = decodeContextCaps(run.snapshot, limits, run.snapshotExt);
                 const expected = { timerQuery: caps.timerQuery, maxTextureSize: caps.limits[0], maxRenderbufferSize: caps.limits[1], maxSamples: caps.limits[2] };
                 for (const [key, want] of Object.entries(expected)) {
                     if (engineCaps?.[key] !== want) {
@@ -166,7 +166,7 @@ try {
         ];
         for (const [name, run] of runs) {
             if (!run?.cameUp || run.snapshot === null || !run.attributes) continue;
-            const reported = decodeContextSnapshot(run.snapshot)?.attributes;
+            const reported = decodeContextSnapshot(run.snapshot, undefined, run.snapshotExt)?.attributes;
             if (!reported) {
                 console.error(`FAIL: ${name}: the snapshot carries no attributes.`);
                 failed = true;

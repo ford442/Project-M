@@ -19,6 +19,6 @@
     "format": "scripts/check_web_format.sh --write",
     "build:html": "node scripts/build_html_ts.mjs",
     "check:html-build": "node scripts/build_html_ts.mjs --check",
-    "check:wasm-dts": "node scripts/check_wasm_api_dts.mjs"
+    "check:wasm-dts": "node scripts/check_wasm_api_dts.mjs && node scripts/generate_wasm_context.mjs --check"
   }
 }

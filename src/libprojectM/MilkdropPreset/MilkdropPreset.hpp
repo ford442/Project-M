@@ -44,7 +44,6 @@
 #include <vector>
 
 namespace libprojectM {
-class PresetFileParser;
 
 namespace MilkdropPreset {
 

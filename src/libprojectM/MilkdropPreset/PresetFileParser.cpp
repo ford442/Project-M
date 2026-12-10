@@ -45,7 +45,7 @@ auto PresetFileParser::Read(std::istream& presetStream) -> bool
         if (pos > startPos)
         {
             auto beg = presetFileContents.begin();
-            std::string line(beg + startPos, beg + pos);
+            std::string line(beg + static_cast<std::ptrdiff_t>(startPos), beg + static_cast<std::ptrdiff_t>(pos));
             ParseLine(line);
         }
     };
@@ -64,6 +64,8 @@ auto PresetFileParser::Read(std::istream& presetStream) -> bool
             case '\0':
                 // Null char is not expected. Could be a random binary file.
                 return false;
+            default:
+                break;
         }
 
         ++pos;
@@ -266,6 +268,7 @@ auto PresetFileParser::GetInt(const std::string& key, int defaultValue) -> int
         }
         catch (std::logic_error&)
         {
+            return defaultValue; // Not a number (or out of range): the default.
         }
     }
 
@@ -283,6 +286,7 @@ auto PresetFileParser::GetFloat(const std::string& key, float defaultValue) -> f
         }
         catch (std::logic_error&)
         {
+            return defaultValue; // Not a number (or out of range): the default.
         }
     }
 
@@ -345,8 +349,8 @@ void PresetFileParser::ParseLine(const std::string& line)
     }
 
     // Convert key to lower case, as INI functions are not case-sensitive.
-    std::string varName(ToLower(std::string(line.begin(), line.begin() + varNameDelimiterPos)));
-    std::string value(line.begin() + varNameDelimiterPos + 1, line.end());
+    std::string varName(ToLower(std::string(line.begin(), line.begin() + static_cast<std::ptrdiff_t>(varNameDelimiterPos))));
+    std::string value(line.begin() + static_cast<std::ptrdiff_t>(varNameDelimiterPos) + 1, line.end());
 
     // Only add first occurrence to mimic Milkdrop behaviour
     if (!varName.empty() && m_presetValues.find(varName) == m_presetValues.end())

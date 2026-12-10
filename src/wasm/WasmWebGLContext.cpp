@@ -33,31 +33,30 @@
 WasmContextConfig WasmContextConfigFromArgs(int flags, int powerPreference, int fboPrecision)
 {
     WasmContextConfig cfg;
-    cfg.antialias = (flags & kContextFlagAntialias) != 0 ? 1 : 0;
-    cfg.preserveDrawingBuffer = (flags & kContextFlagPreserveDrawingBuffer) != 0 ? 1 : 0;
-    cfg.depth = (flags & kContextFlagDepth) != 0 ? 1 : 0;
-    cfg.stencil = (flags & kContextFlagStencil) != 0 ? 1 : 0;
-    cfg.alpha = (flags & kContextFlagAlpha) != 0 ? 1 : 0;
-    cfg.premultipliedAlpha = (flags & kContextFlagPremultipliedAlpha) != 0 ? 1 : 0;
-    cfg.failIfMajorPerformanceCaveat = (flags & kContextFlagFailIfMajorPerformanceCaveat) != 0 ? 1 : 0;
-    cfg.explicitSwapControl = (flags & kContextFlagExplicitSwapControl) != 0 ? 1 : 0;
-    cfg.desynchronized = (flags & kContextFlagDesynchronized) != 0 ? 1 : 0;
-    cfg.powerPreference = (powerPreference >= 0 && powerPreference <= 2) ? powerPreference : 2;
-    cfg.fboPrecision = (fboPrecision >= 0 && fboPrecision <= 2) ? fboPrecision : 0;
+    if ((flags & kContextConfigReservedFlags) != 0)
+    {
+        // xrCompatible (#288): accepted so a page can ask early, never given to
+        // WebGL until the XR session work lands. The context is created as if it
+        // was not asked for, and the snapshot reports it as not granted.
+        WASM_LOG_WARN("[projectM] context flags 0x%x are reserved (xrCompatible: #288) and ignored", flags & kContextConfigReservedFlags);
+        flags &= ~kContextConfigReservedFlags;
+    }
+#define PROJECTM_DECODE_FLAG(member, bit) cfg.member = (flags & (bit)) != 0 ? 1 : 0;
+    PROJECTM_WASM_CONTEXT_FLAGS(PROJECTM_DECODE_FLAG)
+#undef PROJECTM_DECODE_FLAG
+    cfg.powerPreference = (powerPreference >= 0 && powerPreference < kContextPowerPreferenceCount) ? powerPreference : kContextPowerPreferenceDefault;
+    cfg.fboPrecision = (fboPrecision >= 0 && fboPrecision < kContextFboPrecisionCount) ? fboPrecision : kContextFboPrecisionDefault;
+    cfg.backend = kContextBackendDefault; // Not an argument yet: WebGL is the only backend before #370.
     return cfg;
 }
 
 int WasmContextConfigFlags(const WasmContextConfig& cfg)
 {
-    return (cfg.antialias != 0 ? kContextFlagAntialias : 0) |
-           (cfg.preserveDrawingBuffer != 0 ? kContextFlagPreserveDrawingBuffer : 0) |
-           (cfg.depth != 0 ? kContextFlagDepth : 0) |
-           (cfg.stencil != 0 ? kContextFlagStencil : 0) |
-           (cfg.alpha != 0 ? kContextFlagAlpha : 0) |
-           (cfg.premultipliedAlpha != 0 ? kContextFlagPremultipliedAlpha : 0) |
-           (cfg.failIfMajorPerformanceCaveat != 0 ? kContextFlagFailIfMajorPerformanceCaveat : 0) |
-           (cfg.explicitSwapControl != 0 ? kContextFlagExplicitSwapControl : 0) |
-           (cfg.desynchronized != 0 ? kContextFlagDesynchronized : 0);
+    int flags = 0;
+#define PROJECTM_ENCODE_FLAG(member, bit) flags |= cfg.member != 0 ? (bit) : 0;
+    PROJECTM_WASM_CONTEXT_FLAGS(PROJECTM_ENCODE_FLAG)
+#undef PROJECTM_ENCODE_FLAG
+    return flags;
 }
 
 const WasmContextConfig& WasmWebGLGetContextConfig(const WasmHost& H)
@@ -653,8 +652,10 @@ namespace WasmApi {
 // The WebGL contract this host negotiated, in one int (see WasmContextSnapshotBit):
 // float color buffer / float blend / WEBGL_lose_context as observed on the
 // context, the dual-FBO format in the FboFloatFormat numbering at
-// kSnapshotFormatShift, and the attributes the context really has
-// (getContextAttributes()) at kSnapshotAttributesShift / kSnapshotPowerShift.
+// kSnapshotFboPrecisionShift, and the attributes the context really has
+// (getContextAttributes()) at kSnapshotAttributesShift / kSnapshotPowerPreferenceShift.
+// This is the version-1 layout, unchanged, so an older page still decodes it;
+// kSnapshotExtended says get_context_snapshot_ext() holds the version-2 word.
 // All of it is settled during init(), except that the dual-FBO format can still
 // drop to RGBA8 if a float framebuffer turns out incomplete at the first
 // transition (CreateFBOWithFallback()). 0 while the host has no context, which
@@ -675,15 +676,35 @@ int get_context_snapshot(WasmHost& H)
     snapshot |= caps.textureFilterAnisotropic ? kSnapshotTextureFilterAnisotropic : 0;
     snapshot |= caps.parallelShaderCompile ? kSnapshotParallelShaderCompile : 0;
     snapshot |= caps.timerQuery ? kSnapshotTimerQuery : 0;
-    snapshot |= kSnapshotExtensionsKnown | kSnapshotLimitsKnown;
-    snapshot |= (static_cast<int>(H.dualFbo.GetFormat()) & kSnapshotFormatMask) << kSnapshotFormatShift;
+    snapshot |= kSnapshotExtensionsKnown | kSnapshotLimitsKnown | kSnapshotExtended;
+    snapshot |= (static_cast<int>(H.dualFbo.GetFormat()) & kSnapshotFboPrecisionMask) << kSnapshotFboPrecisionShift;
     if (caps.attributesKnown)
     {
         snapshot |= kSnapshotAttributesKnown;
-        snapshot |= (caps.powerPreference & kSnapshotPowerMask) << kSnapshotPowerShift;
+        snapshot |= (caps.powerPreference & kSnapshotPowerPreferenceMask) << kSnapshotPowerPreferenceShift;
         snapshot |= (caps.attributeFlags & kSnapshotAttributesMask) << kSnapshotAttributesShift;
     }
     return snapshot;
+}
+
+// The snapshot's version-2 word: kSnapshotExtVersion at kSnapshotExtVersionShift,
+// every attribute flag the context really has (the version-1 field only has room
+// for nine) and the backend. The attribute field is 0 unless
+// get_context_snapshot() has kSnapshotAttributesKnown. 0 without a context.
+int get_context_snapshot_ext(WasmHost& H)
+{
+    if (H.glCtx == 0)
+    {
+        return 0;
+    }
+    const WasmContextCaps& caps = H.contextCaps;
+    int word = (kSnapshotExtVersion & kSnapshotExtVersionMask) << kSnapshotExtVersionShift;
+    word |= (H.contextConfig.backend & kSnapshotExtBackendMask) << kSnapshotExtBackendShift;
+    if (caps.attributesKnown)
+    {
+        word |= (caps.attributeFlags & kSnapshotExtAttributesMask) << kSnapshotExtAttributesShift;
+    }
+    return word;
 }
 
 // One of the context's limits (WasmContextLimit), as WasmContextCaps holds them:

@@ -386,6 +386,13 @@ Third-party code that is compiled as part of the project:
   prerequisite is missing; `CPP_TIDY_REQUIRED=1` makes that fatal. Widen the
   check list and the directory coverage together, gradually, same reasoning
   as `check_cpp_format.sh`'s PATHS list.
+- `scripts/check_cpp_tidy_native.sh` runs the same check list (both scripts source
+  `scripts/cpp_tidy_checks.inc.sh`) over `src/libprojectM/MilkdropPreset` with the native
+  gcc/g++ command lines from a build dir configured with `CMAKE_EXPORT_COMPILE_COMMANDS=ON`
+  and built. It is a hard gate in `build_linux.yml` (one matrix leg). Same prerequisites and
+  `CPP_TIDY_REQUIRED=1` behaviour as the WASM script, minus em++. Widen its `DIRS` one clean
+  directory at a time; fix a finding or narrow one check on that line with a `NOLINTNEXTLINE`
+  that says why, never suppress a directory.
 
 ### Sanitizers
 - `build_linux.yml`'s `sanitizers` job builds Debug with

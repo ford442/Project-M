@@ -839,6 +839,31 @@ test('selectRenderTopology falls back on an init-error and terminates the worker
     clearMockWorkerEnv();
 });
 
+test('contextSnapshotExt() travels with the snapshot: ready, then each successful recovery', async () => {
+    installMockWorkerEnv();
+    const handle = setupRenderWorker({
+        canvas: makeCanvas({ offscreen: {} }),
+        scriptSrc: 'projectm.js',
+        width: 1,
+        height: 1,
+    });
+    assert.equal(handle.contextSnapshotExt(), null);
+    const word = (2 << 28) | 0x220;
+    handle.worker.emit({ type: 'ready', host: 2, contextSnapshot: 271 | (1 << 30), contextSnapshotExt: word });
+    assert.equal(handle.contextSnapshotExt(), word);
+
+    const failed = handle.recoverContext();
+    handle.worker.emit({ type: 'context-recovered', status: 5 });
+    await failed;
+    assert.equal(handle.contextSnapshotExt(), word, 'a failed recovery keeps it');
+
+    // A recovery on an older bundle (no word) clears it.
+    const recovered = handle.recoverContext();
+    handle.worker.emit({ type: 'context-recovered', status: 0, contextSnapshot: 521 });
+    await recovered;
+    assert.equal(handle.contextSnapshotExt(), null);
+});
+
 test('contextLimits() travels with the snapshot: ready, then each successful recovery', async () => {
     installMockWorkerEnv();
     const handle = setupRenderWorker({

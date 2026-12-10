@@ -258,6 +258,12 @@ export function createModuleTransport(
             return typeof module._get_context_snapshot === 'function' ? Number(invoke('getContextSnapshot', [])) : null;
         },
 
+        contextSnapshotExt() {
+            return typeof module._get_context_snapshot_ext === 'function'
+                ? Number(invoke('getContextSnapshotExt', []))
+                : null;
+        },
+
         contextLimits() {
             if (typeof module._get_context_limit !== 'function') {
                 return null;
@@ -405,6 +411,10 @@ export function createWorkerTransport(
 
         contextSnapshot() {
             return handle.contextSnapshot();
+        },
+
+        contextSnapshotExt() {
+            return handle.contextSnapshotExt();
         },
 
         contextLimits() {

@@ -1344,6 +1344,8 @@ test('contextSnapshot is null until start(), then what the engine negotiated, fr
             extensions: null,
             attributes: null,
             mismatches: [],
+            version: 1,
+            backend: 'webgl',
         });
         assert.ok(Object.isFrozen(context.contextSnapshot), 'a host must not be able to edit what the engine reported');
         assert.throws(() => { /** @type {any} */ (context).contextSnapshot = null; }, TypeError, 'read-only on the context too');
@@ -1415,6 +1417,8 @@ test('a degraded context shows up as RGBA8 with the float capabilities off', asy
             extensions: null,
             attributes: null,
             mismatches: [],
+            version: 1,
+            backend: 'webgl',
         });
     });
 });

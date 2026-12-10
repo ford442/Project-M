@@ -5,6 +5,8 @@
 // packages/web. Do not add a `declare class ProjectMContext` stub here: that
 // duplicates the real implementation and drifts silently (Epic #163).
 
+import type { ContextAttributeFlagName, ContextBackend, ContextPowerPreference } from './context-fields.ts';
+
 export type ProjectMAudioSource = 'element' | 'external' | 'none';
 
 export type ProjectMAudioSourceActive = 'none' | 'element' | 'external' | 'worklet';
@@ -125,6 +127,13 @@ export interface ProjectMContextSnapshot {
      * anything else means the canvas could not be given a context of its own.
      */
     readonly mismatches: readonly ProjectMContextAttributeMismatch[];
+    /**
+     * The snapshot layout the bundle reported: 1 for a bundle from before
+     * `get_context_snapshot_ext()` (nine attribute bits, no backend), 2 after.
+     */
+    readonly version: 1 | 2;
+    /** The rendering backend. Always `'webgl'` before #370 (and on a version-1 bundle). */
+    readonly backend: ContextBackend;
 }
 
 /** The context limits the engine read when it created the context (`get_context_limit()`). */
@@ -176,21 +185,18 @@ export interface ProjectMContextCaps {
     readonly attributes: ProjectMContextAttributes | null;
 }
 
-/** WebGL context attributes, by the option names they are requested with. */
-export interface ProjectMContextAttributes {
-    readonly antialias: boolean;
-    readonly preserveDrawingBuffer: boolean;
-    readonly depth: boolean;
-    readonly stencil: boolean;
-    /** The WebGL `alpha` attribute. */
-    readonly contextAlpha: boolean;
-    readonly premultipliedAlpha: boolean;
-    readonly failIfMajorPerformanceCaveat: boolean;
-    /** Emscripten's, not WebGL's: honoured as requested, or start() fails (init code 9). */
-    readonly explicitSwapControl: boolean;
-    readonly desynchronized: boolean;
-    readonly powerPreference: 'default' | 'low-power' | 'high-performance';
-}
+/**
+ * WebGL context attributes, by the option names they are requested with: one
+ * boolean per flag of cmake/WasmContextManifest.json (`contextAlpha` is the
+ * WebGL `alpha` attribute; `explicitSwapControl` is Emscripten's, honoured as
+ * requested or start() fails with init code 9; `xrCompatible` is always false
+ * before #288), plus the power preference.
+ */
+export type ProjectMContextAttributes = {
+    readonly [K in ContextAttributeFlagName]: boolean;
+} & {
+    readonly powerPreference: ContextPowerPreference;
+};
 
 /** One attribute the context does not have as requested. */
 export interface ProjectMContextAttributeMismatch {

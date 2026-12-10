@@ -193,6 +193,15 @@ export interface RenderTransport {
      */
     contextLimits(): readonly number[] | null;
 
+    /**
+     * `get_context_snapshot_ext()`: the snapshot's version-2 word, for a
+     * {@link contextSnapshot} that sets the `extended` bit. Null when the bundle
+     * predates it. Reported at the same moments as {@link contextSnapshot}.
+     * Optional so a transport written before it still type-checks; a missing
+     * method reads as null.
+     */
+    contextSnapshotExt?(): number | null;
+
     /** Release whatever this transport owns (the worker, or the module). */
     destroy(): void;
 }

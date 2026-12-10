@@ -21,7 +21,7 @@ MotionVectors::MotionVectors(PresetState& presetState)
     m_motionVectorMesh.SetRenderPrimitiveType(Renderer::Mesh::PrimitiveType::Lines);
 }
 
-void MotionVectors::Draw(const PerFrameContext& presetPerFrameContext, std::shared_ptr<Renderer::Texture> motionTexture)
+void MotionVectors::Draw(const PerFrameContext& presetPerFrameContext, const std::shared_ptr<Renderer::Texture>& motionTexture)
 {
     // Don't draw if invisible.
     if (*presetPerFrameContext.mv_a < 0.0001f)

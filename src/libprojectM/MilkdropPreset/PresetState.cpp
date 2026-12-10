@@ -15,8 +15,10 @@
 namespace libprojectM {
 namespace MilkdropPreset {
 
+// NOLINTBEGIN(bugprone-throwing-static-initialization): glm::ortho is arithmetic and does not throw; the check cannot see that.
 const glm::mat4 PresetState::orthogonalProjection = glm::ortho(-1.0f, 1.0f, 1.0f, -1.0f, -40.0f, 40.0f);
 const glm::mat4 PresetState::orthogonalProjectionFlipped = glm::ortho(-1.0f, 1.0f, -1.0f, 1.0f, -40.0f, 40.0f);
+// NOLINTEND(bugprone-throwing-static-initialization)
 
 PresetState::PresetState()
     : globalMemory(projectm_eval_memory_buffer_create())
@@ -173,8 +175,14 @@ auto PresetState::ReadShaderPasses(PresetFileParser& parsedFile, const std::stri
         auto code = ExperimentalDepthSampler::ShaderCode(parsedFile, prefix);
         if (code.empty())
         {
-            throw MilkdropPresetLoadException("[MilkdropPreset] " + countKey + "=" + std::to_string(passCount) +
-                                              " but there is no " + prefix + "1 shader code.");
+            std::string message = "[MilkdropPreset] ";
+            message += countKey;
+            message += "=";
+            message += std::to_string(passCount);
+            message += " but there is no ";
+            message += prefix;
+            message += "1 shader code.";
+            throw MilkdropPresetLoadException(message);
         }
         passes.push_back(std::move(code));
     }

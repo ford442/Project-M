@@ -152,10 +152,15 @@ function contextSnapshotField() {
     if (!m || typeof m._get_context_snapshot !== 'function') {
         return {};
     }
-    const field = { contextSnapshot: m._get_context_snapshot() };
+    const field = {
+        contextSnapshot: m._get_context_snapshot(),
+    };
     if (typeof m._get_context_limit === 'function') {
         const getLimit = m._get_context_limit;
         field.contextLimits = CONTEXT_LIMIT_ORDER.map((which) => getLimit(which));
+    }
+    if (typeof m._get_context_snapshot_ext === 'function') {
+        field.contextSnapshotExt = m._get_context_snapshot_ext();
     }
     return field;
 }

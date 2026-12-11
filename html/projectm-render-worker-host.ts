@@ -39,6 +39,9 @@ import type {
     RhythmEvent,
     WasmContextConfig,
 } from '@projectm/types/render-worker';
+import { createLogger } from './projectm-log.js';
+
+const logger = createLogger('render-worker-host');
 
 export {
     isCanvasTransferred,
@@ -187,7 +190,7 @@ export function setupRenderWorker({
             try {
                 listener(value);
             } catch (error) {
-                console.error('[projectM] render worker listener threw:', error);
+                logger.error('render worker listener threw:', error);
             }
         }
     };

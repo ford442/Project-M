@@ -16,6 +16,9 @@
 
 import { getAudioContext } from './projectm-audio-bootstrap.js';
 import { claimGlobal } from './projectm-globals.js';
+import { createLogger } from './projectm-log.js';
+
+const logger = createLogger('audio-element-source');
 
 /**
  * Source nodes already created per element. `createMediaElementSource()` throws
@@ -59,11 +62,11 @@ export function connectMediaElement(target, {
 } = {}) {
     const element = resolveElement(target, { documentRef });
     if (!element) {
-        console.warn('[projectM element source] no media element for', target);
+        logger.warn('no media element for', target);
         return false;
     }
     if (!audioContext || !workletNode) {
-        console.warn('[projectM element source] AudioContext or worklet not ready yet');
+        logger.warn('AudioContext or worklet not ready yet');
         return false;
     }
 
@@ -72,7 +75,7 @@ export function connectMediaElement(target, {
         try {
             source = audioContext.createMediaElementSource(element);
         } catch (err) {
-            console.error('[projectM element source] createMediaElementSource failed:', err);
+            logger.error('createMediaElementSource failed:', err);
             return false;
         }
         elementSources.set(element, source);
@@ -102,7 +105,7 @@ export function disconnectMediaElement(target, { documentRef } = {}) {
     try {
         source.disconnect();
     } catch (err) {
-        console.debug('[projectM element source] disconnect failed:', err);
+        logger.debug('disconnect failed:', err);
         return false;
     }
     return true;

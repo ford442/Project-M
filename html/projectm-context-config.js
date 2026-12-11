@@ -25,6 +25,9 @@ import {
     CONTEXT_RESERVED_FLAGS,
     CONTEXT_SNAPSHOT_LAYOUT,
 } from './generated/projectm-context-fields.js';
+import { createLogger } from './projectm-log.js';
+
+const logger = createLogger('context-config');
 
 // The flag bits, enum numberings and snapshot layout are generated from
 // cmake/WasmContextManifest.json, as are the C++ header and the TypeScript type
@@ -207,7 +210,7 @@ export function decodeSnapshotExt(bits, ext) {
     const word = Number(ext);
     const version = Number.isInteger(word) ? (word >>> L.extVersionShift) & L.extVersionMask : 0;
     if (version !== L.version) {
-        throw new RangeError(`[projectM] context snapshot version ${version} is not supported (this page reads 1 and ${L.version})`);
+        throw new RangeError(`[pm:context-config] context snapshot version ${version} is not supported (this page reads 1 and ${L.version})`);
     }
     const backend = CONTEXT_CONFIG_ENUMS.backend;
     return {
@@ -534,7 +537,7 @@ export function createConfiguredHost(module, { primary, secondary, config, creat
     // added since off; any other request would be silently dropped.
     const premultiplied = CONTEXT_CONFIG_FLAGS.premultipliedAlpha;
     if ((config.flags & ~(LEGACY_EXPRESSIBLE | premultiplied)) !== 0 || (config.flags & premultiplied) === 0) {
-        console.warn('[projectM] this WASM bundle predates create_host_with_config(); '
+        logger.warn('this WASM bundle predates create_host_with_config(); '
             + 'premultipliedAlpha / failIfMajorPerformanceCaveat / explicitSwapControl / desynchronized '
             + 'cannot be applied, so the engine was not created');
         return { handle: DEFAULT_HOST, code: -1 };

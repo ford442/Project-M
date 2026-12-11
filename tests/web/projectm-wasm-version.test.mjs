@@ -61,16 +61,16 @@ test('resolveSelectedWasmVersion prefers ?wasm= over storage', () => {
         getItem: () => '032',
     };
     assert.equal(
-        resolveSelectedWasmVersion({ searchParams: '?wasm=034', storage }),
+        resolveSelectedWasmVersion({ params: '?wasm=034', storage }),
         '034'
     );
     assert.equal(
-        resolveSelectedWasmVersion({ searchParams: '', storage }),
+        resolveSelectedWasmVersion({ params: '', storage }),
         '032'
     );
     assert.equal(
         resolveSelectedWasmVersion({
-            searchParams: '',
+            params: '',
             storage: { getItem: () => null },
         }),
         PROJECTM_WASM_DEFAULT_VERSION

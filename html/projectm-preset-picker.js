@@ -18,6 +18,9 @@ import {
 import { preloadFeaturedPack, preloadFavoritePresets } from './projectm-preset-cache.js';
 import { getFavorites } from './projectm-preset-favorites.js';
 import { createDisposables } from './projectm-disposables.js';
+import { createLogger } from './projectm-log.js';
+
+const logger = createLogger('preset-picker');
 
 /**
  * @typedef {import('@projectm/types/preset').PresetEntry} PresetEntry
@@ -52,32 +55,6 @@ export async function fetchCustomPresetManifest({
         throw new Error('Invalid custom preset manifest: missing presets[]');
     }
     return data;
-}
-
-/**
- * @deprecated use loadPresetEntry from projectm-preset-library.js
- *
- * @param {string} file
- * @param {object} [options]
- * @param {ProjectMModuleLike} [options.module]
- * @param {StartTransitionFn | null} [options.startTransitionWhenReady]
- * @param {string[]} [options.bases]
- * @param {boolean} [options.updateDisplay]
- * @param {string} [options.label]
- * @param {typeof fetch} [options.fetchImpl]
- */
-export async function loadCustomPresetFile(file, {
-    module,
-    startTransitionWhenReady,
-    bases,
-    updateDisplay = true,
-    label,
-    fetchImpl = fetch,
-} = {}) {
-    return loadPresetEntry(
-        { file, base: 'custom_milk_fixed', label: label || file },
-        { module, startTransitionWhenReady, updateDisplay, fetchImpl, bases },
-    );
 }
 
 const PICKER_STYLE_ID = 'pm-preset-picker-style';
@@ -202,7 +179,7 @@ export function setupPresetPicker({
     transitionDurationSec = 1.5,
     preloadFeatured = true,
 } = {}) {
-    const owned = createDisposables({ label: 'projectM preset picker' });
+    const owned = createDisposables({ label: 'preset-picker' });
     // One picker per page: a second setup (a retried init) replaces the first
     // rather than stacking a second panel whose listeners hold stale closures.
     documentRef.getElementById('pm-preset-picker')?.remove();
@@ -498,7 +475,7 @@ export function setupPresetPicker({
         })
         .catch((error) => {
             setStatus(`Could not load preset list: ${error instanceof Error ? error.message : error}`, true);
-            console.error('[ProjectM] preset picker manifest load failed:', error);
+            logger.error('preset picker manifest load failed:', error);
             return [];
         });
 

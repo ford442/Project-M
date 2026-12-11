@@ -15,6 +15,9 @@ import {
     TRANSPARENCY_THRESHOLD,
 } from './config.js';
 import { ownDevTools } from './dev-tools.js';
+import { createLogger } from '../projectm-log.js';
+
+const logger = createLogger('app-shell/engine');
 
 /**
  * @typedef {import('@projectm/types/context').ProjectMContextOptions} ProjectMContextOptions
@@ -25,11 +28,9 @@ import { ownDevTools } from './dev-tools.js';
  *
  * @typedef {object} ShellEngineDeps
  * @property {ShellProfile} profile
- * @property {string} log
  * @property {Document} documentRef
  * @property {Window & typeof globalThis} windowRef
- * @property {URLSearchParams} params
- * @property {Storage | null} storage
+ * @property {import('../projectm-params.js').ResolvedParams} params
  * @property {{ bezel: boolean, locked: boolean, transparent: boolean }} state
  * @property {() => ShellUi} getUi
  * @property {ReturnType<typeof import('../projectm-audio-source-router.js').createAudioSourceRouter> | null} audioRouter
@@ -47,11 +48,9 @@ import { ownDevTools } from './dev-tools.js';
  */
 export function buildContextOptions({
     profile,
-    log,
     documentRef,
     windowRef,
     params,
-    storage,
     state,
     getUi,
     audioRouter,
@@ -82,7 +81,7 @@ export function buildContextOptions({
                 }
                 return;
             }
-            console.error(`${log} context init error:`, detail);
+            logger.error(`context init error:`, detail);
         },
     };
     if (profile.transparency) {
@@ -99,8 +98,8 @@ export function buildContextOptions({
         config.wasmVersion = getWasmVersion();
     }
     if (profile.urlContextConfig) {
-        const render = resolveRenderConfig(params, storage, windowRef.navigator?.hardwareConcurrency);
-        Object.assign(config, resolveContextAttributes(params, storage, windowRef), {
+        const render = resolveRenderConfig(params);
+        Object.assign(config, resolveContextAttributes(params, windowRef), {
             targetFps: render.targetFps,
             qualityGovernor: render.qualityGovernor,
             meshQuality: render.meshQuality,
@@ -113,7 +112,7 @@ export function buildContextOptions({
             presetSwitchPhrase: render.presetSwitchPhrase,
             sectionHardCut: render.sectionHardCut,
             onRenderWorkerFallback: (/** @type {string} */ reason) => {
-                console.warn(`${log} Render worker unavailable, rendering on the main thread:`, reason);
+                logger.warn(`Render worker unavailable, rendering on the main thread:`, reason);
             },
         });
     }
@@ -131,8 +130,8 @@ export function buildContextOptions({
  * @returns {Promise<void>}
  */
 export async function wireLiveTexture(context, deps) {
-    const { profile, log, documentRef, windowRef, params } = deps;
-    if (!profile.urlContextConfig || !/^(1|true)$/.test(params.get('liveTex') ?? '')) {
+    const { profile, documentRef, windowRef, params } = deps;
+    if (!profile.urlContextConfig || !params.liveTex) {
         return;
     }
     const { resolveLiveTextureConfig, setupLiveTextureSource } = await import('../projectm-live-texture-source.js');
@@ -141,7 +140,7 @@ export async function wireLiveTexture(context, deps) {
         return;
     }
     const source = context.own(
-        setupLiveTextureSource(context, config, { documentRef, windowRef, navigatorRef: windowRef.navigator, log })
+        setupLiveTextureSource(context, config, { documentRef, windowRef, navigatorRef: windowRef.navigator })
     );
     // Synchronous on the main thread, one round trip in the worker topology.
     await source.registered;
@@ -152,25 +151,25 @@ export async function wireLiveTexture(context, deps) {
  * @param {ShellEngineDeps} deps
  */
 export function wireStartedContext(context, deps) {
-    const { profile, log, documentRef, windowRef, params, state, weeksOnFire, randomRemote, getModule } = deps;
+    const { profile, documentRef, windowRef, params, state, weeksOnFire, randomRemote, getModule } = deps;
     const ui = deps.getUi();
     // Console / test handle that works in both topologies (Module is null in
     // the render worker): beat events, PCM stats.
     context.own(claimGlobal(windowRef, 'projectMContext', context));
     context.own(claimGlobal(windowRef, 'Module', context.module ?? undefined));
 
-    if (profile.urlContextConfig && params.get('rhythmDebug') === '1') {
+    if (profile.urlContextConfig && params.rhythmDebug) {
         // ?rhythmDebug=1: log the music's structure as the engine hears it.
         context.own(
             context.on('bar', (event) => {
-                console.info(
-                    `${log} bar  beat #${event.beatIndex}  ${event.bpm.toFixed(1)} BPM  confidence ${event.confidence.toFixed(2)}`
+                logger.info(
+                    `bar  beat #${event.beatIndex}  ${event.bpm.toFixed(1)} BPM  confidence ${event.confidence.toFixed(2)}`
                 );
             })
         );
         context.own(
             context.on('section', (event) => {
-                console.info(`${log} section ${event.sectionIndex} at beat #${event.beatIndex}`);
+                logger.info(`section ${event.sectionIndex} at beat #${event.beatIndex}`);
             })
         );
     }
@@ -179,15 +178,15 @@ export function wireStartedContext(context, deps) {
     // page's textures (the render worker's VFS is not reachable from here).
     void loadPageTextures({ module: context.module ?? undefined, documentRef, windowRef });
     if (profile.transparency) ui.setTransparency(state.transparent);
-    if (profile.devTools) ownDevTools(context, { log, documentRef, getModule });
+    if (profile.devTools) ownDevTools(context, { documentRef, getModule, params });
     if (profile.autoSwitch && !weeksOnFire) {
         const everyMs = resolvePresetAutoSwitchMs(params);
         const timer = setInterval(() => {
             if (state.locked || documentRef.hidden) return;
-            console.info(`${log} auto preset switch`);
+            logger.info(`auto preset switch`);
             randomRemote();
         }, everyMs);
         context.own(() => clearInterval(timer));
-        console.info(`${log} auto preset switch every ${everyMs / 1000}s (lock pauses it)`);
+        logger.info(`auto preset switch every ${everyMs / 1000}s (lock pauses it)`);
     }
 }

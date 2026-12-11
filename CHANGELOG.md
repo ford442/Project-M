@@ -221,6 +221,51 @@ Presets
   `presets/weeks/wof/README.md`.
 
 Browser host and hosting
+- **Host layer hardening: one settings registry, owned windows, one parser, one logger.** (`@projectm/web`
+  gets the same changes; see `packages/web/CHANGELOG.md`.)
+  - **`html/projectm-params.ts` is the one table of URL parameters and persisted settings** (key, type, default,
+    storage key, topologies, doc). `resolveParams()` runs once at boot and the frozen result is passed down; no
+    other `html/` module reads `location.search` (ESLint `no-restricted-syntax` plus a source-scan test that also
+    fails on an undeclared key). The parameter table in `docs/HOST_LAYER.md` is generated from it
+    (`npm run build:params-docs`; `check:html-build` fails when it is stale). `?gpu=` (`webgl|webgpu|auto`) and
+    `?xr=` are reserved and not implemented.
+  - **`?targetFps=`, `?governor=` and `?meshQuality=` no longer resolve twice.** The app shell and the dev tools
+    each re-read them, with `??` in one place and `||` in the other, and `meshQuality=auto` was mapped through
+    `hardwareConcurrency` on one path and passed raw on the other. Both paths now take the resolved value, and a test
+    per parameter checks the main-thread and render-worker topologies agree. Behaviour changes to know: an empty or
+    unparsable value counts as absent and falls through to the stored setting, then the default; `meshQuality=auto`
+    in the worker topology is `low` below 8 cores (it was below 4), as on the main thread and in the docs; every
+    boolean accepts `1/true/0/false`; `?transparent=0` now overrides a stored transparency mode; `rhythmLatency`
+    below 0 resolves to `auto`; `crossfadeSec` below 0.5 and `devPollMs` below 500 resolve to their defaults.
+  - **The audio-player controller owns the song loader's windows.** `openModSong` bypassed the controller and
+    hard-coded `https://test.1ink.us/xm-player/` instead of `MOD_PLAYER_BASE_URL`; `openBridgedFlacPlayer` used
+    `openPlayerForPcmFeed`; neither was closed on dispose. Both go through the controller now (the MOD player opens
+    as a tab like the FLAC player, not a sized popup). `openLegacyFlacDecoder` opened `BroadcastChannel('sng')`
+    twice, closed neither, and posted from an uncancellable `setTimeout(…, 1500)`; it uses one channel, cancellable
+    timers, and closes the channel after the second post or on dispose.
+  - **`projectm-wasm-default-redirect.js` publishes `__projectMWasmRedirectPending` through `claimGlobal()`** (it
+    wrote it through `var win = window`). ESLint and `check_host_globals.sh` now also reject aliasing `window`,
+    `globalThis` or `self` to a variable. The redirect is an ES module with a test.
+  - **One `idbTransaction()` for IndexedDB** (`html/projectm-idb.js`). The shader and preset caches resolved at
+    different points and neither handled `onabort`; a quota abort left a promise pending. Both use the helper,
+    which settles from the transaction only. The fake IndexedDB models `onabort`, rollback and quota errors.
+    `projectm-perf.js` uses `Promise.allSettled` for the OpenMP queries (one failing query no longer drops the rest).
+  - **One `parseDirectoryListing()`** (`html/projectm-directory-listing.js`) replaces three parsers. The weeks one
+    had no `try/catch` around `decodeURIComponent`/`new URL` (one bad `%` lost the whole listing) and its
+    `DOMParser` branch matched only `pre a`, so an Apache table-style index returned `[]` in the browser. Fixture
+    tests: Apache table, nginx `<pre>`, malformed `%`.
+  - **One preset fetch**: `fetchPresetBytes()`, `presetUrlTarget()` and `safePresetName()` (three copies) are
+    shared by the main-thread and worker load paths. The deprecated `loadCustomPresetFile` and the test-only
+    `ensureDefaultWasmQueryParam` are gone.
+  - **One logger, one prefix scheme.** `createLogger('<module>')` (`html/projectm-log.js`) puts `[pm:<module>]` on
+    every console line, replacing 22 ad-hoc prefixes. Filter the console on `pm:`. A test fails any new
+    `console.*` or hand-written `[projectM…]` prefix in `html/`.
+  - **The external-PCM protocol is TypeScript** against one declaration, `@projectm/types/external-pcm`
+    (`ExternalPcmMessage`, `ExternalPcmWireMessage`, `ExternalPcmChunk`): `projectm-pcm-bridge.ts`,
+    `projectm-external-pcm.ts` and `projectm-pcm-test-sender.ts` (which redeclared the type). A two-sided test
+    (`tests/web/external-pcm-protocol.test.mjs`) fails when a message type is posted but not handled, or the
+    reverse, and checks that what each sender posts the receiver accepts.
+  - `docs/HOST_LAYER.md` lists every TypeScript module (it missed five) and a test keeps it complete.
 - **Fix: an export bound to the wrong function.** The link minifies export names to one or two letters, and the
   song export was called `pl`, one of those names: the glue then bound a second export to `pl()`. In this tree's
   bundle that was `__emscripten_tls_init`, which every pthread runs at start (thread-local storage was never set up

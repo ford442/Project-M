@@ -24,7 +24,7 @@ export function bootAudioCapturePage(
     documentRef,
     { windowRef = window, startCapture = startDisplayAudioCapture } = {}
 ) {
-    const owned = createDisposables({ label: 'projectM audio capture page' });
+    const owned = createDisposables({ label: 'audio-capture-page' });
     const startBtn = /** @type {HTMLButtonElement | null} */ (documentRef.getElementById('startBtn'));
     const stopBtn = /** @type {HTMLButtonElement | null} */ (documentRef.getElementById('stopBtn'));
     const statusEl = documentRef.getElementById('status');

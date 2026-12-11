@@ -1,5 +1,9 @@
 // Prefer same-origin players when co-deployed with projectM; libopenmpt MOD shell
 // remains on test.1ink.us until xm-player assets are vendored in-repo.
+
+import { createLogger } from './projectm-log.js';
+
+const logger = createLogger('audio-player');
 export const FLAC_PLAYER_BASE_URL = './flac-player/';
 /** Same-origin popup the panel audio button opens for tab / system capture. */
 export const AUDIO_CAPTURE_PAGE_URL = './audio-capture.html';
@@ -34,14 +38,19 @@ export const MOD_PLAYER_BASE_URL = 'https://test.1ink.us/xm-player/';
 
 /**
  * @typedef {object} AudioPlayerController
- * @property {(sourceId: string, options?: { trackUrl?: string }) => void} showAudioPlayer
+ * @property {(sourceId: string, options?: { trackUrl?: string, url?: string }) => Window | HTMLIFrameElement | null} showAudioPlayer
+ *   Shows one source and returns what it opened (the window, the frame), or null when
+ *   nothing opened. `url` replaces the source's own URL (still flagged `?projectm=1`).
  * @property {() => void} cycleAudioPlayer
  * @property {() => void} closeAudioPlayer
- * @property {(trackUrl?: string) => void} openFlacPlayer
- * @property {(trackUrl?: string) => void} openModPlayer
+ * @property {(trackUrl?: string) => Window | HTMLIFrameElement | null} openFlacPlayer
+ * @property {(trackUrl?: string) => Window | HTMLIFrameElement | null} openModPlayer
  * @property {() => string} activeSourceId
- * @property {() => void} dispose Closes every window and drops every frame
- *   listener this controller made.
+ * @property {(release: () => void) => () => void} own Ties a resource the caller opened for a
+ *   player (a BroadcastChannel, a timer) to this controller: `release` runs on dispose, or
+ *   when the returned function is called, whichever is first.
+ * @property {() => void} dispose Closes every window, runs every `own()` release and
+ *   drops every frame listener this controller made.
  */
 
 /** @type {AudioPlayerSource[]} */
@@ -322,6 +331,8 @@ export function createAudioPlayerController({
     const owned = new Map();
     /** @type {Map<HTMLIFrameElement, () => void>} */
     const frameHooks = new Map();
+    /** @type {Set<() => void>} */
+    const releases = new Set();
 
     /**
      * @param {AudioPlayerSource} source
@@ -437,12 +448,15 @@ export function createAudioPlayerController({
 
     /**
      * @param {string} sourceId
-     * @param {{ trackUrl?: string }} [options]
+     * @param {{ trackUrl?: string, url?: string }} [options]
+     * @returns {Window | HTMLIFrameElement | null}
      */
     function showAudioPlayer(sourceId, options = {}) {
         const source = sources.find((entry) => entry.id === sourceId) || sources[0];
         activeIndex = sources.findIndex((entry) => entry.id === source.id);
-        const url = withProjectMAudioFlag(sourceUrl(source), options);
+        const url = withProjectMAudioFlag(options.url ?? sourceUrl(source), options);
+        /** @type {Window | HTMLIFrameElement | null} */
+        let opened = null;
         const presentation = presentationFor(source, url);
         const existing = owned.get(source.id);
         // A capture window that is still open is focused, not replaced: the
@@ -456,9 +470,11 @@ export function createAudioPlayerController({
 
         if (reuse) {
             if (typeof reuse.focus === 'function') reuse.focus();
+            opened = reuse;
         } else if (url && presentation === 'section') {
             const frame = /** @type {HTMLIFrameElement} */ (sectionFrame(source));
             if (frame.getAttribute('src') !== url) frame.src = url;
+            opened = frame;
             hookFrame(frame);
             if (menuId) {
                 const menu = doc()?.getElementById(menuId);
@@ -470,15 +486,18 @@ export function createAudioPlayerController({
             const handle = typeof globalThis.open === 'function'
                 ? globalThis.open(url, source.target || `${source.id}-player`, source.windowFeatures || AUDIO_CAPTURE_WINDOW_FEATURES)
                 : null;
-            if (handle) owned.set(source.id, handle);
-            else console.warn(`${source.label} popup was blocked. Please allow popups for this site.`);
+            if (handle) {
+                owned.set(source.id, handle);
+                opened = handle;
+            } else logger.warn(`${source.label} popup was blocked. Please allow popups for this site.`);
         } else if (url && (presentation === 'dock' || presentation === 'tab')) {
             const handle = open(url, source.target || `${source.id}-player`);
             if (handle) {
                 owned.set(source.id, handle);
+                opened = handle;
                 if (presentation === 'dock' && !('closed' in handle)) hookFrame(/** @type {HTMLIFrameElement} */ (handle));
             } else {
-                console.warn(
+                logger.warn(
                     `${source.label} could not open. Allow popups for cross-origin players. `
                     + 'The player must postMessage PCM: '
                     + 'window.opener.postMessage({type:"pcm", buffer: float32array, channels:2}, "*")'
@@ -487,6 +506,7 @@ export function createAudioPlayerController({
         }
 
         updateUi(source);
+        return opened;
     }
 
     function cycleAudioPlayer() {
@@ -504,12 +524,26 @@ export function createAudioPlayerController({
         cycleAudioPlayer,
         closeAudioPlayer,
         /** @param {string} [trackUrl] */
-        openFlacPlayer: (trackUrl) => showAudioPlayer('flac', { trackUrl }),
+        openFlacPlayer: (trackUrl) => showAudioPlayer('flac', trackUrl ? { trackUrl } : {}),
         /** @param {string} [trackUrl] */
-        openModPlayer: (trackUrl) => showAudioPlayer('mod', { trackUrl }),
+        openModPlayer: (trackUrl) => showAudioPlayer('mod', trackUrl ? { trackUrl } : {}),
         activeSourceId: () => sources[activeIndex]?.id ?? 'none',
+        own(release) {
+            releases.add(release);
+            return () => {
+                if (releases.delete(release)) release();
+            };
+        },
         dispose() {
             releaseOwned();
+            for (const release of [...releases]) {
+                releases.delete(release);
+                try {
+                    release();
+                } catch {
+                    // A release that throws must not strand the others.
+                }
+            }
             for (const unhook of frameHooks.values()) unhook();
             frameHooks.clear();
         },

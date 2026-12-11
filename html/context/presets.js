@@ -6,7 +6,7 @@
 // beats) and the beat/bar/section events `ProjectMContext.on()` delivers.
 
 import { createAbortError } from './boot.js';
-import { loadLocalPresetFile, loadPresetFromUrl, updatePresetDisplay } from '../projectm-presets.js';
+import { fetchPresetBytes, loadLocalPresetFile, loadPresetFromUrl, presetUrlTarget, updatePresetDisplay } from '../projectm-presets.js';
 
 /**
  * @typedef {import('../generated/projectm-wasm-api.js').ProjectMModule} ProjectMModule
@@ -44,16 +44,8 @@ export async function loadPresetUrlInto(url, { transport, engine, isCurrent, win
     // Worker topology: the fetch still happens here — this thread has the
     // page's credentials and cache — and only the bytes cross, to be written
     // into the VFS on the other side.
-    const response = await fetch(url, signal ? { signal } : undefined);
-    if (!response.ok) {
-        throw new Error(`Failed to fetch preset (${response.status}): ${url}`);
-    }
-    const bytes = new Uint8Array(await response.arrayBuffer());
-    if (signal?.aborted || !isCurrent()) {
-        throw createAbortError(`Preset load aborted: ${url}`);
-    }
-    const filename = String(url).split('/').pop()?.split('?')[0] || 'preset.milk';
-    const vfsPath = `/presets/url_${filename.replace(/[^A-Za-z0-9._-]/g, '_')}`;
+    const bytes = await fetchPresetBytes(url, { signal, isCurrent });
+    const { filename, vfsPath } = presetUrlTarget(url);
     transport.writePreset(vfsPath, bytes);
     updatePresetDisplay(vfsPath, { windowRef });
     return { url, vfsPath, filename };

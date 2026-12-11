@@ -7,6 +7,9 @@
 
 import { measurePresetSwitchTimings } from './projectm-shader-cache.js';
 import { fetchFeaturedManifest, loadPresetEntry } from './projectm-preset-library.js';
+import { createLogger } from './projectm-log.js';
+
+const logger = createLogger('perf-preset-switch');
 
 /**
  * @typedef {import('./generated/projectm-wasm-api.js').ProjectMModule} ProjectMModule
@@ -23,7 +26,7 @@ export function runPresetSwitchBench(module) {
         .then((manifest) => {
             const presets = (manifest.presets || []).slice(0, 3);
             if (!presets.length) {
-                console.warn('[projectM] presetSwitchBench: no featured presets in manifest');
+                logger.warn('presetSwitchBench: no featured presets in manifest');
                 return null;
             }
             return measurePresetSwitchTimings(module, presets, {
@@ -31,6 +34,6 @@ export function runPresetSwitchBench(module) {
             });
         })
         .then(() => {}, (err) => {
-            console.warn('[projectM] presetSwitchBench failed:', err);
+            logger.warn('presetSwitchBench failed:', err);
         });
 }

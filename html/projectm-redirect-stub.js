@@ -18,7 +18,11 @@
     const target = script?.dataset.target;
     if (!target) return;
     try {
+        // A classic script that forwards the whole query: it rewrites the URL, it
+        // reads no setting (projectm-params.ts is for those), and it cannot import.
+        // eslint-disable-next-line no-restricted-syntax
         const params = new URLSearchParams(window.location.search);
+        // eslint-disable-next-line no-restricted-syntax
         new URLSearchParams(script.dataset.set ?? '').forEach((value, key) => params.set(key, value));
         const query = params.toString();
         window.location.replace(`${target}${query ? `?${query}` : ''}${window.location.hash}`);

@@ -18,12 +18,16 @@
 // `createSongChannel()` for code that can ask for a channel explicitly, and
 // `wrapSongChannel()` for the patch.
 
+import { parseDirectoryListing } from './projectm-directory-listing.js';
 import { ensureWorkletReady, loadWavBytesIntoWorklet } from './projectm-worklet-playback.js';
 import {
     FLAC_PLAYER_BASE_URL,
-    openPlayerForPcmFeed,
+    createAudioPlayerController,
     withProjectMAudioFlag,
 } from './projectm-audio-player.js';
+import { createLogger } from './projectm-log.js';
+
+const logger = createLogger('song-loader');
 
 /**
  * Property the legacy global patch stamps on its replacement constructor,
@@ -57,26 +61,12 @@ export function resolveSongDirectory(elementId, fallback, documentRef) {
 }
 
 /**
- * Parse an Apache-style directory listing into absolute file URLs.
+ * Absolute file URLs of a directory index (see projectm-directory-listing.js).
  * @param {string} html
  * @param {string} baseUrl
  */
 export function parseSongDirectoryListing(html, baseUrl) {
-    const urls = [];
-    const anchorRe = /<a\s+[^>]*href=["']([^"']+)["'][^>]*>/gi;
-    let match;
-    while ((match = anchorRe.exec(html)) !== null) {
-        const href = match[1];
-        if (!href || href === '../' || href === '/' || href.startsWith('?')) {
-            continue;
-        }
-        try {
-            urls.push(new URL(href, baseUrl).href);
-        } catch {
-            // skip malformed href
-        }
-    }
-    return urls;
+    return parseDirectoryListing(html, baseUrl);
 }
 
 /**
@@ -122,7 +112,7 @@ async function scanSongFolder(baseUrl, fetchImpl) {
     }
     const response = await fetchImpl(baseUrl);
     if (!response.ok) {
-        console.debug('[projectM song loader] song scan skipped', baseUrl, response.status);
+        logger.debug('song scan skipped', baseUrl, response.status);
         return null;
     }
     return parseSongDirectoryListing(await response.text(), baseUrl);
@@ -149,9 +139,9 @@ export async function scanSongCatalog(documentRef, fetchImpl = fetch) {
                 continue;
             }
             merged.push(...urls);
-            console.log(`[projectM song loader] scanned ${urls.length} tracks from ${baseUrl}`);
+            logger.log(`scanned ${urls.length} tracks from ${baseUrl}`);
         } catch (error) {
-            console.debug('[projectM song loader] song scan failed for', baseUrl, error);
+            logger.debug('song scan failed for', baseUrl, error);
         }
     }
 
@@ -192,11 +182,11 @@ export async function playRandomCatalogSong() {
     const catalog = await ensureSongCatalog();
     const playable = catalog.filter(isWorkletCatalogSong);
     if (!playable.length) {
-        console.warn('[projectM song loader] no FLAC/MP3/WAV tracks in catalog');
+        logger.warn('no FLAC/MP3/WAV tracks in catalog');
         return false;
     }
     const url = playable[Math.floor(Math.random() * playable.length)];
-    console.log('[projectM song loader] random track:', url);
+    logger.log('random track:', url);
     await routeSongUrl(url);
     return true;
 }
@@ -223,7 +213,7 @@ export function installMusicButtonHandler(documentRef) {
         event.stopImmediatePropagation();
         event.preventDefault();
         void playRandomCatalogSong().catch((error) => {
-            console.error('[projectM song loader] random track failed:', error);
+            logger.error('random track failed:', error);
         });
     };
     btn.addEventListener('click', onClick, true);
@@ -310,7 +300,7 @@ export function classifySongUrl(url) {
 export async function loadBrowserDecodableSong(url) {
     const ready = await ensureWorkletReady();
     if (!ready) {
-        console.error('[projectM song loader] worklet not ready for', url);
+        logger.error('worklet not ready for', url);
         return false;
     }
 
@@ -326,43 +316,46 @@ export async function loadBrowserDecodableSong(url) {
 
     const ok = await loadWavBytesIntoWorklet(bytes, true, true);
     if (ok) {
-        console.log('[projectM song loader] playing via worklet:', url);
+        logger.log('playing via worklet:', url);
     }
     return ok;
 }
 
 /**
- * Open the libopenmpt MOD player popup (xm-player) for tracker modules.
+ * The audio-player controller the song loader opens players through. The app
+ * shell hands its own to installSongLoaderInterceptor(), so one controller owns
+ * every window and frame the page opens and closes them all on dispose. Without
+ * one (the loader used on its own) a private controller stands in, released when
+ * the install is undone.
+ *
+ * @typedef {import('./projectm-audio-player.js').AudioPlayerController} AudioPlayerController
+ */
+
+/** @type {AudioPlayerController | null} */
+let registeredPlayers = null;
+
+/** @type {AudioPlayerController | null} */
+let fallbackPlayers = null;
+
+/** @returns {AudioPlayerController} */
+function songPlayers() {
+    if (registeredPlayers) {
+        return registeredPlayers;
+    }
+    // No panel to update: the shell's controller is the one wired to the page's buttons.
+    fallbackPlayers ??= createAudioPlayerController({ updateUi() {} });
+    return fallbackPlayers;
+}
+
+/**
+ * Open the libopenmpt MOD player (xm-player) for tracker modules, through the
+ * audio-player controller: its URL is the controller's (`#modPlayerUrl`,
+ * localStorage, MOD_PLAYER_BASE_URL) and the window is closed with it.
  * @param {string} [trackUrl] Optional module URL (?url= on the player shell).
  */
 export function openModSong(trackUrl) {
-    const openMod = globalThis.openModPlayer;
-    if (typeof openMod === 'function') {
-        openMod(trackUrl);
-        return;
-    }
-
-    if (!trackUrl) {
-        console.warn('[projectM song loader] MOD selected but openModPlayer is unavailable');
-        return;
-    }
-
-    try {
-        const modBase = document.getElementById('modPlayerUrl')?.textContent?.trim()
-            || 'https://test.1ink.us/xm-player/';
-        const target = new URL(modBase, globalThis.location?.href || modBase);
-        target.searchParams.set('projectm', '1');
-        target.searchParams.set('url', trackUrl);
-        const popup = globalThis.open(
-            target.toString(),
-            'mod-player',
-            'width=500,height=650,resizable=yes,scrollbars=no'
-        );
-        if (!popup) {
-            console.warn('[projectM song loader] MOD popup blocked — allow popups for this site');
-        }
-    } catch (error) {
-        console.warn('[projectM song loader] could not open MOD URL:', error);
+    if (!songPlayers().openModPlayer(trackUrl)) {
+        logger.warn('MOD player did not open — allow popups for this site');
     }
 }
 
@@ -391,11 +384,12 @@ export function bridgedFlacPlayerUrl(trackUrl) {
  */
 export function openBridgedFlacPlayer(url) {
     const shell = bridgedFlacPlayerUrl(url);
-    const opened = openPlayerForPcmFeed(shell, 'flac-player');
+    // The shell's own URL, not the stored override (see bridgedFlacPlayerUrl()).
+    const opened = songPlayers().showAudioPlayer('flac', { url: shell });
     if (opened) {
-        console.info('[projectM song loader] FLAC player shell opened for PCM bridge:', shell);
+        logger.info('FLAC player shell opened for PCM bridge:', shell);
     } else {
-        console.warn('[projectM song loader] FLAC player shell did not open:', shell);
+        logger.warn('FLAC player shell did not open:', shell);
     }
     return opened || null;
 }
@@ -419,18 +413,47 @@ export async function openLegacyFlacDecoder(url) {
     if (!BroadcastChannelCtor) {
         return;
     }
+    // One channel and two timers, all owned by the player controller: disposing
+    // it cancels the pending posts and closes the channel, so a page torn down
+    // mid-way does not post (or leak a channel) afterwards.
+    const sng = new BroadcastChannelCtor('sng');
+    /** @type {Set<ReturnType<typeof setTimeout>>} */
+    const timers = new Set();
+    let released = false;
+    /** Ends the initial wait early, so a release does not strand this function. */
+    /** @type {(value?: unknown) => void} */
+    let wake = () => {};
+    const release = () => {
+        if (released) return;
+        released = true;
+        for (const timer of timers) clearTimeout(timer);
+        timers.clear();
+        sng.close();
+        wake();
+    };
+    const unown = songPlayers().own(release);
     const postUrl = () => {
+        if (released) return;
         bypassSngIntercept = true;
         try {
-            const sng = new BroadcastChannelCtor('sng');
             sng.postMessage({ data: url });
         } finally {
             bypassSngIntercept = false;
         }
     };
-    await new Promise((resolve) => setTimeout(resolve, 800));
+    await new Promise((resolve) => {
+        wake = resolve;
+        timers.add(setTimeout(resolve, 800));
+    });
     postUrl();
-    setTimeout(postUrl, 1500);
+    if (!released) {
+        timers.add(
+            setTimeout(() => {
+                postUrl();
+                unown();
+            }, 1500)
+        );
+    }
 }
 
 /**
@@ -453,19 +476,19 @@ export async function routeSongUrl(url) {
             if (ok) {
                 return 'handled';
             }
-            console.warn('[projectM song loader] in-page FLAC decode did not feed projectM, opening ./flac-player/ bridge');
+            logger.warn('in-page FLAC decode did not feed projectM, opening ./flac-player/ bridge');
         } catch (error) {
-            console.warn('[projectM song loader] in-page FLAC decode failed, opening ./flac-player/ bridge:', error);
+            logger.warn('in-page FLAC decode failed, opening ./flac-player/ bridge:', error);
         }
         await openLegacyFlacDecoder(url);
         return 'handled';
     default:
-        console.warn('[projectM song loader] unknown song format, trying browser decode:', url);
+        logger.warn('unknown song format, trying browser decode:', url);
         try {
             await loadBrowserDecodableSong(url);
             return 'handled';
         } catch (error) {
-            console.warn('[projectM song loader] browser decode failed:', error);
+            logger.warn('browser decode failed:', error);
             return 'unknown';
         }
     }
@@ -516,7 +539,7 @@ export function wrapSongChannel(name, channel) {
         }
 
         void routeSongUrl(url).catch((error) => {
-            console.error('[projectM song loader] route failed, forwarding to ./flac/:', error);
+            logger.error('route failed, forwarding to ./flac/:', error);
             originalPostMessage(data);
         });
     };
@@ -548,9 +571,12 @@ export function createSongChannel(name, ChannelCtor = nativeBroadcastChannelCtor
  * `patchBroadcastChannel(wrapSongChannel)` from projectm-legacy-globals.js — an
  * explicit, reversible opt-in.
  *
+ * @param {object} [options]
+ * @param {AudioPlayerController} [options.audioPlayer] The controller that owns the
+ *   MOD/FLAC windows this loader opens (the app shell's).
  * @returns {() => void} Undoes the install (a no-op when it was already installed).
  */
-export function installSongLoaderInterceptor() {
+export function installSongLoaderInterceptor({ audioPlayer } = {}) {
     if (globalThis.__projectMSongLoaderInstalled) {
         return () => {};
     }
@@ -558,9 +584,10 @@ export function installSongLoaderInterceptor() {
     globalThis.__projectMSongLoaderInstalled = true;
 
     if (!nativeBroadcastChannelCtor()) {
-        console.warn('[projectM song loader] BroadcastChannel unavailable');
+        logger.warn('BroadcastChannel unavailable');
     }
 
+    registeredPlayers = audioPlayer ?? null;
     const removeHandler = installMusicButtonHandler();
     let disposed = false;
     // Undoing the install clears the page-once guard too, so a shell that is
@@ -569,6 +596,9 @@ export function installSongLoaderInterceptor() {
         if (disposed) return;
         disposed = true;
         removeHandler();
+        if ((audioPlayer ?? null) === registeredPlayers) registeredPlayers = null;
+        fallbackPlayers?.dispose();
+        fallbackPlayers = null;
         // eslint-disable-next-line no-restricted-syntax -- owned page slot (OWNED_GLOBALS in scripts/check_host_globals.sh)
         globalThis.__projectMSongLoaderInstalled = false;
     };

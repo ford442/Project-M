@@ -1,4 +1,8 @@
 import { loadPresetFile } from './generated/projectm-wasm-api.js';
+import { resolveLocationParams } from './projectm-params.js';
+import { createLogger } from './projectm-log.js';
+
+const logger = createLogger('presets');
 
 /**
  * @typedef {import('./generated/projectm-wasm-api.js').ProjectMModule} ProjectMModuleLike
@@ -122,8 +126,7 @@ export function getConfiguredPresetApiBase({
     storage = typeof localStorage !== 'undefined' ? localStorage : null
 } = {}) {
     try {
-        const search = windowRef?.location?.search;
-        const fromQuery = search ? new URLSearchParams(search).get('presetApi') : null;
+        const fromQuery = resolveLocationParams(windowRef).presetApi;
         if (fromQuery) return fromQuery.replace(/\/+$/, '');
     } catch (_) {
         // Malformed query: fall through.
@@ -160,8 +163,48 @@ function isPresetLoadReady(module) {
  * @param {string} filename
  * @returns {string}
  */
-function safePresetName(filename) {
+export function safePresetName(filename) {
     return String(filename).replace(/[^a-zA-Z0-9._-]/g, '_');
+}
+
+/**
+ * Where a preset fetched from `url` lands in the VFS: its last path segment
+ * (query dropped) under `/presets/url_`. One rule for both topologies.
+ *
+ * @param {string} url
+ * @returns {{ filename: string, vfsPath: string }}
+ */
+export function presetUrlTarget(url) {
+    const filename = String(url).split('/').pop()?.split('?')[0] || 'preset.milk';
+    return { filename, vfsPath: `/presets/url_${safePresetName(filename)}` };
+}
+
+/**
+ * Fetch a preset's bytes. The one fetch-to-bytes step for the main-thread
+ * engine (which writes them to its own VFS) and the worker topology (which
+ * posts them across).
+ *
+ * `signal` aborts the fetch; `isCurrent` lets a caller refuse bytes that
+ * arrive after its engine was destroyed. Either failing throws an AbortError
+ * before anything is written (writing into a torn-down module is a
+ * use-after-free).
+ *
+ * @param {string} url
+ * @param {{ signal?: AbortSignal | undefined, isCurrent?: () => boolean }} [options]
+ * @returns {Promise<Uint8Array>}
+ */
+export async function fetchPresetBytes(url, { signal, isCurrent } = {}) {
+    const response = await fetch(url, signal ? { signal } : undefined);
+    if (!response.ok) {
+        throw new Error(`Failed to fetch preset (${response.status}): ${url}`);
+    }
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    if (signal?.aborted || (isCurrent && !isCurrent())) {
+        const error = new Error(`Preset load aborted: ${url}`);
+        error.name = 'AbortError';
+        throw error;
+    }
+    return bytes;
 }
 
 /**
@@ -291,7 +334,7 @@ export async function fetchApiPreset({
             lastError = error;
             if (warnOnFallback && !warnedPresetApiBases.has(base)) {
                 warnedPresetApiBases.add(base);
-                console.warn('[ProjectM] preset API unavailable, falling back:', base, error instanceof Error ? error.message : error);
+                logger.warn('preset API unavailable, falling back:', base, error instanceof Error ? error.message : error);
             }
         }
     }
@@ -334,12 +377,12 @@ export async function loadStartupApiPresets({
                 updatePresetDisplay(result.filename);
             }
             if (logLoaded) {
-                console.log('Startup API preset', i, 'loaded:', result.filename);
+                logger.log('Startup API preset', i, 'loaded:', result.filename);
             }
         } catch (error) {
             // Every base failed (fetchApiPreset already warned once per base);
             // the rest of the batch would fail the same way.
-            console.warn('[ProjectM] startup API presets unavailable; using bundled presets.', error instanceof Error ? error.message : error);
+            logger.warn('startup API presets unavailable; using bundled presets.', error instanceof Error ? error.message : error);
             break;
         }
     }
@@ -367,7 +410,7 @@ export async function loadRandomApiPreset({
     // render transport's writePreset does both in the worker).
     const writer = resolvePresetWriter(writeBytes, 'load');
     if (!writer && (!module || !module.FS || !isPresetLoadReady(module))) {
-        console.warn('[ProjectM] random API preset skipped: module not ready');
+        logger.warn('random API preset skipped: module not ready');
         return null;
     }
 
@@ -391,7 +434,7 @@ export async function loadRandomApiPreset({
             updatePresetDisplay(result.vfsPath);
         }
         if (logLoaded) {
-            console.log('Loaded API preset:', result.filename, 'from', result.dir);
+            logger.log('Loaded API preset:', result.filename, 'from', result.dir);
         }
         return result;
     } catch (error) {
@@ -492,19 +535,9 @@ export async function loadPresetFromUrl(url, {
         throw new Error('Module.FS not available');
     }
 
-    const response = await fetch(url, signal ? { signal } : undefined);
-    if (!response.ok) {
-        throw new Error(`Failed to fetch preset (${response.status}): ${url}`);
-    }
-
-    const bytes = new Uint8Array(await response.arrayBuffer());
-    if (signal?.aborted) {
-        const error = new Error(`Preset load aborted: ${url}`);
-        error.name = 'AbortError';
-        throw error;
-    }
-    const filename = String(url).split('/').pop()?.split('?')[0] || 'preset.milk';
-    const resolvedPath = vfsPath || `/presets/url_${safePresetName(filename)}`;
+    const bytes = await fetchPresetBytes(url, signal ? { signal } : {});
+    const { filename, vfsPath: defaultPath } = presetUrlTarget(url);
+    const resolvedPath = vfsPath || defaultPath;
 
     module.FS.writeFile(resolvedPath, bytes);
     loadPresetFile(module, resolvedPath);

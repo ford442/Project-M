@@ -73,9 +73,12 @@ fi
 # the floor is about (re-measured without it on 2026-10-29: 91.31 / 83.97 / 79.46).
 # Raised 2026-11-13 (ABI v2, #352: tests/web/wasm-api-host-v2.test.mjs drives
 # every generated HostApi method), measured on node 24 at 92.65 / 85.54 / 85.86.
-COVERAGE_LINES_MIN=92.0
-COVERAGE_BRANCHES_MIN=85.0
-COVERAGE_FUNCTIONS_MIN=85.0
+# Raised 2026-12-11 (settings registry, idbTransaction, directory listing, logger and
+# external-PCM protocol tests), measured on node 22 at 93.01 / 86.49 / 87.57, floors set
+# ~0.5 under it because CI runs node 24 and this number is from a local node 22 run.
+COVERAGE_LINES_MIN=92.5
+COVERAGE_BRANCHES_MIN=86.0
+COVERAGE_FUNCTIONS_MIN=87.0
 
 # Modules the run is expected NOT to load; see the file's header.
 UNTESTED_LEDGER="tests/web/untested-modules.txt"

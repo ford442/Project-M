@@ -8,6 +8,8 @@ import {
     renderWorkerUnsupportedReason,
 } from './projectm-render-worker-support.js';
 import { DEFAULT_HOST } from './generated/projectm-wasm-api.js';
+import { createLogger } from './projectm-log.js';
+const logger = createLogger('render-worker-host');
 export {
     isCanvasTransferred,
     isRenderWorkerEnabled,
@@ -79,7 +81,7 @@ export function setupRenderWorker({
             try {
                 listener(value);
             } catch (error) {
-                console.error('[projectM] render worker listener threw:', error);
+                logger.error('render worker listener threw:', error);
             }
         }
     };

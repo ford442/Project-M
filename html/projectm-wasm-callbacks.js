@@ -31,6 +31,9 @@
 // a page on an old bundle keeps today's fan-out rather than going deaf.
 
 import { claimGlobal } from './projectm-globals.js';
+import { createLogger } from './projectm-log.js';
+
+const logger = createLogger('wasm-callbacks');
 
 /**
  * Every callback name the engine looks up on `globalThis`. Keep in sync with
@@ -148,7 +151,7 @@ export function subscribeWasmCallback(name, listener, hostObject = globalThis, f
                 try {
                     each(event);
                 } catch (error) {
-                    console.error(`[projectM] ${name} listener threw:`, error);
+                    logger.error(`${name} listener threw:`, error);
                 }
             }
         };

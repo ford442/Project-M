@@ -24,9 +24,13 @@ import {
     resolveRenderPathOverrides,
 } from '../projectm-render-worker-host.js';
 import { checkInit } from '../projectm-init-errors.js';
+import { resolveLocationParams } from '../projectm-params.js';
 import { createConfiguredHost, resolveFlashLimit, resolveWasmContextConfig } from '../projectm-context-config.js';
 import { DEFAULT_HOST, destroyHost } from '../generated/projectm-wasm-api.js';
 import { resolveDevicePixelRatio } from './render.js';
+import { createLogger } from '../projectm-log.js';
+
+const logger = createLogger('context/boot');
 
 /**
  * @typedef {import('../generated/projectm-wasm-api.js').ProjectMModule} ProjectMModule
@@ -143,7 +147,7 @@ export function contextConfigFor(options) {
  */
 export function renderPathOverridesFor(options) {
     return options.renderPathOverrides
-        ?? resolveRenderPathOverrides(options.windowRef?.location?.search ?? '');
+        ?? resolveRenderPathOverrides(options.windowRef ? resolveLocationParams(options.windowRef) : '');
 }
 
 /**
@@ -609,6 +613,6 @@ export function releaseEngine({ module, transport, hostHandle, ownsModule }) {
             module._destruct();
         }
     } catch (error) {
-        console.warn('[ProjectMContext] engine teardown failed:', error);
+        logger.warn('engine teardown failed:', error);
     }
 }

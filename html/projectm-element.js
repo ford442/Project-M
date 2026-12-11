@@ -2,6 +2,9 @@ import { buildProjectMWasmUrls } from './projectm-wasm-version.js';
 import { ProjectMContext } from './projectm-context.js';
 import { parseContextProfile } from './projectm-context-config.js';
 import { ELEMENT_TAG, OBSERVED_ATTRIBUTES } from './projectm-element-attributes.js';
+import { createLogger } from './projectm-log.js';
+
+const logger = createLogger('element');
 
 export { ELEMENT_TAG, OBSERVED_ATTRIBUTES };
 
@@ -280,8 +283,8 @@ export class ProjectMVisualizerElement extends HTMLElement {
         // path), so warn only in that case.
         const sharedModule = this.sharedModule ?? undefined;
         if (!sharedModule && document.querySelectorAll('project-m-visualizer').length > 1) {
-            console.warn(
-                '[project-m-visualizer] Multiple elements each booting their own Module. ' +
+            logger.warn(
+                'Multiple elements each booting their own Module. ' +
                 'For two visualizers in one Module (lower memory), boot one module with ' +
                 'bootProjectMSharedModule() and set each element\'s `sharedModule` property, ' +
                 'or use separate iframes for isolation.'
@@ -339,7 +342,7 @@ export class ProjectMVisualizerElement extends HTMLElement {
                 contextProfile,
                 powerPreference,
                 onRenderWorkerFallback: (reason) => {
-                    console.info('[project-m-visualizer] rendering on the main thread:', reason);
+                    logger.info('rendering on the main thread:', reason);
                 },
                 onReady: () => {
                     dispatchLifecycleEvent(this, 'pm-ready', { version: buildProjectMWasmUrls().wasm });

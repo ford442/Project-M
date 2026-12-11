@@ -25,6 +25,9 @@
 //   - clamps AudioWorkletNode output channel counts to >= 1.
 
 import { normalizeFlacFrameHeaders, parseFlacStreamInfo, stripId3Prefix } from './flac-headers.js';
+import { createLogger } from '../projectm-log.js';
+
+const logger = createLogger('flac-player/decode-guard');
 
 export {
     isFlacMagic,
@@ -251,7 +254,7 @@ export function installWorkerFlacDecodeGuard(windowRef = globalThis, options = {
         || (typeof (windowRef.OfflineAudioContext || windowRef.webkitOfflineAudioContext) === 'function'
             ? (/** @type {ArrayBuffer} */ buffer) => decodeWithWebAudio(buffer, windowRef)
             : null);
-    const log = options.log || ((message, detail) => console.warn(`[projectM FLAC player] ${message}`, detail ?? ''));
+    const log = options.log || ((message, detail) => logger.warn(`${message}`, detail ?? ''));
 
     /**
      * @param {ArrayBuffer} buffer

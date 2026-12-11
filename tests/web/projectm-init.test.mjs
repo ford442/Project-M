@@ -6,7 +6,6 @@ import {
     PROJECTM_WASM_VERSION,
     buildProjectMLocateFile,
     createProjectMModule,
-    ensureDefaultWasmQueryParam,
     isUsableWasmScriptResponse,
     loadScript,
     observeModuleSize,
@@ -15,33 +14,6 @@ import {
     syncModuleSize,
     watchDevicePixelRatio
 } from '../../html/projectm-init.js';
-
-test('ensureDefaultWasmQueryParam adds wasm when missing', () => {
-    const calls = [];
-    const locationRef = {
-        pathname: '/1ink.1ink',
-        search: '?mode=weeks_on_fire',
-        hash: '#panel',
-        replace: (url) => calls.push(url),
-    };
-    assert.equal(
-        ensureDefaultWasmQueryParam({ locationRef }),
-        true
-    );
-    assert.deepEqual(calls, ['/1ink.1ink?mode=weeks_on_fire&wasm=040#panel']);
-});
-
-test('ensureDefaultWasmQueryParam is a no-op when wasm is present', () => {
-    const calls = [];
-    const locationRef = {
-        pathname: '/1ink.1ink',
-        search: '?wasm=034',
-        hash: '',
-        replace: (url) => calls.push(url),
-    };
-    assert.equal(ensureDefaultWasmQueryParam({ locationRef }), false);
-    assert.deepEqual(calls, []);
-});
 
 test('resolveWasmScriptUrl prefers pm/ when available', async () => {
     const fetchFn = async (url, options) => {

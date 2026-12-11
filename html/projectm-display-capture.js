@@ -30,6 +30,9 @@ import {
     interleaveStereo,
     resolveFeedTarget,
 } from './projectm-pcm-bridge.js';
+import { createLogger } from './projectm-log.js';
+
+const logger = createLogger('display-capture');
 
 export const DISPLAY_CAPTURE_PRODUCER = 'projectm-display-capture';
 
@@ -219,7 +222,7 @@ export async function startDisplayAudioCapture({
         try {
             broadcastChannel = new BC(AUDIO_CHANNEL_NAME);
         } catch (error) {
-            console.debug('[projectM display capture] BroadcastChannel unavailable:', error);
+            logger.debug('BroadcastChannel unavailable:', error);
         }
     }
     const rawSend = createPcmSender({ target, broadcastChannel, producer: DISPLAY_CAPTURE_PRODUCER });
@@ -357,7 +360,7 @@ export async function startDisplayAudioCapture({
         captureNode = await attachWorklet();
     } catch (error) {
         if (active) {
-            console.debug('[projectM display capture] AudioWorklet capture unavailable, using ScriptProcessor:', error);
+            logger.debug('AudioWorklet capture unavailable, using ScriptProcessor:', error);
             try {
                 captureNode = attachScriptProcessor();
             } catch (fallbackError) {

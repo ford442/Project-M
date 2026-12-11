@@ -26,6 +26,9 @@ import {
     installHostPcmRingWriter,
     readPcmRingDescriptor,
 } from './projectm-pcm-ring.js';
+import { createLogger } from './projectm-log.js';
+
+const logger = createLogger('worklet-playback');
 
 // Resolved against THIS module, not the page. A bare relative URL goes through
 // the page's base, so a bundle served from node_modules or a CDN asked the
@@ -57,13 +60,13 @@ function ensureHostAudioContext() {
         globalThis.projectMAudioContext_Global_Cpp = ctx;
         if (ctx.state === 'suspended') {
             ctx.resume().catch((err) => {
-                console.warn('[projectM] host AudioContext.resume() failed:', err);
+                logger.warn('host AudioContext.resume() failed:', err);
             });
         }
-        console.info('[projectM] host AudioContext created');
+        logger.info('host AudioContext created');
         return ctx;
     } catch (err) {
-        console.warn('[projectM] host AudioContext construction failed:', err);
+        logger.warn('host AudioContext construction failed:', err);
         return null;
     }
 }
@@ -145,7 +148,7 @@ function closeAudioGraph() {
         Promise.resolve()
             .then(() => ctx.close())
             .catch((err) => {
-                console.warn('[projectM] AudioContext.close() failed:', err);
+                logger.warn('AudioContext.close() failed:', err);
             });
     }
     injectedContext = null;
@@ -221,7 +224,7 @@ function attachPcmHandler(workletNode) {
         }
         if (!warnedPcmDropped) {
             warnedPcmDropped = true;
-            console.warn('[projectM] worklet PCM dropped: no ring on this thread and projectMWritePcmRing is not installed');
+            logger.warn('worklet PCM dropped: no ring on this thread and projectMWritePcmRing is not installed');
         }
     };
 }
@@ -287,7 +290,7 @@ async function settleEngineWorkletSetup(deadline) {
 async function repairWorkletSetup(deadline) {
     const ctx = getAudioContext();
     if (!ctx) {
-        console.warn('[projectM] ensureWorkletReady: AudioContext not created yet');
+        logger.warn('ensureWorkletReady: AudioContext not created yet');
         return false;
     }
 
@@ -309,11 +312,11 @@ async function repairWorkletSetup(deadline) {
         try {
             await ctx.resume();
         } catch (err) {
-            console.warn('[projectM] AudioContext.resume() during worklet repair failed:', err);
+            logger.warn('AudioContext.resume() during worklet repair failed:', err);
         }
     }
 
-    console.warn('[projectM] AudioWorklet missing after init; completing setup on user gesture');
+    logger.warn('AudioWorklet missing after init; completing setup on user gesture');
     await ctx.audioWorklet.addModule(PROCESSOR_URL);
 
     // Something else may have won while we awaited addModule.
@@ -341,7 +344,7 @@ async function repairWorkletSetup(deadline) {
         }
         throw err;
     }
-    console.log('[projectM] AudioWorkletNode repaired and connected');
+    logger.log('AudioWorkletNode repaired and connected');
     return true;
 }
 
@@ -377,14 +380,14 @@ export async function ensureWorkletReady({
                     try {
                         return await repairWorkletSetup(deadline);
                     } catch (err) {
-                        console.error('[projectM] Worklet repair failed:', err);
+                        logger.error('Worklet repair failed:', err);
                         // Keep polling in case WASM's original async path recovers.
                     }
                 }
                 await sleep(pollMs);
             }
-            console.error(
-                '[projectM] AudioWorklet not ready after',
+            logger.error(
+                'AudioWorklet not ready after',
                 timeoutMs,
                 'ms — pl() will no-op until projectMWorkletNode_Global_Cpp exists'
             );
@@ -432,12 +435,12 @@ export async function loadSongIntoWorklet(filePath, loop = true, startPlaying = 
     const audioContext = getAudioContext();
     const workletNode = globalThis.projectMWorkletNode_Global_Cpp;
     if (!ready || !audioContext || !workletNode) {
-        console.error('[projectM] loadSongIntoWorklet: worklet unavailable for', filePath);
+        logger.error('loadSongIntoWorklet: worklet unavailable for', filePath);
         return false;
     }
 
     if (getSongLoadState() === 'loading') {
-        console.warn('[projectM] loadSongIntoWorklet: load already in progress, skipping', filePath);
+        logger.warn('loadSongIntoWorklet: load already in progress, skipping', filePath);
         return false;
     }
     setSongLoadState('loading');
@@ -449,7 +452,7 @@ export async function loadSongIntoWorklet(filePath, loop = true, startPlaying = 
             throw new Error('Emscripten FS.readFile unavailable');
         }
         const fileDataUint8Array = FS.readFile(filePath);
-        console.log(`[projectM] loadSongIntoWorklet: read ${fileDataUint8Array.length} bytes from ${filePath}`);
+        logger.log(`loadSongIntoWorklet: read ${fileDataUint8Array.length} bytes from ${filePath}`);
         if (fileDataUint8Array.length === 0) {
             setSongLoadState('error');
             return false;
@@ -465,8 +468,8 @@ export async function loadSongIntoWorklet(filePath, loop = true, startPlaying = 
         }
 
         const decodedBuffer = await audioContext.decodeAudioData(audioDataArrayBuffer);
-        console.log(
-            `[projectM] loadSongIntoWorklet: decoded ${decodedBuffer.duration.toFixed(2)}s, sending to worklet`
+        logger.log(
+            `loadSongIntoWorklet: decoded ${decodedBuffer.duration.toFixed(2)}s, sending to worklet`
         );
 
         const rawChannelData = Array.from(
@@ -484,7 +487,7 @@ export async function loadSongIntoWorklet(filePath, loop = true, startPlaying = 
         setSongLoadState('loaded');
         return true;
     } catch (err) {
-        console.error('[projectM] loadSongIntoWorklet failed:', err);
+        logger.error('loadSongIntoWorklet failed:', err);
         setSongLoadState('error');
         return false;
     }
@@ -502,12 +505,12 @@ export async function loadWavBytesIntoWorklet(wavBytes, loop = true, startPlayin
     const audioContext = getAudioContext();
     const workletNode = globalThis.projectMWorkletNode_Global_Cpp;
     if (!ready || !audioContext || !workletNode) {
-        console.error('[projectM] loadWavBytesIntoWorklet: worklet unavailable');
+        logger.error('loadWavBytesIntoWorklet: worklet unavailable');
         return false;
     }
 
     if (getSongLoadState() === 'loading') {
-        console.warn('[projectM] loadWavBytesIntoWorklet: load already in progress');
+        logger.warn('loadWavBytesIntoWorklet: load already in progress');
         return false;
     }
     setSongLoadState('loading');
@@ -527,8 +530,8 @@ export async function loadWavBytesIntoWorklet(wavBytes, loop = true, startPlayin
         }
 
         const decodedBuffer = await audioContext.decodeAudioData(audioDataArrayBuffer);
-        console.log(
-            `[projectM] loadWavBytesIntoWorklet: decoded ${decodedBuffer.duration.toFixed(2)}s, sending to worklet`
+        logger.log(
+            `loadWavBytesIntoWorklet: decoded ${decodedBuffer.duration.toFixed(2)}s, sending to worklet`
         );
 
         const rawChannelData = Array.from(
@@ -546,7 +549,7 @@ export async function loadWavBytesIntoWorklet(wavBytes, loop = true, startPlayin
         setSongLoadState('loaded');
         return true;
     } catch (err) {
-        console.error('[projectM] loadWavBytesIntoWorklet failed:', err);
+        logger.error('loadWavBytesIntoWorklet failed:', err);
         setSongLoadState('error');
         return false;
     }

@@ -16,7 +16,10 @@ state. Each piece now has exactly one owner:
 | Canvas backing store + CSS box | `ProjectMContext.resize()` → `syncCanvasSize()` (`html/context/render.js`) | The app shell lays out `#contain1` and calls `resize()` only when aspect correction changes. Nothing else assigns `canvas.width`. |
 | Container / DPR observation | `followContainerSize()`: one `ResizeObserver` on `device-pixel-content-box` (content box fallback) + `watchDevicePixelRatio()` | Nothing else observes `#contain1`. The shell listens for window resizes only to re-run the bezel layout. |
 | Governor render scale | `ProjectMContext` (subscribes to `pmOnGovernorRenderScaleChange`) | `setupFpsGovernor()` reports the scale, it does not resize. |
-| External audio players | `createAudioPlayerController()` (`html/projectm-audio-player.js`) | Every page uses it. It owns every window and frame it opens. |
+| External audio players | `createAudioPlayerController()` (`html/projectm-audio-player.js`) | Every page uses it. It owns every window and frame it opens, including the song loader's MOD and bridged-FLAC windows (`installSongLoaderInterceptor({ audioPlayer })` registers it; `controller.own(release)` is where the loader's BroadcastChannel and timers are released). Disposing it closes them all. |
+| Console output | `createLogger('<module>')` (`html/projectm-log.js`) | One prefix scheme, `[pm:<module>]`. No `console.*` and no hand-written `[projectM…]` prefix in `html/` (`tests/web/projectm-log.test.mjs`). The classic worker scripts and the AudioWorklet cannot import it and use the same literal prefix. |
+| Directory-index parsing | `parseDirectoryListing()` (`html/projectm-directory-listing.js`) | Textures, songs and weeks presets all read an Apache table or nginx `<pre>` index through it; a malformed entry costs only itself. |
+| IndexedDB transactions | `idbTransaction()` (`html/projectm-idb.js`) | The preset and shader caches. It settles from the transaction (`oncomplete`/`onerror`/`onabort`), never from a request, so a quota abort rejects instead of hanging. |
 | Page globals | `claimGlobal()`, or the single owner named in `OWNED_GLOBALS` (`scripts/check_host_globals.sh`) | ESLint and `check_host_globals.sh` reject other writes to `window`/`globalThis`/`self`/`windowRef`. |
 
 `syncCanvasSize()` assigns `width`/`height` only when they change, because each
@@ -39,6 +42,104 @@ The pages define the chrome's stacking order once, as CSS custom properties on
 
 Player chrome stays below the panel, so the audio button can always switch
 players or close them.
+
+## URL parameters and settings
+
+Every URL parameter (and the localStorage key that backs it) is declared once,
+in `html/projectm-params.ts` (`PARAM_DEFS`): its key, type, default, storage
+key, the topologies it applies to (`main` = the main-thread engine, `worker` =
+the OffscreenCanvas render worker) and a doc line. The rules:
+
+- `resolveParams(search, storage)` turns a query string into one frozen
+  `ResolvedParams`. The app shell calls `resolveLocationParams()` once at boot
+  and passes the result down: `buildContextOptions()` builds the context's
+  options from it, and `ownDevTools()` hands the same object to the governor,
+  mesh-quality, perf, preset-dev, experimental and audio-test setups. Nothing
+  re-parses the URL, so the two topologies cannot disagree (the render worker
+  has no `location` or localStorage of its own and is handed the resolved
+  values).
+- A key resolves URL first, then its localStorage key, then the default. A
+  value that is empty or does not parse counts as absent, so `?governor=` does
+  not switch the governor off its stored setting and `?meshQuality=bogus` falls
+  through to the stored or automatic choice. `meshQuality=auto` resolves to
+  `low` below 8 logical cores and `high` otherwise, in both topologies
+  (`resolveMeshQuality()`).
+- `resolveLocationParams()` is the only function in `html/` that reads
+  `location.search`. ESLint bans `new URLSearchParams(...)` and
+  `location.search` everywhere else under `html/` (`no-restricted-syntax`,
+  next to the `window.*` rule), and `tests/web/params-registry.test.mjs` scans
+  for the same plus any `params.get('key')` of an undeclared key. A classic
+  script that cannot import the registry (`flac-player/preboot.js`,
+  `projectm-redirect-stub.js`) carries an `eslint-disable` that says why.
+- An entry point that used to take a `URLSearchParams` takes a `ParamsSource`
+  now: the resolved object, a query string or a `URLSearchParams` (`paramsFrom()`
+  resolves the last two against the page's localStorage). Left out, it uses the
+  page's own.
+- `gpu` and `xr` are reserved: parsed and in the table, read by nothing yet.
+
+To add a parameter: add the entry to `PARAM_DEFS`, read it from the
+`ResolvedParams` you were handed, run `npm run build:html` and
+`npm run build:params-docs`. The table below is generated; `npm run
+check:html-build` fails when it is stale.
+
+<!-- params-table:start (generated by scripts/generate_params_docs.mjs; do not edit) -->
+| Key | Type | Default | localStorage | Topology | Description |
+|-----|------|---------|--------------|----------|-------------|
+| `?profile` | `quality` / `balanced` / `battery` / `low-latency` | — | — | main + worker | Context profile (`quality`, `balanced`, `battery`, `low-latency`). Attributes the URL does not set come from the profile. |
+| `?aa` | bool | `false` | `canvasAA` | main + worker | MSAA on the canvas. Explicit (URL or storage) values win over a profile. |
+| `?capture` | bool | `false` | — | main + worker | Keep a readable back buffer (`preserveDrawingBuffer`) and skip non-deterministic network I/O. `window.__projectMCaptureMode` does the same. |
+| `?fboPrecision` | `high` / `byte` / `half` | — | — | main + worker | Dual-FBO format. Unset: `half`, or the profile’s. |
+| `?depth` | bool | `false` | — | main + worker | Depth + stencil attachment on the canvas (off by default). |
+| `?transparent` | bool | `false` | `projectm:transparencyMode` | main | Start with the glass layer transparent (core page). |
+| `?targetFps` | int ≥ 1 | `60` | `targetFps` | main + worker | Frame-rate target for the adaptive governor. |
+| `?governor` | bool | `true` | `qualityGovernor` | main + worker | Adaptive quality governor. An empty `?governor=` is ignored. |
+| `?meshQuality` | `auto` / `low` / `high` | `auto` | `meshQuality` | main + worker | Per-pixel mesh (`low` 64×48, `high` 80×60). `auto` picks `low` below 8 logical cores; the resolved value is always `low` or `high`. |
+| `?renderWorker` | bool | `true` | `renderWorker` | main | Pick the topology: `1` renders in the OffscreenCanvas worker, `0` on the main thread. |
+| `?blurPath` | `copy` / `direct` | — | — | main + worker | Render-path ablation: `copy` forces the blur copy path. |
+| `?copyPath` | `shader` / `blit` | — | — | main + worker | Render-path ablation: `shader` forces the shader copy. |
+| `?perPixelEval` | `cpu` / `gpu` | — | — | main + worker | Render-path ablation: `cpu` forces per-pixel equations onto the CPU. |
+| `?switchOn` | `timer` / `bars` / `section` | `timer` | — | main + worker | What triggers a preset switch. |
+| `?switchBars` | int ≥ 1 | `16` | — | main + worker | Bars between switches when `switchOn=bars`. |
+| `?transitionBeats` | float ≥ 0.000001 | `0` | — | main + worker | Transition length in beats (0: the engine’s timed transition). |
+| `?bpm` | float ≥ 0.000001 | `0` | — | main + worker | Tempo hint in BPM (0: detect). |
+| `?switchPhrase` | int ≥ 2 | `0` | — | main + worker | Phrase length in bars for beat-aligned switches (0: off). |
+| `?dropCut` | bool | `false` | — | main + worker | Hard-cut to the next preset on a detected drop. |
+| `?rhythmLatency` | `auto` or number ≥ 0 | `auto` | — | main + worker | Beat-clock latency compensation: `auto` or milliseconds (0: none). |
+| `?rhythmNudge` | float | `0` | `rhythmLatencyNudge` | main + worker | The “tap to align” nudge in milliseconds. |
+| `?rhythmDebug` | bool | `false` | — | main + worker | Log bars and sections to the console. |
+| `?presetDuration` | float ≥ 5 | `40` | — | main | Seconds between the shell’s timed preset switches (>= 5). |
+| `?liveTex` | bool | `false` | — | main + worker | Feed a camera or video into a live texture. |
+| `?liveTexName` | string `^[A-Za-z0-9_]{1,64}$` | `webcam` | — | main + worker | The live texture’s name (`sampler_<name>`). |
+| `?liveTexSrc` | string | `camera` | — | main + worker | `camera`, or the URL of a video file. |
+| `?liveTexSize` | int ≥ 1 | `0` | — | main + worker | Longest edge of the live texture in pixels (0: the module’s default). |
+| `?wasm` | string | — | — | main + worker | WASM bundle version (`040`, ...). Normalised against the build manifest by `resolveSelectedWasmVersion()`; its own localStorage key is `projectm-wasm-version`. |
+| `?mode` | string | — | — | main | `weeks_on_fire` points the page at the weeks corpora. |
+| `?presetApi` | string | — | — | main | Preset API base URL. Beats `window.PROJECTM_PRESET_API_BASE` and the `apiBase` localStorage key. |
+| `?localPresets` | bool | `false` | — | main | Local preset drop target and the preset dev panel. |
+| `?debugSender` | bool (bare `?key` is on) | `false` | — | main | Show the PCM test-sender panel off localhost. |
+| `?audioTest` | bool | `false` | — | main | Synthetic audio test panel. |
+| `?experimental` | bool | `false` | — | main | The experimental bridge (docs/EXPERIMENTAL_PRESET_HOOKS.md). |
+| `?depthModule` | string | — | — | main | URL of the depth-estimation module for the experimental bridge. |
+| `?devPreset` | bool | `false` | — | main | Preset hot-reload panel. |
+| `?devPresetUrl` | string | — | — | main | Poll URL prefilled in the preset hot-reload panel. |
+| `?devPoll` | bool | `false` | — | main | Start polling `devPresetUrl` at once. |
+| `?devPollMs` | int ≥ 500 | `2000` | — | main | Polling interval of the preset hot-reload panel (>= 500). |
+| `?simulateInitFail` | bool | `false` | — | main + worker | Show the init-error overlay without a real failure. |
+| `?projectm` | bool | `false` | — | main | Marks a player page as a projectM audio feeder. |
+| `?pcmDebug` | bool | `false` | — | main | Log every external PCM chunk. |
+| `?pcmhud` | bool | `false` | — | main | Show the PCM ingress HUD. |
+| `?rev` | string | — | — | main | Cache-busting revision the FLAC player page forwards to its assets. |
+| `?perfhud` | bool | `false` | — | main + worker | Show the performance HUD. |
+| `?benchmark` | bool | `false` | — | main + worker | Run the frame-time benchmark (implies the HUD). |
+| `?frames` | int ≥ 1 | `500` | — | main + worker | Frames the benchmark samples. |
+| `?preset` | string | — | — | main | Preset file the benchmark loads. |
+| `?crossfade` | bool | `false` | — | main | Benchmark preset crossfades (needs the main-thread topology). |
+| `?crossfadeSec` | float ≥ 0.5 | `20` | — | main | Length of the crossfade benchmark in seconds (>= 0.5). |
+| `?crossfadePresets` | string | — | — | main | Comma-separated presets the crossfade benchmark alternates between. |
+| `?presetSwitchBench` | bool | `false` | — | main | Benchmark preset switching (needs the main-thread topology). |
+| `?gpu` (reserved) | `webgl` / `webgpu` / `auto` | `webgl` | — | main + worker | Reserved for the WebGPU backend (#384). Parsed, not yet read. |
+| `?xr` (reserved) | bool | `false` | — | main | Reserved for WebXR (`xrCompatible`, #288). Parsed, not yet read. |
+<!-- params-table:end -->
 
 ## Module size
 
@@ -81,9 +182,17 @@ that type-checked fine).
 The rule:
 
 - **Anything with a wire protocol or a union-typed state machine is `.ts`:**
-  `projectm-context.ts` (and `context/options.ts`, `session.ts`, `connect.ts`,
-  `recovery.ts`), `projectm-render-transport.ts`, `projectm-render-worker.ts`,
-  `projectm-render-worker-host.ts`, `projectm-pcm-ring.ts`. They are held to
+  `projectm-context.ts` and its split (`context/options.ts`, `session.ts`,
+  `connect.ts`, `recovery.ts`, `controls.ts`, `rhythm-controls.ts`),
+  `projectm-render-transport.ts`, the render worker
+  (`projectm-render-worker.ts`, `projectm-render-worker-host.ts`,
+  `projectm-render-worker-textures.ts`, and the classic-script halves
+  `worker/message-handlers.ts` and `worker/stats.ts`), `projectm-pcm-ring.ts`,
+  the external-PCM protocol (`projectm-pcm-bridge.ts`,
+  `projectm-external-pcm.ts`, `projectm-pcm-test-sender.ts`, all against
+  `@projectm/types/external-pcm`) and the settings registry
+  (`projectm-params.ts`). `tests/web/html-ts-build.test.mjs` fails when a `.ts`
+  module is missing from this list. They are held to
   `tsconfig.strict.json` (`strict`, `exactOptionalPropertyTypes`,
   `noUncheckedIndexedAccess`) and emitted file by file to the committed `.js`
   next to them (`npm run build:html`, checked by `npm run check:html-build`), so

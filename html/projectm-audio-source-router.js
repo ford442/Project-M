@@ -3,6 +3,9 @@ import {
     setAudioSourceToStream,
     stopWorkletPlayback,
 } from './generated/projectm-wasm-api.js';
+import { createLogger } from './projectm-log.js';
+
+const logger = createLogger('audio-source-router');
 
 /**
  * @typedef {import('@projectm/types/host').ProjectMModuleLike} ProjectMModuleLike
@@ -115,8 +118,8 @@ export function playSong(module, songPath) {
     const router = getHostAudioSourceRouter();
     router?.notifyWorkletFeed();
     if (router && !router.canFeed('worklet')) {
-        console.debug(
-            '[projectM audio router] blocked pl() — active source is',
+        logger.debug(
+            'blocked pl() — active source is',
             router.getActiveSource(),
         );
         return false;

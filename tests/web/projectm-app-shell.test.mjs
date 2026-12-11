@@ -16,6 +16,7 @@ import {
     SHELL_PROFILES,
 } from '../../html/projectm-app-shell.js';
 import { hideInitError } from '../../html/projectm-init-errors.js';
+import { resolveParams } from '../../html/projectm-params.js';
 import { installLifecycleEnv, makeFakeModule } from './helpers/lifecycle-env.mjs';
 
 /** A Storage over a Map. */
@@ -170,44 +171,50 @@ test('the body names the profile; an unknown one falls back to core', () => {
     assert.equal(resolveShellProfile(doc('core'), 'panel2'), SHELL_PROFILES.panel2, 'an explicit profile wins');
 });
 
+/** The page's parameters, resolved the way the shell does at boot. */
+const resolved = (query, storage = null, hardwareConcurrency = 1) =>
+    resolveParams(query, storage, { hardwareConcurrency });
+
 test('context attributes come from the query, then localStorage', () => {
     const storage = fakeStorage({ canvasAA: '1' });
-    assert.deepEqual(resolveContextAttributes(new URLSearchParams(''), storage, {}), {
+    assert.deepEqual(resolveContextAttributes(resolved('', storage), {}), {
         antialias: true,
         preserveDrawingBuffer: false,
         fboPrecision: 'half',
         depth: false,
         stencil: false,
     });
-    const fromQuery = resolveContextAttributes(new URLSearchParams('aa=0&capture=1&fboPrecision=HIGH&depth=true'), storage, {});
+    const fromQuery = resolveContextAttributes(resolved('aa=0&capture=1&fboPrecision=HIGH&depth=true', storage), {});
     assert.equal(fromQuery.antialias, false, '?aa=0 beats localStorage');
     assert.equal(fromQuery.preserveDrawingBuffer, true);
     assert.equal(fromQuery.fboPrecision, 'high');
     assert.equal(fromQuery.stencil, true, 'stencil follows depth');
-    assert.equal(resolveContextAttributes(new URLSearchParams(''), null, { __projectMCaptureMode: true }).preserveDrawingBuffer, true);
+    assert.equal(resolveContextAttributes(resolved(''), { __projectMCaptureMode: true }).preserveDrawingBuffer, true);
 });
 
 test('?profile= picks a context profile and leaves the attributes it sets to it', () => {
     const storage = fakeStorage({});
-    assert.deepEqual(resolveContextAttributes(new URLSearchParams('profile=Battery'), storage, {}), {
+    assert.deepEqual(resolveContextAttributes(resolved('profile=Battery', storage), {}), {
         contextProfile: 'battery',
         preserveDrawingBuffer: false,
         depth: false,
         stencil: false,
     });
     // What the URL (or canvasAA) does say still wins over the profile.
-    const explicit = resolveContextAttributes(new URLSearchParams('profile=battery&aa=1&fboPrecision=half'), storage, {});
+    const explicit = resolveContextAttributes(resolved('profile=battery&aa=1&fboPrecision=half', storage), {});
     assert.equal(explicit.contextProfile, 'battery');
     assert.equal(explicit.antialias, true);
     assert.equal(explicit.fboPrecision, 'half');
-    assert.equal(resolveContextAttributes(new URLSearchParams('profile=quality'), fakeStorage({ canvasAA: '0' }), {}).antialias, false);
+    assert.equal(resolveContextAttributes(resolved('profile=quality', fakeStorage({ canvasAA: '0' })), {}).antialias, false);
     // An unknown profile is ignored: the attributes as without one.
-    assert.deepEqual(resolveContextAttributes(new URLSearchParams('profile=turbo'), storage, {}),
-        resolveContextAttributes(new URLSearchParams(''), storage, {}));
+    assert.deepEqual(
+        resolveContextAttributes(resolved('profile=turbo', storage), {}),
+        resolveContextAttributes(resolved('', storage), {})
+    );
 });
 
 test('render config: governor, mesh quality and musical scheduling', () => {
-    const defaults = resolveRenderConfig(new URLSearchParams(''), null, 2);
+    const defaults = resolveRenderConfig(resolved('', null, 2));
     assert.equal(defaults.targetFps, 60);
     assert.equal(defaults.qualityGovernor, true);
     assert.equal(defaults.meshQuality, 'low', 'auto picks low on a 2-core machine');
@@ -218,7 +225,9 @@ test('render config: governor, mesh quality and musical scheduling', () => {
     assert.equal(defaults.presetSwitchPhrase, 0);
     assert.equal(defaults.sectionHardCut, false);
 
-    const tuned = resolveRenderConfig(new URLSearchParams('targetFps=30&governor=0&switchOn=bars&switchBars=32&transitionBeats=1&bpm=128&rhythmDebug=1'), null, 8);
+    const tuned = resolveRenderConfig(
+        resolved('targetFps=30&governor=0&switchOn=bars&switchBars=32&transitionBeats=1&bpm=128&rhythmDebug=1', null, 8)
+    );
     assert.equal(tuned.targetFps, 30);
     assert.equal(tuned.qualityGovernor, false);
     assert.equal(tuned.meshQuality, 'high');
@@ -228,21 +237,27 @@ test('render config: governor, mesh quality and musical scheduling', () => {
     assert.equal(tuned.rhythmHint, 128);
     assert.equal(tuned.rhythmDebug, true);
 
-    const musical = resolveRenderConfig(new URLSearchParams('rhythmLatency=35&rhythmNudge=-10&switchPhrase=8&dropCut=1'), null, 4);
+    const musical = resolveRenderConfig(resolved('rhythmLatency=35&rhythmNudge=-10&switchPhrase=8&dropCut=1', null, 4));
     assert.equal(musical.rhythmLatency, 35);
     assert.equal(musical.rhythmLatencyNudge, -10);
     assert.equal(musical.presetSwitchPhrase, 8);
     assert.equal(musical.sectionHardCut, true);
-    assert.equal(resolveRenderConfig(new URLSearchParams('rhythmLatency=0'), null, 4).rhythmLatency, 0);
-    assert.equal(resolveRenderConfig(new URLSearchParams(''), fakeStorage({ rhythmLatencyNudge: '12' }), 4).rhythmLatencyNudge, 12);
+    assert.equal(resolveRenderConfig(resolved('rhythmLatency=0', null, 4)).rhythmLatency, 0);
+    assert.equal(
+        resolveRenderConfig(resolved('', fakeStorage({ rhythmLatencyNudge: '12' }), 4)).rhythmLatencyNudge,
+        12
+    );
 
-    assert.equal(resolveRenderConfig(new URLSearchParams(''), fakeStorage({ targetFps: '45', meshQuality: 'high' }), 1).targetFps, 45);
+    assert.equal(
+        resolveRenderConfig(resolved('', fakeStorage({ targetFps: '45', meshQuality: 'high' }), 1)).targetFps,
+        45
+    );
 });
 
 test('?presetDuration= sets the auto-switch period, with a 5 s floor', () => {
-    assert.equal(resolvePresetAutoSwitchMs(new URLSearchParams('')), 40_000);
-    assert.equal(resolvePresetAutoSwitchMs(new URLSearchParams('presetDuration=12')), 12_000);
-    assert.equal(resolvePresetAutoSwitchMs(new URLSearchParams('presetDuration=1')), 40_000);
+    assert.equal(resolvePresetAutoSwitchMs(resolved('')), 40_000);
+    assert.equal(resolvePresetAutoSwitchMs(resolved('presetDuration=12')), 12_000);
+    assert.equal(resolvePresetAutoSwitchMs(resolved('presetDuration=1')), 40_000);
 });
 
 // ---- the core page ------------------------------------------------------------

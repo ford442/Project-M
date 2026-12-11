@@ -315,12 +315,22 @@ The `.wasm`/glue artifacts are still **not** in the tarball — fetch them with
 - `loadPresetFile(file)`
 - `nextPreset()`
 
-## Limitations (v0.1)
+## Limitations
 
 - **Up to two engines per Module (v1 cap)**: host state now lives in a per-instance `WasmHost`, so two visualizers (A/B, compare-two-presets) can share one Module — boot it with `bootProjectMSharedModule()` and pass each `ProjectMContext` / `<project-m-visualizer>` a `sharedModule` (see [`html/embed-multi-same-module.html`](../../html/embed-multi-same-module.html)). `create_host()` past `max_host_count()` (2) returns 0. Audio (the Web Audio worklet / analyser) is still process-global, so the second engine is visual-only unless the host routes PCM to it. For more than two engines or full isolation, use **one cross-origin-isolated iframe per visualizer** (**256 MiB** `INITIAL_MEMORY` per Module, growable to 4 GiB — see [docs/EMSCRIPTEN.md](../../docs/EMSCRIPTEN.md#multi-instance-host-state)).
 - **No SharedArrayBuffer polyfill**: non-isolated pages cannot run this build.
 - **WASM not bundled**: host or CDN must serve version-pinned artifacts. `npx projectm-fetch-wasm` writes them into your static directory with a verifiable lockfile.
-- Full panel chrome and experimental hooks remain in first-party hosts only. The **render worker** now ships (it previously did not), so the OffscreenCanvas topology is available to embedders.
+- Full panel chrome and experimental hooks remain in first-party hosts only. The **render worker** ships as `@projectm/web/render-worker`, so the OffscreenCanvas topology is available to embedders; the export carries the worker's message types (`RenderWorkerHostMessage`, `RenderWorkerMessage`) for hosts that drive it themselves.
+
+## Browser support and tree-shaking
+
+- **Language level: ES2020.** The bundle is built at the same target as the rest of the host layer, to
+  match the supported browser floor (Safari 16.4 / Chrome 91 / Firefox 89). It does not use ES2022 syntax.
+- **No `sideEffects` field, deliberately.** `import '@projectm/web'` registers `<project-m-visualizer>` as a
+  side effect of importing, so marking the package side-effect-free would let a bundler delete that import.
+  Importing only `@projectm/web/context` or `@projectm/web/wasm-version` does not pull the element in; a
+  fixture consumer bundled with esbuild and Vite proves both in `tests/web/projectm-web-treeshake.test.mjs`.
+- Version history: [CHANGELOG.md](CHANGELOG.md).
 
 ## Related docs
 

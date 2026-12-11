@@ -34,6 +34,9 @@
 
 import { INIT_CONTEXT_LOST } from './projectm-init-errors.js';
 import { asDisposable } from './projectm-disposables.js';
+import { createLogger } from './projectm-log.js';
+
+const logger = createLogger('context-loss');
 
 /**
  * @typedef {import('@projectm/types/transport').RenderTransport} RenderTransport
@@ -189,7 +192,7 @@ export function setupContextLossRecovery(target, {
         try {
             getTransport()?.callVoid('loadPresetFile', path);
         } catch (err) {
-            console.warn('[projectM] Failed to reload preset after context restore:', err);
+            logger.warn('Failed to reload preset after context restore:', err);
         }
     };
 
@@ -212,7 +215,7 @@ export function setupContextLossRecovery(target, {
             if (status !== 0) {
                 // A real init failure. The engine reports it to the page's
                 // init-error overlay, whose Retry button re-runs init.
-                console.error(`[projectM] Context restore failed: init() returned ${status}`);
+                logger.error(`Context restore failed: init() returned ${status}`);
                 return;
             }
             lost = false;
@@ -224,19 +227,19 @@ export function setupContextLossRecovery(target, {
             }
             hideOverlay();
         } catch (err) {
-            console.error('[projectM] Context restore failed:', err);
+            logger.error('Context restore failed:', err);
         } finally {
             restoring = false;
         }
     };
 
     const handleLost = () => {
-        console.warn('[projectM] WebGL context lost.');
+        logger.warn('WebGL context lost.');
         lost = true;
         showOverlay();
     };
     const handleRestored = () => {
-        console.warn('[projectM] WebGL context restored.');
+        logger.warn('WebGL context restored.');
         void restore();
     };
 

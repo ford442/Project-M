@@ -1,6 +1,7 @@
 // IndexedDB cache for preset bytes (featured pack, favorites) and transpiled GLSL.
 // Which URLs a preset is fetched from is projectm-preset-sources.js's call.
 
+import { idbTransaction } from './projectm-idb.js';
 import { defaultBasesForBase } from './projectm-preset-sources.js';
 
 /**
@@ -45,18 +46,22 @@ export function openPresetCacheDb() {
  */
 export async function cachePreset(id, bytes, meta = {}) {
     const db = await openPresetCacheDb();
-    return new Promise((resolve, reject) => {
-        const tx = db.transaction(PRESET_STORE, 'readwrite');
-        tx.oncomplete = () => { db.close(); resolve(true); };
-        tx.onerror = () => { db.close(); reject(tx.error); };
-        tx.objectStore(PRESET_STORE).put({
-            id,
-            bytes,
-            meta,
-            cachedAt: Date.now(),
-            lastUsedAt: Date.now(),
-        });
-    });
+    return idbTransaction(
+        db,
+        PRESET_STORE,
+        'readwrite',
+        (tx) => {
+            tx.objectStore(PRESET_STORE).put({
+                id,
+                bytes,
+                meta,
+                cachedAt: Date.now(),
+                lastUsedAt: Date.now(),
+            });
+            return () => true;
+        },
+        { closeDb: true }
+    );
 }
 
 /**
@@ -65,23 +70,24 @@ export async function cachePreset(id, bytes, meta = {}) {
  */
 export async function getCachedPreset(id) {
     const db = await openPresetCacheDb();
-    return new Promise((resolve, reject) => {
-        const tx = db.transaction(PRESET_STORE, 'readwrite');
-        const store = tx.objectStore(PRESET_STORE);
-        const req = store.get(id);
-        req.onsuccess = () => {
-            const row = req.result;
-            if (row?.bytes) {
-                row.lastUsedAt = Date.now();
-                store.put(row);
-            }
-        };
-        tx.oncomplete = () => {
-            db.close();
-            resolve(req.result || null);
-        };
-        tx.onerror = () => { db.close(); reject(req.error); };
-    });
+    return idbTransaction(
+        db,
+        PRESET_STORE,
+        'readwrite',
+        (tx) => {
+            const store = tx.objectStore(PRESET_STORE);
+            const req = store.get(id);
+            req.onsuccess = () => {
+                const row = req.result;
+                if (row?.bytes) {
+                    row.lastUsedAt = Date.now();
+                    store.put(row);
+                }
+            };
+            return () => req.result || null;
+        },
+        { closeDb: true }
+    );
 }
 
 /**
@@ -92,20 +98,23 @@ export async function getCachedPreset(id) {
  */
 export async function touchShaderCacheEntry(id) {
     const db = await openPresetCacheDb();
-    return /** @type {Promise<void>} */ (new Promise((resolve, reject) => {
-        const tx = db.transaction(SHADER_STORE, 'readwrite');
-        const store = tx.objectStore(SHADER_STORE);
-        const req = store.get(id);
-        req.onsuccess = () => {
-            const row = req.result;
-            if (row) {
-                row.lastUsedAt = Date.now();
-                store.put(row);
-            }
-        };
-        tx.oncomplete = () => { db.close(); resolve(); };
-        tx.onerror = () => { db.close(); reject(tx.error); };
-    }));
+    await idbTransaction(
+        db,
+        SHADER_STORE,
+        'readwrite',
+        (tx) => {
+            const store = tx.objectStore(SHADER_STORE);
+            const req = store.get(id);
+            req.onsuccess = () => {
+                const row = req.result;
+                if (row) {
+                    row.lastUsedAt = Date.now();
+                    store.put(row);
+                }
+            };
+        },
+        { closeDb: true }
+    );
 }
 
 /**

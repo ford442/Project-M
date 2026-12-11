@@ -3,6 +3,8 @@
 // feature detection, and the record of canvases handed to a worker. Split
 // out of projectm-render-worker-host.js, which re-exports these.
 
+import { paramsFrom } from './projectm-params.js';
+
 /**
  * @typedef {import('@projectm/types/render-worker').RenderPathOverrides} RenderPathOverrides
  */
@@ -14,17 +16,16 @@
  * directly on the main thread, through the worker's `init` message otherwise,
  * since a worker's own `location` is its script URL and has no query.
  *
- * @param {string} [search]
+ * @param {import('./projectm-params.js').ParamsSource} [source] The page's resolved parameters
+ *   or a query string; left out, the page's own.
  * @returns {RenderPathOverrides}
  */
-export function resolveRenderPathOverrides(search = globalThis.location?.search ?? '') {
-    const params = new URLSearchParams(search);
-    /** @param {string} key @param {string} value */
-    const is = (key, value) => (params.get(key) || '').toLowerCase() === value;
+export function resolveRenderPathOverrides(source) {
+    const params = paramsFrom(source);
     return {
-        blurCopyPath: is('blurPath', 'copy'),
-        copyShaderPath: is('copyPath', 'shader'),
-        perPixelForceCpu: is('perPixelEval', 'cpu'),
+        blurCopyPath: params.blurPath === 'copy',
+        copyShaderPath: params.copyPath === 'shader',
+        perPixelForceCpu: params.perPixelEval === 'cpu',
     };
 }
 
@@ -39,23 +40,13 @@ export function resolveRenderPathOverrides(search = globalThis.location?.search 
  * silently pin a page to the slower topology.
  *
  * @param {object} [options]
- * @param {string} [options.search]
- * @param {Storage | null} [options.storage]
+ * @param {import('./projectm-params.js').ParamsSource} [options.params] Resolved parameters.
+ * @param {string} [options.search] A query string to resolve instead (tests).
+ * @param {Storage | null} [options.storage] With `search`; defaults to the page's.
  * @returns {boolean}
  */
-export function isRenderWorkerEnabled({ search = location.search, storage = (() => {
-    try { return window.localStorage; } catch (_) { return null; }
-})() } = {}) {
-    const params = new URLSearchParams(search);
-    if (params.has('renderWorker')) {
-        const value = params.get('renderWorker');
-        if (value === '0') return false;
-        if (value === '1') return true;
-    }
-    const stored = storage ? storage.getItem('renderWorker') : null;
-    if (stored === '0') return false;
-    if (stored === '1') return true;
-    return true;
+export function isRenderWorkerEnabled({ params, search, storage } = {}) {
+    return paramsFrom(params ?? search, storage).renderWorker;
 }
 
 /**

@@ -26,6 +26,9 @@ import { LOCAL_PRESET_LAST_NAME_KEY, loadLocalPresetFile } from '../projectm-pre
 import { setupAudioTestPanel } from '../projectm-synthetic-audio.js';
 import { startTransitionWhenReady } from '../projectm-transitions.js';
 import { readStorage } from './config.js';
+import { createLogger } from '../projectm-log.js';
+
+const logger = createLogger('app-shell/dev-tools');
 
 /**
  * @typedef {import('../generated/projectm-wasm-api.js').ProjectMModule} ProjectMModule
@@ -39,9 +42,8 @@ import { readStorage } from './config.js';
  * @property {Disposables} owned
  * @property {Window & typeof globalThis} windowRef
  * @property {Document} documentRef
- * @property {URLSearchParams} params
+ * @property {import('../projectm-params.js').ResolvedParams} params
  * @property {Storage | null} storage
- * @property {string} log
  * @property {AudioPlayer} audioPlayer
  * @property {number} extrasDelayMs
  * @property {() => ProjectMContext | null} getContext
@@ -56,13 +58,12 @@ export function setupShellDevPanels({
     documentRef,
     params,
     storage,
-    log,
     audioPlayer,
     extrasDelayMs,
     getContext,
     getModule,
 }) {
-    if (params.get('localPresets') === '1') {
+    if (params.localPresets) {
         ui.enableLocalPresetDrop({
             lastLabel: () => {
                 const last = readStorage(storage, LOCAL_PRESET_LAST_NAME_KEY);
@@ -75,7 +76,7 @@ export function setupShellDevPanels({
                     : loadLocalPresetFile(file, { module: getModule(), startTransitionWhenReady, documentRef });
                 Promise.resolve(load).catch((error) => {
                     ui.showStatus(error instanceof Error ? error.message : String(error), 'error');
-                    console.error(`${log} Failed to load local preset:`, error);
+                    logger.error(`Failed to load local preset:`, error);
                 });
             },
         });
@@ -95,7 +96,7 @@ export function setupShellDevPanels({
         }
         const url = new URL('./audio-capture.html', windowRef.location.href).toString();
         captureWindow = windowRef.open(url, 'projectm-audio-capture', 'popup,width=440,height=340');
-        if (!captureWindow) console.warn('[projectM] audio capture popup blocked; allow popups or open', url);
+        if (!captureWindow) logger.warn('audio capture popup blocked; allow popups or open', url);
         return captureWindow;
     };
     owned.add(claimGlobal(windowRef, 'openAudioCapture', openAudioCapture));
@@ -132,7 +133,7 @@ export function setupShellDevPanels({
     owned.add(claimGlobal(windowRef, 'startLocalProjectMTestSender', sender.start));
     owned.add(claimGlobal(windowRef, 'stopLocalProjectMTestSender', sender.stop));
     const host = windowRef.location?.hostname;
-    if (host === 'localhost' || host === '127.0.0.1' || params.has('debugSender')) {
+    if (host === 'localhost' || host === '127.0.0.1' || params.debugSender) {
         owned.setTimeout(() => ui.addTestSenderPanel(sender), extrasDelayMs + 800);
     }
 }
@@ -144,36 +145,40 @@ export function setupShellDevPanels({
  * brings them back); the perf HUD and FBO banner run on the transport.
  *
  * @param {ProjectMContext} context
- * @param {{ log: string, documentRef: Document, getModule: () => ProjectMModule | undefined }} deps
+ * @param {{ documentRef: Document, getModule: () => ProjectMModule | undefined, params: import('../projectm-params.js').ResolvedParams }} deps
+ *   `params` is the object the context's options were built from: the governor and
+ *   mesh-quality setups apply the same values, they do not re-parse the URL.
  */
-export function ownDevTools(context, { log, documentRef, getModule }) {
+export function ownDevTools(context, { documentRef, getModule, params }) {
     const module = /** @type {ProjectMModule | null} */ (context.module);
     if (module) {
         // The baked EM_JS worklet handler and media-element export get their
         // host implementations: one PCM ring writer (projectm-pcm-ring.js).
         context.own(installHostPcmRingWriter(module));
-        const meshQuality = context.own(setupMeshQuality(module));
+        const meshQuality = context.own(setupMeshQuality(module, { params }));
         context.own(exposeMeshQualityGlobals(meshQuality));
         // ProjectMContext follows the governor's render scale itself; a
         // second resize from here ran every tier change twice.
-        const governor = context.own(setupFpsGovernor(module));
+        const governor = context.own(setupFpsGovernor(module, { params }));
         context.own(exposeGovernorGlobals(governor));
         const fbo = context.own(setupFboFormatIndicator(module));
         context.own(exposeFboFormatGlobals(() => fbo.format()));
-        context.own(setupPerfTools(module));
-        context.own(exposePresetDevGlobals(context.own(setupPresetDevTools(module, { startTransitionWhenReady }))));
-        context.own(exposeExperimentalGlobals(context.own(setupExperimentalBridge(module))));
-        context.own(setupAudioTestPanel(() => getModule(), { documentRef }));
+        context.own(setupPerfTools(module, { params }));
+        context.own(
+            exposePresetDevGlobals(context.own(setupPresetDevTools(module, { startTransitionWhenReady, params })))
+        );
+        context.own(exposeExperimentalGlobals(context.own(setupExperimentalBridge(module, { params }))));
+        context.own(setupAudioTestPanel(() => getModule(), { documentRef, params }));
         return;
     }
     const transport = context.transport;
-    if (transport) context.own(setupTransportPerfTools(transport));
+    if (transport) context.own(setupTransportPerfTools(transport, { params }));
     const workerHandle = transport?.workerHandle;
     if (workerHandle) {
         const fbo = context.own(setupWorkerFboFormatIndicator(workerHandle));
         context.own(exposeFboFormatGlobals(() => fbo.format()));
     }
-    console.info(
-        `${log} Rendering in the render worker; the preset dev tools and experimental bridge are inactive (use ?renderWorker=0 for them).`
+    logger.info(
+        `Rendering in the render worker; the preset dev tools and experimental bridge are inactive (use ?renderWorker=0 for them).`
     );
 }

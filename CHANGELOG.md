@@ -275,7 +275,9 @@ Build, CI and docs
   `std::strtof` now), Emscripten (`UniformBlockLayoutTest` called `glGetActiveUniformName`, which GLES 3 lacks) and
   the WGSL corpus (`scripts/check_wgsl_corpus.sh` used a relative out dir after `cd`, so naga never saw a file and
   it reported "871 modules, 871 rejected"; it now fails when naga accepts none, so a broken harness cannot read as
-  data. Honest run: 875 modules, 0 rejected).
+  data. Honest run: 875 modules, 0 rejected). The parity step behind it had never run in CI, and
+  CI's Chromium 131 found no WebGPU adapter without `--use-vulkan=swiftshader`; `tests/webgpu/wgsl_parity.mjs`
+  passes it, and both 131 and 158 get an adapter. Parity: 74 modules, 0 diffs.
 - **`fuzz_nightly.yml` opens (or comments on) a "Fuzz nightly: findings need triage" issue** when a target finds
   something, naming the targets and linking the artifacts, and closes it on the next green night.
 - **`pr_honesty`** (`.github/workflows/pr_honesty.yml`) fails a PR whose body says "Not started" or "[WIP]", or whose

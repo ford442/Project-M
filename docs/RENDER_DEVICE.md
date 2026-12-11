@@ -26,7 +26,8 @@ inherits (bind group layouts from the reflection, clip-space y negated).
 | `Renderer/Device/RenderDevice.hpp/.cpp` | `IRenderDevice`, `ICommandList`, `Device::Current()`, `ScopedDevice`, `Device::Commands()`. |
 | `Renderer/Device/ResourceStateTracker.hpp/.cpp` | The validation layer (see [Validation](#validation-feedback-hazards)). |
 | `Renderer/Device/Gl/GlEnums.hpp/.cpp` | Device enums to `GL_*`. The only place a `GL_*` constant appears for the renderer. |
-| `Renderer/Device/Gl/GlDevice.hpp/.cpp` | The GL backend. |
+| `Renderer/Device/Gl/GlDevice.hpp/.cpp` | The GL backend: `GlDevice` (resources, programs, pipelines, queries). |
+| `Renderer/Device/Gl/GlCommandList.cpp` | The GL backend's `GlCommandList` (render passes, state, draws, copies), declared in `GlDevice.hpp`. |
 | `Renderer/UniformRingBuffer.hpp/.cpp` | The ring per-draw uniform blocks are written to; each engine owns one (`EngineContext::UniformRing()`). |
 | `Renderer/UniformBlocks.hpp/.cpp` | The built-in shaders' std140 blocks: slots, the block registry, the C++ mirrors, `UniformBlockWriter`. |
 | `Renderer/RenderGraph.hpp/.cpp` | The frame as declared passes, transient targets and their pool. |

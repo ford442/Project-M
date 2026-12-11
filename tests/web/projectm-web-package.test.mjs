@@ -202,3 +202,31 @@ test('staging is not published', () => {
         'staging/ is a build intermediate and must not ship',
     );
 });
+
+test('the package documents itself: a changelog entry per version, a README without a stale version, types for every subpath', () => {
+    const changelog = readFileSync(join(packageRoot, 'CHANGELOG.md'), 'utf8');
+    assert.match(changelog, new RegExp(`^## ${pkg.version.replace(/\./g, '\\.')}\\b`, 'm'), `CHANGELOG.md has no "## ${pkg.version}" entry`);
+    assert.match(changelog, /^## Unreleased/m);
+    assert.ok(pkg.files.includes('CHANGELOG.md'), 'CHANGELOG.md must be in `files`');
+
+    const readme = readFileSync(join(packageRoot, 'README.md'), 'utf8');
+    assert.doesNotMatch(readme, /Limitations \(v\d/, 'a version-pinned Limitations heading goes stale on the next release');
+
+    // Every subpath a consumer can import has declarations, the worker's included.
+    for (const [subpath, value] of Object.entries(pkg.exports)) {
+        if (subpath === './package.json') continue;
+        assert.ok(value.types, `exports ${subpath} has no "types"`);
+    }
+});
+
+test('the SDK bundle and html/ build at one language level, read from one constant', () => {
+    const build = readFileSync(join(packageRoot, 'scripts', 'build.mjs'), 'utf8');
+    assert.match(build, /import \{ EMIT_TARGET \} from '\.\.\/\.\.\/\.\.\/scripts\/build_html_ts\.mjs'/);
+    assert.doesNotMatch(build, /target:\s*\['es\d+'\]/, 'a hard-coded target would drift from html/');
+    const target = readFileSync(join(repoRoot, 'scripts', 'build_html_ts.mjs'), 'utf8');
+    assert.match(target, /export const EMIT_TARGET = 'es2020'/);
+});
+
+test('package.json declares no sideEffects field (the element registers itself on import)', () => {
+    assert.equal('sideEffects' in pkg, false);
+});

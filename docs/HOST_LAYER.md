@@ -16,7 +16,10 @@ state. Each piece now has exactly one owner:
 | Canvas backing store + CSS box | `ProjectMContext.resize()` → `syncCanvasSize()` (`html/context/render.js`) | The app shell lays out `#contain1` and calls `resize()` only when aspect correction changes. Nothing else assigns `canvas.width`. |
 | Container / DPR observation | `followContainerSize()`: one `ResizeObserver` on `device-pixel-content-box` (content box fallback) + `watchDevicePixelRatio()` | Nothing else observes `#contain1`. The shell listens for window resizes only to re-run the bezel layout. |
 | Governor render scale | `ProjectMContext` (subscribes to `pmOnGovernorRenderScaleChange`) | `setupFpsGovernor()` reports the scale, it does not resize. |
-| External audio players | `createAudioPlayerController()` (`html/projectm-audio-player.js`) | Every page uses it. It owns every window and frame it opens. |
+| External audio players | `createAudioPlayerController()` (`html/projectm-audio-player.js`) | Every page uses it. It owns every window and frame it opens, including the song loader's MOD and bridged-FLAC windows (`installSongLoaderInterceptor({ audioPlayer })` registers it; `controller.own(release)` is where the loader's BroadcastChannel and timers are released). Disposing it closes them all. |
+| Console output | `createLogger('<module>')` (`html/projectm-log.js`) | One prefix scheme, `[pm:<module>]`. No `console.*` and no hand-written `[projectM…]` prefix in `html/` (`tests/web/projectm-log.test.mjs`). The classic worker scripts and the AudioWorklet cannot import it and use the same literal prefix. |
+| Directory-index parsing | `parseDirectoryListing()` (`html/projectm-directory-listing.js`) | Textures, songs and weeks presets all read an Apache table or nginx `<pre>` index through it; a malformed entry costs only itself. |
+| IndexedDB transactions | `idbTransaction()` (`html/projectm-idb.js`) | The preset and shader caches. It settles from the transaction (`oncomplete`/`onerror`/`onabort`), never from a request, so a quota abort rejects instead of hanging. |
 | Page globals | `claimGlobal()`, or the single owner named in `OWNED_GLOBALS` (`scripts/check_host_globals.sh`) | ESLint and `check_host_globals.sh` reject other writes to `window`/`globalThis`/`self`/`windowRef`. |
 
 `syncCanvasSize()` assigns `width`/`height` only when they change, because each
@@ -179,9 +182,17 @@ that type-checked fine).
 The rule:
 
 - **Anything with a wire protocol or a union-typed state machine is `.ts`:**
-  `projectm-context.ts` (and `context/options.ts`, `session.ts`, `connect.ts`,
-  `recovery.ts`), `projectm-render-transport.ts`, `projectm-render-worker.ts`,
-  `projectm-render-worker-host.ts`, `projectm-pcm-ring.ts`. They are held to
+  `projectm-context.ts` and its split (`context/options.ts`, `session.ts`,
+  `connect.ts`, `recovery.ts`, `controls.ts`, `rhythm-controls.ts`),
+  `projectm-render-transport.ts`, the render worker
+  (`projectm-render-worker.ts`, `projectm-render-worker-host.ts`,
+  `projectm-render-worker-textures.ts`, and the classic-script halves
+  `worker/message-handlers.ts` and `worker/stats.ts`), `projectm-pcm-ring.ts`,
+  the external-PCM protocol (`projectm-pcm-bridge.ts`,
+  `projectm-external-pcm.ts`, `projectm-pcm-test-sender.ts`, all against
+  `@projectm/types/external-pcm`) and the settings registry
+  (`projectm-params.ts`). `tests/web/html-ts-build.test.mjs` fails when a `.ts`
+  module is missing from this list. They are held to
   `tsconfig.strict.json` (`strict`, `exactOptionalPropertyTypes`,
   `noUncheckedIndexedAccess`) and emitted file by file to the committed `.js`
   next to them (`npm run build:html`, checked by `npm run check:html-build`), so

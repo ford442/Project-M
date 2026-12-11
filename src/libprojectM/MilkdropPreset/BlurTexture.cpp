@@ -568,20 +568,9 @@ void BlurTexture::SetUniforms(int& unit, const Renderer::Shader& shader) const
     {
         if (i % 2 == 1)
         {
-            shader.SetUniformInt(std::string("sampler_blur" + std::to_string(i / 2 + 1)).c_str(), unit);
-            unit++;
-        }
-    }
-}
-
-void BlurTexture::Bind(int& unit, Renderer::Shader& shader) const
-{
-    for (size_t i = 0; i < static_cast<size_t>(EffectiveLevel(m_blurLevel)) * 2; i++)
-    {
-        if (i % 2 == 1)
-        {
-            m_blurTextures[i]->Bind(unit, m_blurSampler);
-            shader.SetUniformInt(std::string("sampler_blur" + std::to_string(i / 2 + 1)).c_str(), unit);
+            // Constant names: this runs every frame and must not build strings.
+            static constexpr std::array<const char*, 3> samplerNames{"sampler_blur1", "sampler_blur2", "sampler_blur3"};
+            shader.SetUniformInt(samplerNames.at(i / 2), unit);
             unit++;
         }
     }

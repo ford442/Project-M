@@ -197,7 +197,7 @@ private:
                                                  "pw_noisevol_lq",
                                                  "noisevol_hq",
                                                  "pw_noisevol_hq"}; //!< Names of noise textures to retrieve from TextureManager.
-    std::vector<TextureSamplerDescriptor> m_noiseDescriptors; //!< Per-frame scratch, one per noise texture.
+    std::vector<TextureSamplerDescriptor> m_noiseDescriptors; //!< One per noise texture, resolved on the first Draw().
 
     Mesh m_mesh;                                                                                      //!< The mesh used to draw the transition effect.
     std::shared_ptr<Shader> m_transitionShader;                                                       //!< The compiled shader used for this transition.

@@ -9,6 +9,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace libprojectM {
@@ -199,7 +200,7 @@ private:
 
     void AddTextureFile(const std::string& fileName, const std::string& baseName);
 
-    static void ExtractTextureSettings(const std::string& qualifiedName, Device::WrapMode& wrapMode, Device::FilterMode& filterMode, std::string& name);
+    static void ExtractTextureSettings(std::string_view qualifiedName, Device::WrapMode& wrapMode, Device::FilterMode& filterMode, std::string& name);
 
     void ScanTextures();
 

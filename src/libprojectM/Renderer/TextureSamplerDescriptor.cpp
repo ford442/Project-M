@@ -15,7 +15,14 @@ TextureSamplerDescriptor::TextureSamplerDescriptor(const std::shared_ptr<class T
     , m_sampler(sampler)
     , m_samplerName(std::move(samplerName))
     , m_sizeName(std::move(sizeName))
+    , m_samplerUniform("sampler_" + m_samplerName)
+    , m_sizeUniform("texsize_" + m_sizeName)
 {
+    // Shorthand texsize for a prefixed random texture, e.g. "texsize_rand00" for "rand00_smalltiled".
+    if (m_sizeName.compare(0, 4, "rand") == 0 && m_sizeName.length() > 7 && m_sizeName.at(6) == '_')
+    {
+        m_shortSizeUniform = "texsize_" + m_sizeName.substr(0, 6);
+    }
 }
 
 auto TextureSamplerDescriptor::Empty() const -> bool
@@ -46,19 +53,17 @@ void TextureSamplerDescriptor::SetUniforms(int unit, const Shader& shader) const
 {
     if (m_texture && m_sampler)
     {
-        shader.SetUniformInt(std::string("sampler_" + m_samplerName).c_str(), unit);
+        shader.SetUniformInt(m_samplerUniform.c_str(), unit);
+        const glm::vec4 textureSize{m_texture->Width(),
+                                    m_texture->Height(),
+                                    1.0f / static_cast<float>(m_texture->Width()),
+                                    1.0f / static_cast<float>(m_texture->Height())};
         // Might be setting this more than once if the texture is used with different wrap/filter modes, but this rarely happens.
-        shader.SetUniformFloat4(std::string("texsize_" + m_sizeName).c_str(), {m_texture->Width(),
-                                                                               m_texture->Height(),
-                                                                               1.0f / static_cast<float>(m_texture->Width()),
-                                                                               1.0f / static_cast<float>(m_texture->Height())});
+        shader.SetUniformFloat4(m_sizeUniform.c_str(), textureSize);
         // Bind shorthand random texture size uniform
-        if (m_sizeName.substr(0, 4) == "rand" && m_sizeName.length() > 7 && m_sizeName.at(6) == '_')
+        if (!m_shortSizeUniform.empty())
         {
-            shader.SetUniformFloat4(std::string("texsize_" + m_sizeName.substr(0, 6)).c_str(), {m_texture->Width(),
-                                                                                                m_texture->Height(),
-                                                                                                1.0f / static_cast<float>(m_texture->Width()),
-                                                                                                1.0f / static_cast<float>(m_texture->Height())});
+            shader.SetUniformFloat4(m_shortSizeUniform.c_str(), textureSize);
         }
     }
 }

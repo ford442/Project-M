@@ -21,8 +21,9 @@ A harness catches only the exceptions the engine itself handles at that point:
 
 `fuzz_eval_compile` has a **loop budget**. Each `loop(n, ...)` or `while(...)` runs up to 1048576
 times (`MAX_LOOP_COUNT` in projectm-eval), so nested loops would take hours. That cost is known and
-bounded. It is not a memory bug, and without a limit it would bury real findings under timeouts. So
-the harness skips any input with more than one `loop`/`while` keyword, and any input with one
+bounded. It is not a memory bug, and without a limit it would bury real findings under timeouts. (A
+loop around `memset()`/`memcpy()` is not bounded by that: the evaluator's per-execution work budget
+stops it, see "Findings so far".) So the harness skips any input with more than one `loop`/`while` keyword, and any input with one
 keyword that is longer than 256 bytes.
 
 ## Two builds of the same targets
@@ -77,7 +78,10 @@ It exits 1 if any target produced a finding. To reproduce a finding, run the tar
 - **`fuzz_nightly.yml`** runs daily and on manual dispatch. Each target gets its own runner and
   30 min in libFuzzer fork mode (`-fork=4`). The corpus carries over between runs through the actions
   cache and is minimized (`-merge=1`) at the end of each run. Findings and logs are uploaded as the
-  `fuzz-findings-<target>` artifact, and a finding fails the job.
+  `fuzz-findings-<target>` artifact, and a finding fails the job. A `report` job then opens one
+  issue titled "Fuzz nightly: findings need triage" naming the targets and linking the run (or
+  comments on the open one), and closes it on the next green night, so a finding does not sit in an
+  artifact nobody downloads.
 
 ## When a fuzzer finds something
 
@@ -103,9 +107,11 @@ thread or the WASM prepare thread.
 | `fuzz_hlsl_transpile` | **Hang.** A NUL byte or the end of the source inside a `#define` value looped forever the same way | the `#define` value loops also stop at end of stream |
 | `fuzz_hlsl_transpile` | A `#define` that failed to parse (e.g. a bare `#define` before a NUL) stayed registered with a null value, which the next pass passed to `strlen()`: a segfault | the macro gets an empty value when it is registered |
 | `fuzz_hlsl_transpile` | **Hang.** A macro whose value names itself (`#define t (t + 1)`), or a cycle of macros, was re-expanded forever, growing each round. (`c779916` only caught the exact `#define t t` case) | the preprocessor gives up after 64 expansion rounds or a 64 KiB value |
+| `fuzz_hlsl_transpile` | **Uncaught exception** (8 nightly crashes, one cause). A macro body's `#<n>#` argument placeholder was read with `std::stoi`, so `#` followed by anything but a number threw `std::invalid_argument` out of the preprocessor, which only `ShaderException` is caught from | the placeholder is parsed with `std::from_chars`; one that does not name an argument expands to nothing (`vendor/hlslparser/src/HLSLParser.cpp`). Inputs: `regressions/fuzz_hlsl_transpile/macro-argument-placeholder-not-a-number-1..8` |
 
-Both projectm-eval findings were fixed in the fork `ford442/projectm-eval` (see
-`docs/UPSTREAM_SYNC.md` "projectm-eval fork"), commit `8e330d1` on its `context-rng` branch, and
+The projectm-eval findings were fixed in the fork `ford442/projectm-eval` (see
+`docs/UPSTREAM_SYNC.md` "projectm-eval fork"): `8e330d1` (leak, integer conversions) and `3d89075`
+(work budget, on branch `claude/vibrant-edison-3ycixk` until it is merged to `context-rng`), and
 pinned here. A fix there lands by pushing to that branch and bumping the submodule pin, not by
 changing files under `vendor/projectm-eval/` in this repo.
 
@@ -113,6 +119,7 @@ changing files under `vendor/projectm-eval/` in this repo.
 |---|---|---|
 | `fuzz_eval_compile` | **Leak.** A function call with the wrong argument count or an unknown name, such as `loop(x)`, leaked the argument list and the function name: `prjm_eval_compiler_create_function()` returned an error and the grammar action `YYERROR`ed, and Bison runs no `%destructor` on the RHS of the rule that raised the error. `tests/sanitizers/lsan.supp` hid it with `leak:prjm_eval_parse`, which matched every leak allocated during parsing | `create_function()` frees the argument list on both error paths, the `PRJM_EVAL_FUNC` macro frees the name before `YYERROR`. The suppression is gone. Input: `regressions/fuzz_eval_compile/wrong-arg-count-leak` |
 | `fuzz_eval_compile` | **UB.** `%`, `\|`, `&`, `loop()` counts, `megabuf`/`gmegabuf` indices and the `memcpy`/`memset`/`freembuf` arguments cast doubles to integers unchecked, so `x % 1e308` was `float-cast-overflow` (and `-1e308 % -1` an `INT64_MIN % -1` trap on x86). x86 produced `INT_MIN`, wasm saturated, so native and browser builds disagreed | The conversion saturates (`projectm-eval/Saturate.h`), below. `tests/fuzz/CMakeLists.txt` no longer builds projectm-eval with `-fno-sanitize=float-cast-overflow`. Input: `regressions/fuzz_eval_compile/float-to-int-saturation` |
+| `fuzz_eval_compile` | **Stall** (5 timeouts and a slow unit in the nightly). `loop()` is capped at 1048576 iterations and `memset`/`memcpy` at megabuf's 8388608 entries, but a loop around a memset multiplied them: `loop(454, ... memset(-cx, 1e308, 1e308) ...)` writes the whole megabuf each iteration (the saturating casts turn 1e308 into a clamped 8M-entry `memset`). The tests ran for minutes; a preset could freeze the render thread | **Work budget** (`projectm-eval/WorkBudget.h`): an execution spends at most 2^25 units (four full megabuf clears), one per loop/while iteration and one per megabuf entry written or copied, from a thread-local counter reset by `projectm_eval_code_execute()` and by compile. Exact counting, so native and WebAssembly stop at the same point. Fork commit `3d89075` (`WorkBudgetTest`). Inputs: `regressions/fuzz_eval_compile/loop-memset-stall-1..6` |
 
 **The evaluator's integer conversion.** Every float-to-integer conversion in projectm-eval is
 WebAssembly's saturating truncation, on every platform: truncate toward zero; a value above the

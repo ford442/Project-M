@@ -568,9 +568,11 @@ void BlurTexture::SetUniforms(int& unit, const Renderer::Shader& shader) const
     {
         if (i % 2 == 1)
         {
-            // Constant names: this runs every frame and must not build strings.
-            static constexpr std::array<const char*, 3> samplerNames{"sampler_blur1", "sampler_blur2", "sampler_blur3"};
-            shader.SetUniformInt(samplerNames.at(i / 2), unit);
+            // String literals: this runs every frame and must not build strings. (Not a table of
+            // pointers either: that is relocated data, which check_engine_globals.sh sees as writable.)
+            const size_t level = i / 2;
+            const char* samplerName = level == 0 ? "sampler_blur1" : (level == 1 ? "sampler_blur2" : "sampler_blur3");
+            shader.SetUniformInt(samplerName, unit);
             unit++;
         }
     }

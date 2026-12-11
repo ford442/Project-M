@@ -11,7 +11,7 @@
 //
 //   indexedDB.open(name, version)  -> onupgradeneeded / onsuccess / onerror
 //   db.objectStoreNames.contains() / db.createObjectStore({ keyPath })
-//   db.transaction(store, mode)    -> oncomplete / onerror
+//   db.transaction(store, mode)    -> oncomplete / onerror / onabort, abort()
 //   store.get / put / delete / clear / openCursor
 //
 // Semantics that the modules under test actually depend on, and that a
@@ -28,6 +28,13 @@
 //   - values are structured-cloned on the way in and out, so a caller that
 //     mutates a row it read does not silently edit the store.
 //
+//   - a transaction that fails ends in `abort`, never `complete`: `onerror`
+//     fires first when a request failed, `onabort` always; a write to a full
+//     disk (setFakeQuotaExceeded(true)) fails at commit with
+//     QuotaExceededError and fires `onabort` only, with no `error` event, and
+//     rolls the transaction's writes back. A promise that listens for
+//     `oncomplete` and `onerror` alone never settles on it.
+//
 // Databases persist in this module for the lifetime of the process, exactly
 // as a real one persists across `db.close()`; call resetFakeIndexedDb() in a
 // test's setup to start from empty.
@@ -35,9 +42,22 @@
 /** @type {Map<string, Map<string, Map<string, any>>>} */
 const databases = new Map();
 
+let quotaExceeded = false;
+
 /** Drops every database. Call from a test's setup for a clean slate. */
 export function resetFakeIndexedDb() {
     databases.clear();
+    quotaExceeded = false;
+}
+
+/**
+ * While set, every transaction that wrote something fails at commit with a
+ * QuotaExceededError abort (the writes are rolled back).
+ *
+ * @param {boolean} value
+ */
+export function setFakeQuotaExceeded(value) {
+    quotaExceeded = value;
 }
 
 /**
@@ -77,9 +97,53 @@ class FakeTransaction {
         this._queue = [];
         this._draining = false;
         this._done = false;
+        this._wrote = false;
+        /** @type {Map<string, Map<string, any>> | null} */
+        this._snapshot = null;
         this.error = null;
         this.oncomplete = null;
         this.onerror = null;
+        this.onabort = null;
+        // A transaction with no requests still completes (the real one does,
+        // when control returns to the event loop).
+        queueMicrotask(() => {
+            if (!this._draining) {
+                this._draining = true;
+                this._drain();
+            }
+        });
+    }
+
+    /** Rolls the transaction back and fires `abort`. */
+    abort() {
+        if (this._done) {
+            throw new Error('InvalidStateError: the transaction has finished');
+        }
+        this._queue.length = 0;
+        this._abort(null);
+    }
+
+    /** Called before the first write: what to restore on abort. */
+    _beforeWrite() {
+        this._wrote = true;
+        if (!this._snapshot) {
+            this._snapshot = new Map([...this._stores].map(([name, rows]) => [name, new Map(rows)]));
+        }
+    }
+
+    /** @param {Error | null} error */
+    _abort(error) {
+        if (this._done) return;
+        this._done = true;
+        this.error = error;
+        if (this._snapshot) {
+            for (const [name, rows] of this._snapshot) {
+                const live = this._stores.get(name);
+                live?.clear();
+                for (const [key, value] of rows) live?.set(key, value);
+            }
+        }
+        this.onabort?.();
     }
 
     objectStore(name) {
@@ -122,15 +186,22 @@ class FakeTransaction {
 
     _complete() {
         if (this._done) return;
+        if (quotaExceeded && this._wrote) {
+            const error = new Error('The quota has been exceeded.');
+            error.name = 'QuotaExceededError';
+            this._abort(error);
+            return;
+        }
         this._done = true;
         this.oncomplete?.();
     }
 
     _fail(error) {
         if (this._done) return;
-        this._done = true;
-        this.error = error instanceof Error ? error : new Error(String(error));
+        const failure = error instanceof Error ? error : new Error(String(error));
+        this.error = failure;
         this.onerror?.();
+        this._abort(failure);
     }
 }
 
@@ -156,6 +227,7 @@ class FakeObjectStore {
     put(value) {
         const req = new FakeRequest();
         this._tx._enqueue(() => {
+            this._tx._beforeWrite();
             const stored = clone(value);
             this._rows.set(stored.id, stored);
             req.result = stored.id;
@@ -167,6 +239,7 @@ class FakeObjectStore {
     delete(id) {
         const req = new FakeRequest();
         this._tx._enqueue(() => {
+            this._tx._beforeWrite();
             this._rows.delete(id);
             req.onsuccess?.();
         });
@@ -176,6 +249,7 @@ class FakeObjectStore {
     clear() {
         const req = new FakeRequest();
         this._tx._enqueue(() => {
+            this._tx._beforeWrite();
             this._rows.clear();
             req.onsuccess?.();
         });

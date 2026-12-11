@@ -21,7 +21,7 @@
 import { ensureWorkletReady, loadWavBytesIntoWorklet } from './projectm-worklet-playback.js';
 import {
     FLAC_PLAYER_BASE_URL,
-    openPlayerForPcmFeed,
+    createAudioPlayerController,
     withProjectMAudioFlag,
 } from './projectm-audio-player.js';
 
@@ -332,37 +332,40 @@ export async function loadBrowserDecodableSong(url) {
 }
 
 /**
- * Open the libopenmpt MOD player popup (xm-player) for tracker modules.
+ * The audio-player controller the song loader opens players through. The app
+ * shell hands its own to installSongLoaderInterceptor(), so one controller owns
+ * every window and frame the page opens and closes them all on dispose. Without
+ * one (the loader used on its own) a private controller stands in, released when
+ * the install is undone.
+ *
+ * @typedef {import('./projectm-audio-player.js').AudioPlayerController} AudioPlayerController
+ */
+
+/** @type {AudioPlayerController | null} */
+let registeredPlayers = null;
+
+/** @type {AudioPlayerController | null} */
+let fallbackPlayers = null;
+
+/** @returns {AudioPlayerController} */
+function songPlayers() {
+    if (registeredPlayers) {
+        return registeredPlayers;
+    }
+    // No panel to update: the shell's controller is the one wired to the page's buttons.
+    fallbackPlayers ??= createAudioPlayerController({ updateUi() {} });
+    return fallbackPlayers;
+}
+
+/**
+ * Open the libopenmpt MOD player (xm-player) for tracker modules, through the
+ * audio-player controller: its URL is the controller's (`#modPlayerUrl`,
+ * localStorage, MOD_PLAYER_BASE_URL) and the window is closed with it.
  * @param {string} [trackUrl] Optional module URL (?url= on the player shell).
  */
 export function openModSong(trackUrl) {
-    const openMod = globalThis.openModPlayer;
-    if (typeof openMod === 'function') {
-        openMod(trackUrl);
-        return;
-    }
-
-    if (!trackUrl) {
-        console.warn('[projectM song loader] MOD selected but openModPlayer is unavailable');
-        return;
-    }
-
-    try {
-        const modBase = document.getElementById('modPlayerUrl')?.textContent?.trim()
-            || 'https://test.1ink.us/xm-player/';
-        const target = new URL(modBase, globalThis.location?.href || modBase);
-        target.searchParams.set('projectm', '1');
-        target.searchParams.set('url', trackUrl);
-        const popup = globalThis.open(
-            target.toString(),
-            'mod-player',
-            'width=500,height=650,resizable=yes,scrollbars=no'
-        );
-        if (!popup) {
-            console.warn('[projectM song loader] MOD popup blocked — allow popups for this site');
-        }
-    } catch (error) {
-        console.warn('[projectM song loader] could not open MOD URL:', error);
+    if (!songPlayers().openModPlayer(trackUrl)) {
+        console.warn('[projectM song loader] MOD player did not open — allow popups for this site');
     }
 }
 
@@ -391,7 +394,8 @@ export function bridgedFlacPlayerUrl(trackUrl) {
  */
 export function openBridgedFlacPlayer(url) {
     const shell = bridgedFlacPlayerUrl(url);
-    const opened = openPlayerForPcmFeed(shell, 'flac-player');
+    // The shell's own URL, not the stored override (see bridgedFlacPlayerUrl()).
+    const opened = songPlayers().showAudioPlayer('flac', { url: shell });
     if (opened) {
         console.info('[projectM song loader] FLAC player shell opened for PCM bridge:', shell);
     } else {
@@ -419,18 +423,47 @@ export async function openLegacyFlacDecoder(url) {
     if (!BroadcastChannelCtor) {
         return;
     }
+    // One channel and two timers, all owned by the player controller: disposing
+    // it cancels the pending posts and closes the channel, so a page torn down
+    // mid-way does not post (or leak a channel) afterwards.
+    const sng = new BroadcastChannelCtor('sng');
+    /** @type {Set<ReturnType<typeof setTimeout>>} */
+    const timers = new Set();
+    let released = false;
+    /** Ends the initial wait early, so a release does not strand this function. */
+    /** @type {(value?: unknown) => void} */
+    let wake = () => {};
+    const release = () => {
+        if (released) return;
+        released = true;
+        for (const timer of timers) clearTimeout(timer);
+        timers.clear();
+        sng.close();
+        wake();
+    };
+    const unown = songPlayers().own(release);
     const postUrl = () => {
+        if (released) return;
         bypassSngIntercept = true;
         try {
-            const sng = new BroadcastChannelCtor('sng');
             sng.postMessage({ data: url });
         } finally {
             bypassSngIntercept = false;
         }
     };
-    await new Promise((resolve) => setTimeout(resolve, 800));
+    await new Promise((resolve) => {
+        wake = resolve;
+        timers.add(setTimeout(resolve, 800));
+    });
     postUrl();
-    setTimeout(postUrl, 1500);
+    if (!released) {
+        timers.add(
+            setTimeout(() => {
+                postUrl();
+                unown();
+            }, 1500)
+        );
+    }
 }
 
 /**
@@ -548,9 +581,12 @@ export function createSongChannel(name, ChannelCtor = nativeBroadcastChannelCtor
  * `patchBroadcastChannel(wrapSongChannel)` from projectm-legacy-globals.js — an
  * explicit, reversible opt-in.
  *
+ * @param {object} [options]
+ * @param {AudioPlayerController} [options.audioPlayer] The controller that owns the
+ *   MOD/FLAC windows this loader opens (the app shell's).
  * @returns {() => void} Undoes the install (a no-op when it was already installed).
  */
-export function installSongLoaderInterceptor() {
+export function installSongLoaderInterceptor({ audioPlayer } = {}) {
     if (globalThis.__projectMSongLoaderInstalled) {
         return () => {};
     }
@@ -561,6 +597,7 @@ export function installSongLoaderInterceptor() {
         console.warn('[projectM song loader] BroadcastChannel unavailable');
     }
 
+    registeredPlayers = audioPlayer ?? null;
     const removeHandler = installMusicButtonHandler();
     let disposed = false;
     // Undoing the install clears the page-once guard too, so a shell that is
@@ -569,6 +606,9 @@ export function installSongLoaderInterceptor() {
         if (disposed) return;
         disposed = true;
         removeHandler();
+        if ((audioPlayer ?? null) === registeredPlayers) registeredPlayers = null;
+        fallbackPlayers?.dispose();
+        fallbackPlayers = null;
         // eslint-disable-next-line no-restricted-syntax -- owned page slot (OWNED_GLOBALS in scripts/check_host_globals.sh)
         globalThis.__projectMSongLoaderInstalled = false;
     };

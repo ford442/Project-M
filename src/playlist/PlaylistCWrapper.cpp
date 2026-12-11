@@ -672,18 +672,24 @@ void projectm_playlist_set_shuffle(projectm_playlist_handle instance, bool shuff
 void projectm_playlist_sort(projectm_playlist_handle instance, uint32_t start_index, uint32_t count,
                             projectm_playlist_sort_predicate predicate, projectm_playlist_sort_order order)
 {
+    // A caller may pass any value across the C ABI (the API test passes 100 and 200 and expects the
+    // defaults). Read the enums as ints here, before the lambda: capturing them by reference makes
+    // the lambda load an out-of-range enum from memory, which UBSan (-fsanitize=enum, gcc) reports.
+    const int predicateValue = static_cast<int>(predicate);
+    const int orderValue = static_cast<int>(order);
+
     CApiGuard([&] {
         auto& playlist = Instance(instance);
 
         libprojectM::Playlist::Playlist::SortPredicate predicatePlaylist{libprojectM::Playlist::Playlist::SortPredicate::FullPath};
         libprojectM::Playlist::Playlist::SortOrder orderPlaylist{libprojectM::Playlist::Playlist::SortOrder::Ascending};
 
-        if (predicate == SORT_PREDICATE_FILENAME_ONLY)
+        if (predicateValue == SORT_PREDICATE_FILENAME_ONLY)
         {
             predicatePlaylist = libprojectM::Playlist::Playlist::SortPredicate::FilenameOnly;
         }
 
-        if (order == SORT_ORDER_DESCENDING)
+        if (orderValue == SORT_ORDER_DESCENDING)
         {
             orderPlaylist = libprojectM::Playlist::Playlist::SortOrder::Descending;
         }

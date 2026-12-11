@@ -8,6 +8,7 @@ set(INCLUDE_FILES
         ${CMAKE_SOURCE_DIR}/src/api/include/projectM-4/callbacks.h
         ${CMAKE_SOURCE_DIR}/src/api/include/projectM-4/core.h
         ${CMAKE_SOURCE_DIR}/src/api/include/projectM-4/debug.h
+        ${CMAKE_SOURCE_DIR}/src/api/include/projectM-4/frame_readback.h
         ${CMAKE_SOURCE_DIR}/src/api/include/projectM-4/live_input.h
         ${CMAKE_SOURCE_DIR}/src/api/include/projectM-4/memory.h
         ${CMAKE_SOURCE_DIR}/src/api/include/projectM-4/parameters.h
@@ -41,6 +42,7 @@ add_executable(projectM-unittest
         FloatLiteralTest.cpp
         FlashLimiterTest.cpp
         FramebufferTest.cpp
+        FrameReadbackTest.cpp
         HeadlessGlContext.cpp
         HLSLParserTest.cpp
         HLSLModuloTest.cpp

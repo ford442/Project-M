@@ -35,6 +35,16 @@ whose registration commit comes after it on `main`: "in the tree when that bundl
 ## Unreleased (after 039, up to 2026-11-08; the next bundle is not cut)
 
 Engine and C API
+- **Host integrations: the host kit, frame readback and a host transport lock** (ADR 0003, `docs/HOST_KIT.md`).
+  `frame_readback.h` reads rendered frames into a per-instance ring of pixel-pack buffers behind fences
+  (`projectm_readback_submit/acquire()`, 3 slots by default, FIFO, a full ring drops instead of waiting).
+  `projectm_set_rhythm_transport()` locks the beat clock to a host's tempo and play head, so beats, bars and
+  beat-locked switching follow a DAW, and scrubbing or looping moves the clock without spurious beats. The new
+  optional library `projectm-host-kit` (`-DENABLE_HOST_KIT=ON`, package `projectM4HostKit`) adds a lock-free
+  audio adapter (any rate from 1 to 768 kHz, float/int16, interleaved/planar, an in-tree polyphase resampler at
+  ≥ 91 dB SNR), RGBA/BGRA/NV12 frame output to a consumer thread, and a transport bridge from the audio thread.
+  `integrations/host-kit-smoke` is built in CI against the installed packages. `GlDevice::PollFence()` now
+  flushes the fence it polls, so a host that only polls can't wait on it forever (pixels unchanged).
 - **`projectm_get_rhythm_info_v2()`: a size-versioned rhythm getter.** `projectm_rhythm_info` has no size field, so
   adding the values the analyzer already computes would have broken the ABI. `projectm_rhythm_info_v2` starts with
   `uint32_t struct_size`; the getter writes `min(size, sizeof)` bytes and returns how many, so later releases can append

@@ -13,6 +13,7 @@
 #include <cmath>
 #include <cstdint>
 #include <functional>
+#include <limits>
 #include <random>
 #include <sstream>
 #include <vector>
@@ -620,4 +621,238 @@ TEST(RhythmAnalyzer, DescriptorsTrackSpectralShape)
         EXPECT_GE(info.onset, 0.0f);
         EXPECT_LE(info.onset, 1.0f);
     }
+}
+
+// ---- Host transport (projectm_set_rhythm_transport) ----------------------------------------
+
+namespace {
+
+/** @brief One frame of a transport-driven analyzer: set the position (if any), then update. */
+auto TransportFrame(RhythmAnalyzer& analyzer, double dt, const RhythmAnalyzer::Transport* transport) -> RhythmInfo
+{
+    if (transport != nullptr)
+    {
+        analyzer.SetTransport(*transport);
+    }
+    analyzer.Update(nullptr, 0, dt);
+    return analyzer.Info();
+}
+
+auto Playing(double bpm, double position, double barStart = 0.0, int beatsPerBar = 4) -> RhythmAnalyzer::Transport
+{
+    RhythmAnalyzer::Transport transport;
+    transport.bpm = bpm;
+    transport.beatPosition = position;
+    transport.barStart = barStart;
+    transport.beatsPerBar = beatsPerBar;
+    transport.playing = true;
+    return transport;
+}
+
+} // namespace
+
+// A host that sends its play head every frame gets exactly its beat grid back: one beat event
+// on the frame each integer beat is crossed, bars every four beats from bar_start.
+TEST(RhythmAnalyzerTransport, FollowsTheHostBeatGrid)
+{
+    constexpr double bpm = 128.0;
+    constexpr double fps = 60.0;
+    RhythmAnalyzer analyzer;
+    EXPECT_FALSE(analyzer.HasTransport());
+
+    int beats = 0;
+    int bars = 0;
+    double previous = 0.0;
+    for (int frame = 0; frame <= 600; frame++)
+    {
+        const double position = frame / fps * bpm / 60.0;
+        const auto transport = Playing(bpm, position);
+        const auto info = TransportFrame(analyzer, 1.0 / fps, &transport);
+        ASSERT_TRUE(analyzer.HasTransport());
+
+        EXPECT_EQ(info.bpm, static_cast<float>(bpm));
+        EXPECT_EQ(info.confidence, 1.0f);
+        EXPECT_EQ(info.beatIndex, static_cast<std::uint64_t>(std::floor(position))) << "frame " << frame;
+        EXPECT_NEAR(info.beatPhase, position - std::floor(position), 1e-5) << "frame " << frame;
+        const bool crossed = frame > 0 && std::floor(position) > std::floor(previous);
+        EXPECT_EQ(info.beat, crossed) << "frame " << frame << " position " << position;
+        if (info.beat)
+        {
+            beats++;
+            EXPECT_EQ(info.bar, info.beatIndex % 4 == 0) << "beat " << info.beatIndex;
+        }
+        bars += info.bar ? 1 : 0;
+        const double barPosition = std::fmod(position, 4.0);
+        EXPECT_NEAR(info.barPhase, barPosition / 4.0, 1e-5) << "frame " << frame;
+        previous = position;
+    }
+    // 10 s at 128 BPM: beats 1..21.
+    EXPECT_EQ(beats, 21);
+    EXPECT_EQ(bars, 5);
+}
+
+// Between calls the clock runs at the transport tempo from the last position.
+TEST(RhythmAnalyzerTransport, RunsAtTheTempoBetweenCalls)
+{
+    RhythmAnalyzer analyzer;
+    const auto transport = Playing(120.0, 0.0);
+    TransportFrame(analyzer, 0.0, &transport);
+    int beats = 0;
+    for (int frame = 1; frame <= 306; frame++)
+    {
+        const auto info = TransportFrame(analyzer, 1.0 / 60.0, nullptr);
+        beats += info.beat ? 1 : 0;
+        if (frame == 306)
+        {
+            EXPECT_EQ(info.beatIndex, 10U);
+            EXPECT_NEAR(info.beatPhase, 0.2, 1e-5);
+        }
+    }
+    EXPECT_EQ(beats, 10);
+}
+
+// Scrubbing back (or jumping ahead) lands on the new position without a beat event, and the
+// next integer after it is reported as usual.
+TEST(RhythmAnalyzerTransport, ScrubbingMovesTheClockWithoutABeat)
+{
+    RhythmAnalyzer analyzer;
+    for (int frame = 0; frame <= 60; frame++)
+    {
+        const auto transport = Playing(120.0, 10.0 + frame / 30.0);
+        TransportFrame(analyzer, 1.0 / 60.0, &transport);
+    }
+    EXPECT_EQ(analyzer.Info().beatIndex, 12U);
+
+    auto back = Playing(120.0, 2.6);
+    auto info = TransportFrame(analyzer, 1.0 / 60.0, &back);
+    EXPECT_FALSE(info.beat);
+    EXPECT_EQ(info.beatIndex, 2U);
+    EXPECT_NEAR(info.beatPhase, 0.6, 1e-5);
+
+    int beatsAfterScrub = 0;
+    std::uint64_t firstBeat = 0;
+    for (int frame = 1; frame <= 15; frame++)
+    {
+        const auto transport = Playing(120.0, 2.6 + frame / 30.0);
+        info = TransportFrame(analyzer, 1.0 / 60.0, &transport);
+        if (info.beat && beatsAfterScrub++ == 0)
+        {
+            firstBeat = info.beatIndex;
+        }
+    }
+    EXPECT_EQ(beatsAfterScrub, 1);
+    EXPECT_EQ(firstBeat, 3U);
+
+    auto ahead = Playing(120.0, 40.5);
+    info = TransportFrame(analyzer, 1.0 / 60.0, &ahead);
+    EXPECT_FALSE(info.beat) << "a locate forwards is not a beat";
+    EXPECT_EQ(info.beatIndex, 40U);
+}
+
+// A host position that wobbles back a little across a beat (audio block vs frame timing) must
+// not report that beat twice.
+TEST(RhythmAnalyzerTransport, JitterAroundABeatReportsItOnce)
+{
+    RhythmAnalyzer analyzer;
+    const double positions[] = {3.90, 3.97, 4.02, 3.99, 4.04, 4.08, 4.12};
+    int beats = 0;
+    for (const double position : positions)
+    {
+        const auto transport = Playing(120.0, position);
+        beats += TransportFrame(analyzer, 1.0 / 60.0, &transport).beat ? 1 : 0;
+    }
+    EXPECT_EQ(beats, 1);
+}
+
+TEST(RhythmAnalyzerTransport, StoppedTransportHolds)
+{
+    RhythmAnalyzer analyzer;
+    auto transport = Playing(140.0, 7.25);
+    transport.playing = false;
+    for (int frame = 0; frame < 120; frame++)
+    {
+        const auto info = TransportFrame(analyzer, 1.0 / 60.0, frame == 0 ? &transport : nullptr);
+        EXPECT_FALSE(info.beat);
+        EXPECT_EQ(info.beatIndex, 7U);
+        EXPECT_NEAR(info.beatPhase, 0.25, 1e-6);
+    }
+}
+
+TEST(RhythmAnalyzerTransport, BarsFollowTheTimeSignatureAndBarStart)
+{
+    // 3/4 with the bar starting on beat 1 (a pickup beat at 0).
+    RhythmAnalyzer analyzer;
+    std::vector<std::uint64_t> barBeats;
+    for (int frame = 0; frame <= 600; frame++)
+    {
+        const auto transport = Playing(120.0, frame / 30.0, 1.0, 3);
+        const auto info = TransportFrame(analyzer, 1.0 / 60.0, &transport);
+        if (info.bar)
+        {
+            barBeats.push_back(info.beatIndex);
+        }
+        const double position = frame / 30.0;
+        const double barPosition = std::fmod(position - 1.0 + 3.0, 3.0);
+        EXPECT_NEAR(info.barPhase, barPosition / 3.0, 1e-5) << "frame " << frame;
+    }
+    const std::vector<std::uint64_t> expected{1, 4, 7, 10, 13, 16, 19};
+    EXPECT_EQ(barBeats, expected);
+}
+
+TEST(RhythmAnalyzerTransport, CountInHoldsAtBeatZero)
+{
+    RhythmAnalyzer analyzer;
+    int beats = 0;
+    for (int frame = 0; frame <= 90; frame++)
+    {
+        const double position = -2.0 + frame / 30.0;
+        const auto transport = Playing(120.0, position);
+        const auto info = TransportFrame(analyzer, 1.0 / 60.0, &transport);
+        if (position < 0.0)
+        {
+            EXPECT_EQ(info.beatIndex, 0U);
+            EXPECT_EQ(info.beatPhase, 0.0f);
+        }
+        beats += info.beat ? 1 : 0;
+    }
+    // Beat 0 is crossed on the way up from the count-in, then 1 at position 1.
+    EXPECT_EQ(beats, 2);
+}
+
+TEST(RhythmAnalyzerTransport, ClearingContinuesFromTheTransportClock)
+{
+    RhythmAnalyzer analyzer;
+    analyzer.SetTempoHint(90.0f);
+    const auto transport = Playing(150.0, 33.5);
+    auto info = TransportFrame(analyzer, 1.0 / 60.0, &transport);
+    EXPECT_EQ(info.bpm, 150.0f) << "the transport wins over the hint";
+    EXPECT_EQ(info.beatIndex, 33U);
+
+    analyzer.ClearTransport();
+    EXPECT_FALSE(analyzer.HasTransport());
+    info = TransportFrame(analyzer, 1.0 / 60.0, nullptr);
+    EXPECT_EQ(info.bpm, 90.0f) << "the hint applies again";
+    EXPECT_GE(info.beatIndex, 33U) << "the clock continues, it does not restart";
+
+    // Reset() keeps a transport that is still set.
+    analyzer.SetTransport(transport);
+    analyzer.Reset();
+    EXPECT_TRUE(analyzer.HasTransport());
+    info = TransportFrame(analyzer, 1.0 / 60.0, nullptr);
+    EXPECT_EQ(info.beatIndex, 33U);
+}
+
+TEST(RhythmAnalyzerTransport, InvalidValuesAreSanitized)
+{
+    RhythmAnalyzer analyzer;
+    RhythmAnalyzer::Transport transport;
+    transport.bpm = std::numeric_limits<double>::quiet_NaN();
+    transport.beatPosition = std::numeric_limits<double>::infinity();
+    transport.barStart = -std::numeric_limits<double>::infinity();
+    transport.beatsPerBar = 0;
+    const auto info = TransportFrame(analyzer, 1.0 / 60.0, &transport);
+    EXPECT_EQ(info.bpm, 120.0f);
+    EXPECT_EQ(info.beatIndex, 0U);
+    EXPECT_GE(info.barPhase, 0.0f);
+    EXPECT_LT(info.barPhase, 1.0f);
 }

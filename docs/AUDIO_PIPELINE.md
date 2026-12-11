@@ -150,6 +150,7 @@ perf HUD shows it as the **Rhythm (tempo/beat)** row (`rhythmMs`).
 | Transition length in beats | `projectm_set_soft_cut_duration_beats()` | `transition_set_duration_beats()`, `setTransitionDurationBeats()`, `?transitionBeats=1` |
 | Hard cuts land on the beat | `projectm_set_hard_cut_on_beat()` | `set_hard_cut_on_beat()`, `setHardCutOnBeat()` |
 | Known tempo | `projectm_set_rhythm_hint()` | `set_rhythm_hint()`, `setRhythmHint()`, `?bpm=128` |
+| Host play head (DAW, OBS): tempo, beat position, bar start, time signature, playing | `projectm_set_rhythm_transport()`, or `projectm_host_transport_*` from the host kit | none |
 | Switches only on phrase starts (4/8/16 bars from the last section change) | `projectm_set_preset_switch_phrase()` | `set_preset_switch_phrase()`, `setPresetSwitchPhrase()`, `?switchPhrase=8` |
 | Hard ("drop") cut on each section change, landing on the next downbeat | `projectm_set_section_hard_cut()` | `set_section_hard_cut()`, `setSectionHardCut()`, `?dropCut=1` |
 | Output latency compensation | `projectm_set_rhythm_latency()` | `set_rhythm_latency_ms()`, `setRhythmLatency(ms \| 'auto', nudgeMs)`, `?rhythmLatency=auto\|<ms>` (default `auto` on `projectm-core.html`), `?rhythmNudge=<ms>` / localStorage `rhythmLatencyNudge` |
@@ -158,6 +159,20 @@ Every musical policy falls back to the timer while the tempo is not known, and n
 keeps a preset beyond twice its duration. Beat lengths fall back to seconds. The scheduling
 logic is `PresetSwitchScheduler` (`src/libprojectM/PresetSwitchScheduler.*`), unit-tested
 without a GL context.
+
+### Host transport
+
+`projectm_set_rhythm_transport()` replaces the tempo estimate *and* the beat phase with a host's
+play head: the period is `60 / bpm`, the beat index is `floor(beat_position)` and bars start at
+`bar_start` every `beats_per_bar` beats. Between two calls the clock runs at the host tempo, so
+a host may publish once per audio block or once per frame. A position that moves backwards by
+more than a quarter beat, or forwards by more than one beat past the expected one, is a jump
+(loop, scrub): the clock moves there without a beat event. A stopped transport holds; a negative
+position (count-in) holds at beat 0 until it reaches it. The hint is ignored while a transport is
+set; passing `NULL` returns to the audio clock, continuing from where the transport left it.
+Onsets, levels and sections still come from the audio. Thread rules and the host-kit bridge
+(audio thread to render thread) are in [`HOST_KIT.md`](HOST_KIT.md); `RhythmAnalyzerTransport.*`
+tests it.
 
 ### Switches land on the downbeat
 

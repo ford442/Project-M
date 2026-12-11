@@ -53,6 +53,8 @@ add_library(Renderer OBJECT
         FileScanner.hpp
         FlashLimiter.cpp
         FlashLimiter.hpp
+        FrameReadback.cpp
+        FrameReadback.hpp
         Framebuffer.cpp
         Framebuffer.hpp
         IdleTextures.cpp

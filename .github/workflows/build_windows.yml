@@ -116,6 +116,7 @@ jobs:
             -DVCPKG_APPLOCAL_DEPS="$($applocal_deps)" `
             -DENABLE_BOOST_FILESYSTEM="$($use_boost)" `
             -DENABLE_CXX_INTERFACE=YES `
+            -DENABLE_HOST_KIT=ON `
             -DBUILD_TESTING=YES `
             -DCMAKE_VERBOSE_MAKEFILE=ON
 

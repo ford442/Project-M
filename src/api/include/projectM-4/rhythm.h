@@ -190,6 +190,62 @@ PROJECTM_EXPORT void projectm_set_rhythm_hint(projectm_handle instance, float bp
 PROJECTM_EXPORT float projectm_get_rhythm_hint(projectm_handle instance);
 
 /**
+ * @brief A host's musical transport: a DAW's play head, a MIDI clock with song position.
+ *
+ * Versioned by size like projectm_rhythm_info_v2: set @c struct_size to
+ * sizeof(projectm_rhythm_transport). Fields are only ever added at the end.
+ *
+ * @since 4.2.0
+ */
+typedef struct projectm_rhythm_transport {
+    /** Size of this struct in bytes. */
+    uint32_t struct_size;
+    /** Tempo in beats per minute. Clamped to 1..1000; not finite reads as 120. */
+    double bpm;
+    /**
+     * Song position in beats (quarter notes for a DAW) of the audio the next rendered frame
+     * analyzes, e.g. CLAP's song_pos_beats. May be negative during a count-in: the clock then
+     * holds at beat 0 until the position reaches it.
+     */
+    double beat_position;
+    /** Song position in beats of a downbeat, normally the current bar's start (CLAP's bar_start). */
+    double bar_start;
+    /** Beats per bar, the time signature's numerator. 0 means 4; clamped to 1..32. */
+    uint32_t beats_per_bar;
+    /** Non-zero while the transport plays. While stopped the clock holds and reports no beats. */
+    int playing;
+} projectm_rhythm_transport;
+
+/**
+ * @brief Locks the beat clock to a host transport instead of the audio.
+ *
+ * The next rendered frame takes its beat index, beat phase and bar phase from @p transport,
+ * and the clock then runs at its tempo until the next call. Call it once per frame with the
+ * host's current position and the beat grid is the host's: beats, bars, beat-locked preset
+ * switching (projectm_set_preset_switch_policy()) and transitions in beats follow it. When the
+ * user scrubs, loops or locates (the position goes back, or more than a beat ahead of where
+ * the clock would be), the clock moves there without reporting a beat. Confidence reads 1 and
+ * a tempo hint (projectm_set_rhythm_hint()) is ignored while a transport is set. The output
+ * latency (projectm_set_rhythm_latency()) still delays what is reported. Onsets, levels and
+ * sections are analyzed from the audio as before.
+ *
+ * @param instance The projectM instance handle.
+ * @param transport The transport, or NULL to clear it and go back to the audio-locked clock
+ *                  (or the tempo hint), continuing from where the transport left the clock.
+ * @return true if the transport was set or cleared; false if @p transport is not NULL and its
+ *         @c struct_size is smaller than the fields up to @c playing (nothing changes then).
+ * @since 4.2.0
+ */
+PROJECTM_EXPORT bool projectm_set_rhythm_transport(projectm_handle instance, const projectm_rhythm_transport* transport);
+
+/**
+ * @brief Returns true while a transport set with projectm_set_rhythm_transport() drives the clock.
+ * @param instance The projectM instance handle.
+ * @since 4.2.0
+ */
+PROJECTM_EXPORT bool projectm_has_rhythm_transport(projectm_handle instance);
+
+/**
  * @brief When projectM asks for the next preset (projectm_preset_switch_requested_event).
  * @since 4.2.0
  */

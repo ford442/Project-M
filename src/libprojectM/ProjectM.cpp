@@ -78,6 +78,12 @@ ProjectM::~ProjectM()
     // Can't use "=default" in the header due to unique_ptr requiring the actual type declarations.
     // The context may outlive the engine (prepared presets hold it); the ring does not.
     m_engineContext->SetUniformRing(nullptr);
+    if (m_frameReadback)
+    {
+        // Its buffers and fences belong to this engine's device.
+        const ScopedEngineContext engineScope(*m_engineContext);
+        m_frameReadback.reset();
+    }
 }
 
 void ProjectM::PresetSwitchRequestedEvent(bool) const
@@ -921,6 +927,73 @@ void ProjectM::SetRhythmHint(float bpm)
 auto ProjectM::RhythmHint() const -> float
 {
     return m_audioStorage.RhythmHint();
+}
+
+auto ProjectM::FrameReadbackRing() -> Renderer::FrameReadback&
+{
+    if (!m_frameReadback)
+    {
+        // Created inside the engine scope, so it remembers this engine's device.
+        m_frameReadback = std::make_unique<Renderer::FrameReadback>();
+    }
+    return *m_frameReadback;
+}
+
+auto ProjectM::SetReadbackDepth(uint32_t depth) -> bool
+{
+    const ScopedEngineContext engineScope(*m_engineContext);
+    return FrameReadbackRing().SetDepth(depth);
+}
+
+auto ProjectM::ReadbackDepth() -> uint32_t
+{
+    return m_frameReadback ? m_frameReadback->Depth() : Renderer::FrameReadback::DefaultDepth;
+}
+
+auto ProjectM::SubmitReadback(uint32_t framebuffer, uint32_t width, uint32_t height, uint64_t tag) -> bool
+{
+    if (width == 0 || height == 0 || width > Renderer::FrameReadback::MaxDimension || height > Renderer::FrameReadback::MaxDimension)
+    {
+        return false;
+    }
+    const ScopedEngineContext engineScope(*m_engineContext);
+    return FrameReadbackRing().Submit(framebuffer, static_cast<int>(width), static_cast<int>(height), tag);
+}
+
+auto ProjectM::PendingReadbacks() -> uint32_t
+{
+    return m_frameReadback ? m_frameReadback->Pending() : 0;
+}
+
+auto ProjectM::NextReadbackBytes() -> size_t
+{
+    return m_frameReadback ? m_frameReadback->OldestBytes() : 0;
+}
+
+auto ProjectM::AcquireReadback(void* destination, size_t bytes, bool topRowFirst, bool wait,
+                               Renderer::FrameReadback::FrameInfo& info) -> bool
+{
+    if (!m_frameReadback)
+    {
+        return false;
+    }
+    const ScopedEngineContext engineScope(*m_engineContext);
+    return m_frameReadback->Acquire(destination, bytes, topRowFirst, wait, info);
+}
+
+void ProjectM::SetRhythmTransport(const Audio::RhythmAnalyzer::Transport& transport)
+{
+    m_audioStorage.SetRhythmTransport(transport);
+}
+
+void ProjectM::ClearRhythmTransport()
+{
+    m_audioStorage.ClearRhythmTransport();
+}
+
+auto ProjectM::HasRhythmTransport() const -> bool
+{
+    return m_audioStorage.HasRhythmTransport();
 }
 
 // The public enum and the scheduler's are two spellings of one list.

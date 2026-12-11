@@ -10,7 +10,7 @@ This document provides essential context for AI coding agents working on the pro
 
 ## Project Overview
 
-projectM reads audio PCM data, analyzes it (FFT, beat detection), and renders mesmerizing visuals using OpenGL. The core deliverable is **libprojectM** — a shared or static library with a stable C API. End-user frontends (SDL2, Steam, Qt, etc.) live in separate repositories; this repo contains only the library, a playlist management library, an SDL2-based developer test UI, and the test suite.
+projectM reads audio PCM data, analyzes it (FFT, beat detection), and renders mesmerizing visuals using OpenGL. The core deliverable is **libprojectM** — a shared or static library with a stable C API. This repo contains the library, a playlist management library, the optional host kit for applications that embed projectM (`src/host-kit/`), an SDL2-based developer test UI, and the test suite. Host integrations (OBS, CLAP, players) live under `integrations/` as standalone CMake projects built against the *installed* packages, never by the root build; other end-user frontends (Steam, Qt, ...) live in separate repositories. See [`docs/adr/0003-host-integrations.md`](docs/adr/0003-host-integrations.md).
 
 Supported platforms: Windows, Linux, macOS (including iOS/tvOS), BSD, Android, and WebGL/WASM via Emscripten. Supported architectures: i686, x86_64, armv7, aarch64, WASM.
 
@@ -39,14 +39,19 @@ Supported platforms: Windows, Linux, macOS (including iOS/tvOS), BSD, Android, a
 │   │   ├── ProjectMCWrapper.cpp  # C API implementation: core, memory, callbacks, render_opengl, debug, logging, touch
 │   │   └── CApi*.cpp, CApiGuard.hpp # The rest of the C API, one TU per public header, sharing the exception barrier
 │   ├── playlist/           # Playlist management library (C API + C++ implementation)
+│   ├── host-kit/           # projectm-host-kit (ENABLE_HOST_KIT): audio adapter + resampler, CPU frame output,
+│   │                       # transport bridge; no GL of its own (docs/HOST_KIT.md)
 │   ├── sdl-test-ui/        # SDL2-based developer test application
 │   └── tools/projectm-render/ # Headless EGL offline renderer (docs/OFFLINE_RENDER.md)
 ├── tests/
 │   ├── libprojectM/        # Unit tests for core library (Google Test)
 │   ├── playlist/           # Unit tests for playlist library (Google Test)
+│   ├── host-kit/           # projectM-host-kit-test: links the installed-style libraries, GPU tests via HeadlessGlContext
 │   ├── fuzz/               # libFuzzer targets + regression corpus for the preset-input surface (docs/FUZZING.md)
 │   ├── webgpu/             # wgsl_parity.mjs: WGSL on WebGPU vs GLSL ES on WebGL 2, in Chromium (docs/adr/0002-wgsl-shader-path.md)
 │   └── cxx-interface/      # Integration test for installed C++ headers
+├── integrations/           # Host integrations, each a standalone CMake project against the installed packages
+│                           # (host-kit-smoke = the template CI builds; ADR 0003 for OBS/CLAP/players)
 ├── vendor/                 # Bundled third-party code
 │   ├── glad/               # OpenGL function loader
 │   ├── glm/                # OpenGL Mathematics (optional system override)
@@ -189,6 +194,7 @@ sudo cmake --build . --target install
 | `ENABLE_HDR_P3` | `OFF` | Enable Display-P3 wide-gamut output (requires HDR rendering). |
 | `ENABLE_SRGB_FRAMEBUFFER` | `OFF` | Enable hardware sRGB encode/decode (SDR only, incompatible with HDR). |
 | `ENABLE_FUZZING` | `OFF` | Build the libFuzzer targets in `tests/fuzz/` (`fuzz_preset_parser`, `fuzz_hlsl_transpile`, `fuzz_eval_compile`, `fuzz_shader_passes`). Clang only; `cmake/FuzzingFlags.cmake` instruments **every** target with ASan + UBSan and forces `ENABLE_SYSTEM_PROJECTM_EVAL=OFF`. Without it, `BUILD_TESTING` builds the same harnesses as plain replay binaries for the `FuzzRegression.*` ctests. See `docs/FUZZING.md`. |
+| `ENABLE_HOST_KIT` | `OFF` | Build `projectm-host-kit` (`src/host-kit/`) and its tests (`tests/host-kit/`): audio adapters, frame output and transport sync for applications that embed projectM. CI turns it on for Linux, Windows and macOS. See `docs/HOST_KIT.md`. |
 | `ENABLE_RENDER_TOOL` | `OFF` | Build `projectm-render` (`src/tools/projectm-render`), the headless EGL offline renderer: preset + FLAC/WAV/MP3 in, raw RGBA frames and/or a pixel hash out. Linux/BSD only; CI's Linux matrix turns it on. See `docs/OFFLINE_RENDER.md`. |
 | `ENABLE_WGSL_EMIT` | `ON` (`OFF` for Emscripten) | Build `WGSLGenerator` (HLSL preset shaders to WGSL, the WebGPU backend's Phase C) and define `PROJECTM_WGSL_EMIT`, which enables `ShaderTranspiler::TranspileToWgsl()`, the `WgslGenerator`/`PresetCompatWgsl` tests and WGSL generation in the shader fuzz targets. Off in the Emscripten build so the WebGL 2 bundle does not carry it. See `docs/adr/0002-wgsl-shader-path.md`. |
 | `ENABLE_VERBOSE_LOGGING` | `OFF` | Compile `TRACE`/`DEBUG` log levels into release builds (hurts performance). |
@@ -233,6 +239,10 @@ Defines the stable **C API** used by all language bindings and frontends. Header
 - `texture_reload.h` — fork extension: `projectm_reload_texture()` re-reads a loaded texture's file
   in place, so running presets sample a rewritten image without a reload (the experimental depth
   map; see `docs/EXPERIMENTAL_PRESET_HOOKS.md`)
+- `frame_readback.h` — fork extension: a per-instance ring of pixel-pack buffers behind fences
+  (`projectm_readback_submit/acquire()`), so a host reads every frame back without stalling the render
+  loop; built on `IRenderDevice` (`Renderer/FrameReadback`). `rhythm.h`'s `projectm_set_rhythm_transport()`
+  locks the beat clock to a host play head. Both are the engine half of `docs/HOST_KIT.md`
 
 Export headers (`projectM_export.h`, `projectM_cxx_export.h`) are generated by CMake.
 
@@ -249,6 +259,13 @@ The core visualization engine. It is subdivided into:
 
 ### `src/playlist/`
 A separate library (`libprojectM-playlist`) for managing preset playlists: filtering, item metadata, playback order, and callbacks. It has its own C API in `src/playlist/api/projectM-4/`.
+
+### `src/host-kit/`
+`libprojectM-host-kit` (`-DENABLE_HOST_KIT=ON`, target `libprojectM::host-kit`, package `projectM4HostKit`):
+audio from any thread/rate/layout into an instance (lock-free SPSC ring, in-tree polyphase resampler),
+RGBA/BGRA/NV12 frames from `frame_readback.h` to a consumer thread (triple buffer), and the host transport
+from the audio thread to the render thread (seqlock). Plain C++20 with no GL: GPU work stays behind the
+device seam in the engine. C API in `src/host-kit/api/projectM-4/host_kit.h`; thread rules in `docs/HOST_KIT.md`.
 
 ### `src/sdl-test-ui/`
 A minimal SDL2 application (`projectM-Test-UI`) for manual developer testing. It is **not installed** and is not an end-user frontend. Requires `ENABLE_SDL_UI=ON`.
@@ -285,8 +302,9 @@ Third-party code that is compiled as part of the project:
   - Pointer alignment: left (`int* ptr`)
   - Short functions/lambdas: allowed on single line; other blocks: never
 - `scripts/check_cpp_format.sh` runs `clang-format --dry-run -Werror` over a
-  fixed, growing list of directories (currently `src/wasm/`, `src/libprojectM/Audio/`,
-  `src/libprojectM/Renderer/Platform/`, `tests/cxx-interface/`, `tests/fuzz/`) and runs in
+  fixed, growing list of directories (currently `src/wasm/`, `src/host-kit/`, `src/libprojectM/Audio/`,
+  `src/libprojectM/MilkdropPreset/`, `src/libprojectM/Renderer/Platform/`, `tests/cxx-interface/`,
+  `tests/host-kit/`, `tests/fuzz/`) and runs in
   its own `cpp_format_gate.yml` workflow. It is deliberately not
   repo-wide yet: most of `src/libprojectM/` and `src/playlist/` are not
   clang-format clean, and a repo-wide reformat in one commit would drown
@@ -456,6 +474,7 @@ ctest --test-dir <build-dir> --verbose --build-config <Debug|Release>
 | `tests/playlist/` | Google Test | Playlist API, filter logic, item handling |
 | `tests/libprojectM/` (WGSL) | Google Test + naga + Chromium | `WgslGeneratorTest` (the generator: frame-block layout against `MilkdropFrameUniforms`, bindings, swizzle stores, the GLSL path's quirks; validated with naga when `PROJECTM_NAGA` names it) and `PresetCompatWgsl` (every GLSL-passing preset of `presets/tests`, `presets/custom`, `presets/weeks` transpiles to WGSL, except `data/PresetCompat/wgsl_known_failures.txt`; `PROJECTM_WGSL_OUT_DIR` writes the modules). `scripts/check_wgsl_corpus.sh <build-dir>` adds naga validation; `node tests/webgpu/wgsl_parity.mjs <out-dir>` compiles each module with Tint and diffs WebGPU against WebGL 2. `ENABLE_WGSL_EMIT` builds only. See `docs/adr/0002-wgsl-shader-path.md` |
 | `tests/fuzz/` | libFuzzer / replay main | Four fuzz targets for untrusted preset input. `FuzzRegression.<target>` (ctest label `fuzz`) replays `tests/fuzz/regressions/<target>/` and the seeds in every `BUILD_TESTING` build. A fixed crasher's input goes into `regressions/` in the same change. See `docs/FUZZING.md` |
+| `tests/host-kit/` | Google Test | `projectM-host-kit-test` (ctest `HostKit`, `ENABLE_HOST_KIT` builds only): resampler accuracy and alias rejection, layouts/formats, overflow and a two-thread SPSC ring without GL; on GPU the frame output (BGRA/NV12 against a synchronous read), the transport bridge, feeding, and two complete hosts on two threads rendering what they render alone. Links `libprojectM::projectM` + `libprojectM::host-kit` like a host. `integrations/host-kit-smoke` (C99, against the install prefix) runs in `build_linux.yml` after `install` |
 | `tests/cxx-interface/` | CMake compile test | Verifies installed C++ headers can be consumed by an external project. It sets C++20 itself and fails at configure time if the installed target does not export `cxx_std_20`, so the install must come from a build with `-DENABLE_CXX_INTERFACE=ON` (as in `build_linux.yml`) |
 
 The CI builds both `Debug` and `Release` configurations and runs `ctest` for each.

@@ -80,6 +80,7 @@ jobs:
             -DENABLE_CXX_INTERFACE=YES \
             -DENABLE_WERROR_RATCHET=ON \
             -DENABLE_RENDER_TOOL=ON \
+            -DENABLE_HOST_KIT=ON \
             -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
             -DBUILD_TESTING=YES
 
@@ -123,6 +124,20 @@ jobs:
           
           cmake --build "${{ github.workspace }}/cmake-build-cxx-api" --config "Debug"
           cmake --build "${{ github.workspace }}/cmake-build-cxx-api" --config "Release"
+
+      # The template every host integration copies (docs/adr/0003-host-integrations.md): a
+      # standalone C99 project against the installed projectM4 + projectM4HostKit packages.
+      - name: Host-kit smoke (installed packages)
+        run: |
+          cmake -G "Ninja Multi-Config" \
+            -S "${{ github.workspace }}/integrations/host-kit-smoke" \
+            -B "${{ github.workspace }}/cmake-build-host-kit-smoke" \
+            -DCMAKE_PREFIX_PATH="${{ github.workspace }}/install"
+          export LD_LIBRARY_PATH="${{ github.workspace }}/install/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+          for config in Debug Release; do
+            cmake --build "${{ github.workspace }}/cmake-build-host-kit-smoke" --config "${config}"
+            ctest --test-dir "${{ github.workspace }}/cmake-build-host-kit-smoke" --output-on-failure --build-config "${config}"
+          done
 
       - name: Upload Artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -228,6 +243,7 @@ jobs:
             -B "${{ github.workspace }}/cmake-build" \
             -DBUILD_SHARED_LIBS=OFF \
             -DBUILD_TESTING=YES \
+            -DENABLE_HOST_KIT=ON \
             -DCMAKE_C_COMPILER=${{ matrix.compiler.cc }} \
             -DCMAKE_CXX_COMPILER=${{ matrix.compiler.cxx }} \
             -DCMAKE_C_FLAGS="-fsanitize=${{ matrix.compiler.sanitize }} -fno-omit-frame-pointer" \

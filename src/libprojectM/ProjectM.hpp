@@ -22,6 +22,7 @@
 
 #include <projectM-4/projectM_cxx_export.h>
 
+#include <Renderer/FrameReadback.hpp>
 #include <Renderer/RenderContext.hpp>
 #include <Renderer/TextureTypes.hpp>
 
@@ -369,6 +370,29 @@ public:
     auto RhythmHint() const -> float;
 
     /**
+     * @brief Frame readback ring (projectM-4/frame_readback.h). The ring is created on first use.
+     */
+    auto SetReadbackDepth(uint32_t depth) -> bool;
+    auto ReadbackDepth() -> uint32_t;
+    auto SubmitReadback(uint32_t framebuffer, uint32_t width, uint32_t height, uint64_t tag) -> bool;
+    auto PendingReadbacks() -> uint32_t;
+    auto NextReadbackBytes() -> size_t;
+    auto AcquireReadback(void* destination, size_t bytes, bool topRowFirst, bool wait,
+                         Renderer::FrameReadback::FrameInfo& info) -> bool;
+
+    /**
+     * @brief Locks the beat clock to a host transport. See projectm_set_rhythm_transport().
+     */
+    void SetRhythmTransport(const Audio::RhythmAnalyzer::Transport& transport);
+
+    /**
+     * @brief Goes back to the audio-locked beat clock. See projectm_set_rhythm_transport().
+     */
+    void ClearRhythmTransport();
+
+    auto HasRhythmTransport() const -> bool;
+
+    /**
      * @brief Sets when a preset switch is requested. See projectm_set_preset_switch_policy().
      * @param policy When to switch.
      * @param bars Preset length (Bars) or shortest preset (Section) in bars; 0 means 16.
@@ -648,6 +672,8 @@ private:
 
     void CheckGLSLVersion();
 
+    auto FrameReadbackRing() -> Renderer::FrameReadback&;
+
     void StartPresetTransition(std::unique_ptr<Preset>&& preset, bool hardCut,
                                bool deferShaderLink = false, const std::string& filename = {});
 
@@ -761,6 +787,7 @@ private:
     std::unique_ptr<Renderer::RenderGraph> m_frameGraph;                          //!< The frame's top-level passes, declared each frame.
     std::unique_ptr<Renderer::TransitionShaderManager> m_transitionShaderManager; //!< The transition shader manager.
     std::unique_ptr<Renderer::CopyTexture> m_textureCopier;                       //!< Class that copies textures 1:1 to another texture or framebuffer.
+    std::unique_ptr<Renderer::FrameReadback> m_frameReadback;                     //!< Async readback ring (frame_readback.h), created on first use.
     std::unique_ptr<Renderer::FlashLimiter> m_flashLimiter;                       //!< Opt-in temporal flash limiter applied before present.
     std::unique_ptr<Preset> m_activePreset;                                       //!< Currently loaded preset.
     std::unique_ptr<Preset> m_transitioningPreset;                                //!< Destination preset when smooth preset switching.

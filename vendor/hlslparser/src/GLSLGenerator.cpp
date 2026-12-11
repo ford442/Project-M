@@ -8,6 +8,7 @@
 //=============================================================================
 
 #include "GLSLGenerator.h"
+#include "CharClass.h"
 #include "HLSLParser.h"
 #include "HLSLTree.h"
 
@@ -893,7 +894,7 @@ void GLSLGenerator::OutputExpression(HLSLExpression* expression, const HLSLType*
                         base = '0';
                         ++n;
                     }
-                    if (isdigit(n[0]) && isdigit(n[1]) )
+                    if (IsDigitChar(n[0]) && IsDigitChar(n[1]) )
                     {
                         m_writer.Write("[%d][%d]", n[1] - base, n[0] - base);
                         n += 2;

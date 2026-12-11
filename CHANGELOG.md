@@ -290,6 +290,12 @@ Browser host and hosting
 - Host layer: one owner per piece of state (#343). SDK build finds URL assets instead of listing them.
 
 Build, CI and docs
+- **hlslparser: no `<cctype>` call on a negative `char`** (`vendor/hlslparser/src/CharClass.h`: `IsSpaceChar`,
+  `IsDigitChar`). The tokenizer, parser and GLSL generator passed plain `char` to `isspace()`/`isdigit()`, which is
+  undefined for bytes >= 0x80. The MSVC debug CRT asserts on it, and with no UI that blocks the job: every Windows leg
+  sat in `FuzzRegression.fuzz_hlsl_transpile` (on `define-nul-byte-hang`, whose bytes include 0x95) until the 90
+  minute timeout. Hidden until the Windows build compiled again. glibc tolerates the call, so Linux never showed it;
+  the Windows legs are the check.
 - **Main is green again** after PRs #374, #378, #389 and #392 merged red: Windows (`RenderGraph`, above),
   Linux (the engine-globals check: pass-name tables and parser constants are no longer writable statics), macOS
   (`FloatLiteralTest` read floats with `operator>>`, which sets failbit for subnormals in libc++; it uses

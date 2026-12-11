@@ -9,6 +9,7 @@
 
 //#include "Engine/String.h"
 #include "Engine.h"
+#include "CharClass.h"
 
 #include "HLSLParser.h"
 #include "HLSLTree.h"
@@ -4564,7 +4565,7 @@ bool HLSLParser::GetMemberType(const HLSLType& objectType, HLSLMemberAccess * me
                 base = 0;
                 ++n;
             }
-            if (!isdigit(n[0]) || !isdigit(n[1]))
+            if (!IsDigitChar(n[0]) || !IsDigitChar(n[1]))
             {
                 return false;
             }

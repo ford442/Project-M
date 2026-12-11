@@ -70,8 +70,10 @@ public:
 
 } // namespace
 
-// Aligned and nothrow forms fall back to these in libstdc++ and libc++, and the renderer does
-// not use over-aligned types; the sized/unsized deletes all route to free().
+// Every non-aligned form is replaced, nothrow ones included: the deletes below call free(), so a
+// block from any allocator but malloc (ASan's own operator new(size, nothrow), which gtest uses)
+// would be an alloc-dealloc mismatch. The renderer does not use over-aligned types, so the aligned
+// forms stay with the runtime and pair with its aligned deletes.
 auto operator new(std::size_t size) -> void*
 {
     return CountedAllocate(size);
@@ -80,6 +82,40 @@ auto operator new(std::size_t size) -> void*
 auto operator new[](std::size_t size) -> void*
 {
     return CountedAllocate(size);
+}
+
+auto operator new(std::size_t size, const std::nothrow_t& /*tag*/) noexcept -> void*
+{
+    try
+    {
+        return CountedAllocate(size);
+    }
+    catch (...)
+    {
+        return nullptr;
+    }
+}
+
+auto operator new[](std::size_t size, const std::nothrow_t& /*tag*/) noexcept -> void*
+{
+    try
+    {
+        return CountedAllocate(size);
+    }
+    catch (...)
+    {
+        return nullptr;
+    }
+}
+
+void operator delete(void* pointer, const std::nothrow_t& /*tag*/) noexcept
+{
+    std::free(pointer);
+}
+
+void operator delete[](void* pointer, const std::nothrow_t& /*tag*/) noexcept
+{
+    std::free(pointer);
 }
 
 void operator delete(void* pointer) noexcept

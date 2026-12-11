@@ -35,6 +35,20 @@ whose registration commit comes after it on `main`: "in the tree when that bundl
 ## Unreleased (after 039, up to 2026-11-08; the next bundle is not cut)
 
 Engine and C API
+- **Preset equations: a work budget per execution.** `loop()`, `while()`, `memset()` and `memcpy()` each had a
+  bound, but a loop around a memset multiplied them (`loop(1048576, memset(0, 1, 8388608))` is 8.8e12 writes), so
+  preset code could stall the render thread for hours (`fuzz_eval_compile` found six such inputs). An execution now
+  spends at most 2^25 work units (four full megabuf clears): one per loop iteration, one per megabuf entry a
+  `memset`/`memcpy` writes. Past it loops stop and mem operations copy what is left, then nothing. The counting is exact,
+  so native and WebAssembly builds stop at the same point; ordinary presets are far below it. In the
+  `vendor/projectm-eval` fork, branch `claude/vibrant-edison-3ycixk`, pin `3d89075`; `docs/FUZZING.md`.
+- **HLSL macro expansion no longer throws on a bad argument placeholder.** The preprocessor read the text between a
+  macro body's `#` marks with `std::stoi`, so a shader whose body had `#` followed by a non-number threw an uncaught
+  `std::invalid_argument` (eight `fuzz_hlsl_transpile` crashes, one cause). A placeholder that does not name an
+  argument now expands to nothing, as one past the last argument always did.
+- **`RenderGraph::PassDesc` holds its `reads`/`writes` by value** (`RenderGraph::ResourceList`, up to 8 resources)
+  instead of `std::initializer_list` members, which MSVC rejects as default member initializers (C2797, every
+  Windows job) and which left `reads`/`writes` dangling after `PassDesc d; d.reads = {a};`. Call sites are unchanged.
 - **Context ABI v2.** The WebGL context config is one table, `cmake/WasmContextManifest.json`,
   from which the C++ header, the JS encoder's `CONTEXT_CONFIG_FLAGS` and `@projectm/types`'
   `WasmContextConfig` are generated (`npm run check:wasm-dts` checks they agree). The snapshot is
@@ -169,6 +183,13 @@ Engine and C API
   with `std::terminate`); it stays queued until the context is back.
 
 Presets
+- **Repaired for the nightly capture** (`presets/custom/`): `milk005` called the HLSL intrinsic `frac()` in shape
+  code, which the equation language does not have (now `x-int(x)`), so it never loaded; `milk009`, `milk010`
+  and `milk011` kept their shader code in a multi-line backtick block the preset parser does not read, so their
+  composite shader was empty and they rendered the fallback, nearly black (now numbered `comp_N=` lines; they draw
+  the moon, the starfield and the planet they describe); `shader_swarm_candy` and `shader_swarm_reactive` had a wave
+  alpha of 0.001 and nothing to feed their feedback loops, so they were black (now an additive wave).
+  `tests/wasm-smoke/known_capture_failures.txt` is empty.
 - **Weeks on Fire presets, production pass** (`presets/weeks/wof/`): `wof_laser_serpent`, `wof_burning_cabaret`,
   `wof_hoa_morning_after` and `wof_night_basketball_court` are rewritten. The first drafts added light in the
   warp shader every frame and washed out to flat yellow or white (mean 130-238 of 255 on the synthetic test
@@ -248,6 +269,17 @@ Browser host and hosting
 - Host layer: one owner per piece of state (#343). SDK build finds URL assets instead of listing them.
 
 Build, CI and docs
+- **Main is green again** after PRs #374, #378, #389 and #392 merged red: Windows (`RenderGraph`, above),
+  Linux (the engine-globals check: pass-name tables and parser constants are no longer writable statics), macOS
+  (`FloatLiteralTest` read floats with `operator>>`, which sets failbit for subnormals in libc++; it uses
+  `std::strtof` now), Emscripten (`UniformBlockLayoutTest` called `glGetActiveUniformName`, which GLES 3 lacks) and
+  the WGSL corpus (`scripts/check_wgsl_corpus.sh` used a relative out dir after `cd`, so naga never saw a file and
+  it reported "871 modules, 871 rejected"; it now fails when naga accepts none, so a broken harness cannot read as
+  data. Honest run: 875 modules, 0 rejected).
+- **`fuzz_nightly.yml` opens (or comments on) a "Fuzz nightly: findings need triage" issue** when a target finds
+  something, naming the targets and linking the artifacts, and closes it on the next green night.
+- **`pr_honesty`** (`.github/workflows/pr_honesty.yml`) fails a PR whose body says "Not started" or "[WIP]", or whose
+  diff is empty while the body has `Closes/Fixes/Resolves #N`; the PR template has a matching checkbox.
 - One WASM build entry, `scripts/build_wasm.sh` (#308); the bundle is the `projectM_wasm` CMake target (#347).
 - **Build flavors**: `scripts/build_wasm.sh --flavor release|profile|debug`. `profile` keeps function names
   (`-g2 --profiling-funcs`) and splits DWARF into `projectm-v.030-thread.debug.wasm`; it is never deployable

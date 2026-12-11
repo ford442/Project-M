@@ -651,6 +651,7 @@ GitHub Actions workflows are in `.github/workflows/`:
 - `nightly_preset_screenshots.yml` — captures `presets/custom/` in headless Chromium; the job **fails on any capture failure not listed in `tests/wasm-smoke/known_capture_failures.txt`** (and on a listed preset that now captures fine), judged by `scripts/check_capture_report.mjs`. That ledger only shrinks: repair the preset and delete its line in the same change, never add a line to make the nightly green
 - `fuzz_smoke.yml` — the four `tests/fuzz/` libFuzzer targets for 60 s each with ASan + UBSan on every push/PR, after replaying the regression corpus; no `paths:` filter, so it can be a required check. `fuzz_nightly.yml` runs each one for 30 min (fork mode, corpus cached across runs) and uploads findings as artifacts. See `docs/FUZZING.md`
 - `wgsl_corpus.yml` — the WGSL shader path: generator tests, `scripts/check_wgsl_corpus.sh` (transpile + pinned naga over the three corpora) and `tests/webgpu/wgsl_parity.mjs` (Tint compile + WebGPU vs WebGL 2 pixel diff on SwiftShader; gating for `presets/tests` + `presets/custom`, report-only for `presets/weeks`); no `paths:` filter. See `docs/adr/0002-wgsl-shader-path.md`
+- `pr_honesty.yml` — fails a PR whose body says "Not started" or "[WIP]", or whose diff is empty while the body has `Closes/Fixes/Resolves #N` (#387 closed #386 that way, with nothing built); no `paths:` filter
 - `hazard_inventory.yml` — renders every preset corpus with `PROJECTM_DEVICE_VALIDATION=1` (`scripts/hazard_inventory.sh`) and uploads the feedback-hazard list (the WebGPU risk list, #315 B0); report-only
 
 `push_release.yml` was deleted: it waited on job names that do not exist in this fork. There is no library release workflow; the `@projectm/web` npm package is published from a `web-v<version>` tag by `publish_web_package.yml` (see `packages/web/`).
@@ -667,9 +668,9 @@ Conventions shared by the push/PR workflows:
   not in this repo). Do not add a `paths:` filter back to them. `graphics_harness_tests`,
   `hosting_headers` and `preset_audit` still have filters, so they must not be made required as
   they are.
-- Every workflow declares top-level `permissions: contents: read`; the two that need more say so
-  (`upstream_sync_reminder.yml` adds `issues: write`, `publish_web_package.yml` adds `id-token: write`
-  on its job for npm provenance). Every job sets `timeout-minutes`.
+- Every workflow declares top-level `permissions: contents: read`; the ones that need more say so
+  (`upstream_sync_reminder.yml` adds `issues: write`, `fuzz_nightly.yml`'s `report` job adds `issues: write`
+  on that job alone, `publish_web_package.yml` adds `id-token: write` on its job for npm provenance). Every job sets `timeout-minutes`.
 - Third-party actions are pinned to a commit SHA with the tag in a trailing comment
   (`uses: actions/checkout@<sha> # v7`); `.github/dependabot.yml` moves the SHA and the comment
   together (weekly, grouped). Pin new actions the same way.

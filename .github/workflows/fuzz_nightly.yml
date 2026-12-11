@@ -98,3 +98,51 @@ jobs:
             fuzz-work/logs/
           if-no-files-found: ignore
           retention-days: 90
+
+  # An artifact nobody downloads is not triage. A failed night opens one tracking issue (or adds a
+  # comment to the open one) naming the targets that found something, with the run and artifact
+  # links; a green night closes it again. Needs only `issues: write`, on this job alone.
+  report:
+    name: "Track findings"
+    needs: fuzz
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      FUZZ_RESULT: ${{ needs.fuzz.result }}
+      TITLE: "Fuzz nightly: findings need triage"
+    steps:
+      - name: Open, refresh or close the tracking issue
+        run: |
+          set -euo pipefail
+          existing="$(gh issue list --state open --search "\"${TITLE}\" in:title" --json number,title \
+            --jq "[.[] | select(.title == \"${TITLE}\")][0].number // empty")"
+
+          if [ "${FUZZ_RESULT}" = "failure" ]; then
+            failed="$(gh api "repos/${GH_REPO}/actions/runs/${GITHUB_RUN_ID}/jobs?per_page=100" \
+              --jq '[.jobs[] | select(.conclusion == "failure" and (.name | startswith("Fuzz "))) | .name] | join(", ")')"
+            body="$(printf '%s\n' \
+              "The nightly fuzz run found something in: **${failed:-unknown target}**." \
+              "" \
+              "- Run: ${RUN_URL}" \
+              "- Inputs: the \`fuzz-findings-<target>\` artifacts of that run (crash/timeout/slow-unit files and logs, kept 90 days)." \
+              "" \
+              "Triage each input: reproduce it with \`scripts/fuzz_run.sh\` or by replaying the file through the target," \
+              "fix the bug and add the input to \`tests/fuzz/regressions/<target>/\` in the same change, or, if it is" \
+              "not a bug (an accepted bounded cost), say why here and in docs/FUZZING.md. See docs/FUZZING.md.")"
+            if [ -n "${existing}" ]; then
+              gh issue comment "${existing}" --body "Still failing: ${failed:-unknown target}. Run: ${RUN_URL}"
+            else
+              gh issue create --title "${TITLE}" --body "${body}"
+            fi
+          elif [ "${FUZZ_RESULT}" = "success" ] && [ -n "${existing}" ]; then
+            gh issue close "${existing}" --comment "Green again: ${RUN_URL}. Closing; the next finding opens a new issue."
+          fi
+

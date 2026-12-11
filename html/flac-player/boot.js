@@ -13,6 +13,9 @@
 // shell's own modules, which are not content-hashed like the bundle.
 
 import { resolveLocationParams } from '../projectm-params.js';
+import { createLogger } from '../projectm-log.js';
+
+const logger = createLogger('flac-player/boot');
 
 /** The content-hashed player bundle this shell loads. */
 export const FLAC_PLAYER_BUNDLE = 'bundle.1be0dff2a33a879aefd0.js';
@@ -32,7 +35,7 @@ function showBootError(documentRef, message) {
         el.textContent = message;
         el.style.display = 'block';
     }
-    console.error('[projectM FLAC player]', message);
+    logger.error('', message);
 }
 
 // Held in variables so tsc does not try to compile the vendored, minified
@@ -48,7 +51,7 @@ async function loadBufferCtor() {
         );
         return mod.Buffer || mod.default?.Buffer;
     } catch (localError) {
-        console.warn('[projectM FLAC player] local buffer bundle missing, using CDN fallback:', localError);
+        logger.warn('local buffer bundle missing, using CDN fallback:', localError);
         const mod = /** @type {{ Buffer?: unknown, default?: unknown }} */ (await import(CDN_BUFFER_URL));
         return mod.Buffer || mod.default;
     }
@@ -75,7 +78,7 @@ export async function bootFlacPlayer(documentRef, { windowRef = /** @type {FlacP
             );
             windowRef.__projectMFlacDecodeGuard = guard.installFlacPlayerDecodeGuard(windowRef);
         } catch (guardError) {
-            console.warn('[projectM FLAC player] decode guard unavailable:', guardError);
+            logger.warn('decode guard unavailable:', guardError);
         }
 
         /** @type {typeof import('../projectm-pcm-bridge.js') | null} */
@@ -85,12 +88,12 @@ export async function bootFlacPlayer(documentRef, { windowRef = /** @type {FlacP
                 await import(`../projectm-pcm-bridge.js${revQuery}`)
             );
         } catch (bridgeError) {
-            console.warn('[projectM FLAC player] local PCM bridge missing:', bridgeError);
+            logger.warn('local PCM bridge missing:', bridgeError);
         }
         if (bridge?.installProjectMPcmBridge) {
             windowRef.__projectMPcmBridge = bridge.installProjectMPcmBridge();
         } else if (windowRef.opener || (windowRef.parent && windowRef.parent !== windowRef)) {
-            console.warn('[projectM FLAC player] PCM bridge unavailable — audio may not reach projectM host');
+            logger.warn('PCM bridge unavailable — audio may not reach projectM host');
         }
 
         const bundle = documentRef.createElement('script');

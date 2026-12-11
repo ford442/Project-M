@@ -3,7 +3,7 @@
 import { getFavorites, isFavorite, toggleFavorite, presetId } from './projectm-preset-favorites.js';
 import { getCachedPreset, cachePreset } from './projectm-preset-cache.js';
 import { defaultBasesForBase } from './projectm-preset-sources.js';
-import { updatePresetDisplay } from './projectm-presets.js';
+import { safePresetName, updatePresetDisplay } from './projectm-presets.js';
 import { loadPresetFile } from './generated/projectm-wasm-api.js';
 import { setTransitionDuration, startTransitionWhenReady as startTransition } from './projectm-transitions.js';
 import {
@@ -113,14 +113,6 @@ export function pickWeightedRandom(presets, {
         if (r <= 0) return pool[i];
     }
     return pool[pool.length - 1];
-}
-
-/**
- * @param {string} filename
- * @returns {string}
- */
-function safePresetName(filename) {
-    return String(filename).replace(/[^a-zA-Z0-9._-]/g, '_');
 }
 
 /**

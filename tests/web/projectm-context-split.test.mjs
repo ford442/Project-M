@@ -144,7 +144,8 @@ test('TeardownStack runs steps newest first, once, and survives a step that thro
     }
     assert.deepEqual(order, ['last', 'second', 'first']);
     assert.equal(warnings.length, 1);
-    assert.match(String(warnings[0][1]), /broken step/);
+    assert.equal(warnings[0][0], '[pm:context/session]');
+    assert.match(String(warnings[0][2]), /broken step/);
 });
 
 test('TeardownStack.adopt returns what it was given, and disposes at once on a destroyed context', () => {

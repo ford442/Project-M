@@ -10,6 +10,9 @@
 // a no-op when `window.projectMAudioContext_Global_Cpp` does not exist.
 
 import { asDisposable } from './projectm-disposables.js';
+import { createLogger } from './projectm-log.js';
+
+const logger = createLogger('audio-bootstrap');
 
 const STYLE_ID = 'pm-audio-unlock-style';
 const OVERLAY_ID = 'pm-audio-unlock';
@@ -124,7 +127,7 @@ export async function ensureAudioRunning() {
         try {
             await ctx.resume();
         } catch (err) {
-            console.warn('[projectM] AudioContext.resume() failed:', err);
+            logger.warn('AudioContext.resume() failed:', err);
         }
     }
 
@@ -165,7 +168,7 @@ export function setupAudioUnlock() {
             }
         }, (error) => {
             // The next gesture tries again; nothing to undo here.
-            console.warn('[projectM] audio unlock attempt failed:', error);
+            logger.warn('audio unlock attempt failed:', error);
         });
     };
     const onStateChange = () => {

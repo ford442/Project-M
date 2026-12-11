@@ -96,21 +96,21 @@ class ProjectMAudioWorkletProcessor extends AudioWorkletProcessor {
                 this.looping = data.loop !== undefined ? data.loop : true;
                 this.isPlaying = data.startPlaying || false;
                 this.fallbackFrames = 0;
-                console.log(`[Worklet] AudioBuffer received, playback ${this.isPlaying ? 'started/resumed' : 'paused'}.`);
+                console.log(`[pm:audio-processor] AudioBuffer received, playback ${this.isPlaying ? 'started/resumed' : 'paused'}.`);
             } else if (data.type === 'stopPlayback') {
                 this.isPlaying = false;
-                console.log('[Worklet] Playback stopped by main thread.');
+                console.log('[pm:audio-processor] Playback stopped by main thread.');
             } else if (data.type === 'startPlayback') {
                 if (this.mainChannelData) { // Only start if buffer is loaded
                     this.isPlaying = true;
                     this.playhead = data.playheadPosition || 0; // Allow starting from specific point
-                    console.log('[Worklet] Playback (re)started by main thread.');
+                    console.log('[pm:audio-processor] Playback (re)started by main thread.');
                 } else {
-                    console.log('[Worklet] Cannot start playback, no audio buffer loaded.');
+                    console.log('[pm:audio-processor] Cannot start playback, no audio buffer loaded.');
                 }
             } else if (data.type === 'setLoop') {
                 this.looping = data.loop;
-                console.log('[Worklet] Loop set to: ' + this.looping);
+                console.log('[pm:audio-processor] Loop set to: ' + this.looping);
             }
         };
     }
@@ -132,9 +132,9 @@ class ProjectMAudioWorkletProcessor extends AudioWorkletProcessor {
             // Anything buffered for the message transport would now arrive twice.
             this.fallbackFrames = 0;
             this.quantumFrames = 0;
-            console.log(`[Worklet] PCM ring attached for host ${hostHandle} (${capacityFrames} frames).`);
+            console.log(`[pm:audio-processor] PCM ring attached for host ${hostHandle} (${capacityFrames} frames).`);
         } catch (err) {
-            console.error('[Worklet] Failed to map PCM ring:', err);
+            console.error('[pm:audio-processor] Failed to map PCM ring:', err);
             this.rings.delete(hostHandle);
         }
     }

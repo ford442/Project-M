@@ -8,6 +8,9 @@
 import { watchDevicePixelRatio } from '../projectm-init.js';
 import { decodeContextCaps, decodeContextSnapshot, readContextLimits } from '../projectm-context-config.js';
 import { bindModuleToHost } from '../generated/projectm-wasm-api.js';
+import { createLogger } from '../projectm-log.js';
+
+const logger = createLogger('context/render');
 
 /**
  * @typedef {import('../generated/projectm-wasm-api.js').ProjectMModule} ProjectMModule
@@ -342,7 +345,7 @@ function decodeOrNull(decode) {
     try {
         return decode();
     } catch (error) {
-        console.warn(String(error instanceof Error ? error.message : error));
+        logger.warn(String(error instanceof Error ? error.message : error));
         return null;
     }
 }
@@ -378,7 +381,7 @@ export function readContextSnapshot(transport, requested, packed = transport.con
         const list = snapshot.mismatches
             .map(({ attribute, requested: want, effective }) => `${attribute} ${String(want)} -> ${String(effective)}`)
             .join(', ');
-        console.warn(`[projectM] the WebGL context does not have the requested attributes (requested -> effective): ${list}`);
+        logger.warn(`the WebGL context does not have the requested attributes (requested -> effective): ${list}`);
     }
     return snapshot;
 }

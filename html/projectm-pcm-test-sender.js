@@ -25,6 +25,10 @@
  * @param {Window & typeof globalThis} [options.windowRef]
  * @returns {PcmTestSender}
  */
+
+import { createLogger } from './projectm-log.js';
+
+const logger = createLogger('pcm-test-sender');
 export function createPcmTestSender({ windowRef = window } = {}) {
     /** @type {number | null} */
     let raf = null;
@@ -71,7 +75,7 @@ export function createPcmTestSender({ windowRef = window } = {}) {
     /** @param {boolean} [useMic] */
     async function start(useMic = false) {
         if (raf !== null || starting) {
-            console.warn('[projectM Test Sender] already running');
+            logger.warn('already running');
             return;
         }
         starting = true;
@@ -95,9 +99,9 @@ export function createPcmTestSender({ windowRef = window } = {}) {
                     stream = granted;
                     audioContext.createMediaStreamSource(stream).connect(analyser);
                     usingMic = true;
-                    console.log('[projectM Test Sender] Using microphone input for projectM PCM');
+                    logger.log('Using microphone input for projectM PCM');
                 } catch (error) {
-                    console.error('[projectM Test Sender] Mic access denied, falling back to a generated tone', error);
+                    logger.error('Mic access denied, falling back to a generated tone', error);
                 }
             }
             if (context !== audioContext) return; // stopped while the mic prompt was up
@@ -114,7 +118,7 @@ export function createPcmTestSender({ windowRef = window } = {}) {
                 filter.connect(gain);
                 gain.connect(analyser);
                 osc.start();
-                console.log('[projectM Test Sender] Using a generated tone (saw + filter) for projectM PCM');
+                logger.log('Using a generated tone (saw + filter) for projectM PCM');
             }
 
             channel = new BroadcastChannel('projectm-audio');
@@ -126,7 +130,7 @@ export function createPcmTestSender({ windowRef = window } = {}) {
                 raf = windowRef.requestAnimationFrame(tick);
             };
             raf = windowRef.requestAnimationFrame(tick);
-            console.log('[projectM Test Sender] Running. Call window.stopLocalProjectMTestSender() to stop.');
+            logger.log('Running. Call window.stopLocalProjectMTestSender() to stop.');
         } finally {
             starting = false;
         }

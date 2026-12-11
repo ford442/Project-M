@@ -1,11 +1,13 @@
 // GENERATED from session.ts by scripts/build_html_ts.mjs — do not edit.
 // Edit the .ts, then run `npm run build:html` (CI: npm run check:html-build).
 import { toDisposeFunction } from '../projectm-disposables.js';
+import { createLogger } from '../projectm-log.js';
+const logger = createLogger('context/session');
 function runStep(dispose) {
     try {
         dispose();
     } catch (error) {
-        console.warn('[ProjectMContext] cleanup step failed:', error);
+        logger.warn('cleanup step failed:', error);
     }
 }
 export class StartGate {

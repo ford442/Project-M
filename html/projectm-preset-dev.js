@@ -159,7 +159,7 @@ export function setupPresetDevTools(Module, options = {}) {
         return { enabled: false, dispose() {} };
     }
 
-    const owned = createDisposables({ label: 'projectM preset dev' });
+    const owned = createDisposables({ label: 'preset-dev' });
     owned.add(injectStyles());
     // A second setup (a retried init) replaces the first panel rather than
     // binding a second set of listeners to it.

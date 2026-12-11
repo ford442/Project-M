@@ -10,6 +10,9 @@
 import { loadPresetFile, transitionIsActive } from './generated/projectm-wasm-api.js';
 import { fetchFeaturedManifest, loadPresetEntry } from './projectm-preset-library.js';
 import { startTransitionWhenReady } from './projectm-transitions.js';
+import { createLogger } from './projectm-log.js';
+
+const logger = createLogger('perf-crossfade');
 
 /**
  * @typedef {import('./generated/projectm-wasm-api.js').ProjectMModule} ProjectMModule
@@ -54,7 +57,7 @@ export async function resolveCrossfadePresets(params) {
         const manifest = await fetchFeaturedManifest();
         return (manifest.presets || []).slice(0, 2);
     } catch (err) {
-        console.warn('[projectM benchmark] crossfade mode: featured manifest unavailable:', err);
+        logger.warn('crossfade mode: featured manifest unavailable:', err);
         return [];
     }
 }
@@ -73,7 +76,7 @@ export async function resolveCrossfadePresets(params) {
 export async function pumpCrossfade(module, { params, durationSec, stopped }) {
     const playlist = await resolveCrossfadePresets(params);
     if (!playlist.length) {
-        console.warn('[projectM benchmark] crossfade mode: no presets available to transition between');
+        logger.warn('crossfade mode: no presets available to transition between');
         return;
     }
 
@@ -90,7 +93,7 @@ export async function pumpCrossfade(module, { params, durationSec, stopped }) {
                 }
                 await startTransitionWhenReady({ module, durationSec });
             } catch (err) {
-                console.warn('[projectM benchmark] crossfade step failed:', err);
+                logger.warn('crossfade step failed:', err);
             }
         }
         await new Promise((resolve) => setTimeout(resolve, 100));

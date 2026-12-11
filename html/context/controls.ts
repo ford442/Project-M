@@ -28,6 +28,9 @@ import type {
 } from '@projectm/types/context';
 import type { AudioSourceRouter } from '../projectm-audio-source-router.js';
 import type { HostApi, HostHandle, ProjectMModule } from '../generated/projectm-wasm-api.js';
+import { createLogger } from '../projectm-log.js';
+
+const logger = createLogger('context/controls');
 
 // Module-private access to the class's private state, for projectm-context.js
 // (assigned in the class's static block). Not part of the public API.
@@ -504,7 +507,7 @@ export class ProjectMContextControls extends RhythmControls {
         }
         if (enabled && this.#contextSnapshot?.attributes?.contextAlpha === false && !this.#warnedOpaqueTransparency) {
             this.#warnedOpaqueTransparency = true;
-            console.warn('[projectM] transparency mode is on, but this canvas was created without an alpha channel, '
+            logger.warn('transparency mode is on, but this canvas was created without an alpha channel, '
                 + 'so nothing shows through; start the context with contextAlpha: true (or transparent: true)');
         }
         if (this.secondaryCanvas) {

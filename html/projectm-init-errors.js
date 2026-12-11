@@ -9,6 +9,9 @@ import { DEFAULT_HOST, init as wasmInit, initWithCanvases } from './generated/pr
 import { createConfiguredHost } from './projectm-context-config.js';
 import { subscribeWasmCallback } from './projectm-wasm-callbacks.js';
 import { resolveLocationParams } from './projectm-params.js';
+import { createLogger } from './projectm-log.js';
+
+const logger = createLogger('init-errors');
 
 /** @type {Record<number, { title: string; message: string; hints: string[] }>} */
 const ERROR_INFO = {
@@ -265,7 +268,7 @@ export function showInitError(code, detail) {
     }
 
     el.classList.add('visible');
-    console.error(`[projectM] init() failed with code ${code}${detail ? ': ' + detail : ''}`);
+    logger.error(`init() failed with code ${code}${detail ? ': ' + detail : ''}`);
 }
 
 /** Hides the init-error overlay, if visible. */

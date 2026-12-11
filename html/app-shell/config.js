@@ -9,7 +9,6 @@
  *
  * @typedef {object} ShellProfile
  * @property {string} name
- * @property {string} log Console prefix.
  * @property {string} weeksTitle document.title in weeks-on-fire mode.
  * @property {boolean} requirePresetDir Whether the preset API's `dir` must be present.
  * @property {boolean} persistLock Remember the lock in localStorage.
@@ -29,6 +28,10 @@
  * @property {string[]} chromeIds Faded with the panel.
  */
 
+import { createLogger } from '../projectm-log.js';
+
+const logger = createLogger('app-shell/config');
+
 export const TRANSPARENCY_THRESHOLD = 0.01;
 export const LOCK_STORAGE_KEY = 'projectm:presetLocked';
 export const TRANSPARENCY_STORAGE_KEY = 'projectm:transparencyMode';
@@ -37,7 +40,6 @@ export const TRANSPARENCY_STORAGE_KEY = 'projectm:transparencyMode';
 export const SHELL_PROFILES = Object.freeze({
     core: {
         name: 'core',
-        log: '[ProjectM]',
         weeksTitle: 'Project M — Weeks on Fire',
         requirePresetDir: true,
         persistLock: true,
@@ -55,7 +57,6 @@ export const SHELL_PROFILES = Object.freeze({
     },
     panel2: {
         name: 'panel2',
-        log: '[B3HD]',
         weeksTitle: 'B3HD • Project M — Weeks on Fire',
         requirePresetDir: false,
         persistLock: false,
@@ -82,7 +83,7 @@ export function resolveShellProfile(documentRef, requested) {
     const name = requested ?? documentRef.body?.dataset?.pmShell ?? 'core';
     const profile = SHELL_PROFILES[name];
     if (!profile) {
-        console.warn(`[projectM] unknown shell profile "${name}"; using core`);
+        logger.warn(`unknown shell profile "${name}"; using core`);
         return SHELL_PROFILES.core;
     }
     return profile;

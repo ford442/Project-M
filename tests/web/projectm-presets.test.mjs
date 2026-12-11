@@ -7,6 +7,9 @@ import test from 'node:test';
 
 import {
     fetchApiPreset,
+    fetchPresetBytes,
+    presetUrlTarget,
+    safePresetName,
     getConfiguredPresetApiBase,
     getPresetApiBases,
     loadRandomApiPreset,
@@ -198,9 +201,34 @@ test('loadRandomApiPreset degrades to null on a 404, warning once per base', asy
         const opts = { apiBases: ['https://dead-once.test'], presetDir: 'any', writeBytes: () => {} };
         assert.equal(await loadRandomApiPreset(opts), null);
         assert.equal(await loadRandomApiPreset(opts), null);
-        assert.equal(warns.filter((w) => String(w[1]).includes('dead-once.test')).length, 1);
+        assert.equal(warns.filter((w) => String(w[2]).includes("dead-once.test")).length, 1);
     } finally {
         globalThis.fetch = originalFetch;
         console.warn = originalWarn;
+    }
+});
+
+test('presetUrlTarget: the one VFS naming rule for both topologies', () => {
+    assert.deepEqual(presetUrlTarget('https://x.test/a/My Preset (1).milk?v=2'), {
+        filename: 'My Preset (1).milk',
+        vfsPath: '/presets/url_My_Preset__1_.milk',
+    });
+    assert.equal(presetUrlTarget('https://x.test/').filename, 'preset.milk');
+    assert.equal(safePresetName('a/b c.milk'), 'a_b_c.milk');
+});
+
+test('fetchPresetBytes refuses bytes that arrive after the caller went away', async () => {
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = /** @type {any} */ (async () => ({ ok: true, arrayBuffer: async () => new Uint8Array([1, 2]).buffer }));
+    try {
+        assert.deepEqual([...(await fetchPresetBytes('https://x.test/a.milk'))], [1, 2]);
+        await assert.rejects(fetchPresetBytes('https://x.test/a.milk', { isCurrent: () => false }), { name: 'AbortError' });
+        const controller = new AbortController();
+        controller.abort();
+        await assert.rejects(fetchPresetBytes('https://x.test/a.milk', { signal: controller.signal }), { name: 'AbortError' });
+        globalThis.fetch = /** @type {any} */ (async () => ({ ok: false, status: 404 }));
+        await assert.rejects(fetchPresetBytes('https://x.test/a.milk'), /404/);
+    } finally {
+        globalThis.fetch = realFetch;
     }
 });

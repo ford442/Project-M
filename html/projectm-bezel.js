@@ -35,7 +35,7 @@ const IRIS_MS_PER_PX = 2;
  * @returns {Bezel}
  */
 export function createBezel(documentRef, { windowRef = window } = {}) {
-    const owned = createDisposables({ label: 'projectM bezel' });
+    const owned = createDisposables({ label: 'bezel' });
     const circle = /** @type {HTMLCanvasElement | null} */ (documentRef.getElementById('circle'));
     const frame = /** @type {HTMLImageElement | null} */ (documentRef.getElementById('frm'));
     const glass = /** @type {HTMLImageElement | null} */ (documentRef.getElementById('gl'));

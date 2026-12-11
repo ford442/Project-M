@@ -1,4 +1,7 @@
 import { claimGlobal } from './projectm-globals.js';
+import { createLogger } from './projectm-log.js';
+
+const logger = createLogger('worklet-safety-net');
 
 /**
  * Creates the shared BroadcastChannel('file') safety net for the page's worklet.
@@ -63,7 +66,7 @@ export function createWorkletSafetyNetInstaller({
 
             // Beat WASM's 250ms pl() timer so the worklet node exists first.
             ensureWorkletReady().catch((err) => {
-                console.error('[projectM] worklet safety-net ensure failed:', err);
+                logger.error('worklet safety-net ensure failed:', err);
             });
 
             const timer = setTimeout(async () => {
@@ -82,16 +85,16 @@ export function createWorkletSafetyNetInstaller({
                     }
                     const path = globalThis.projectMLastSongPath;
                     if (path) {
-                        console.warn('[projectM] pl() did not load song; retrying via host VFS path:', path);
+                        logger.warn('pl() did not load song; retrying via host VFS path:', path);
                         await loadSongIntoWorklet(path, true, true);
                         return;
                     }
                     if (payload) {
-                        console.warn('[projectM] pl() did not load song; retrying from BroadcastChannel WAV bytes');
+                        logger.warn('pl() did not load song; retrying from BroadcastChannel WAV bytes');
                         await loadWavBytesIntoWorklet(payload, true, true);
                     }
                 } catch (err) {
-                    console.error('[projectM] worklet safety-net retry failed:', err);
+                    logger.error('worklet safety-net retry failed:', err);
                 }
             }, 400);
             net.timers.add(timer);

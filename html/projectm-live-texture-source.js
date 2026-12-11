@@ -17,6 +17,9 @@
 
 import { DEFAULT_LIVE_TEXTURE_MAX_SIZE } from './projectm-live-texture.js';
 import { paramsFrom } from './projectm-params.js';
+import { createLogger } from './projectm-log.js';
+
+const logger = createLogger('live-texture-source');
 
 /**
  * @typedef {object} LiveTextureSourceConfig
@@ -55,7 +58,6 @@ export function resolveLiveTextureConfig(source) {
  * @property {Document} [documentRef]
  * @property {Navigator} [navigatorRef] For getUserMedia().
  * @property {Window} [windowRef] For requestAnimationFrame(), where the video has no requestVideoFrameCallback().
- * @property {string} [log] Console prefix.
  * @property {(status: 'streaming' | 'failed', detail?: unknown) => void} [onStatus]
  */
 
@@ -78,7 +80,6 @@ export function setupLiveTextureSource(context, config, options = {}) {
     const documentRef = options.documentRef ?? globalThis.document;
     const navigatorRef = options.navigatorRef ?? globalThis.navigator;
     const windowRef = options.windowRef ?? globalThis.window;
-    const log = options.log ?? '[projectM]';
     const { name, src, maxSize } = config;
 
     let disposed = false;
@@ -97,7 +98,7 @@ export function setupLiveTextureSource(context, config, options = {}) {
 
     // Before any preset that samples it loads.
     const registered = context.registerTexture(name, 1, 1, { followSource: true }).catch((error) => {
-        console.warn(`${log} live texture "${name}" could not be registered:`, error);
+        logger.warn(`live texture "${name}" could not be registered:`, error);
         return false;
     });
 
@@ -122,7 +123,7 @@ export function setupLiveTextureSource(context, config, options = {}) {
         if (disposed) return;
         context
             .updateTexture(name, video, { maxSize })
-            .catch((error) => console.warn(`${log} live texture "${name}": frame upload failed:`, error))
+            .catch((error) => logger.warn(`live texture "${name}": frame upload failed:`, error))
             .finally(scheduleFrame);
     }
 
@@ -164,13 +165,13 @@ export function setupLiveTextureSource(context, config, options = {}) {
             }
             await attachSource();
             if (disposed) return false;
-            console.info(`${log} live texture "${name}" fed from ${src === 'camera' ? 'the camera' : src}`);
+            logger.info(`live texture "${name}" fed from ${src === 'camera' ? 'the camera' : src}`);
             options.onStatus?.('streaming');
             scheduleFrame();
             return true;
         } catch (error) {
             if (!disposed) {
-                console.warn(`${log} live texture "${name}" has no source:`, error);
+                logger.warn(`live texture "${name}" has no source:`, error);
                 options.onStatus?.('failed', error);
             }
             return false;

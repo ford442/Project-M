@@ -18,6 +18,9 @@
 // markup shipped it.
 
 import { createDisposables } from './projectm-disposables.js';
+import { createLogger } from './projectm-log.js';
+
+const logger = createLogger('app-shell-ui');
 
 /**
  * @typedef {import('./projectm-disposables.js').Disposables} Disposables
@@ -87,7 +90,7 @@ export function setupShellUi(documentRef, options) {
         onBezelLayout,
         onContextMenuCustom,
     } = options;
-    const owned = createDisposables({ label: 'projectM shell UI' });
+    const owned = createDisposables({ label: 'shell-ui' });
     const byId = (/** @type {string} */ id) => /** @type {HTMLElement | null} */ (documentRef.getElementById(id));
     const reducedMotion = !!windowRef.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
@@ -99,7 +102,7 @@ export function setupShellUi(documentRef, options) {
         const name = button.dataset.pmAction ?? '';
         const action = actions[name];
         if (!action) {
-            console.warn(`[projectM] no shell action named "${name}"`);
+            logger.warn(`no shell action named "${name}"`);
             return;
         }
         if (button.classList.contains('clickable-button')) pulse(button);

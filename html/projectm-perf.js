@@ -19,6 +19,9 @@ import { setHudVisible, updateHud } from './projectm-perf-hud.js';
 import { SAMPLE_KEYS, collectOpenmpInfo, readFboFormat, summarize } from './projectm-perf-stats.js';
 import { crossfadeActive, pumpCrossfade } from './projectm-perf-crossfade.js';
 import { runPresetSwitchBench } from './projectm-perf-preset-switch.js';
+import { createLogger } from './projectm-log.js';
+
+const logger = createLogger('perf');
 
 export { setHudVisible };
 
@@ -218,7 +221,7 @@ function startPerfTools(source) {
     // Polls transition_is_active() every frame, which needs the module here.
     const crossfadeBench = crossfadeRequested && !!Module;
     if (crossfadeRequested && !Module) {
-        console.warn('[projectM benchmark] crossfade mode needs the main-thread topology (?renderWorker=0); sampling steady-state frames instead');
+        logger.warn('crossfade mode needs the main-thread topology (?renderWorker=0); sampling steady-state frames instead');
     }
     const crossfadeSec = params.crossfadeSec;
 
@@ -324,7 +327,7 @@ function startPerfTools(source) {
             shaderLinkPendingFrames: samples.shaderLinkPendingFrames,
         };
 
-        console.log('[projectM benchmark] ' + JSON.stringify(result, null, 2));
+        logger.log('' + JSON.stringify(result, null, 2));
         window.postMessage({ type: 'pm-benchmark-result', result: result }, '*');
 
         if (!params.perfhud) {
@@ -357,7 +360,7 @@ function startPerfTools(source) {
                 durationSec: crossfadeSec,
                 stopped: () => benchmarkDone || disposed,
             }).catch((error) => {
-                console.warn('[projectM benchmark] crossfade pump stopped:', error);
+                logger.warn('crossfade pump stopped:', error);
             });
         }
     }
@@ -366,7 +369,7 @@ function startPerfTools(source) {
     // Drives loads and polls readiness through the module on this thread.
     const presetSwitchBench = presetSwitchRequested && !!Module;
     if (presetSwitchRequested && !Module) {
-        console.warn('[projectM] presetSwitchBench needs the main-thread topology (?renderWorker=0)');
+        logger.warn('presetSwitchBench needs the main-thread topology (?renderWorker=0)');
     }
     if (presetSwitchBench && Module) {
         void runPresetSwitchBench(Module);

@@ -18,12 +18,16 @@
 // `createSongChannel()` for code that can ask for a channel explicitly, and
 // `wrapSongChannel()` for the patch.
 
+import { parseDirectoryListing } from './projectm-directory-listing.js';
 import { ensureWorkletReady, loadWavBytesIntoWorklet } from './projectm-worklet-playback.js';
 import {
     FLAC_PLAYER_BASE_URL,
     createAudioPlayerController,
     withProjectMAudioFlag,
 } from './projectm-audio-player.js';
+import { createLogger } from './projectm-log.js';
+
+const logger = createLogger('song-loader');
 
 /**
  * Property the legacy global patch stamps on its replacement constructor,
@@ -57,26 +61,12 @@ export function resolveSongDirectory(elementId, fallback, documentRef) {
 }
 
 /**
- * Parse an Apache-style directory listing into absolute file URLs.
+ * Absolute file URLs of a directory index (see projectm-directory-listing.js).
  * @param {string} html
  * @param {string} baseUrl
  */
 export function parseSongDirectoryListing(html, baseUrl) {
-    const urls = [];
-    const anchorRe = /<a\s+[^>]*href=["']([^"']+)["'][^>]*>/gi;
-    let match;
-    while ((match = anchorRe.exec(html)) !== null) {
-        const href = match[1];
-        if (!href || href === '../' || href === '/' || href.startsWith('?')) {
-            continue;
-        }
-        try {
-            urls.push(new URL(href, baseUrl).href);
-        } catch {
-            // skip malformed href
-        }
-    }
-    return urls;
+    return parseDirectoryListing(html, baseUrl);
 }
 
 /**
@@ -122,7 +112,7 @@ async function scanSongFolder(baseUrl, fetchImpl) {
     }
     const response = await fetchImpl(baseUrl);
     if (!response.ok) {
-        console.debug('[projectM song loader] song scan skipped', baseUrl, response.status);
+        logger.debug('song scan skipped', baseUrl, response.status);
         return null;
     }
     return parseSongDirectoryListing(await response.text(), baseUrl);
@@ -149,9 +139,9 @@ export async function scanSongCatalog(documentRef, fetchImpl = fetch) {
                 continue;
             }
             merged.push(...urls);
-            console.log(`[projectM song loader] scanned ${urls.length} tracks from ${baseUrl}`);
+            logger.log(`scanned ${urls.length} tracks from ${baseUrl}`);
         } catch (error) {
-            console.debug('[projectM song loader] song scan failed for', baseUrl, error);
+            logger.debug('song scan failed for', baseUrl, error);
         }
     }
 
@@ -192,11 +182,11 @@ export async function playRandomCatalogSong() {
     const catalog = await ensureSongCatalog();
     const playable = catalog.filter(isWorkletCatalogSong);
     if (!playable.length) {
-        console.warn('[projectM song loader] no FLAC/MP3/WAV tracks in catalog');
+        logger.warn('no FLAC/MP3/WAV tracks in catalog');
         return false;
     }
     const url = playable[Math.floor(Math.random() * playable.length)];
-    console.log('[projectM song loader] random track:', url);
+    logger.log('random track:', url);
     await routeSongUrl(url);
     return true;
 }
@@ -223,7 +213,7 @@ export function installMusicButtonHandler(documentRef) {
         event.stopImmediatePropagation();
         event.preventDefault();
         void playRandomCatalogSong().catch((error) => {
-            console.error('[projectM song loader] random track failed:', error);
+            logger.error('random track failed:', error);
         });
     };
     btn.addEventListener('click', onClick, true);
@@ -310,7 +300,7 @@ export function classifySongUrl(url) {
 export async function loadBrowserDecodableSong(url) {
     const ready = await ensureWorkletReady();
     if (!ready) {
-        console.error('[projectM song loader] worklet not ready for', url);
+        logger.error('worklet not ready for', url);
         return false;
     }
 
@@ -326,7 +316,7 @@ export async function loadBrowserDecodableSong(url) {
 
     const ok = await loadWavBytesIntoWorklet(bytes, true, true);
     if (ok) {
-        console.log('[projectM song loader] playing via worklet:', url);
+        logger.log('playing via worklet:', url);
     }
     return ok;
 }
@@ -365,7 +355,7 @@ function songPlayers() {
  */
 export function openModSong(trackUrl) {
     if (!songPlayers().openModPlayer(trackUrl)) {
-        console.warn('[projectM song loader] MOD player did not open — allow popups for this site');
+        logger.warn('MOD player did not open — allow popups for this site');
     }
 }
 
@@ -397,9 +387,9 @@ export function openBridgedFlacPlayer(url) {
     // The shell's own URL, not the stored override (see bridgedFlacPlayerUrl()).
     const opened = songPlayers().showAudioPlayer('flac', { url: shell });
     if (opened) {
-        console.info('[projectM song loader] FLAC player shell opened for PCM bridge:', shell);
+        logger.info('FLAC player shell opened for PCM bridge:', shell);
     } else {
-        console.warn('[projectM song loader] FLAC player shell did not open:', shell);
+        logger.warn('FLAC player shell did not open:', shell);
     }
     return opened || null;
 }
@@ -486,19 +476,19 @@ export async function routeSongUrl(url) {
             if (ok) {
                 return 'handled';
             }
-            console.warn('[projectM song loader] in-page FLAC decode did not feed projectM, opening ./flac-player/ bridge');
+            logger.warn('in-page FLAC decode did not feed projectM, opening ./flac-player/ bridge');
         } catch (error) {
-            console.warn('[projectM song loader] in-page FLAC decode failed, opening ./flac-player/ bridge:', error);
+            logger.warn('in-page FLAC decode failed, opening ./flac-player/ bridge:', error);
         }
         await openLegacyFlacDecoder(url);
         return 'handled';
     default:
-        console.warn('[projectM song loader] unknown song format, trying browser decode:', url);
+        logger.warn('unknown song format, trying browser decode:', url);
         try {
             await loadBrowserDecodableSong(url);
             return 'handled';
         } catch (error) {
-            console.warn('[projectM song loader] browser decode failed:', error);
+            logger.warn('browser decode failed:', error);
             return 'unknown';
         }
     }
@@ -549,7 +539,7 @@ export function wrapSongChannel(name, channel) {
         }
 
         void routeSongUrl(url).catch((error) => {
-            console.error('[projectM song loader] route failed, forwarding to ./flac/:', error);
+            logger.error('route failed, forwarding to ./flac/:', error);
             originalPostMessage(data);
         });
     };
@@ -594,7 +584,7 @@ export function installSongLoaderInterceptor({ audioPlayer } = {}) {
     globalThis.__projectMSongLoaderInstalled = true;
 
     if (!nativeBroadcastChannelCtor()) {
-        console.warn('[projectM song loader] BroadcastChannel unavailable');
+        logger.warn('BroadcastChannel unavailable');
     }
 
     registeredPlayers = audioPlayer ?? null;

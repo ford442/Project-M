@@ -16,6 +16,9 @@ import {
     shaderCacheImportGlsl,
 } from './generated/projectm-wasm-api.js';
 import { asDisposable } from './projectm-disposables.js';
+import { createLogger } from './projectm-log.js';
+
+const logger = createLogger('shader-cache');
 
 /**
  * @typedef {import('@projectm/types/preset').PresetEntry} PresetEntry
@@ -366,7 +369,7 @@ export async function measurePresetSwitchTimings(module, entries, {
         });
     }
     const summary = { presets: results, timestamp: new Date().toISOString() };
-    console.log('[projectM preset-switch benchmark]', JSON.stringify(summary));
+    logger.log('', JSON.stringify(summary));
     window.postMessage({ type: 'pm-preset-switch-benchmark', result: summary }, '*');
     return summary;
 }

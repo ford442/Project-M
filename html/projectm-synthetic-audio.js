@@ -271,7 +271,7 @@ export function setupAudioTestPanel(moduleRef, {
     const params = paramsFrom(paramsSource);
     if (!params.audioTest) return { element: null, dispose() {} };
 
-    const owned = createDisposables({ label: 'projectM audio test panel' });
+    const owned = createDisposables({ label: 'audio-test-panel' });
     // One panel per page: a second setup replaces the first.
     documentRef.getElementById?.('pm-audio-test')?.remove();
 

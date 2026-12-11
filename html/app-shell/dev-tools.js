@@ -26,6 +26,9 @@ import { LOCAL_PRESET_LAST_NAME_KEY, loadLocalPresetFile } from '../projectm-pre
 import { setupAudioTestPanel } from '../projectm-synthetic-audio.js';
 import { startTransitionWhenReady } from '../projectm-transitions.js';
 import { readStorage } from './config.js';
+import { createLogger } from '../projectm-log.js';
+
+const logger = createLogger('app-shell/dev-tools');
 
 /**
  * @typedef {import('../generated/projectm-wasm-api.js').ProjectMModule} ProjectMModule
@@ -41,7 +44,6 @@ import { readStorage } from './config.js';
  * @property {Document} documentRef
  * @property {import('../projectm-params.js').ResolvedParams} params
  * @property {Storage | null} storage
- * @property {string} log
  * @property {AudioPlayer} audioPlayer
  * @property {number} extrasDelayMs
  * @property {() => ProjectMContext | null} getContext
@@ -56,7 +58,6 @@ export function setupShellDevPanels({
     documentRef,
     params,
     storage,
-    log,
     audioPlayer,
     extrasDelayMs,
     getContext,
@@ -75,7 +76,7 @@ export function setupShellDevPanels({
                     : loadLocalPresetFile(file, { module: getModule(), startTransitionWhenReady, documentRef });
                 Promise.resolve(load).catch((error) => {
                     ui.showStatus(error instanceof Error ? error.message : String(error), 'error');
-                    console.error(`${log} Failed to load local preset:`, error);
+                    logger.error(`Failed to load local preset:`, error);
                 });
             },
         });
@@ -95,7 +96,7 @@ export function setupShellDevPanels({
         }
         const url = new URL('./audio-capture.html', windowRef.location.href).toString();
         captureWindow = windowRef.open(url, 'projectm-audio-capture', 'popup,width=440,height=340');
-        if (!captureWindow) console.warn('[projectM] audio capture popup blocked; allow popups or open', url);
+        if (!captureWindow) logger.warn('audio capture popup blocked; allow popups or open', url);
         return captureWindow;
     };
     owned.add(claimGlobal(windowRef, 'openAudioCapture', openAudioCapture));
@@ -144,11 +145,11 @@ export function setupShellDevPanels({
  * brings them back); the perf HUD and FBO banner run on the transport.
  *
  * @param {ProjectMContext} context
- * @param {{ log: string, documentRef: Document, getModule: () => ProjectMModule | undefined, params: import('../projectm-params.js').ResolvedParams }} deps
+ * @param {{ documentRef: Document, getModule: () => ProjectMModule | undefined, params: import('../projectm-params.js').ResolvedParams }} deps
  *   `params` is the object the context's options were built from: the governor and
  *   mesh-quality setups apply the same values, they do not re-parse the URL.
  */
-export function ownDevTools(context, { log, documentRef, getModule, params }) {
+export function ownDevTools(context, { documentRef, getModule, params }) {
     const module = /** @type {ProjectMModule | null} */ (context.module);
     if (module) {
         // The baked EM_JS worklet handler and media-element export get their
@@ -177,7 +178,7 @@ export function ownDevTools(context, { log, documentRef, getModule, params }) {
         const fbo = context.own(setupWorkerFboFormatIndicator(workerHandle));
         context.own(exposeFboFormatGlobals(() => fbo.format()));
     }
-    console.info(
-        `${log} Rendering in the render worker; the preset dev tools and experimental bridge are inactive (use ?renderWorker=0 for them).`
+    logger.info(
+        `Rendering in the render worker; the preset dev tools and experimental bridge are inactive (use ?renderWorker=0 for them).`
     );
 }

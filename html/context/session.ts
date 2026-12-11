@@ -15,6 +15,9 @@
 // them, context/connect.ts registers what it wires up.
 
 import { toDisposeFunction } from '../projectm-disposables.js';
+import { createLogger } from '../projectm-log.js';
+
+const logger = createLogger('context/session');
 
 /** Something a context can own: a disposer, a `{ dispose }`, or nothing. */
 export type Disposable = (() => void) | { dispose(): void } | null | undefined;
@@ -24,7 +27,7 @@ function runStep(dispose: () => void): void {
     try {
         dispose();
     } catch (error) {
-        console.warn('[ProjectMContext] cleanup step failed:', error);
+        logger.warn('cleanup step failed:', error);
     }
 }
 

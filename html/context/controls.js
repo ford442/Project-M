@@ -43,6 +43,8 @@ import { createEngineBinder, meshGridFor, readFlashLimitStats } from './render.j
 import { createSpriteOn, destroySpriteOn, getSpriteVarOn, setSpriteVarOn } from './sprites.js';
 import { clearEvalVarOn, liveInputTransport, setEvalVarOn } from './live-input.js';
 import { ReplayRecord } from './replay.js';
+import { createLogger } from '../projectm-log.js';
+const logger = createLogger('context/controls');
 let engineOfImpl;
 let rhythmOfImpl;
 let setContextSnapshotImpl;
@@ -470,8 +472,8 @@ export class ProjectMContextControls extends RhythmControls {
             !__privateGet(this, _warnedOpaqueTransparency)
         ) {
             __privateSet(this, _warnedOpaqueTransparency, true);
-            console.warn(
-                '[projectM] transparency mode is on, but this canvas was created without an alpha channel, so nothing shows through; start the context with contextAlpha: true (or transparent: true)'
+            logger.warn(
+                'transparency mode is on, but this canvas was created without an alpha channel, so nothing shows through; start the context with contextAlpha: true (or transparent: true)'
             );
         }
         if (this.secondaryCanvas) {

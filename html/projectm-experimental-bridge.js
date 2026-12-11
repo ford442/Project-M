@@ -8,6 +8,9 @@ import { createSprite, loadPresetFile, reloadTexture } from './generated/project
 import { createDisposables } from './projectm-disposables.js';
 import { paramsFrom } from './projectm-params.js';
 import { injectPanel, setStatus } from './projectm-experimental-panel.js';
+import { createLogger } from './projectm-log.js';
+
+const logger = createLogger('experimental-bridge');
 
 /**
  * @typedef {import('@projectm/types/host').ProjectMModuleLike} ProjectMModuleLike
@@ -367,7 +370,7 @@ export function setupExperimentalBridge(module, options = {}) {
     if (!params.experimental) {
         return { enabled: false, dispose() {} };
     }
-    const owned = createDisposables({ label: 'pm:experimental' });
+    const owned = createDisposables({ label: 'experimental' });
 
     const depthModuleUrl = params.depthModule || DEFAULT_DEPTH_MODULE_URL;
     const state = {
@@ -442,7 +445,7 @@ export function setupExperimentalBridge(module, options = {}) {
         /** Logs the depth sprite code for use elsewhere. */
         spawnDepthSpriteHint() {
             const code = buildDepthSpriteCode();
-            console.info('[pm:experimental] depth sprite code (for create_sprite / ProjectMContext.createSprite):\n', code);
+            logger.info('depth sprite code (for create_sprite / ProjectMContext.createSprite):\n', code);
             setStatus('Depth sprite template logged to console');
             return code;
         }
@@ -476,7 +479,7 @@ export function setupExperimentalBridge(module, options = {}) {
             state.lastDepthVfsPath = DEPTH_VFS_PATH;
             setStatus('Depth map injected as pm_depth_map.png');
         } catch (err) {
-            console.warn('[pm:experimental] depth inject failed:', err);
+            logger.warn('depth inject failed:', err);
             setStatus(`Depth inject failed: ${err instanceof Error ? err.message : String(err)}`, true);
         }
     });
@@ -495,7 +498,7 @@ export function setupExperimentalBridge(module, options = {}) {
             state.lastDepthVfsPath = DEPTH_VFS_PATH;
             setStatus('Depth result bound to preset textures');
         } catch (err) {
-            console.warn('[pm:experimental] resultImage hook failed:', err);
+            logger.warn('resultImage hook failed:', err);
             setStatus(`Depth bind failed: ${err instanceof Error ? err.message : String(err)}`, true);
         }
     });
@@ -549,7 +552,7 @@ export function setupExperimentalBridge(module, options = {}) {
     owned.listen(window, 'pm:preset-text', onPresetText);
 
     injectPanel(module, state, api, { loadDepthModule, captureCanvasForDepth, requestGltfLoad }, owned);
-    console.info('[pm:experimental] bridge active — see docs/EXPERIMENTAL_PRESET_HOOKS.md');
+    logger.info('bridge active — see docs/EXPERIMENTAL_PRESET_HOOKS.md');
     return {
         enabled: true,
         state,

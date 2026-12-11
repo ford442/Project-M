@@ -1,6 +1,9 @@
 // projectm-preset-tweaker.js — simple header param sliders for live preset tuning.
 
 import { createDisposables } from './projectm-disposables.js';
+import { createLogger } from './projectm-log.js';
+
+const logger = createLogger('preset-tweaker');
 
 const TWEAKER_ID = 'pm-preset-tweaker';
 
@@ -82,7 +85,7 @@ function patchHeaderValue(milkText, key, value) {
 export function setupPresetTweaker(options) {
     const documentRef = options.documentRef ?? document;
     activeTweaker?.dispose();
-    const owned = createDisposables({ label: 'projectM preset tweaker' });
+    const owned = createDisposables({ label: 'preset-tweaker' });
 
     const getSource = options.getSource || (() => {
         const ed = /** @type {HTMLTextAreaElement | null} */ (
@@ -143,7 +146,7 @@ export function setupPresetTweaker(options) {
         Promise.resolve()
             .then(() => options.onApply(text))
             .catch((error) => {
-                console.error('[projectM] preset tweaker apply failed:', error);
+                logger.error('preset tweaker apply failed:', error);
             });
     });
 

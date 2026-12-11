@@ -38,6 +38,9 @@
 //                        sampleRate, producer, seq }, '*', [buffer.buffer])
 
 import { resolveLocationParams } from './projectm-params.js';
+import { createLogger } from './projectm-log.js';
+
+const logger = createLogger('pcm-bridge');
 
 export const AUDIO_CHANNEL_NAME = 'projectm-audio';
 
@@ -169,7 +172,7 @@ export function createPcmSender({ target, broadcastChannel = null, producer = PC
                 try {
                     target.postMessage(msg, '*');
                 } catch (retryError) {
-                    console.debug('[projectM FLAC bridge] postMessage failed (non-fatal):', retryError);
+                    logger.debug('postMessage failed (non-fatal):', retryError);
                 }
             }
             return;
@@ -178,7 +181,7 @@ export function createPcmSender({ target, broadcastChannel = null, producer = PC
             try {
                 broadcastChannel.postMessage(msg);
             } catch (error) {
-                console.debug('[projectM FLAC bridge] BroadcastChannel post failed (non-fatal):', error);
+                logger.debug('BroadcastChannel post failed (non-fatal):', error);
             }
         }
     };
@@ -265,7 +268,7 @@ export function installProjectMPcmBridge({
     const proto = audioNodeProto
         || (windowRef.AudioNode && windowRef.AudioNode.prototype);
     if (!proto || typeof proto.connect !== 'function') {
-        console.debug('[projectM FLAC bridge] AudioNode.connect unavailable; bridge inactive');
+        logger.debug('AudioNode.connect unavailable; bridge inactive');
         return noop;
     }
 
@@ -277,7 +280,7 @@ export function installProjectMPcmBridge({
         try {
             broadcastChannel = new BC(channelName);
         } catch (error) {
-            console.debug('[projectM FLAC bridge] BroadcastChannel unavailable:', error);
+            logger.debug('BroadcastChannel unavailable:', error);
         }
     }
 
@@ -403,7 +406,7 @@ export function installProjectMPcmBridge({
             tap.node = node;
         }, (error) => {
             if (!active || tap.closed) return;
-            console.debug('[projectM FLAC bridge] AudioWorklet capture unavailable, using ScriptProcessor:', error);
+            logger.debug('AudioWorklet capture unavailable, using ScriptProcessor:', error);
             tap.node = attachScriptProcessor(context, input, sink);
         });
         return input;
@@ -421,7 +424,7 @@ export function installProjectMPcmBridge({
                 originalConnect.call(this, ensureTap(context));
             }
         } catch (error) {
-            console.debug('[projectM FLAC bridge] tap connect failed (non-fatal):', error);
+            logger.debug('tap connect failed (non-fatal):', error);
         }
         return result;
     };

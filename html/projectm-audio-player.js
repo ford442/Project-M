@@ -1,5 +1,9 @@
 // Prefer same-origin players when co-deployed with projectM; libopenmpt MOD shell
 // remains on test.1ink.us until xm-player assets are vendored in-repo.
+
+import { createLogger } from './projectm-log.js';
+
+const logger = createLogger('audio-player');
 export const FLAC_PLAYER_BASE_URL = './flac-player/';
 /** Same-origin popup the panel audio button opens for tab / system capture. */
 export const AUDIO_CAPTURE_PAGE_URL = './audio-capture.html';
@@ -485,7 +489,7 @@ export function createAudioPlayerController({
             if (handle) {
                 owned.set(source.id, handle);
                 opened = handle;
-            } else console.warn(`${source.label} popup was blocked. Please allow popups for this site.`);
+            } else logger.warn(`${source.label} popup was blocked. Please allow popups for this site.`);
         } else if (url && (presentation === 'dock' || presentation === 'tab')) {
             const handle = open(url, source.target || `${source.id}-player`);
             if (handle) {
@@ -493,7 +497,7 @@ export function createAudioPlayerController({
                 opened = handle;
                 if (presentation === 'dock' && !('closed' in handle)) hookFrame(/** @type {HTMLIFrameElement} */ (handle));
             } else {
-                console.warn(
+                logger.warn(
                     `${source.label} could not open. Allow popups for cross-origin players. `
                     + 'The player must postMessage PCM: '
                     + 'window.opener.postMessage({type:"pcm", buffer: float32array, channels:2}, "*")'

@@ -22,6 +22,9 @@
 
 import { createSpriteOn, setSpriteVarOn } from './sprites.js';
 import { setEvalVarOn } from './live-input.js';
+import { createLogger } from '../projectm-log.js';
+
+const logger = createLogger('context/replay');
 
 /**
  * @typedef {import('@projectm/types/transport').RenderTransport} RenderTransport
@@ -161,7 +164,7 @@ export class ReplayRecord {
             try {
                 await step();
             } catch (error) {
-                console.warn(`[ProjectMContext] could not restore ${what} after context loss:`, error);
+                logger.warn(`could not restore ${what} after context loss:`, error);
             }
         };
         const { preset, meshQuality, flashLimit, locked } = this;

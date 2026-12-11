@@ -11,6 +11,9 @@ export {
     getExternalPcmStats,
 } from './projectm-external-pcm-ingress.js';
 import { resolveLocationParams } from './projectm-params.js';
+import { createLogger } from './projectm-log.js';
+
+const logger = createLogger('external-pcm');
 
 /**
  * @typedef {import('@projectm/types/host').ProjectMModuleLike} ProjectMModuleLike
@@ -186,7 +189,7 @@ function readAllowedOriginsFromStorage() {
             if (origins && origins.length > 0) return origins;
         }
     } catch (_) {
-        console.debug('[projectM external PCM] localStorage unavailable; using configured origin allowlist');
+        logger.debug('localStorage unavailable; using configured origin allowlist');
     }
     return null;
 }
@@ -310,7 +313,7 @@ function ensurePcmTransferBuffer(moduleInstance) {
  */
 function queueExternalPCM(buffer, channels, sampleRate) {
     if (pendingExternalPCM.length >= MAX_PENDING_EXTERNAL_PCM) {
-        console.warn('[projectM external PCM] queue full, dropping oldest chunk');
+        logger.warn('queue full, dropping oldest chunk');
         pendingExternalPCM.shift();
     }
     pendingExternalPCM.push({ buffer, channels, sampleRate });
@@ -358,7 +361,7 @@ export function defaultFeedPCMToModule(buffer, channels, sampleRate, samplesPerC
     // Per chunk, at audio rate: building this object unconditionally was the
     // cost even with the console closed. ?pcmDebug=1 or debugPcm: true turns it on.
     if (fed && pcmDebugEnabled) {
-        console.debug('[projectM external PCM] fed chunk', {
+        logger.debug('fed chunk', {
             host,
             channels,
             samplesPerChannel: framesPerChannel,
@@ -475,7 +478,7 @@ function installIngress() {
             const data = event.data;
             if (!isTrustedExternalPcmOrigin(event.origin)) {
                 if (data && data.type === 'pcm') pcmStats.dropped.origin += 1;
-                console.debug('[projectM external PCM] ignored untrusted origin:', event.origin);
+                logger.debug('ignored untrusted origin:', event.origin);
                 return;
             }
 
@@ -501,7 +504,7 @@ function installIngress() {
         };
         next.channel = channel;
     } catch (error) {
-        console.debug('[projectM external PCM] BroadcastChannel unavailable:', error);
+        logger.debug('BroadcastChannel unavailable:', error);
     }
 
     flushInterval = setInterval(flushQueuedExternalPCM, 100);

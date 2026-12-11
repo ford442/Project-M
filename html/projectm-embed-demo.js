@@ -5,6 +5,9 @@
 // typecheck and lint gates cover it like every other shipped script.
 
 import './projectm-element.js';
+import { createLogger } from './projectm-log.js';
+
+const logger = createLogger('embed-demo');
 
 /**
  * @param {Document} documentRef
@@ -34,7 +37,7 @@ export function bootEmbedDemo(documentRef) {
             (event) => {
                 const detail = /** @type {CustomEvent<{ message: string }>} */ (event).detail;
                 status.textContent = `Error: ${detail.message}`;
-                console.error(detail);
+                logger.error(detail);
             },
         ],
         [

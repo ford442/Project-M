@@ -197,7 +197,6 @@ function bothTopologies(query, items, cores) {
     const options = buildContextOptions(
         /** @type {any} */ ({
             profile: SHELL_PROFILES.core,
-            log: '[test]',
             documentRef: { getElementById: () => null },
             windowRef: {},
             params,

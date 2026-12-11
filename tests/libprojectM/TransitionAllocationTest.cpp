@@ -70,10 +70,19 @@ public:
 
 } // namespace
 
-// Every non-aligned form is replaced, nothrow ones included: the deletes below call free(), so a
-// block from any allocator but malloc (ASan's own operator new(size, nothrow), which gtest uses)
-// would be an alloc-dealloc mismatch. The renderer does not use over-aligned types, so the aligned
-// forms stay with the runtime and pair with its aligned deletes.
+// The plain forms are replaced; the renderer does not use over-aligned types, so the aligned forms
+// stay with the runtime and pair with its aligned deletes. The nothrow forms are replaced only
+// under ASan: the deletes below call free(), and ASan's own operator new(size, nothrow) (gtest uses
+// it) would hand them a block that is not malloc's, an alloc-dealloc-mismatch. Elsewhere the runtime's
+// nothrow forms already pair with the replaced deletes, and under Emscripten replacing them is a
+// duplicate-symbol link error (libc++ defines them in the object the plain forms live in).
+#if defined(__SANITIZE_ADDRESS__)
+#define PROJECTM_TEST_ASAN 1
+#elif defined(__has_feature)
+#if __has_feature(address_sanitizer)
+#define PROJECTM_TEST_ASAN 1
+#endif
+#endif
 auto operator new(std::size_t size) -> void*
 {
     return CountedAllocate(size);
@@ -84,6 +93,27 @@ auto operator new[](std::size_t size) -> void*
     return CountedAllocate(size);
 }
 
+void operator delete(void* pointer) noexcept
+{
+    std::free(pointer);
+}
+
+void operator delete[](void* pointer) noexcept
+{
+    std::free(pointer);
+}
+
+void operator delete(void* pointer, std::size_t /*size*/) noexcept
+{
+    std::free(pointer);
+}
+
+void operator delete[](void* pointer, std::size_t /*size*/) noexcept
+{
+    std::free(pointer);
+}
+
+#if defined(PROJECTM_TEST_ASAN) && !defined(__EMSCRIPTEN__)
 auto operator new(std::size_t size, const std::nothrow_t& /*tag*/) noexcept -> void*
 {
     try
@@ -117,26 +147,7 @@ void operator delete[](void* pointer, const std::nothrow_t& /*tag*/) noexcept
 {
     std::free(pointer);
 }
-
-void operator delete(void* pointer) noexcept
-{
-    std::free(pointer);
-}
-
-void operator delete[](void* pointer) noexcept
-{
-    std::free(pointer);
-}
-
-void operator delete(void* pointer, std::size_t /*size*/) noexcept
-{
-    std::free(pointer);
-}
-
-void operator delete[](void* pointer, std::size_t /*size*/) noexcept
-{
-    std::free(pointer);
-}
+#endif
 
 namespace {
 

@@ -206,7 +206,9 @@ Presets
   `shader_swarm_candy` still rendered black in the browser capture (mean RGB 2.3): all four of its warp samples
   read a few pixels around the frame centre, so the frame was a copy of whatever the centre held, and that was
   black unless the wave happened to cross it. The warp shader now adds its own coloured petal pattern, so it has a
-  light source of its own (floor ~40 with the wave off, ~110 with it).
+  light source of its own. Measured with `projectm-render` (native, not the browser), frame 124 at 60/10/2 fps:
+  mean RGB ~111-114 with the wave and ~41 with the wave off. The browser capture of this version is checked by
+  the nightly, not by those numbers.
   The two `presets/custom/milk011` WASM goldens (frames 60 and 300) were captured while it rendered the black
   fallback; they are re-captured from the repaired preset (CI's own render, reviewed: an eye with an orange orb).
 - **Weeks on Fire presets, production pass** (`presets/weeks/wof/`): `wof_laser_serpent`, `wof_burning_cabaret`,

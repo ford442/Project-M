@@ -190,6 +190,8 @@ Presets
   the moon, the starfield and the planet they describe); `shader_swarm_candy` and `shader_swarm_reactive` had a wave
   alpha of 0.001 and nothing to feed their feedback loops, so they were black (now an additive wave).
   `tests/wasm-smoke/known_capture_failures.txt` is empty.
+  The two `presets/custom/milk011` WASM goldens (frames 60 and 300) were captured while it rendered the black
+  fallback; they are re-captured from the repaired preset (CI's own render, reviewed: an eye with an orange orb).
 - **Weeks on Fire presets, production pass** (`presets/weeks/wof/`): `wof_laser_serpent`, `wof_burning_cabaret`,
   `wof_hoa_morning_after` and `wof_night_basketball_court` are rewritten. The first drafts added light in the
   warp shader every frame and washed out to flat yellow or white (mean 130-238 of 255 on the synthetic test

@@ -26,6 +26,7 @@
 #include <omp.h>
 #endif
 
+#include <algorithm>
 #include <exception>
 #include <stdexcept>
 #include <string>
@@ -792,6 +793,51 @@ void projectm_get_rhythm_info(projectm_handle instance, projectm_rhythm_info* ou
         out_info->bar = rhythm.bar ? 1 : 0;
         out_info->beat_pulse = rhythm.beatPulse;
         out_info->onset = rhythm.onset;
+    });
+}
+
+size_t projectm_get_rhythm_info_v2(projectm_handle instance, projectm_rhythm_info_v2* out_info, size_t size)
+{
+    return CApiGuard(__func__, static_cast<size_t>(0), [&]() -> size_t {
+        if (out_info == nullptr || size < sizeof(out_info->struct_size))
+        {
+            return 0;
+        }
+        const auto& projectMInstance = Instance(instance);
+        const auto& rhythm = projectMInstance.RhythmInfo();
+        const auto& loudness = projectMInstance.FrameBandLoudness();
+
+        projectm_rhythm_info_v2 info{};
+        info.bpm = rhythm.bpm;
+        info.beat_phase = rhythm.beatPhase;
+        info.bar_phase = rhythm.barPhase;
+        info.confidence = rhythm.confidence;
+        info.beat_index = rhythm.beatIndex;
+        info.section = rhythm.section;
+        info.section_changed = rhythm.sectionChanged ? 1 : 0;
+        info.beat = rhythm.beat ? 1 : 0;
+        info.bar = rhythm.bar ? 1 : 0;
+        info.beat_pulse = rhythm.beatPulse;
+        info.onset = rhythm.onset;
+        info.onset_low = rhythm.onsetLow;
+        info.onset_mid = rhythm.onsetMid;
+        info.onset_high = rhythm.onsetHigh;
+        info.centroid = rhythm.centroid;
+        info.flatness = rhythm.flatness;
+        info.rms = rhythm.rms;
+        info.bass = loudness.bass;
+        info.bass_att = loudness.bassAtt;
+        info.mid = loudness.mid;
+        info.mid_att = loudness.midAtt;
+        info.treb = loudness.treb;
+        info.treb_att = loudness.trebAtt;
+
+        // A caller built against an older header passes a shorter struct, a newer one a longer
+        // struct: copy what both sides know about and say how much that was.
+        const size_t written = std::min(size, sizeof(info));
+        info.struct_size = static_cast<uint32_t>(written);
+        std::memcpy(out_info, &info, written);
+        return written;
     });
 }
 

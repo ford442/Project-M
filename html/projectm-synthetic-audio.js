@@ -4,6 +4,7 @@
  */
 
 import { createDisposables } from './projectm-disposables.js';
+import { paramsFrom } from './projectm-params.js';
 import { feedPcm } from './projectm-pcm-ring.js';
 import { DEFAULT_HOST } from './generated/projectm-wasm-api.js';
 
@@ -257,7 +258,7 @@ export function startSyntheticFeed(module, mode = 'bass', {
  * @param {Document} [options.documentRef]
  * @param {() => import('./generated/projectm-wasm-api.js').HostHandle} [options.hostRef] The engine the feed is for, re-read on
  *   each click (create_host*()'s handle; 0 or absent is the active host).
- * @param {string} [options.search] Query string to read `?audioTest=1` from.
+ * @param {import('./projectm-params.js').ParamsSource} [options.params] The page's resolved parameters (`?audioTest=1`); left out, the page's own.
  * @returns {{ element: HTMLDivElement | null, dispose: () => void }} `element`
  *   is null when the panel is not enabled. `dispose()` stops the feed and
  *   removes the panel.
@@ -265,10 +266,10 @@ export function startSyntheticFeed(module, mode = 'bass', {
 export function setupAudioTestPanel(moduleRef, {
     documentRef = document,
     hostRef,
-    search = globalThis.location?.search || '',
+    params: paramsSource,
 } = {}) {
-    const params = new URLSearchParams(search);
-    if (params.get('audioTest') !== '1') return { element: null, dispose() {} };
+    const params = paramsFrom(paramsSource);
+    if (!params.audioTest) return { element: null, dispose() {} };
 
     const owned = createDisposables({ label: 'projectM audio test panel' });
     // One panel per page: a second setup replaces the first.

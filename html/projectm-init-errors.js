@@ -8,6 +8,7 @@
 import { DEFAULT_HOST, init as wasmInit, initWithCanvases } from './generated/projectm-wasm-api.js';
 import { createConfiguredHost } from './projectm-context-config.js';
 import { subscribeWasmCallback } from './projectm-wasm-callbacks.js';
+import { resolveLocationParams } from './projectm-params.js';
 
 /** @type {Record<number, { title: string; message: string; hints: string[] }>} */
 const ERROR_INFO = {
@@ -305,7 +306,7 @@ export function setupInitErrorHandling(onRetry) {
     ensureOverlay();
 
     const state = {
-        simulate: new URLSearchParams(location.search).get('simulateInitFail') === '1',
+        simulate: resolveLocationParams().simulateInitFail,
         dispose() {
             for (const unsubscribe of unsubscribers) {
                 unsubscribe();

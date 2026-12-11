@@ -28,8 +28,7 @@ import { ownDevTools } from './dev-tools.js';
  * @property {string} log
  * @property {Document} documentRef
  * @property {Window & typeof globalThis} windowRef
- * @property {URLSearchParams} params
- * @property {Storage | null} storage
+ * @property {import('../projectm-params.js').ResolvedParams} params
  * @property {{ bezel: boolean, locked: boolean, transparent: boolean }} state
  * @property {() => ShellUi} getUi
  * @property {ReturnType<typeof import('../projectm-audio-source-router.js').createAudioSourceRouter> | null} audioRouter
@@ -51,7 +50,6 @@ export function buildContextOptions({
     documentRef,
     windowRef,
     params,
-    storage,
     state,
     getUi,
     audioRouter,
@@ -99,8 +97,8 @@ export function buildContextOptions({
         config.wasmVersion = getWasmVersion();
     }
     if (profile.urlContextConfig) {
-        const render = resolveRenderConfig(params, storage, windowRef.navigator?.hardwareConcurrency);
-        Object.assign(config, resolveContextAttributes(params, storage, windowRef), {
+        const render = resolveRenderConfig(params);
+        Object.assign(config, resolveContextAttributes(params, windowRef), {
             targetFps: render.targetFps,
             qualityGovernor: render.qualityGovernor,
             meshQuality: render.meshQuality,
@@ -132,7 +130,7 @@ export function buildContextOptions({
  */
 export async function wireLiveTexture(context, deps) {
     const { profile, log, documentRef, windowRef, params } = deps;
-    if (!profile.urlContextConfig || !/^(1|true)$/.test(params.get('liveTex') ?? '')) {
+    if (!profile.urlContextConfig || !params.liveTex) {
         return;
     }
     const { resolveLiveTextureConfig, setupLiveTextureSource } = await import('../projectm-live-texture-source.js');
@@ -159,7 +157,7 @@ export function wireStartedContext(context, deps) {
     context.own(claimGlobal(windowRef, 'projectMContext', context));
     context.own(claimGlobal(windowRef, 'Module', context.module ?? undefined));
 
-    if (profile.urlContextConfig && params.get('rhythmDebug') === '1') {
+    if (profile.urlContextConfig && params.rhythmDebug) {
         // ?rhythmDebug=1: log the music's structure as the engine hears it.
         context.own(
             context.on('bar', (event) => {
@@ -179,7 +177,7 @@ export function wireStartedContext(context, deps) {
     // page's textures (the render worker's VFS is not reachable from here).
     void loadPageTextures({ module: context.module ?? undefined, documentRef, windowRef });
     if (profile.transparency) ui.setTransparency(state.transparent);
-    if (profile.devTools) ownDevTools(context, { log, documentRef, getModule });
+    if (profile.devTools) ownDevTools(context, { log, documentRef, getModule, params });
     if (profile.autoSwitch && !weeksOnFire) {
         const everyMs = resolvePresetAutoSwitchMs(params);
         const timer = setInterval(() => {

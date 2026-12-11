@@ -39,6 +39,7 @@ import {
 import { checkCrossOriginIsolation, setupInitErrorHandling } from './projectm-init-errors.js';
 import { exposeAudioPlayerGlobals, patchBroadcastChannel } from './projectm-legacy-globals.js';
 import { setupPresetPicker } from './projectm-preset-picker.js';
+import { resolveLocationParams, setLocationQueryParam } from './projectm-params.js';
 import { updatePresetDisplay } from './projectm-presets.js';
 import { startTransitionWhenReady } from './projectm-transitions.js';
 import { loadWasmBuildsManifest } from './projectm-wasm-manifest.js';
@@ -104,7 +105,9 @@ export function boot(documentRef, options = {}) {
     const profile = resolveShellProfile(documentRef, options.profile);
     const log = profile.log;
     const owned = createDisposables({ label: `projectM shell ${profile.name}` });
-    const params = new URLSearchParams(windowRef.location?.search ?? '');
+    // The one resolution of the page's URL and storage settings; everything
+    // below is handed values from it (docs/HOST_LAYER.md "URL parameters").
+    const params = resolveLocationParams(windowRef);
     /** @type {Storage | null} */
     let storage = null;
     try {
@@ -119,11 +122,7 @@ export function boot(documentRef, options = {}) {
     const state = {
         bezel: true,
         locked: profile.persistLock && readStorage(storage, LOCK_STORAGE_KEY) === '1',
-        transparent:
-            profile.transparency &&
-            (params.get('transparent') === '1' ||
-                params.get('transparent') === 'true' ||
-                readStorage(storage, TRANSPARENCY_STORAGE_KEY) === '1'),
+        transparent: profile.transparency && params.transparent,
         startupPresetsLoaded: false,
     };
     /** @type {ProjectMContext | null} */
@@ -155,7 +154,7 @@ export function boot(documentRef, options = {}) {
 
     // ---- WASM build selection (panel2): ?wasm= / localStorage / pm/builds.json
     const wasmManifestReady = profile.wasmPicker ? loadWasmBuildsManifest({ baseUrl }) : Promise.resolve(null);
-    let selectedWasmVersion = profile.wasmPicker ? resolveSelectedWasmVersion({ searchParams: params }) : undefined;
+    let selectedWasmVersion = profile.wasmPicker ? resolveSelectedWasmVersion({ params }) : undefined;
 
     // ---- audio
     const audioRouter = profile.audioRouter
@@ -358,15 +357,13 @@ export function boot(documentRef, options = {}) {
             active: () => buildWasmBundlePaths(selectedWasmVersion).version,
             onChange: (version) => {
                 writeStorage(storage, PROJECTM_WASM_VERSION_STORAGE_KEY, version);
-                const next = new URLSearchParams(windowRef.location.search);
-                next.set('wasm', version);
-                windowRef.location.search = next.toString();
+                setLocationQueryParam(windowRef, 'wasm', version);
             },
         });
         wasmManifestReady
             .then((manifest) => {
                 if (!manifest || owned.disposed) return;
-                selectedWasmVersion = resolveSelectedWasmVersion({ searchParams: params });
+                selectedWasmVersion = resolveSelectedWasmVersion({ params });
                 rerender();
             })
             .catch(() => {});
@@ -396,7 +393,6 @@ export function boot(documentRef, options = {}) {
         documentRef,
         windowRef,
         params,
-        storage,
         state,
         getUi: () => ui,
         audioRouter,

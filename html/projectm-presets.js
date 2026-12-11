@@ -1,4 +1,5 @@
 import { loadPresetFile } from './generated/projectm-wasm-api.js';
+import { resolveLocationParams } from './projectm-params.js';
 
 /**
  * @typedef {import('./generated/projectm-wasm-api.js').ProjectMModule} ProjectMModuleLike
@@ -122,8 +123,7 @@ export function getConfiguredPresetApiBase({
     storage = typeof localStorage !== 'undefined' ? localStorage : null
 } = {}) {
     try {
-        const search = windowRef?.location?.search;
-        const fromQuery = search ? new URLSearchParams(search).get('presetApi') : null;
+        const fromQuery = resolveLocationParams(windowRef).presetApi;
         if (fromQuery) return fromQuery.replace(/\/+$/, '');
     } catch (_) {
         // Malformed query: fall through.

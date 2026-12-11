@@ -12,6 +12,8 @@
 // ?rev= (FLAC_PLAYER_SHELL_REV in html/projectm-audio-player.js) versions the
 // shell's own modules, which are not content-hashed like the bundle.
 
+import { resolveLocationParams } from '../projectm-params.js';
+
 /** The content-hashed player bundle this shell loads. */
 export const FLAC_PLAYER_BUNDLE = 'bundle.1be0dff2a33a879aefd0.js';
 
@@ -59,7 +61,7 @@ async function loadBufferCtor() {
  * @returns {Promise<void>}
  */
 export async function bootFlacPlayer(documentRef, { windowRef = /** @type {FlacPlayerWindow} */ (window) } = {}) {
-    const rev = new URLSearchParams(windowRef.location.search).get('rev');
+    const rev = resolveLocationParams(windowRef).rev;
     const revQuery = rev ? `?rev=${encodeURIComponent(rev)}` : '';
     try {
         const Buffer = await loadBufferCtor();

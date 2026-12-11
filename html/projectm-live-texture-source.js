@@ -15,7 +15,8 @@
 // ProjectMContext.updateTexture() in either render topology, never through the
 // VFS. Nothing here loads unless the page asks for it.
 
-import { DEFAULT_LIVE_TEXTURE_MAX_SIZE, isLiveTextureName } from './projectm-live-texture.js';
+import { DEFAULT_LIVE_TEXTURE_MAX_SIZE } from './projectm-live-texture.js';
+import { paramsFrom } from './projectm-params.js';
 
 /**
  * @typedef {object} LiveTextureSourceConfig
@@ -34,20 +35,18 @@ import { DEFAULT_LIVE_TEXTURE_MAX_SIZE, isLiveTextureName } from './projectm-liv
 /**
  * The `?liveTex=` options, or null when the page did not ask for a live texture.
  *
- * @param {URLSearchParams} params
+ * @param {import('./projectm-params.js').ParamsSource} source The page's resolved parameters.
  * @returns {LiveTextureSourceConfig | null}
  */
-export function resolveLiveTextureConfig(params) {
-    const enabled = params.get('liveTex');
-    if (enabled !== '1' && enabled !== 'true') {
+export function resolveLiveTextureConfig(source) {
+    const params = paramsFrom(source);
+    if (!params.liveTex) {
         return null;
     }
-    const requestedName = params.get('liveTexName') || 'webcam';
-    const size = parseInt(params.get('liveTexSize') || '', 10);
     return {
-        name: isLiveTextureName(requestedName) ? requestedName : 'webcam',
-        src: params.get('liveTexSrc') || 'camera',
-        maxSize: Number.isFinite(size) && size > 0 ? size : DEFAULT_LIVE_TEXTURE_MAX_SIZE,
+        name: params.liveTexName,
+        src: params.liveTexSrc,
+        maxSize: params.liveTexSize > 0 ? params.liveTexSize : DEFAULT_LIVE_TEXTURE_MAX_SIZE,
     };
 }
 

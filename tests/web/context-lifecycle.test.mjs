@@ -508,7 +508,7 @@ test('setups a page hands to own() are disposed by destroy(): the listener ledge
         const context = env.newContext({ sharedModule: module, audioSource: 'external' });
         await context.start();
 
-        const panel = context.own(setupAudioTestPanel(module, { documentRef: env.document, search: '?audioTest=1' }));
+        const panel = context.own(setupAudioTestPanel(module, { documentRef: env.document, params: '?audioTest=1' }));
         assert.ok(panel.element, 'the audio test panel was built');
         const tweaker = context.own(setupPresetTweaker({ onApply: () => {}, documentRef: env.document }));
         assert.ok(tweaker);

@@ -15,6 +15,8 @@
 // worker and there is no message that writes a bare file (writePreset also loads
 // it as a preset), which is what the old DOM-gated scan did as well: nothing.
 
+import { resolveLocationParams } from './projectm-params.js';
+
 /** File extensions the engine's texture loader can decode. */
 export const TEXTURE_EXTENSIONS = Object.freeze(['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp', 'tga', 'dds']);
 
@@ -129,8 +131,7 @@ export function isCaptureMode(windowRef) {
         return true;
     }
     try {
-        const capture = new URLSearchParams(windowRef?.location?.search || '').get('capture');
-        return capture === '1' || capture === 'true';
+        return resolveLocationParams(windowRef).capture;
     } catch {
         return false;
     }

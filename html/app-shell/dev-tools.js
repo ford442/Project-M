@@ -39,7 +39,7 @@ import { readStorage } from './config.js';
  * @property {Disposables} owned
  * @property {Window & typeof globalThis} windowRef
  * @property {Document} documentRef
- * @property {URLSearchParams} params
+ * @property {import('../projectm-params.js').ResolvedParams} params
  * @property {Storage | null} storage
  * @property {string} log
  * @property {AudioPlayer} audioPlayer
@@ -62,7 +62,7 @@ export function setupShellDevPanels({
     getContext,
     getModule,
 }) {
-    if (params.get('localPresets') === '1') {
+    if (params.localPresets) {
         ui.enableLocalPresetDrop({
             lastLabel: () => {
                 const last = readStorage(storage, LOCAL_PRESET_LAST_NAME_KEY);
@@ -132,7 +132,7 @@ export function setupShellDevPanels({
     owned.add(claimGlobal(windowRef, 'startLocalProjectMTestSender', sender.start));
     owned.add(claimGlobal(windowRef, 'stopLocalProjectMTestSender', sender.stop));
     const host = windowRef.location?.hostname;
-    if (host === 'localhost' || host === '127.0.0.1' || params.has('debugSender')) {
+    if (host === 'localhost' || host === '127.0.0.1' || params.debugSender) {
         owned.setTimeout(() => ui.addTestSenderPanel(sender), extrasDelayMs + 800);
     }
 }
@@ -144,30 +144,34 @@ export function setupShellDevPanels({
  * brings them back); the perf HUD and FBO banner run on the transport.
  *
  * @param {ProjectMContext} context
- * @param {{ log: string, documentRef: Document, getModule: () => ProjectMModule | undefined }} deps
+ * @param {{ log: string, documentRef: Document, getModule: () => ProjectMModule | undefined, params: import('../projectm-params.js').ResolvedParams }} deps
+ *   `params` is the object the context's options were built from: the governor and
+ *   mesh-quality setups apply the same values, they do not re-parse the URL.
  */
-export function ownDevTools(context, { log, documentRef, getModule }) {
+export function ownDevTools(context, { log, documentRef, getModule, params }) {
     const module = /** @type {ProjectMModule | null} */ (context.module);
     if (module) {
         // The baked EM_JS worklet handler and media-element export get their
         // host implementations: one PCM ring writer (projectm-pcm-ring.js).
         context.own(installHostPcmRingWriter(module));
-        const meshQuality = context.own(setupMeshQuality(module));
+        const meshQuality = context.own(setupMeshQuality(module, { params }));
         context.own(exposeMeshQualityGlobals(meshQuality));
         // ProjectMContext follows the governor's render scale itself; a
         // second resize from here ran every tier change twice.
-        const governor = context.own(setupFpsGovernor(module));
+        const governor = context.own(setupFpsGovernor(module, { params }));
         context.own(exposeGovernorGlobals(governor));
         const fbo = context.own(setupFboFormatIndicator(module));
         context.own(exposeFboFormatGlobals(() => fbo.format()));
-        context.own(setupPerfTools(module));
-        context.own(exposePresetDevGlobals(context.own(setupPresetDevTools(module, { startTransitionWhenReady }))));
-        context.own(exposeExperimentalGlobals(context.own(setupExperimentalBridge(module))));
-        context.own(setupAudioTestPanel(() => getModule(), { documentRef }));
+        context.own(setupPerfTools(module, { params }));
+        context.own(
+            exposePresetDevGlobals(context.own(setupPresetDevTools(module, { startTransitionWhenReady, params })))
+        );
+        context.own(exposeExperimentalGlobals(context.own(setupExperimentalBridge(module, { params }))));
+        context.own(setupAudioTestPanel(() => getModule(), { documentRef, params }));
         return;
     }
     const transport = context.transport;
-    if (transport) context.own(setupTransportPerfTools(transport));
+    if (transport) context.own(setupTransportPerfTools(transport, { params }));
     const workerHandle = transport?.workerHandle;
     if (workerHandle) {
         const fbo = context.own(setupWorkerFboFormatIndicator(workerHandle));

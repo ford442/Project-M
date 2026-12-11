@@ -35,18 +35,18 @@ export function crossfadeActive(module) {
  * Presets to cycle through: an explicit `?crossfadePresets=a.milk,b.milk`
  * list, else the `?preset=` file, else the first two featured-pack presets.
  *
- * @param {URLSearchParams} params
+ * @param {import('./projectm-params.js').ResolvedParams} params
  * @returns {Promise<(string | PresetEntry)[]>}
  */
 export async function resolveCrossfadePresets(params) {
-    const explicit = (params.get('crossfadePresets') || '')
+    const explicit = (params.crossfadePresets || '')
         .split(',')
         .map((p) => p.trim())
         .filter(Boolean);
     if (explicit.length) {
         return explicit;
     }
-    const presetPath = params.get('preset');
+    const presetPath = params.preset;
     if (presetPath) {
         return [presetPath];
     }
@@ -66,7 +66,7 @@ export async function resolveCrossfadePresets(params) {
  *
  * @param {ProjectMModule} module
  * @param {object} options
- * @param {URLSearchParams} options.params The page's query.
+ * @param {import('./projectm-params.js').ResolvedParams} options.params The page's parameters.
  * @param {number} options.durationSec Each transition's length.
  * @param {() => boolean} options.stopped
  */

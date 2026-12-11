@@ -33,7 +33,10 @@
 #      constructor affects every script on the page);
 #   4. call claimGlobal() with a literal `pm*` name (that is rule 1 by another
 #      route);
-#   5. assign *any* name on one of them (window, globalThis, windowRef, self),
+#   5. alias a page global object (`var win = window;`, `const g = (globalThis);`):
+#      writes through the alias are invisible to every rule here and to ESLint's
+#      WINDOW_WRITE. Pass the object in (`windowRef`) instead;
+#   6. assign *any* name on one of them (window, globalThis, windowRef, self),
 #      unless OWNED_GLOBALS below names that file as the name's one writer.
 #      Anything else goes through claimGlobal(), whose literal names this
 #      check does not see (and whose claims are released on teardown).
@@ -108,10 +111,11 @@ declare -A RULES=(
     ["defines a pm* property on a page global"]="defineProperty\\([[:space:]]*${GLOBAL_OBJ}[[:space:]]*,[[:space:]]*['\"]pm[A-Za-z0-9_]*['\"]"
     ["assigns a legacy popup-player global"]="${GLOBAL_OBJ}\\??\\.${LEGACY_NAMES}[[:space:]]*=([^=>]|$)"
     ["monkey-patches BroadcastChannel"]="${GLOBAL_OBJ}\\??\\.BroadcastChannel[[:space:]]*=([^=>]|$)"
+    ["aliases a page global object (pass windowRef instead)"]="(var|let|const)[[:space:]]+[A-Za-z_][A-Za-z0-9_]*[[:space:]]*=[[:space:]]*\\(?[[:space:]]*(window|globalThis|self)[[:space:]]*\\)?[[:space:]]*;"
     ["claims a pm* global by literal name"]="claimGlobal\\([^,()]+,[[:space:]]*['\"]pm[A-Za-z0-9_]*['\"]"
 )
 
-# Rule 5's ownership table: "<global name> <the one file that may assign it>".
+# Rule 6's ownership table: "<global name> <the one file that may assign it>".
 # Add a line only for a slot the engine glue shares by name or a page-once
 # guard; say which in the comment.
 OWNED_GLOBALS=(
@@ -192,7 +196,7 @@ for file in "${FILES[@]}"; do
     done
 done
 
-# Rule 5 runs over every file, the shim and the bus included: owning a slot is
+# Rule 6 runs over every file, the shim and the bus included: owning a slot is
 # per name, not per file.
 for file in "${FILES[@]}"; do
     [[ "$file" == "html/projectm-render-worker.js" || "$file" == html/worker/* ]] && continue

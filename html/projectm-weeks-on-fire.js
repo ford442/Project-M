@@ -11,6 +11,7 @@
 // projectm-song-loader.js (`#songDir`).
 
 import { claimGlobal } from './projectm-globals.js';
+import { paramsFrom } from './projectm-params.js';
 
 export const WEEKS_ON_FIRE_MODE = 'weeks_on_fire';
 
@@ -136,22 +137,16 @@ export function wireFlacDecoderBridge(documentRef = document) {
     wireWeeksOnFireFlacBridge(documentRef);
 }
 
-/** @param {URLSearchParams|string|undefined} search */
+/** @param {import('./projectm-params.js').ParamsSource} [search] The page's resolved parameters, a query string, or nothing for the page's own. */
 export function isWeeksOnFireMode(search) {
     if (typeof globalThis !== 'undefined' && globalThis.__projectMWeeksOnFire === true) {
         return true;
     }
-    let params = search;
-    if (!params) {
-        try {
-            params = new URLSearchParams(globalThis.location?.search || '');
-        } catch {
-            return false;
-        }
-    } else if (typeof params === 'string') {
-        params = new URLSearchParams(params);
+    try {
+        return paramsFrom(search, null).mode === WEEKS_ON_FIRE_MODE;
+    } catch {
+        return false;
     }
-    return params.get('mode') === WEEKS_ON_FIRE_MODE;
 }
 
 /**

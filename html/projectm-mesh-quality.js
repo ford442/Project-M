@@ -14,27 +14,19 @@
 // the `?meshQuality=high|low|auto` query parameter.
 
 import { setMesh as wasmSetMesh } from './generated/projectm-wasm-api.js';
+import { paramsFrom, resolveMeshQuality } from './projectm-params.js';
 
 const MESH_SIZES = {
     low: [64, 48],
     high: [80, 60],
 };
 
-// Below this number of logical CPU cores, 'auto' resolves to 'low' (64x48).
-// Devices with fewer cores start on the regular tier and only step up to
-// 80x60 when the adaptive governor sees sustained headroom.
-const AUTO_LOW_THRESHOLD_CORES = 8;
-
 /**
  * @param {string} quality
  * @returns {'low' | 'high'}
  */
 function resolveQuality(quality) {
-    if (quality === 'low' || quality === 'high') {
-        return quality;
-    }
-    const cores = navigator.hardwareConcurrency || 1;
-    return cores < AUTO_LOW_THRESHOLD_CORES ? 'low' : 'high';
+    return resolveMeshQuality(quality, globalThis.navigator?.hardwareConcurrency);
 }
 
 /**
@@ -50,22 +42,7 @@ export function setMeshQuality(Module, quality) {
     return resolved;
 }
 
-/**
- * `localStorage` throws on *access* in a sandboxed iframe (opaque origin) and in
- * some private modes, so both directions are guarded; a page that cannot persist
- * the choice still gets it for the current load.
- *
- * @param {string} key
- * @returns {string | null}
- */
-function readStoredQuality(key) {
-    try {
-        return globalThis.localStorage.getItem(key);
-    } catch {
-        return null;
-    }
-}
-
+/** The write is guarded (a sandboxed iframe throws on access); reading is projectm-params.ts's job. */
 /**
  * @param {string} key
  * @param {string} value
@@ -86,16 +63,15 @@ function writeStoredQuality(key, value) {
  * `exposeMeshQualityGlobals()` in projectm-legacy-globals.js.
  *
  * @param {*} Module The Emscripten module instance (must already be initialized).
- * @param {{ params?: URLSearchParams }} [options]
+ * @param {{ params?: import('./projectm-params.js').ParamsSource }} [options]
+ *   The page's resolved parameters (projectm-params.ts); left out, the page's own.
  * @returns {{ quality: string, setQuality: (quality: string) => string, dispose: () => void }}
  *   The quality that was actually applied, and a setter that persists and
  *   applies a new one. `dispose()` has nothing to undo (the setting is the
  *   engine's), and is there so every setup*() can be torn down the same way.
  */
 export function setupMeshQuality(Module, options = {}) {
-    const params = options.params || new URLSearchParams(location.search);
-    const requested = params.get('meshQuality') || readStoredQuality('meshQuality') || 'auto';
-    const resolved = setMeshQuality(Module, requested);
+    const resolved = setMeshQuality(Module, paramsFrom(options.params).meshQuality);
 
     return {
         quality: resolved,

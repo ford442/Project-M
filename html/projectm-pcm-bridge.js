@@ -37,6 +37,8 @@
 //   target.postMessage({ type: 'pcm', buffer: Float32Array, channels: 2,
 //                        sampleRate, producer, seq }, '*', [buffer.buffer])
 
+import { resolveLocationParams } from './projectm-params.js';
+
 export const AUDIO_CHANNEL_NAME = 'projectm-audio';
 
 /**
@@ -71,14 +73,7 @@ export function resolveFeedTarget(win) {
  * @returns {boolean}
  */
 export function isProjectMFeederMode(win) {
-    /** @type {URLSearchParams | null} */
-    let params;
-    try {
-        params = new URLSearchParams(win.location?.search);
-    } catch {
-        params = null;
-    }
-    if (params && params.get('projectm') === '1') return true;
+    if (resolveLocationParams(win).projectm) return true;
     if (win.name === 'flac-player') return true;
     if (win.name === 'mod-player') return true;
     return !!resolveFeedTarget(win);

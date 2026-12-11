@@ -6,6 +6,7 @@
 
 import { createSprite, loadPresetFile, reloadTexture } from './generated/projectm-wasm-api.js';
 import { createDisposables } from './projectm-disposables.js';
+import { paramsFrom } from './projectm-params.js';
 import { injectPanel, setStatus } from './projectm-experimental-panel.js';
 
 /**
@@ -357,18 +358,18 @@ export function spawnDepthSprite(module, opts = {}) {
  *
  * @param {ProjectMModuleLike} module
  * @param {object} [options]
- * @param {URLSearchParams} [options.params]
+ * @param {import('./projectm-params.js').ParamsSource} [options.params] The page's resolved parameters; left out, the page's own.
  * @param {HTMLCanvasElement} [options.canvas]
  * @returns {{ enabled: boolean, dispose: () => void } & Record<string, unknown>}
  */
 export function setupExperimentalBridge(module, options = {}) {
-    const params = options.params || new URLSearchParams(location.search);
-    if (params.get('experimental') !== '1') {
+    const params = paramsFrom(options.params);
+    if (!params.experimental) {
         return { enabled: false, dispose() {} };
     }
     const owned = createDisposables({ label: 'pm:experimental' });
 
-    const depthModuleUrl = params.get('depthModule') || DEFAULT_DEPTH_MODULE_URL;
+    const depthModuleUrl = params.depthModule || DEFAULT_DEPTH_MODULE_URL;
     const state = {
         enabled: true,
         lastMetadata: {},

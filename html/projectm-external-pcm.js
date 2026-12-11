@@ -10,6 +10,7 @@ export {
     acceptExternalPcmChunk,
     getExternalPcmStats,
 } from './projectm-external-pcm-ingress.js';
+import { resolveLocationParams } from './projectm-params.js';
 
 /**
  * @typedef {import('@projectm/types/host').ProjectMModuleLike} ProjectMModuleLike
@@ -129,7 +130,7 @@ let pcmDebugEnabled = readPcmDebugFlag();
 
 function readPcmDebugFlag() {
     try {
-        return new URLSearchParams(globalThis.location?.search ?? '').get('pcmDebug') === '1';
+        return resolveLocationParams().pcmDebug;
     } catch (_) {
         return false;
     }

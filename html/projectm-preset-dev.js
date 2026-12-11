@@ -5,6 +5,7 @@ import { getLocalPresetVfsPath, updatePresetDisplay } from './projectm-presets.j
 import { loadPresetFile } from './generated/projectm-wasm-api.js';
 import { setupPresetTweaker } from './projectm-preset-tweaker.js';
 import { createDisposables } from './projectm-disposables.js';
+import { paramsFrom } from './projectm-params.js';
 
 /**
  * @typedef {import('@projectm/types/host').ProjectMModuleLike} ProjectMModuleLike
@@ -148,12 +149,12 @@ async function loadPresetBytes(module, vfsPath, bytes, { startTransitionWhenRead
  * @param {ProjectMModuleLike} Module
  * @param {object} [options]
  * @param {(opts?: { module?: ProjectMModuleLike | null, durationSec?: number }) => Promise<boolean>} [options.startTransitionWhenReady]
- * @param {URLSearchParams} [options.params]
+ * @param {import('./projectm-params.js').ParamsSource} [options.params] The page's resolved parameters; left out, the page's own.
  * @returns {{ enabled: boolean, dispose: () => void } & Record<string, unknown>}
  */
 export function setupPresetDevTools(Module, options = {}) {
-    const params = options.params || new URLSearchParams(location.search);
-    const enabled = params.get('devPreset') === '1' || params.get('localPresets') === '1';
+    const params = paramsFrom(options.params);
+    const enabled = params.devPreset || params.localPresets;
     if (!enabled) {
         return { enabled: false, dispose() {} };
     }
@@ -185,8 +186,8 @@ export function setupPresetDevTools(Module, options = {}) {
     const urlInput = /** @type {HTMLInputElement} */ (requireEl(panel, '#pm-dev-url'));
     const pollBtn = /** @type {HTMLButtonElement} */ (requireEl(panel, '#pm-dev-poll-toggle'));
 
-    const devUrl = params.get('devPresetUrl') || '';
-    const pollMs = Math.max(500, parseInt(params.get('devPollMs') ?? '', 10) || 2000);
+    const devUrl = params.devPresetUrl || '';
+    const pollMs = params.devPollMs;
     if (devUrl) urlInput.value = devUrl;
 
     /** @type {ReturnType<typeof setInterval> | null} */
@@ -293,7 +294,7 @@ export function setupPresetDevTools(Module, options = {}) {
         },
     }));
 
-    if (params.get('devPoll') === '1' && devUrl) {
+    if (params.devPoll && devUrl) {
         owned.setTimeout(() => pollBtn.click(), 500);
     }
 

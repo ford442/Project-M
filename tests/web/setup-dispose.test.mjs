@@ -239,7 +239,7 @@ const SETUPS = {
         module: 'projectm-synthetic-audio.js',
         call: async (env) => {
             const { setupAudioTestPanel } = await import('../../html/projectm-synthetic-audio.js');
-            return setupAudioTestPanel(fakeModule(), { documentRef: env.document, search: '?audioTest=1' });
+            return setupAudioTestPanel(fakeModule(), { documentRef: env.document, params: '?audioTest=1' });
         },
     },
     setupRenderWorker: {

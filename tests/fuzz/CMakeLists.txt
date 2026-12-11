@@ -45,6 +45,13 @@ foreach(_target IN LISTS PROJECTM_FUZZ_TARGETS)
             "${PROJECTM_SOURCE_DIR}/vendor/hlslparser/src"
             )
 
+    # The per-context rand() stream (projectm_eval_context_seed_rand) exists only in the vendored
+    # projectm-eval fork; an installed one (the vcpkg package on Windows) does not have it.
+    get_property(PROJECTM_EVAL_INTERNAL_TREE GLOBAL PROPERTY PROJECTM_EVAL_INTERNAL_TREE)
+    if(PROJECTM_EVAL_INTERNAL_TREE)
+        target_compile_definitions(${_target} PRIVATE PROJECTM_EVAL_INTERNAL_TREE_AVAILABLE)
+    endif()
+
     target_link_libraries(${_target}
             PRIVATE
             projectM_main

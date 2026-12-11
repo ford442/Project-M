@@ -53,6 +53,9 @@ fi
 
 rm -rf "${OUT_DIR}"
 mkdir -p "${OUT_DIR}"
+# Absolute: the validation loop below runs after a cd into it, and a relative OUT_DIR / ERRORS_DIR
+# then pointed at nothing, so every naga call failed and every error file was lost.
+OUT_DIR="$(cd "${OUT_DIR}" && pwd)"
 
 echo "== Transpiling the corpora to WGSL (PresetCompatWgsl)"
 PROJECTM_WGSL_OUT_DIR="${OUT_DIR}" "${UNITTEST}" --gtest_filter='PresetCompatWgsl.*' --gtest_brief=1
@@ -71,7 +74,7 @@ if ! command -v "${NAGA}" > /dev/null 2>&1; then
     exit 0
 fi
 
-installed_version="$("${NAGA}" --version 2>/dev/null | awk '{print $NF}')"
+installed_version="$("${NAGA}" --version 2>/dev/null | awk '{print $NF}' || true)" # a naga that cannot start is reported by the validation below, not by set -e
 echo "== Validating with naga ${installed_version}"
 if [ "${installed_version}" != "${NAGA_VERSION}" ]; then
     echo "warning: naga ${installed_version} is not the pinned ${NAGA_VERSION}" >&2
@@ -99,6 +102,7 @@ preset_id() {
 
 modules=$(wc -l < "${VALIDATION}")
 failed_modules=$(grep -c '^fail' "${VALIDATION}" || true)
+ok_modules=$(grep -c '^ok' "${VALIDATION}" || true)
 cut -f2 "${VALIDATION}" | preset_id | sort -u > "${OUT_DIR}/presets.txt"
 grep '^fail' "${VALIDATION}" | cut -f2 | preset_id | sort -u > "${OUT_DIR}/invalid-presets.txt" || true
 # "validate <id>  # reason"; ids are preset file names and may contain spaces.
@@ -106,6 +110,23 @@ grep -E '^[[:space:]]*validate[[:space:]]' "${LEDGER}" 2>/dev/null | sed -E 's/#
 
 echo "naga: ${modules} modules, ${failed_modules} rejected"
 status=0
+
+# A broken harness must not read as data. Every module rejected (or none validated at all) means the
+# validation did not run as intended (a wrong path, a missing binary, a naga that cannot start), not
+# that the generator emits no valid WGSL: fail instead of reporting "0% valid" against the ledger.
+if [ "${modules}" -eq 0 ] || [ "${ok_modules}" -eq 0 ]; then
+    echo "error: naga accepted none of ${modules} modules; the validation harness is broken, not the corpus." >&2
+    if [ "${failed_modules}" -gt 0 ]; then
+        first_error="$(find "${ERRORS_DIR}" -name '*.txt' -size +0 -print -quit)"
+        if [ -n "${first_error}" ]; then
+            echo "  first error (${first_error##*/}):" >&2
+            sed -e 's/\x1b\[[0-9;]*m//g' "${first_error}" | head -n 8 | sed 's/^/      /' >&2
+        else
+            echo "  naga wrote no error text for any module (is ${NAGA} runnable on ${OUT_DIR}?)" >&2
+        fi
+    fi
+    exit 1
+fi
 for corpus in tests custom weeks; do
     total=$(grep -c "^${corpus}/" "${OUT_DIR}/presets.txt" || true)
     invalid=$(grep -c "^${corpus}/" "${OUT_DIR}/invalid-presets.txt" || true)

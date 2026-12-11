@@ -101,6 +101,61 @@ public:
     };
 
     /**
+     * @brief A short list of resources, copied by value so it never dangles.
+     *
+     * A PassDesc used to hold std::initializer_list members: MSVC rejects those as default
+     * member initializers (C2797), and `PassDesc d; d.reads = {a};` left `reads` pointing at a
+     * dead temporary. This stores the entries inline instead. Call sites still write
+     * `.reads = {a, b}`; entries beyond MaxPassResources set Overflowed() and AddPass() refuses
+     * the pass (RenderGraph::Overflowed()).
+     */
+    class ResourceList
+    {
+    public:
+        constexpr ResourceList() = default;
+
+        constexpr ResourceList(std::initializer_list<Resource> list) // NOLINT(google-explicit-constructor): lets `.reads = {a, b}` work.
+        {
+            for (const auto resource : list)
+            {
+                if (m_size < MaxPassResources)
+                {
+                    m_items[m_size++] = resource;
+                }
+                else
+                {
+                    m_overflowed = true;
+                }
+            }
+        }
+
+        [[nodiscard]] constexpr auto size() const -> size_t
+        {
+            return m_size;
+        }
+
+        [[nodiscard]] constexpr auto Overflowed() const -> bool
+        {
+            return m_overflowed;
+        }
+
+        [[nodiscard]] constexpr auto begin() const -> const Resource*
+        {
+            return m_items.data();
+        }
+
+        [[nodiscard]] constexpr auto end() const -> const Resource*
+        {
+            return m_items.data() + m_size;
+        }
+
+    private:
+        std::array<Resource, MaxPassResources> m_items{};
+        size_t m_size{0};
+        bool m_overflowed{false};
+    };
+
+    /**
      * @brief A pass's declaration.
      */
     struct PassDesc {
@@ -110,8 +165,8 @@ public:
         std::optional<Device::Rect> viewport{};                  //!< Render passes; unset: the target's size for transients.
         Device::LoadOp load{Device::LoadOp::Load};
         std::array<float, 4> clearColor{};
-        std::initializer_list<Resource> reads{};  //!< Sampled or copied from; Resource{} entries are skipped. Only read during AddPass().
-        std::initializer_list<Resource> writes{}; //!< Encoder passes: written (render passes write their target).
+        ResourceList reads{};  //!< Sampled or copied from; Resource{} entries are skipped.
+        ResourceList writes{}; //!< Encoder passes: written (render passes write their target).
     };
 
     /**

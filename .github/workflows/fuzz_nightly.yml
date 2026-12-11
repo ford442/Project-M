@@ -98,3 +98,75 @@ jobs:
             fuzz-work/logs/
           if-no-files-found: ignore
           retention-days: 90
+
+  # An artifact nobody downloads is not triage. A failed night opens one tracking issue (or adds a
+  # comment to the open one) naming the targets that found something, with the run and artifact
+  # links; a green night closes it again. Needs only `issues: write`, on this job alone.
+  report:
+    name: "Track findings"
+    needs: fuzz
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      FUZZ_RESULT: ${{ needs.fuzz.result }}
+      DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+      TITLE: "Fuzz nightly: findings need triage"
+    steps:
+      - name: Open, refresh or close the tracking issue
+        run: |
+          set -euo pipefail
+          existing="$(gh issue list --state open --search "\"${TITLE}\" in:title" --json number,title \
+            --jq "[.[] | select(.title == \"${TITLE}\")][0].number // empty")"
+
+          # Only the default branch owns the shared issue: a manual run on a feature branch must not
+          # open, comment on or close it.
+          if [ "${GITHUB_REF}" != "refs/heads/${DEFAULT_BRANCH}" ]; then
+            echo "Run on ${GITHUB_REF}, not ${DEFAULT_BRANCH}: leaving the tracking issue alone."
+            exit 0
+          fi
+
+          if [ "${FUZZ_RESULT}" = "failure" ]; then
+            jobs_json="$(gh api "repos/${GH_REPO}/actions/runs/${GITHUB_RUN_ID}/jobs?per_page=100")"
+            failed="$(jq -r '[.jobs[] | select(.conclusion == "failure" and (.name | startswith("Fuzz "))) | .name] | join(", ")' <<<"${jobs_json}")"
+            if [ -z "${failed}" ]; then
+              # No target job failed: the failure is in Configure/Build or the runner, so there is no input to replay.
+              broken="$(jq -r '[.jobs[] | select(.conclusion == "failure") | .name] | join(", ")' <<<"${jobs_json}")"
+              body="$(printf '%s\n' \
+                "The nightly fuzz workflow failed before any target reported a finding (${broken:-unknown job}); there is no crash input to triage." \
+                "" \
+                "- Run: ${RUN_URL}" \
+                "" \
+                "Fix the build or runner failure; the next run shows whether the targets themselves are clean.")"
+              if [ -n "${existing}" ]; then
+                gh issue comment "${existing}" --body "Still failing without a finding (${broken:-unknown job}). Run: ${RUN_URL}"
+              else
+                gh issue create --title "${TITLE}" --body "${body}"
+              fi
+              exit 0
+            fi
+            body="$(printf '%s\n' \
+              "The nightly fuzz run found something in: **${failed}**." \
+              "" \
+              "- Run: ${RUN_URL}" \
+              "- Inputs: the \`fuzz-findings-<target>\` artifacts of that run (crash/timeout/slow-unit files and logs, kept 90 days)." \
+              "" \
+              "Triage each input: reproduce it with \`scripts/fuzz_run.sh\` or by replaying the file through the target," \
+              "fix the bug and add the input to \`tests/fuzz/regressions/<target>/\` in the same change, or, if it is" \
+              "not a bug (an accepted bounded cost), say why here and in docs/FUZZING.md. See docs/FUZZING.md.")"
+            if [ -n "${existing}" ]; then
+              gh issue comment "${existing}" --body "Still failing: ${failed}. Run: ${RUN_URL}"
+            else
+              gh issue create --title "${TITLE}" --body "${body}"
+            fi
+          elif [ "${FUZZ_RESULT}" = "success" ] && [ -n "${existing}" ]; then
+            gh issue close "${existing}" --comment "Green again: ${RUN_URL}. Closing; the next finding opens a new issue."
+          fi
+

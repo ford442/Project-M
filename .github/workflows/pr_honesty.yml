@@ -1,0 +1,64 @@
+name: PR honesty
+
+# A PR that says it is not done must not close issues, and a PR with nothing in it must not close
+# anything. #387 was merged as one empty "Initial plan" commit whose body said "Implementation: Not
+# started" and "Fixes #386", and #386 was closed with nothing built. The same happened to #370 and
+# #373. This check fails when:
+#
+#   - the PR body contains "Not started" or "[WIP]" (case-insensitive; a quoted or backticked
+#     mention and bot-generated summary blocks do not count), or
+#   - the diff is empty (no changed files) while the body has a closing keyword
+#     (Closes/Fixes/Resolves #N).
+#
+# It reads only the PR event payload, so it needs no token scopes and no `paths:` filter (a
+# path-filtered workflow cannot be a required check). The body is passed through the environment,
+# never interpolated into the script.
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened, ready_for_review]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  pr-honesty:
+    name: pr_honesty
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check the PR body against the diff
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+          CHANGED_FILES: ${{ github.event.pull_request.changed_files }}
+        run: |
+          set -euo pipefail
+          # The text the author wrote: without a bot's auto-generated block (CodeRabbit's summary
+          # describes this very check and quotes the phrases) and without quoted or backticked
+          # mentions of them ("Not started" in quotes is a mention, not a status).
+          printf '%s' "${PR_BODY}" | python3 -c '
+          import re, sys
+          body = sys.stdin.read()
+          body = re.sub(r"<!-- This is an auto-generated comment: [^>]*?by coderabbit\.ai -->.*?<!-- end of auto-generated comment: [^>]*?-->", "", body, flags=re.S)
+          body = re.sub(r"<!--.*?-->", "", body, flags=re.S)
+          body = re.sub(r"`[^`\n]*`|\u201c[^\u201d\n]*\u201d|\"[^\"\n]*\"", "", body)
+          sys.stdout.write(body)
+          ' > author_body.txt
+          status=0
+
+          if grep -qiE 'not started|\[wip\]' author_body.txt; then
+            echo "::error title=PR says it is unfinished::The PR body contains Not started or [WIP] outside quotes. Finish the work, or open the PR as a draft and keep it out of main until the text is gone."
+            status=1
+          fi
+
+          if [ "${CHANGED_FILES:-0}" = "0" ] && grep -qiE '\b(close[sd]?|fix(e[sd])?|resolve[sd]?):?[[:space:]]+([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)?#[0-9]+' author_body.txt; then
+            echo "::error title=Empty PR closes an issue::The diff has no changed files but the body has a closing keyword (Closes/Fixes/Resolves #N). Merging it would close an issue with nothing built. Use \"Part of #N\" or add the change."
+            status=1
+          fi
+
+          [ "${status}" -eq 0 ] && echo "PR body and diff are consistent."
+          exit "${status}"

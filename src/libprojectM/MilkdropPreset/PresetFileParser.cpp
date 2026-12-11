@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <fstream>
 #include <sstream>
+#include <string_view>
 #include <vector>
 
 namespace libprojectM {
@@ -189,15 +190,15 @@ void ScanEquationLine(const std::string& line, bool& inBlockComment, size_t& fir
 /// A line ending in one of these continues on the next line (an unfinished expression).
 auto EndsExpressionOpen(char chr) -> bool
 {
-    static const std::string open = ";(,+-*/%=&|^<>!?:{[";
-    return open.find(chr) != std::string::npos;
+    constexpr std::string_view open = ";(,+-*/%=&|^<>!?:{["; // a local constant, not a static: no writable global
+    return open.find(chr) != std::string_view::npos;
 }
 
 /// A line starting with one of these continues the previous one. '-' and '!' are left out: they start statements too.
 auto StartsContinuation(char chr) -> bool
 {
-    static const std::string cont = ")]},+*/%=&|^<>?:;";
-    return cont.find(chr) != std::string::npos;
+    constexpr std::string_view cont = ")]},+*/%=&|^<>?:;";
+    return cont.find(chr) != std::string_view::npos;
 }
 
 } // namespace

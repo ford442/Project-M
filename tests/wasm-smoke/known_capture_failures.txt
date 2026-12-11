@@ -10,25 +10,14 @@
 # Seeded 2026-11-13 from the 2026-11-12 nightly (run 43172653538), which had been green only
 # because the capture step ran with continue-on-error.
 
-# per_frame code without ';' between statements: passes PresetCompat, fails in the engine
-cinematic_pedal_steel_horizon.milk   # [PerFrameContext] Could not compile per-frame code: unexpected VAR(L2 C1)
-cinematic_pedal_steel_rain.milk      # same
-cinematic_pedal_steel_watershed.milk # same
-milk013.milk                         # same
-milk014.milk                         # same
-orbital_rave_aurora.milk             # same
-orbital_rave_neon.milk               # same
-orbital_rave_zephyr.milk             # same
-redwood_dreams_canopy.milk           # same
-redwood_dreams_firefly.milk          # same
-redwood_dreams_fog.milk              # same
-shader_swarm_candy.milk              # same
-shader_swarm_galaxy.milk             # same
-shader_swarm_reactive.milk           # same
-
-# custom shape per_frame code the evaluator cannot parse
-milk005.milk                         # [ShapePerFrameContext] custom shape 0 per-frame code: unexpected '('(L2 C9)
-
-# renders, but the canvas is below the dark threshold (mean RGB < 5)
-milk009.milk                         # mean RGB 0.63
-milk010.milk                         # mean RGB 0.74
+# Empty on 2026-12-11. Every entry the ledger held was repaired or captured cleanly in the 12-09 and
+# 12-10 nightlies:
+#   - the per_frame/shape code that did not compile (cinematic_pedal_steel_*, milk013/014,
+#     orbital_rave_*, redwood_dreams_*, shader_swarm_galaxy): fixed by joining equation lines like
+#     Milkdrop (#389);
+#   - milk005: its shape code called the HLSL intrinsic frac(), which the equation language does not
+#     have; now x-int(x);
+#   - milk009/010/011 had shader code in a multi-line backtick block the preset parser does not read
+#     (the comp shader was empty, "missing shader_body entry point"), so they rendered the fallback
+#     shader, nearly black; rewritten as numbered `comp_N=` lines;
+#   - shader_swarm_candy/reactive started black and had no wave to feed their feedback loops.

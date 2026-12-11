@@ -76,10 +76,28 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
         return 0;
     }
 
+#ifndef PROJECTM_EVAL_INTERNAL_TREE_AVAILABLE
+    // The per-execution work budget (projectm-eval/WorkBudget.h) is in the vendored fork only. An
+    // installed projectm-eval has none, so a loop around memset()/memcpy() runs for hours there:
+    // not an input this build can test.
+    {
+        std::string lower(code);
+        std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char c) {
+            return static_cast<char>(std::tolower(c));
+        });
+        if (loops > 0 && (lower.find("memset") != std::string::npos || lower.find("memcpy") != std::string::npos))
+        {
+            return 0;
+        }
+    }
+#endif
+
     PRJM_EVAL_F globalRegisters[100]{};
     projectm_eval_mem_buffer globalMemory = projectm_eval_memory_buffer_create();
     projectm_eval_context* context = projectm_eval_context_create(globalMemory, &globalRegisters);
-    projectm_eval_context_seed_rand(context, 1);
+#ifdef PROJECTM_EVAL_INTERNAL_TREE_AVAILABLE
+    projectm_eval_context_seed_rand(context, 1); // vendored fork only; an installed projectm-eval has one process-wide stream
+#endif
 
     for (const char* name : RegisteredVariables)
     {

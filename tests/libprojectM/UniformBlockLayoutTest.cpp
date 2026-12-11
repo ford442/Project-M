@@ -172,7 +172,11 @@ auto ReadBlock(GLuint program, const char* name, LinkedBlock& block) -> bool
         glGetActiveUniformsiv(program, 1, &memberIndex, GL_UNIFORM_OFFSET, &offset);
         std::array<char, 128> memberName{};
         GLsizei length{};
-        glGetActiveUniformName(program, memberIndex, static_cast<GLsizei>(memberName.size()), &length, memberName.data());
+        GLint size{};
+        GLenum type{};
+        // glGetActiveUniform, not glGetActiveUniformName: GLES 3 / WebGL 2 has no
+        // glGetActiveUniformName, and this returns a block member's name on both.
+        glGetActiveUniform(program, memberIndex, static_cast<GLsizei>(memberName.size()), &length, &size, &type, memberName.data());
         block.offsets[std::string(memberName.data(), static_cast<size_t>(length))] = offset;
     }
     return true;

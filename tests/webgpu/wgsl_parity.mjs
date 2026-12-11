@@ -494,7 +494,9 @@ async function main() {
     let page = null;
     const start = async () => {
         browser = await chromium.launch({
-            args: ['--enable-unsafe-webgpu', '--enable-features=Vulkan', '--use-angle=swiftshader', '--use-webgpu-adapter=swiftshader'],
+            // --use-vulkan=swiftshader is what gives Chromium 131 (Playwright 1.49) a WebGPU adapter in headless CI;
+            // --enable-unsafe-swiftshader is what newer Chromium (137+) wants before it will use SwiftShader.
+            args: ['--enable-unsafe-webgpu', '--enable-unsafe-swiftshader', '--enable-features=Vulkan', '--use-vulkan=swiftshader', '--use-angle=swiftshader', '--use-webgpu-adapter=swiftshader'],
         });
         page = await browser.newPage();
         // localhost is a secure context, which navigator.gpu needs.

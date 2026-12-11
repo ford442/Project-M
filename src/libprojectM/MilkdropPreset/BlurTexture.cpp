@@ -405,11 +405,25 @@ void BlurTexture::AddPasses(Renderer::RenderGraph& graph, const Renderer::Textur
     // first frame has probed the format, the path the probe defaults to is declared.
     const bool copyPath = m_renderPath == RenderPath::Copy || (m_renderPath == RenderPath::Undecided && CopyPathForcedByEnvironment());
     const auto passes = static_cast<unsigned int>(EffectiveLevel(m_blurLevel)) * 2;
-    static constexpr std::array<const char*, NumBlurTextures> directNames{
-        "blur1 horizontal", "blur1 vertical", "blur2 horizontal", "blur2 vertical", "blur3 horizontal", "blur3 vertical"};
-    static constexpr std::array<const char*, NumBlurTextures> copyNames{
-        "blur1 horizontal + copy", "blur1 vertical + copy", "blur2 horizontal + copy", "blur2 vertical + copy",
-        "blur3 horizontal + copy", "blur3 vertical + copy"};
+    // Pass names are string literals picked by a switch rather than a static table: a table of
+    // pointers is writable data (relocated at load) and scripts/check_engine_globals.sh lists it.
+    const auto levelName = [copyPath](unsigned int pass) -> const char* {
+        switch (pass)
+        {
+            case 0:
+                return copyPath ? "blur1 horizontal + copy" : "blur1 horizontal";
+            case 1:
+                return copyPath ? "blur1 vertical + copy" : "blur1 vertical";
+            case 2:
+                return copyPath ? "blur2 horizontal + copy" : "blur2 horizontal";
+            case 3:
+                return copyPath ? "blur2 vertical + copy" : "blur2 vertical";
+            case 4:
+                return copyPath ? "blur3 horizontal + copy" : "blur3 horizontal";
+            default:
+                return copyPath ? "blur3 vertical + copy" : "blur3 vertical";
+        }
+    };
 
     m_steps.at(1) = {this, Step::Begin, 0, copyPath};
     graph.AddPass(copyPath ? "blur begin (copy path)" : "blur begin", {.kind = RenderGraph::PassKind::Encoder}, m_steps.at(1));
@@ -418,7 +432,7 @@ void BlurTexture::AddPasses(Renderer::RenderGraph& graph, const Renderer::Textur
         m_steps.at(pass + 2) = {this, Step::Level, pass, copyPath};
         // Each level runs its own render pass (and, on the copy path, its copy): the direct path
         // re-attaches the one render target to each level's texture in between.
-        graph.AddPass(copyPath ? copyNames.at(pass) : directNames.at(pass),
+        graph.AddPass(levelName(pass),
                       {.kind = RenderGraph::PassKind::Encoder, .reads = {pass == 0 ? source : blurTextures}, .writes = {blurTextures}},
                       m_steps.at(pass + 2));
     }

@@ -12,6 +12,7 @@
 
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
 #include <limits>
 #include <locale>
@@ -30,14 +31,16 @@ auto Literal(float value) -> std::string
     return length < 0 ? std::string() : std::string(buffer);
 }
 
-/// Reads @a text the way a shader compiler does: in the C locale, as a float.
+/// Reads @a text the way a shader compiler does: in the C locale, as a float. std::strtof, not
+/// operator>>(float&): libc++'s stream extraction sets failbit for subnormals and out-of-range
+/// values (libstdc++'s does not), which made this test check iostream, not the printer. strtof
+/// returns the correctly rounded value (a subnormal, or +-inf) and only reports ERANGE, which is
+/// ignored: what is compared is the value, and the whole text must be consumed.
 auto ReadFloat(const std::string& text) -> float
 {
-    std::istringstream stream(text);
-    stream.imbue(std::locale::classic());
-    float value = 0.0f;
-    stream >> value;
-    EXPECT_FALSE(stream.fail()) << text;
+    char* end = nullptr;
+    const float value = std::strtof(text.c_str(), &end);
+    EXPECT_TRUE(end != nullptr && end != text.c_str() && *end == '\0') << text;
     return value;
 }
 

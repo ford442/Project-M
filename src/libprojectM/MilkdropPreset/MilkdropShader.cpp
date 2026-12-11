@@ -23,6 +23,7 @@
 #include <atomic>
 #include <locale>
 #include <set>
+#include <string_view>
 
 namespace libprojectM {
 namespace MilkdropPreset {
@@ -896,11 +897,11 @@ void MilkdropShader::TranspileHLSLShader(const PresetState& presetState, std::st
         {
             // The composite mesh is in clip space already (the warp pass flips with
             // vertex_transformation instead): an extra pass renders upside down.
-            static const std::string clipSpace = "gl_Position = position;";
+            constexpr std::string_view clipSpace = "gl_Position = position;";
             auto const pos = vertexShader.find(clipSpace);
             if (pos != std::string::npos)
             {
-                vertexShader.replace(pos, clipSpace.length(), "gl_Position = vec4(position.x, -position.y, position.zw);");
+                vertexShader.replace(pos, clipSpace.size(), "gl_Position = vec4(position.x, -position.y, position.zw);");
             }
         }
         if (deferLink)

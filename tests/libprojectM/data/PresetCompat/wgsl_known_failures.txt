@@ -12,5 +12,6 @@
 # preset that now passes. Fix the generator and delete the line in the same change; never add
 # a line to make a check green without saying why the preset cannot be handled.
 #
-# Empty: on 2026-11-26 every GLSL-passing preset of the three corpora transpiled, validated,
-# and (presets/tests, presets/custom) rendered within tolerance.
+# Empty. Transpile and naga validation were re-measured on 2026-12-11 (875 modules, 0 rejected);
+# on 2026-11-26 the same corpora, presets/tests and presets/custom, also rendered within the parity
+# tolerance on WebGPU.

@@ -4,12 +4,47 @@
 #include "projectM-4/core.h"
 #include "projectM-4/rhythm.h"
 
+#include <algorithm>
+#include <cstddef>
+#include <memory>
+#include <mutex>
+#include <stdexcept>
+#include <string>
+#include <type_traits>
+#include <unordered_set>
+#include <vector>
+
 namespace libprojectM {
 namespace Playlist {
+
+namespace {
+
+/**
+ * The PlaylistCWrapper instances alive in this process. projectm_playlist_* checks a handle
+ * against it before using it, so a stale or foreign handle is an error return, not a wild cast.
+ */
+struct LiveHandles {
+    std::mutex mutex;
+    std::unordered_set<const PlaylistCWrapper*> instances;
+};
+
+auto Handles() -> LiveHandles&
+{
+    static LiveHandles handles; // Process-wide on purpose: handles are process-wide pointers.
+    return handles;
+}
+
+} // namespace
 
 PlaylistCWrapper::PlaylistCWrapper(projectm_handle projectMInstance)
     : m_projectMInstance(projectMInstance)
 {
+    {
+        auto& handles = Handles();
+        std::lock_guard<std::mutex> lock(handles.mutex);
+        handles.instances.insert(this);
+    }
+
     if (m_projectMInstance != nullptr)
     {
         projectm_set_preset_switch_requested_event_callback(m_projectMInstance, &OnPresetSwitchRequested, this);
@@ -19,6 +54,22 @@ PlaylistCWrapper::PlaylistCWrapper(projectm_handle projectMInstance)
             projectm_set_preset_switch_policy(m_projectMInstance, m_switchPolicy, m_switchBars);
         }
     }
+}
+
+
+PlaylistCWrapper::~PlaylistCWrapper()
+{
+    auto& handles = Handles();
+    std::lock_guard<std::mutex> lock(handles.mutex);
+    handles.instances.erase(this);
+}
+
+
+auto PlaylistCWrapper::IsLive(const PlaylistCWrapper* instance) -> bool
+{
+    auto& handles = Handles();
+    std::lock_guard<std::mutex> lock(handles.mutex);
+    return handles.instances.count(instance) != 0;
 }
 
 
@@ -223,49 +274,150 @@ auto PlaylistCWrapper::GetLastNavigationDirection() const -> NavigationDirection
 } // namespace Playlist
 } // namespace libprojectM
 
-auto playlist_handle_to_instance(projectm_playlist_handle instance) -> libprojectM::Playlist::PlaylistCWrapper*
+namespace {
+
+using libprojectM::Playlist::PlaylistCWrapper;
+using libprojectM::Playlist::PlaylistEmptyException;
+
+/**
+ * @brief Runs one playlist C API export's body so that no exception crosses the C ABI.
+ *
+ * The same pattern as the core API's CApiGuard (ProjectMCWrapper.cpp): anything @a body throws,
+ * including the std::invalid_argument for a null or unknown handle from Instance(), makes the
+ * export return @a fallback. The playlist library has no logger, so nothing is logged.
+ */
+template<typename Body>
+auto CApiGuard(std::invoke_result_t<Body&> fallback, Body&& body) noexcept -> std::invoke_result_t<Body&>
 {
-    return reinterpret_cast<libprojectM::Playlist::PlaylistCWrapper*>(instance);
+    try
+    {
+        return body();
+    }
+    catch (...)
+    {
+    }
+    return fallback;
 }
+
+template<typename Body>
+void CApiGuard(Body&& body) noexcept
+{
+    CApiGuard(false, [&body] {
+        body();
+        return true;
+    });
+}
+
+auto Instance(projectm_playlist_handle instance) -> PlaylistCWrapper&
+{
+    auto* playlist = reinterpret_cast<PlaylistCWrapper*>(instance);
+    if (playlist == nullptr || !PlaylistCWrapper::IsLive(playlist))
+    {
+        throw std::invalid_argument("unknown projectm_playlist_handle");
+    }
+    return *playlist;
+}
+
+/**
+ * @brief Copies @a strings into a null-terminated array of new[]'d C strings.
+ *
+ * Nothing leaks if an allocation throws part way: the strings are owned until the array is
+ * handed out.
+ */
+template<typename Iterator, typename GetString>
+auto ToCStringArray(Iterator begin, Iterator end, GetString getString) -> char**
+{
+    std::vector<std::unique_ptr<char[]>> owned;
+    for (auto it = begin; it != end; ++it)
+    {
+        const std::string value = getString(*it);
+        auto copy = std::make_unique<char[]>(value.length() + 1);
+        value.copy(copy.get(), value.length());
+        owned.push_back(std::move(copy));
+    }
+
+    auto* array = new char* [owned.size() + 1] {};
+    for (size_t index = 0; index < owned.size(); index++)
+    {
+        array[index] = owned[index].release();
+    }
+    return array;
+}
+
+auto ToCString(const std::string& value) -> char*
+{
+    auto* buffer = new char[value.length() + 1]{};
+    value.copy(buffer, value.length());
+    return buffer;
+}
+
+/**
+ * @brief Plays the index @a select returns, the shared body of the navigation exports.
+ * @return The new position, or 0 if the playlist is empty.
+ */
+template<typename Select>
+auto Navigate(projectm_playlist_handle instance, PlaylistCWrapper::NavigationDirection direction,
+              bool hardCut, Select select) -> uint32_t
+{
+    auto& playlist = Instance(instance);
+    playlist.SetLastNavigationDirection(direction);
+    try
+    {
+        auto newIndex = select(playlist);
+        playlist.PlayPresetIndex(newIndex, hardCut);
+        return playlist.PresetIndex();
+    }
+    catch (PlaylistEmptyException&)
+    {
+        return 0;
+    }
+}
+
+} // namespace
 
 
 void projectm_playlist_free_string(char* string)
 {
-    delete[] string;
+    CApiGuard([&] {
+        delete[] string;
+    });
 }
 
 
 void projectm_playlist_free_string_array(char** array)
 {
-    int index{0};
-    while (array[index] != nullptr)
-    {
-        delete[] array[index];
-        index++;
-    }
-    delete[] array;
+    CApiGuard([&] {
+        if (array == nullptr)
+        {
+            return;
+        }
+        for (int index{0}; array[index] != nullptr; index++)
+        {
+            delete[] array[index];
+        }
+        delete[] array;
+    });
 }
 
 
 auto projectm_playlist_create(projectm_handle projectm_instance) -> projectm_playlist_handle
 {
-    try
-    {
-        auto* instance = new libprojectM::Playlist::PlaylistCWrapper(projectm_instance);
+    return CApiGuard(nullptr, [&]() -> projectm_playlist_handle {
+        auto* instance = new PlaylistCWrapper(projectm_instance);
         return reinterpret_cast<projectm_playlist*>(instance);
-    }
-    catch (...)
-    {
-    }
-
-    return nullptr;
+    });
 }
 
 
 void projectm_playlist_destroy(projectm_playlist_handle instance)
 {
-    auto* playlist = playlist_handle_to_instance(instance);
-    delete playlist;
+    CApiGuard([&] {
+        if (instance == nullptr)
+        {
+            return;
+        }
+        delete &Instance(instance);
+    });
 }
 
 
@@ -273,8 +425,9 @@ void projectm_playlist_set_preset_switched_event_callback(projectm_playlist_hand
                                                           projectm_playlist_preset_switched_event callback,
                                                           void* user_data)
 {
-    auto* playlist = playlist_handle_to_instance(instance);
-    playlist->SetPresetSwitchedCallback(callback, user_data);
+    CApiGuard([&] {
+        Instance(instance).SetPresetSwitchedCallback(callback, user_data);
+    });
 }
 
 
@@ -282,8 +435,9 @@ void projectm_playlist_set_preset_switch_failed_event_callback(projectm_playlist
                                                                projectm_playlist_preset_switch_failed_event callback,
                                                                void* user_data)
 {
-    auto* playlist = playlist_handle_to_instance(instance);
-    playlist->SetPresetSwitchFailedCallback(callback, user_data);
+    CApiGuard([&] {
+        Instance(instance).SetPresetSwitchFailedCallback(callback, user_data);
+    });
 }
 
 
@@ -291,383 +445,375 @@ void projectm_playlist_set_preset_load_event_callback(projectm_playlist_handle i
                                                       projectm_playlist_preset_load_event callback,
                                                       void* user_data)
 {
-    auto* playlist = playlist_handle_to_instance(instance);
-    playlist->SetPresetLoadCallback(callback, user_data);
+    CApiGuard([&] {
+        Instance(instance).SetPresetLoadCallback(callback, user_data);
+    });
 }
 
 
 void projectm_playlist_connect(projectm_playlist_handle instance, projectm_handle projectm_instance)
 {
-    auto* playlist = playlist_handle_to_instance(instance);
-    playlist->Connect(projectm_instance);
+    CApiGuard([&] {
+        Instance(instance).Connect(projectm_instance);
+    });
 }
 
 
 auto projectm_playlist_size(projectm_playlist_handle instance) -> uint32_t
 {
-    auto* playlist = playlist_handle_to_instance(instance);
-    return playlist->Size();
+    return CApiGuard(0U, [&]() -> uint32_t {
+        return Instance(instance).Size();
+    });
 }
 
 
 void projectm_playlist_clear(projectm_playlist_handle instance)
 {
-    auto* playlist = playlist_handle_to_instance(instance);
-    playlist->Clear();
+    CApiGuard([&] {
+        Instance(instance).Clear();
+    });
 }
 
 
 auto projectm_playlist_items(projectm_playlist_handle instance, uint32_t start, uint32_t count) -> char**
 {
-    auto* playlist = playlist_handle_to_instance(instance);
+    return CApiGuard(nullptr, [&]() -> char** {
+        const auto& items = Instance(instance).Items();
 
-    const auto& items = playlist->Items();
+        size_t first = std::min(static_cast<size_t>(start), items.size());
+        size_t last = std::min(static_cast<size_t>(start) + count, items.size());
 
-    if (start >= items.size())
-    {
-        auto* array = new char*[1]{};
-        return array;
-    }
-
-    size_t endPos = std::min(static_cast<size_t>(start + count), items.size());
-    auto* array = new char* [endPos - start + 1] {};
-
-    for (size_t index{start}; index < endPos; index++)
-    {
-        auto filename = items[index].Filename();
-        array[index - start] = new char[filename.length() + 1]{};
-        filename.copy(array[index - start], filename.length());
-    }
-
-    return array;
+        return ToCStringArray(items.cbegin() + static_cast<std::ptrdiff_t>(first),
+                              items.cbegin() + static_cast<std::ptrdiff_t>(last),
+                              [](const libprojectM::Playlist::Item& item) {
+                                  return item.Filename();
+                              });
+    });
 }
 
 
 char* projectm_playlist_item(projectm_playlist_handle instance, uint32_t index)
 {
-    auto* playlist = playlist_handle_to_instance(instance);
+    return CApiGuard(nullptr, [&]() -> char* {
+        auto& playlist = Instance(instance);
 
-    if (playlist->Empty() || index >= playlist->Size())
-    {
-        return nullptr;
-    }
+        if (playlist.Empty() || index >= playlist.Size())
+        {
+            return nullptr;
+        }
 
-    auto filename = playlist->Items().at(index).Filename();
-    auto buffer = new char[filename.length() + 1]{};
-    filename.copy(buffer, filename.length());
-
-    return buffer;
+        return ToCString(playlist.Items().at(index).Filename());
+    });
 }
 
 
 auto projectm_playlist_add_path(projectm_playlist_handle instance, const char* path,
                                 bool recurse_subdirs, bool allow_duplicates) -> uint32_t
 {
-    auto* playlist = playlist_handle_to_instance(instance);
-
-    return playlist->AddPath(path, libprojectM::Playlist::Playlist::InsertAtEnd, recurse_subdirs, allow_duplicates);
+    return CApiGuard(0U, [&]() -> uint32_t {
+        if (path == nullptr)
+        {
+            return 0;
+        }
+        return Instance(instance).AddPath(path, libprojectM::Playlist::Playlist::InsertAtEnd, recurse_subdirs, allow_duplicates);
+    });
 }
 
 
 auto projectm_playlist_insert_path(projectm_playlist_handle instance, const char* path,
                                    uint32_t index, bool recurse_subdirs, bool allow_duplicates) -> uint32_t
 {
-    auto* playlist = playlist_handle_to_instance(instance);
-
-    return playlist->AddPath(path, index, recurse_subdirs, allow_duplicates);
+    return CApiGuard(0U, [&]() -> uint32_t {
+        if (path == nullptr)
+        {
+            return 0;
+        }
+        return Instance(instance).AddPath(path, index, recurse_subdirs, allow_duplicates);
+    });
 }
 
 
 auto projectm_playlist_add_preset(projectm_playlist_handle instance, const char* filename,
                                   bool allow_duplicates) -> bool
 {
-    auto* playlist = playlist_handle_to_instance(instance);
-
-    return playlist->AddItem(filename, libprojectM::Playlist::Playlist::InsertAtEnd, allow_duplicates);
+    return CApiGuard(false, [&]() -> bool {
+        if (filename == nullptr)
+        {
+            return false;
+        }
+        return Instance(instance).AddItem(filename, libprojectM::Playlist::Playlist::InsertAtEnd, allow_duplicates);
+    });
 }
 
 
 auto projectm_playlist_insert_preset(projectm_playlist_handle instance, const char* filename,
                                      uint32_t index, bool allow_duplicates) -> bool
 {
-    auto* playlist = playlist_handle_to_instance(instance);
-
-    return playlist->AddItem(filename, index, allow_duplicates);
+    return CApiGuard(false, [&]() -> bool {
+        if (filename == nullptr)
+        {
+            return false;
+        }
+        return Instance(instance).AddItem(filename, index, allow_duplicates);
+    });
 }
 
 
 uint32_t projectm_playlist_add_presets(projectm_playlist_handle instance, const char** filenames,
                                        uint32_t count, bool allow_duplicates)
 {
-    if (filenames == nullptr)
-    {
-        return 0;
-    }
-
-    auto* playlist = playlist_handle_to_instance(instance);
-
-    uint32_t addCount{0};
-
-    for (uint32_t index{0}; index < count; ++index)
-    {
-        if (filenames[index] == nullptr)
+    return CApiGuard(0U, [&]() -> uint32_t {
+        if (filenames == nullptr)
         {
-            continue;
+            return 0;
         }
 
-        if (playlist->AddItem(filenames[index], libprojectM::Playlist::Playlist::InsertAtEnd, allow_duplicates))
-        {
-            addCount++;
-        }
-    }
+        auto& playlist = Instance(instance);
 
-    return addCount;
+        uint32_t addCount{0};
+
+        for (uint32_t index{0}; index < count; ++index)
+        {
+            if (filenames[index] == nullptr)
+            {
+                continue;
+            }
+
+            if (playlist.AddItem(filenames[index], libprojectM::Playlist::Playlist::InsertAtEnd, allow_duplicates))
+            {
+                addCount++;
+            }
+        }
+
+        return addCount;
+    });
 }
 
 
 auto projectm_playlist_insert_presets(projectm_playlist_handle instance, const char** filenames,
                                       uint32_t count, unsigned int index, bool allow_duplicates) -> uint32_t
 {
-    if (filenames == nullptr)
-    {
-        return 0;
-    }
-
-    auto* playlist = playlist_handle_to_instance(instance);
-
-    uint32_t addCount{0};
-
-    for (uint32_t filenameIndex{0}; filenameIndex < count; ++filenameIndex)
-    {
-        if (filenames[filenameIndex] == nullptr)
+    return CApiGuard(0U, [&]() -> uint32_t {
+        if (filenames == nullptr)
         {
-            continue;
+            return 0;
         }
 
-        if (playlist->AddItem(filenames[filenameIndex], index + addCount, allow_duplicates))
-        {
-            addCount++;
-        }
-    }
+        auto& playlist = Instance(instance);
 
-    return addCount;
+        uint32_t addCount{0};
+
+        for (uint32_t filenameIndex{0}; filenameIndex < count; ++filenameIndex)
+        {
+            if (filenames[filenameIndex] == nullptr)
+            {
+                continue;
+            }
+
+            if (playlist.AddItem(filenames[filenameIndex], index + addCount, allow_duplicates))
+            {
+                addCount++;
+            }
+        }
+
+        return addCount;
+    });
 }
 
 
 bool projectm_playlist_remove_preset(projectm_playlist_handle instance, uint32_t index)
 {
-    auto* playlist = playlist_handle_to_instance(instance);
-
-    return playlist->RemoveItem(index);
+    return CApiGuard(false, [&]() -> bool {
+        return Instance(instance).RemoveItem(index);
+    });
 }
 
 
 uint32_t projectm_playlist_remove_presets(projectm_playlist_handle instance, uint32_t index,
                                           uint32_t count)
 {
-    auto* playlist = playlist_handle_to_instance(instance);
+    return CApiGuard(0U, [&]() -> uint32_t {
+        auto& playlist = Instance(instance);
 
-    uint32_t removeCount{0};
+        uint32_t removeCount{0};
 
-    for (uint32_t iteration{0}; iteration < count; ++iteration)
-    {
-        if (!playlist->RemoveItem(index))
+        for (uint32_t iteration{0}; iteration < count; ++iteration)
         {
-            // No need to iterate further, as the end of the playlist was reached.
-            break;
+            if (!playlist.RemoveItem(index))
+            {
+                // No need to iterate further, as the end of the playlist was reached.
+                break;
+            }
+
+            removeCount++;
         }
 
-        removeCount++;
-    }
-
-    return removeCount;
+        return removeCount;
+    });
 }
 
 
 bool projectm_playlist_get_shuffle(projectm_playlist_handle instance)
 {
-    auto* playlist = playlist_handle_to_instance(instance);
-    return playlist->Shuffle();
+    return CApiGuard(false, [&]() -> bool {
+        return Instance(instance).Shuffle();
+    });
 }
 
 
 void projectm_playlist_set_shuffle(projectm_playlist_handle instance, bool shuffle)
 {
-    auto* playlist = playlist_handle_to_instance(instance);
-    playlist->SetShuffle(shuffle);
+    CApiGuard([&] {
+        Instance(instance).SetShuffle(shuffle);
+    });
 }
 
 
 void projectm_playlist_sort(projectm_playlist_handle instance, uint32_t start_index, uint32_t count,
                             projectm_playlist_sort_predicate predicate, projectm_playlist_sort_order order)
 {
-    auto* playlist = playlist_handle_to_instance(instance);
+    CApiGuard([&] {
+        auto& playlist = Instance(instance);
 
-    libprojectM::Playlist::Playlist::SortPredicate predicatePlaylist{libprojectM::Playlist::Playlist::SortPredicate::FullPath};
-    libprojectM::Playlist::Playlist::SortOrder orderPlaylist{libprojectM::Playlist::Playlist::SortOrder::Ascending};
+        libprojectM::Playlist::Playlist::SortPredicate predicatePlaylist{libprojectM::Playlist::Playlist::SortPredicate::FullPath};
+        libprojectM::Playlist::Playlist::SortOrder orderPlaylist{libprojectM::Playlist::Playlist::SortOrder::Ascending};
 
-    if (predicate == SORT_PREDICATE_FILENAME_ONLY)
-    {
-        predicatePlaylist = libprojectM::Playlist::Playlist::SortPredicate::FilenameOnly;
-    }
+        if (predicate == SORT_PREDICATE_FILENAME_ONLY)
+        {
+            predicatePlaylist = libprojectM::Playlist::Playlist::SortPredicate::FilenameOnly;
+        }
 
-    if (order == SORT_ORDER_DESCENDING)
-    {
-        orderPlaylist = libprojectM::Playlist::Playlist::SortOrder::Descending;
-    }
+        if (order == SORT_ORDER_DESCENDING)
+        {
+            orderPlaylist = libprojectM::Playlist::Playlist::SortOrder::Descending;
+        }
 
-    playlist->Sort(start_index, count, predicatePlaylist, orderPlaylist);
+        playlist.Sort(start_index, count, predicatePlaylist, orderPlaylist);
+    });
 }
 
 
 uint32_t projectm_playlist_get_retry_count(projectm_playlist_handle instance)
 {
-    auto* playlist = playlist_handle_to_instance(instance);
-    return playlist->RetryCount();
+    return CApiGuard(0U, [&]() -> uint32_t {
+        return Instance(instance).RetryCount();
+    });
 }
 
 
 void projectm_playlist_set_switch_policy(projectm_playlist_handle instance, projectm_preset_switch_policy policy,
                                         uint32_t bars)
 {
-    auto* playlist = playlist_handle_to_instance(instance);
-    playlist->SetSwitchPolicy(policy, bars);
+    CApiGuard([&] {
+        Instance(instance).SetSwitchPolicy(policy, bars);
+    });
 }
 
 
 void projectm_playlist_set_retry_count(projectm_playlist_handle instance, uint32_t retry_count)
 {
-    auto* playlist = playlist_handle_to_instance(instance);
-    playlist->SetRetryCount(retry_count);
+    CApiGuard([&] {
+        Instance(instance).SetRetryCount(retry_count);
+    });
 }
 
 
 auto projectm_playlist_get_position(projectm_playlist_handle instance) -> uint32_t
 {
-    auto* playlist = playlist_handle_to_instance(instance);
-    try
-    {
-        return playlist->PresetIndex();
-    }
-    catch (libprojectM::Playlist::PlaylistEmptyException&)
-    {
-        return 0;
-    }
+    return CApiGuard(0U, [&]() -> uint32_t {
+        auto& playlist = Instance(instance);
+        try
+        {
+            return playlist.PresetIndex();
+        }
+        catch (PlaylistEmptyException&)
+        {
+            return 0;
+        }
+    });
 }
 
 
 auto projectm_playlist_set_position(projectm_playlist_handle instance, uint32_t new_position,
                                     bool hard_cut) -> uint32_t
 {
-    auto* playlist = playlist_handle_to_instance(instance);
-    playlist->SetLastNavigationDirection(libprojectM::Playlist::PlaylistCWrapper::NavigationDirection::Next);
-    try
-    {
-        auto newIndex = playlist->SetPresetIndex(new_position);
-        playlist->PlayPresetIndex(newIndex, hard_cut);
-        return playlist->PresetIndex();
-    }
-    catch (libprojectM::Playlist::PlaylistEmptyException&)
-    {
-        return 0;
-    }
+    return CApiGuard(0U, [&]() -> uint32_t {
+        return Navigate(instance, PlaylistCWrapper::NavigationDirection::Next, hard_cut,
+                        [new_position](PlaylistCWrapper& playlist) { return playlist.SetPresetIndex(new_position); });
+    });
 }
 
 
 uint32_t projectm_playlist_play_next(projectm_playlist_handle instance, bool hard_cut)
 {
-    auto* playlist = playlist_handle_to_instance(instance);
-    playlist->SetLastNavigationDirection(libprojectM::Playlist::PlaylistCWrapper::NavigationDirection::Next);
-    try
-    {
-        auto newIndex = playlist->NextPresetIndex();
-        playlist->PlayPresetIndex(newIndex, hard_cut);
-        return playlist->PresetIndex();
-    }
-    catch (libprojectM::Playlist::PlaylistEmptyException&)
-    {
-        return 0;
-    }
+    return CApiGuard(0U, [&]() -> uint32_t {
+        return Navigate(instance, PlaylistCWrapper::NavigationDirection::Next, hard_cut,
+                        [](PlaylistCWrapper& playlist) { return playlist.NextPresetIndex(); });
+    });
 }
 
 
 uint32_t projectm_playlist_play_previous(projectm_playlist_handle instance, bool hard_cut)
 {
-    auto* playlist = playlist_handle_to_instance(instance);
-    playlist->SetLastNavigationDirection(libprojectM::Playlist::PlaylistCWrapper::NavigationDirection::Previous);
-    try
-    {
-        auto newIndex = playlist->PreviousPresetIndex();
-        playlist->PlayPresetIndex(newIndex, hard_cut);
-        return playlist->PresetIndex();
-    }
-    catch (libprojectM::Playlist::PlaylistEmptyException&)
-    {
-        return 0;
-    }
+    return CApiGuard(0U, [&]() -> uint32_t {
+        return Navigate(instance, PlaylistCWrapper::NavigationDirection::Previous, hard_cut,
+                        [](PlaylistCWrapper& playlist) { return playlist.PreviousPresetIndex(); });
+    });
 }
 
 
 uint32_t projectm_playlist_play_last(projectm_playlist_handle instance, bool hard_cut)
 {
-    auto* playlist = playlist_handle_to_instance(instance);
-
-    playlist->SetLastNavigationDirection(libprojectM::Playlist::PlaylistCWrapper::NavigationDirection::Last);
-    try
-    {
-        auto newIndex = playlist->LastPresetIndex();
-        playlist->PlayPresetIndex(newIndex, hard_cut);
-        return playlist->PresetIndex();
-    }
-    catch (libprojectM::Playlist::PlaylistEmptyException&)
-    {
-        return 0;
-    }
+    return CApiGuard(0U, [&]() -> uint32_t {
+        return Navigate(instance, PlaylistCWrapper::NavigationDirection::Last, hard_cut,
+                        [](PlaylistCWrapper& playlist) { return playlist.LastPresetIndex(); });
+    });
 }
 
 
 void projectm_playlist_set_filter(projectm_playlist_handle instance, const char** filter_list,
                                   size_t count)
 {
-    auto* playlist = playlist_handle_to_instance(instance);
+    CApiGuard([&] {
+        auto& playlist = Instance(instance);
 
-    std::vector<std::string> filterList;
-    for (size_t index = 0; index < count; index++)
-    {
-        if (filter_list[index] == nullptr)
+        std::vector<std::string> filterList;
+        for (size_t index = 0; filter_list != nullptr && index < count; index++)
         {
-            continue;
+            if (filter_list[index] == nullptr)
+            {
+                continue;
+            }
+            filterList.emplace_back(filter_list[index]);
         }
-        filterList.emplace_back(filter_list[index]);
-    }
 
-    playlist->Filter().SetList(filterList);
+        playlist.Filter().SetList(filterList);
+    });
 }
 
 
 auto projectm_playlist_get_filter(projectm_playlist_handle instance, size_t* count) -> char**
 {
-    auto* playlist = playlist_handle_to_instance(instance);
+    return CApiGuard(nullptr, [&]() -> char** {
+        const auto& filterList = Instance(instance).Filter().List();
 
-    const auto& filterList = playlist->Filter().List();
+        auto* array = ToCStringArray(filterList.cbegin(), filterList.cend(),
+                                     [](const std::string& filter) {
+                                         return filter;
+                                     });
 
-    auto* array = new char* [filterList.size() + 1] {};
-
-    int index{0};
-    for (const auto& filter : filterList)
-    {
-        array[index] = new char[filter.length() + 1]{};
-        filter.copy(array[index], filter.length());
-        index++;
-    }
-
-    *count = filterList.size();
-    return array;
+        if (count != nullptr)
+        {
+            *count = filterList.size();
+        }
+        return array;
+    });
 }
 
 
 auto projectm_playlist_apply_filter(projectm_playlist_handle instance) -> size_t
 {
-    auto* playlist = playlist_handle_to_instance(instance);
-    return playlist->ApplyFilter();
+    return CApiGuard(static_cast<size_t>(0), [&]() -> size_t {
+        return Instance(instance).ApplyFilter();
+    });
 }

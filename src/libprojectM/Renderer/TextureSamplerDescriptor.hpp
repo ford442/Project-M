@@ -140,6 +140,12 @@ private:
     std::shared_ptr<class Sampler> m_sampler; //!< A reference to the sampler.
     std::string m_samplerName; //!< The name of the texture sampler as referenced in the shader.
     std::string m_sizeName; //!< The name of the "texsize_" uniform as referenced in the shader.
+
+    // The uniform names SetUniforms() sets, built once here: SetUniforms() runs every frame
+    // (transitions, user sprites) and must not build strings.
+    std::string m_samplerUniform;       //!< "sampler_" + m_samplerName.
+    std::string m_sizeUniform;          //!< "texsize_" + m_sizeName.
+    std::string m_shortSizeUniform;     //!< "texsize_randNN" for a prefixed random texture, else empty.
     bool m_updateFailed{false}; //!< Set to true if the update try failed, e.g. texture could not be loaded.
 };
 

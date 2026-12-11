@@ -130,7 +130,10 @@ perf HUD shows it as the **Rhythm (tempo/beat)** row (`rhythmMs`).
 - **Presets:** the `pm_*` variables, in every code context and in shaders. See
   [`MILK_PRESET_GUIDE.md`](MILK_PRESET_GUIDE.md#musical-time-pm_-variables).
 - **C API** (`projectM-4/rhythm.h`): `projectm_get_rhythm_info()`,
-  `projectm_set_rhythm_hint()` (a known tempo from a MIDI clock or track metadata replaces
+  `projectm_get_rhythm_info_v2()` (the same values plus per-band onsets, centroid, flatness,
+  RMS and bass/mid/treb loudness, in a struct that starts with its own size: set
+  `struct_size = sizeof(projectm_rhythm_info_v2)` and pass the same size, and fields appended in
+  later releases do not break the ABI), `projectm_set_rhythm_hint()` (a known tempo from a MIDI clock or track metadata replaces
   the estimate; the phase still locks to the audio), and the scheduling calls below.
 - **WASM:** `get_rhythm_bpm()`, `get_rhythm_beat_phase()`, `get_rhythm_bar_phase()`,
   `get_rhythm_confidence()`, `get_rhythm_beat_index()`, `get_rhythm_section()`,

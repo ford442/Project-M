@@ -40,6 +40,7 @@ add_library(Renderer OBJECT
         CopyTexture.cpp
         CopyTexture.hpp
         Device/DeviceTypes.hpp
+        Device/Gl/GlCommandList.cpp
         Device/Gl/GlDevice.cpp
         Device/Gl/GlDevice.hpp
         Device/Gl/GlEnums.cpp

@@ -12,6 +12,7 @@
 #include <stb_image.h>
 
 #include <algorithm>
+#include <cctype>
 #include <cstdlib>
 #include <memory>
 #include <random>
@@ -595,52 +596,45 @@ auto TextureManager::UnqualifiedTextureName(const std::string& qualifiedName) ->
     return name;
 }
 
-void TextureManager::ExtractTextureSettings(const std::string& qualifiedName, Device::WrapMode& wrapMode, Device::FilterMode& filterMode, std::string& name)
+void TextureManager::ExtractTextureSettings(std::string_view qualifiedName, Device::WrapMode& wrapMode, Device::FilterMode& filterMode, std::string& name)
 {
-    if (qualifiedName.length() <= 3 || qualifiedName.at(2) != '_')
-    {
-        name = qualifiedName;
-        filterMode = Device::FilterMode::Linear;
-        wrapMode = Device::WrapMode::Repeat;
-        return;
-    }
-
-    std::string lowerQualifiedName = Utils::ToLower(qualifiedName);
-
     // Default mode for user textures is "fw" (bilinear filtering + wrap).
     wrapMode = Device::WrapMode::Repeat;
     filterMode = Device::FilterMode::Linear;
 
-    if (lowerQualifiedName.substr(0, 3) == "fc_" || lowerQualifiedName.substr(0, 3) == "cf_")
+    if (qualifiedName.length() <= 3 || qualifiedName.at(2) != '_')
     {
-        name = qualifiedName.substr(3);
-        filterMode = Device::FilterMode::Linear;
+        name.assign(qualifiedName);
+        return;
+    }
+
+    // Milkdrop also removes the XY_ prefix in the case nothing matches.
+    name.assign(qualifiedName.substr(3));
+
+    // The two prefix letters, case-insensitive, in either order. No lower-cased copy of the name.
+    const auto lower = [](char character) {
+        return static_cast<char>(std::tolower(static_cast<unsigned char>(character)));
+    };
+    const char first = lower(qualifiedName[0]);
+    const char second = lower(qualifiedName[1]);
+    const auto prefixIs = [first, second](char a, char b) {
+        return (first == a && second == b) || (first == b && second == a);
+    };
+
+    if (prefixIs('f', 'c'))
+    {
         wrapMode = Device::WrapMode::ClampToEdge;
     }
-    else if (lowerQualifiedName.substr(0, 3) == "fw_" || lowerQualifiedName.substr(0, 3) == "wf_")
+    else if (prefixIs('p', 'c'))
     {
-        name = qualifiedName.substr(3);
-        filterMode = Device::FilterMode::Linear;
-        wrapMode = Device::WrapMode::Repeat;
-    }
-    else if (lowerQualifiedName.substr(0, 3) == "pc_" || lowerQualifiedName.substr(0, 3) == "cp_")
-    {
-        name = qualifiedName.substr(3);
         filterMode = Device::FilterMode::Nearest;
         wrapMode = Device::WrapMode::ClampToEdge;
     }
-    else if (lowerQualifiedName.substr(0, 3) == "pw_" || lowerQualifiedName.substr(0, 3) == "wp_")
+    else if (prefixIs('p', 'w'))
     {
-        name = qualifiedName.substr(3);
         filterMode = Device::FilterMode::Nearest;
-        wrapMode = Device::WrapMode::Repeat;
     }
-    else
-    {
-        name = qualifiedName.substr(3); // Milkdrop also removes the XY_ prefix in the case nothing matches.
-        filterMode = Device::FilterMode::Linear;
-        wrapMode = Device::WrapMode::Repeat;
-    }
+    // "fw"/"wf" and anything else: the defaults.
 }
 
 void TextureManager::ScanTextures()

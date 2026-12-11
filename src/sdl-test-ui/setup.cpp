@@ -247,8 +247,8 @@ void logMessage(const char* message, projectm_log_level severity, void* userData
 }
 
 // initialize SDL, openGL, config
-projectMSDL *setupSDLApp() {
-    projectMSDL *app;
+std::unique_ptr<projectMSDL> setupSDLApp() {
+    std::unique_ptr<projectMSDL> app;
     seedRand();
 
     projectm_set_log_callback(&logMessage, false, nullptr);
@@ -333,7 +333,7 @@ projectMSDL *setupSDLApp() {
     std::string configFilePath = getConfigFilePath(base_path);
     std::string presetURL = base_path + "/presets";
 
-    app = new projectMSDL(glCtx, presetURL);
+    app = std::make_unique<projectMSDL>(glCtx, presetURL);
 
     if (! configFilePath.empty())
     {
@@ -386,7 +386,7 @@ projectMSDL *setupSDLApp() {
     app->fakeAudio  = true;
 #endif
 
-    configureLoopback(app);
+    configureLoopback(app.get());
 
 #if !FAKE_AUDIO && !WASAPI_LOOPBACK
     // get an audio input device
@@ -395,8 +395,8 @@ projectMSDL *setupSDLApp() {
 #endif
 
 #if TEST_ALL_PRESETS
-    testAllPresets(app);
-    return 0;
+    testAllPresets(app.get());
+    return nullptr;
 #endif
 
     return app;

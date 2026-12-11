@@ -345,6 +345,23 @@ public:
     auto RhythmInfo() const -> const Audio::RhythmInfo&;
 
     /**
+     * @brief Bass/mid/treb loudness of the last rendered frame, as presets read them.
+     */
+    struct BandLoudness {
+        float bass{0.0f};
+        float bassAtt{0.0f};
+        float mid{0.0f};
+        float midAtt{0.0f};
+        float treb{0.0f};
+        float trebAtt{0.0f};
+    };
+
+    /**
+     * @brief The bass/mid/treb loudness of the last rendered frame. All zero before the first frame.
+     */
+    auto FrameBandLoudness() const -> const BandLoudness&;
+
+    /**
      * @brief Overrides tempo estimation with a known tempo, 0 to clear. See projectm_set_rhythm_hint().
      */
     void SetRhythmHint(float bpm);
@@ -710,6 +727,7 @@ private:
     float m_previousFrameVolume{};   //!< Volume in previous frame, used for hard cuts.
 
     Audio::RhythmInfo m_rhythmInfo;                           //!< Musical-time values of the last rendered frame.
+    BandLoudness m_bandLoudness;                              //!< Bass/mid/treb loudness of the last rendered frame.
     std::unique_ptr<PresetSwitchScheduler> m_switchScheduler; //!< Timer or musical preset switching, beat-aligned hard cuts.
     double m_softCutDurationBeats{0.0};                       //!< Soft cut length in beats, 0 = use m_softCutDuration.
     float m_texelOffsetX{0.0};       //!< Horizontal warp shader texel offset

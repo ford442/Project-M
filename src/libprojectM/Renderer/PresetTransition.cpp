@@ -340,13 +340,20 @@ void PresetTransition::Draw(const Preset& oldPreset,
     }
 
     int textureUnit = 2;
-    // Reused every frame: only the first frame of a transition allocates the list.
-    auto& noiseDescriptors = m_noiseDescriptors;
-    noiseDescriptors.resize(m_noiseTextureNames.size());
-    for (const auto& noiseTextureName : m_noiseTextureNames)
+    // Resolved on the transition's first frame only: GetTexture() parses the name and builds a
+    // descriptor (strings, map lookups), which would allocate on every frame. The noise textures
+    // are created once by the TextureManager and reloaded in place, so the descriptors stay valid.
+    if (m_noiseDescriptors.empty())
     {
-        noiseDescriptors[textureUnit - 2] = context.textureManager->GetTexture(noiseTextureName);
-        noiseDescriptors[textureUnit - 2].Bind(textureUnit, *m_transitionShader);
+        m_noiseDescriptors.reserve(m_noiseTextureNames.size());
+        for (const auto& noiseTextureName : m_noiseTextureNames)
+        {
+            m_noiseDescriptors.push_back(context.textureManager->GetTexture(noiseTextureName));
+        }
+    }
+    for (const auto& noiseDescriptor : m_noiseDescriptors)
+    {
+        noiseDescriptor.Bind(textureUnit, *m_transitionShader);
         textureUnit++;
     }
     const int noiseTextureEnd = textureUnit;
@@ -423,7 +430,7 @@ void PresetTransition::Draw(const Preset& oldPreset,
 
     for (int i = 2; i < noiseTextureEnd; i++)
     {
-        noiseDescriptors[i - 2].Unbind(i);
+        m_noiseDescriptors[i - 2].Unbind(i);
     }
     if (maskBound)
     {

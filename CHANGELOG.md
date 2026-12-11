@@ -35,6 +35,19 @@ whose registration commit comes after it on `main`: "in the tree when that bundl
 ## Unreleased (after 039, up to 2026-11-08; the next bundle is not cut)
 
 Engine and C API
+- **`projectm_get_rhythm_info_v2()`: a size-versioned rhythm getter.** `projectm_rhythm_info` has no size field, so
+  adding the values the analyzer already computes would have broken the ABI. `projectm_rhythm_info_v2` starts with
+  `uint32_t struct_size`; the getter writes `min(size, sizeof)` bytes and returns how many, so later releases can append
+  fields. v2 adds the per-band onsets, spectral centroid, flatness, RMS and bass/mid/treb loudness (with their
+  attenuated values). `projectm_get_rhythm_info()` is unchanged.
+- **The playlist C API no longer lets exceptions escape.** `projectm_playlist_add_path()` on a missing or unreadable
+  directory threw `filesystem_error` through `extern "C"` (non-recursive scans); it now returns the count added so far
+  (0). Every `projectm_playlist_*` export runs in an exception barrier like the core API's and checks its handle
+  against the live playlists, so a null or destroyed handle is an error return, not a crash.
+- **Transitions stop allocating per frame.** A soft cut looked up its ten noise textures and built uniform-name strings
+  on every frame (17 heap allocations); it now resolves them once. `TransitionAllocationTest` holds it there.
+- Internal: the C API is split into one translation unit per public header (`CApi*.cpp`, `CApiGuard.hpp`), and
+  `GlCommandList` moved out of `GlDevice.cpp`; both are pure moves. CI now compiles the SDL test UI.
 - **Preset equations: a work budget per execution.** `loop()`, `while()`, `memset()` and `memcpy()` each had a
   bound, but a loop around a memset multiplied them (`loop(1048576, memset(0, 1, 8388608))` is 8.8e12 writes), so
   preset code could stall the render thread for hours (`fuzz_eval_compile` found six such inputs). An execution now

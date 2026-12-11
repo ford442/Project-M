@@ -124,6 +124,9 @@ TEST(CApiNullArgument, NullHandleReturnsFallbacks)
     projectm_get_rhythm_info(nullptr, nullptr);
     projectm_rhythm_info rhythm{};
     projectm_get_rhythm_info(nullptr, &rhythm);
+    projectm_rhythm_info_v2 rhythmV2{};
+    EXPECT_EQ(projectm_get_rhythm_info_v2(nullptr, nullptr, 0), 0U);
+    EXPECT_EQ(projectm_get_rhythm_info_v2(nullptr, &rhythmV2, sizeof(rhythmV2)), 0U);
     projectm_set_rhythm_hint(nullptr, 0);
     EXPECT_EQ(projectm_get_rhythm_hint(nullptr), 0.0f);
     projectm_set_preset_switch_policy(nullptr, PROJECTM_PRESET_SWITCH_TIMER, 0);

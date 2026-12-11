@@ -65,6 +65,9 @@ add_executable(projectM-unittest
         RenderDeviceTest.cpp
         RenderGraphTest.cpp
         RhythmAnalyzerTest.cpp
+        RhythmInfoCApi.c
+        RhythmInfoV2Test.cpp
+        TransitionAllocationTest.cpp
         BeatLockedSwitchTest.cpp
         ShaderCacheTest.cpp
         ShaderPassTest.cpp

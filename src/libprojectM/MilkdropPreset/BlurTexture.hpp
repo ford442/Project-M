@@ -72,7 +72,7 @@ public:
      * Used by the adaptive quality governor to cut blur pass count under sustained
      * frame-budget pressure without changing what the preset itself requested
      * (SetRequiredBlurLevel()). Levels above the cap are simply not rendered this
-     * frame and not exposed via GetDescriptorsForBlurLevel()/Bind().
+     * frame and not exposed via GetDescriptorsForBlurLevel()/AddBindings().
      * @param cap -1 for uncapped (default), otherwise a BlurLevel value (0-3).
      */
     void SetLevelCap(int cap);
@@ -120,23 +120,14 @@ public:
                    Renderer::RenderGraph::Resource source, Renderer::RenderGraph::Resource blurTextures);
 
     /**
-     * @brief Binds the user-readable blur textures to the texture slots starting with the given index.
-     * The shader must already be bound.
-     * @param[in,out] unit The first texture unit to bind the blur textures from. Returns the next
-     *                     free unit, which can be the same as the input slot if no blur textures
-     *                     are used.
-     */
-    void Bind(int& unit, Renderer::Shader& shader) const;
-
-    /**
-     * @brief Adds the textures Bind() binds to a bind group, from @a unit on, and advances @a unit
-     *        past them.
+     * @brief Adds the user-readable blur textures to a bind group, from @a unit on, and advances
+     *        @a unit past them. Returns @a unit unchanged if no blur textures are used.
      */
     void AddBindings(int& unit, Renderer::Device::BindGroupDesc& group) const;
 
     /**
-     * @brief Sets the sampler uniforms Bind() sets, for textures bound from @a unit on, and
-     *        advances @a unit past them.
+     * @brief Sets the sampler_blurN uniforms for the textures AddBindings() added from @a unit on,
+     *        and advances @a unit past them. The shader must already be bound.
      */
     void SetUniforms(int& unit, const Renderer::Shader& shader) const;
 

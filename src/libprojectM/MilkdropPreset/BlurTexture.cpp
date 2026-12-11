@@ -568,20 +568,11 @@ void BlurTexture::SetUniforms(int& unit, const Renderer::Shader& shader) const
     {
         if (i % 2 == 1)
         {
-            shader.SetUniformInt(std::string("sampler_blur" + std::to_string(i / 2 + 1)).c_str(), unit);
-            unit++;
-        }
-    }
-}
-
-void BlurTexture::Bind(int& unit, Renderer::Shader& shader) const
-{
-    for (size_t i = 0; i < static_cast<size_t>(EffectiveLevel(m_blurLevel)) * 2; i++)
-    {
-        if (i % 2 == 1)
-        {
-            m_blurTextures[i]->Bind(unit, m_blurSampler);
-            shader.SetUniformInt(std::string("sampler_blur" + std::to_string(i / 2 + 1)).c_str(), unit);
+            // String literals: this runs every frame and must not build strings. (Not a table of
+            // pointers either: that is relocated data, which check_engine_globals.sh sees as writable.)
+            const size_t level = i / 2;
+            const char* samplerName = level == 0 ? "sampler_blur1" : (level == 1 ? "sampler_blur2" : "sampler_blur3");
+            shader.SetUniformInt(samplerName, unit);
             unit++;
         }
     }

@@ -359,6 +359,7 @@ void ProjectM::RenderFrame(uint32_t targetFramebufferObject /*= 0*/)
     }
     audioData = m_audioStorage.GetFrameAudioData();
     m_rhythmInfo = audioData.rhythm;
+    m_bandLoudness = {audioData.bass, audioData.bassAtt, audioData.mid, audioData.midAtt, audioData.treb, audioData.trebAtt};
 
     const double presetSeconds = m_timeKeeper->GetRunningTime() - m_timeKeeper->PresetTimeA();
     m_switchScheduler->Observe(m_rhythmInfo, presetSeconds);
@@ -905,6 +906,11 @@ auto ProjectM::GetBeatSensitivity() const -> float
 auto ProjectM::RhythmInfo() const -> const Audio::RhythmInfo&
 {
     return m_rhythmInfo;
+}
+
+auto ProjectM::FrameBandLoudness() const -> const BandLoudness&
+{
+    return m_bandLoudness;
 }
 
 void ProjectM::SetRhythmHint(float bpm)

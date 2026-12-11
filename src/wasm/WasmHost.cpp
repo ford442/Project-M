@@ -12,6 +12,7 @@
 #include "WasmEvents.hpp"
 #include "WasmLog.hpp"
 
+#include <atomic>
 #include <cstdlib>
 #include <memory>
 #include <new>
@@ -211,13 +212,14 @@ void RecordModuleError(WasmApiError code, const char* exportName, const char* me
 void ReportUnknownHost(const char* exportName, uintptr_t handle)
 {
     // Once per handle value: a page polling a destroyed host every frame
-    // should not flood the console.
-    static uintptr_t lastReported = ~uintptr_t{0};
-    if (handle == lastReported)
+    // should not flood the console. There is no host to keep this on (the
+    // handle names none), so it is module-wide; atomic because exports can
+    // run on any host's thread.
+    static std::atomic<uintptr_t> lastReported{~uintptr_t{0}};
+    if (lastReported.exchange(handle, std::memory_order_relaxed) == handle)
     {
         return;
     }
-    lastReported = handle;
     WASM_LOG_WARN("%s: no live host for handle %lu.", exportName, static_cast<unsigned long>(handle));
 }
 

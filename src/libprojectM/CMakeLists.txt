@@ -15,6 +15,21 @@ add_subdirectory(MilkdropPreset)
 add_subdirectory(Renderer)
 add_subdirectory(UserSprites)
 
+# The C API, one translation unit per public header (CApiGuard.hpp). These are the only files
+# compiled with projectM_api_EXPORTS when the C++ interface is off.
+set(PROJECTM_C_API_SOURCES
+        ProjectMCWrapper.cpp
+        CApiAudio.cpp
+        CApiLiveInput.cpp
+        CApiOfflineRender.cpp
+        CApiParameters.cpp
+        CApiPerf.cpp
+        CApiPresetPrepare.cpp
+        CApiRhythm.cpp
+        CApiTextureReload.cpp
+        CApiUserSprites.cpp
+        )
+
 add_library(projectM_main OBJECT
         "${PROJECTM_EXPORT_HEADER}"
         Logging.cpp
@@ -32,7 +47,8 @@ add_library(projectM_main OBJECT
         PresetSwitchScheduler.hpp
         ProjectM.cpp
         ProjectM.hpp
-        ProjectMCWrapper.cpp
+        ${PROJECTM_C_API_SOURCES}
+        CApiGuard.hpp
         ProjectMCWrapper.hpp
         EngineContext.cpp
         EngineContext.hpp
@@ -162,7 +178,7 @@ if(BUILD_SHARED_LIBS)
                 PROJECTM_CXX_STATIC_DEFINE
                 )
 
-        set_source_files_properties(ProjectMCWrapper.cpp PROPERTIES
+        set_source_files_properties(${PROJECTM_C_API_SOURCES} PROPERTIES
                 COMPILE_DEFINITIONS projectM_api_EXPORTS
                 )
     endif()

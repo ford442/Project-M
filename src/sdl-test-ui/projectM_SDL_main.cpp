@@ -32,10 +32,11 @@
  */
 
 #include "pmSDL.hpp"
+#include "setup.hpp"
 
-static int mainLoop(void *userData) {
-    projectMSDL **appRef = (projectMSDL **)userData;
-    auto app = *appRef;
+#include <memory>
+
+static int mainLoop(projectMSDL* app) {
     
 #if UNLOCK_FPS
     auto start = startUnlockedFPSCounter();
@@ -72,9 +73,13 @@ static int mainLoop(void *userData) {
 }
 
 int main(int argc, char *argv[]) {
-    projectMSDL *app = setupSDLApp();
-    
-    int status = mainLoop(&app);
+    std::unique_ptr<projectMSDL> app = setupSDLApp();
+    if (!app)
+    {
+        return 0; // TEST_ALL_PRESETS builds return no app once the presets are tested.
+    }
+
+    int status = mainLoop(app.get());
 
     // cleanup
     SDL_GL_DeleteContext(app->_openGlContext);
@@ -82,8 +87,8 @@ int main(int argc, char *argv[]) {
     if (!app->wasapi) // not currently using WASAPI, so we need to endAudioCapture.
         app->endAudioCapture();
 #endif
-    delete app;
-    
+    app.reset();
+
     return status;
 }
 

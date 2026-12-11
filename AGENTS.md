@@ -36,7 +36,8 @@ Supported platforms: Windows, Linux, macOS (including iOS/tvOS), BSD, Android, a
 │   │   │   └── Platform/   # GL context/loader glue
 │   │   ├── UserSprites/    # User sprite rendering
 │   │   ├── ProjectM.hpp    # Main C++ class
-│   │   └── ProjectMCWrapper.cpp  # C API implementation
+│   │   ├── ProjectMCWrapper.cpp  # C API implementation: core, memory, callbacks, render_opengl, debug, logging, touch
+│   │   └── CApi*.cpp, CApiGuard.hpp # The rest of the C API, one TU per public header, sharing the exception barrier
 │   ├── playlist/           # Playlist management library (C API + C++ implementation)
 │   ├── sdl-test-ui/        # SDL2-based developer test application
 │   └── tools/projectm-render/ # Headless EGL offline renderer (docs/OFFLINE_RENDER.md)
@@ -244,7 +245,7 @@ The core visualization engine. It is subdivided into:
   `Renderer/Device/Gl/` and `Renderer/Platform/` call GL. See [`docs/RENDER_DEVICE.md`](docs/RENDER_DEVICE.md).
 - **UserSprites/** — `SpriteManager` and shaders for user-provided sprite overlays.
 - **ProjectM.hpp/cpp** — The main orchestrator class. Owns the audio pipeline, preset manager, renderer, and time keeper.
-- **ProjectMCWrapper.cpp** — Thin C wrappers around the C++ `ProjectM` and `PCM` classes.
+- **ProjectMCWrapper.cpp**, **CApi\<Header\>.cpp** — Thin C wrappers around the C++ `ProjectM` and `PCM` classes, one translation unit per public header (`CApiRhythm.cpp` implements `rhythm.h`, and so on; `ProjectMCWrapper.cpp` keeps core, memory, callbacks, render_opengl, debug, logging and touch). Every export runs in `CApiGuard()` (`CApiGuard.hpp`), so no exception crosses the C ABI.
 
 ### `src/playlist/`
 A separate library (`libprojectM-playlist`) for managing preset playlists: filtering, item metadata, playback order, and callbacks. It has its own C API in `src/playlist/api/projectM-4/`.
@@ -418,7 +419,7 @@ Third-party code that is compiled as part of the project:
 ### Symbol Visibility
 - Default visibility is **hidden** for both C and C++ (`CMAKE_C_VISIBILITY_PRESET hidden`, `CMAKE_CXX_VISIBILITY_PRESET hidden`).
 - Only symbols explicitly annotated with `PROJECTM_API` / `PROJECTM_CXX_EXPORT` are exported from shared libraries.
-- If `ENABLE_CXX_INTERFACE=OFF` (the default), C++ symbols are **not** exported and `ProjectMCWrapper.cpp` is the only exported compilation unit.
+- If `ENABLE_CXX_INTERFACE=OFF` (the default), C++ symbols are **not** exported and the C API sources (`PROJECTM_C_API_SOURCES` in `src/libprojectM/CMakeLists.txt`: `ProjectMCWrapper.cpp` and the `CApi*.cpp` files) are the only exported compilation units.
 - If `ENABLE_CXX_INTERFACE=ON`, the installed `libprojectM::projectM` target carries `cxx_std_20` as an `INTERFACE` compile feature (`src/libprojectM/CMakeLists.txt`): the installed C++ headers use `std::optional`/`std::span`, so a consumer must build as C++20 even when it sets no standard (MSVC defaults to C++14). The feature is only added when the option is ON.
 
 ### Logging

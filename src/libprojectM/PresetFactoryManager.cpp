@@ -9,23 +9,13 @@
 #include <cassert>
 #include <iostream>
 #include <sstream>
+#include <utility>
 
 namespace libprojectM {
-
-PresetFactoryManager::~PresetFactoryManager()
-{
-    ClearFactories();
-}
 
 void PresetFactoryManager::ClearFactories()
 {
     m_factoryMap.clear();
-    for (std::vector<PresetFactory*>::iterator pos = m_factoryList.begin();
-         pos != m_factoryList.end(); ++pos)
-    {
-        assert(*pos);
-        delete (*pos);
-    }
     m_factoryList.clear();
 }
 
@@ -33,17 +23,21 @@ void PresetFactoryManager::initialize()
 {
     ClearFactories();
 
-    auto* milkdropFactory = new MilkdropPreset::Factory();
-    registerFactory(milkdropFactory->supportedExtensions(), milkdropFactory);
+    auto milkdropFactory = std::make_unique<MilkdropPreset::Factory>();
+    const auto extensions = milkdropFactory->supportedExtensions();
+    registerFactory(extensions, std::move(milkdropFactory));
 }
 
-void PresetFactoryManager::registerFactory(const std::string& extensions, PresetFactory* factory)
+void PresetFactoryManager::registerFactory(const std::string& extensions, std::unique_ptr<PresetFactory> ownedFactory)
 {
+    assert(ownedFactory);
+    auto* factory = ownedFactory.get();
+
     // Current behavior if an extension conflict occurs is to override the previous once
     std::stringstream ss(extensions);
     std::string extension;
 
-    m_factoryList.push_back(factory);
+    m_factoryList.push_back(std::move(ownedFactory));
 
     while (ss >> extension)
     {

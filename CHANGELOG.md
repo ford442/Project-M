@@ -35,6 +35,14 @@ whose registration commit comes after it on `main`: "in the tree when that bundl
 ## Unreleased (after 039, up to 2026-11-08; the next bundle is not cut)
 
 Engine and C API
+- **Textured custom shapes sample the main texture with a sampler of their own: linear filtering, repeat
+  addressing** (part of #396, phase D0). They had none: the first textured shape of a frame read with whatever sampler
+  the pass before it left on texture unit 0 (the blur's linear/clamp after a blur, the warp's otherwise), the later
+  ones with the main texture's own parameters (nearest, or linear once a soft transition had changed them), and the
+  shape code's request for repeat addressing changed the main texture's parameters for everyone after it. Presets with
+  textured shapes render differently: 635 of the 2048 `scripts/render_hash_corpus.sh` renders, every one of them a
+  preset with a textured shape (or a transition from or to one). Shapes with an `image` texture keep the sampler its
+  name selects. No WASM golden preset has a textured shape.
 - **`projectm_get_rhythm_info_v2()`: a size-versioned rhythm getter.** `projectm_rhythm_info` has no size field, so
   adding the values the analyzer already computes would have broken the ABI. `projectm_rhythm_info_v2` starts with
   `uint32_t struct_size`; the getter writes `min(size, sizeof)` bytes and returns how many, so later releases can append

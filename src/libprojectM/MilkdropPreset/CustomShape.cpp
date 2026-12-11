@@ -147,6 +147,7 @@ void CustomShape::Draw()
             {
                 assert(!m_presetState.mainTexture.expired());
                 m_presetState.mainTexture.lock()->Bind(0);
+                m_mainTextureSampler.Bind(0);
             }
             else
             {
@@ -161,10 +162,9 @@ void CustomShape::Draw()
                     // No texture found, fall back to main texture.
                     assert(!m_presetState.mainTexture.expired());
                     m_presetState.mainTexture.lock()->Bind(0);
+                    m_mainTextureSampler.Bind(0);
                 }
             }
-
-            Renderer::Device::Commands().SetBoundTextureWrap(0, Renderer::Device::TextureTarget::Texture2D, Renderer::Device::WrapMode::Repeat);
 
             auto& uvs = m_fillMesh.UVs();
 

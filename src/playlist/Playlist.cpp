@@ -7,6 +7,18 @@
 #include PROJECTM_FILESYSTEM_INCLUDE
 using namespace PROJECTM_FILESYSTEM_NAMESPACE::filesystem;
 
+#include <type_traits>
+#include <utility>
+
+namespace {
+
+using path_type = path;
+
+// std::error_code or boost::system::error_code, whichever the filesystem library takes.
+using FilesystemErrorCode = std::decay_t<decltype(std::declval<const filesystem_error&>().code())>;
+
+} // namespace
+
 namespace libprojectM {
 namespace Playlist {
 
@@ -91,51 +103,55 @@ bool Playlist::AddItem(const std::string& filename, uint32_t index, bool allowDu
 
 auto Playlist::AddPath(const std::string& path, uint32_t index, bool recursive, bool allowDuplicates) -> uint32_t
 {
+    // Every filesystem call here takes the error_code overload: this is reached from the C API,
+    // and a missing or unreadable directory must come back as a short count, not a throw.
+    m_lastAddPathError.clear();
+
     uint32_t presetsAdded{0};
+    FilesystemErrorCode error;
+
+    auto addEntry = [&](const path_type& entryPath) {
+        FilesystemErrorCode fileError;
+        if (!is_regular_file(entryPath, fileError) || entryPath.extension() != ".milk")
+        {
+            return;
+        }
+
+        uint32_t currentIndex{InsertAtEnd};
+        if (index < InsertAtEnd)
+        {
+            currentIndex = index + presetsAdded;
+        }
+        if (AddItem(entryPath.string(), currentIndex, allowDuplicates))
+        {
+            presetsAdded++;
+        }
+    };
 
     if (recursive)
     {
-        try
+        recursive_directory_iterator entry(path, error);
+        const recursive_directory_iterator end;
+        while (!error && entry != end)
         {
-            for (const auto& entry : recursive_directory_iterator(path))
-            {
-                if (is_regular_file(entry) && entry.path().extension() == ".milk")
-                {
-                    uint32_t currentIndex{InsertAtEnd};
-                    if (index < InsertAtEnd)
-                    {
-                        currentIndex = index + presetsAdded;
-                    }
-                    if (AddItem(entry.path().string(), currentIndex, allowDuplicates))
-                    {
-                        presetsAdded++;
-                    }
-                }
-            }
-        }
-        catch (std::exception&)
-        {
-            // Todo: Add failure feedback
-            return presetsAdded;
+            addEntry(entry->path());
+            entry.increment(error);
         }
     }
     else
     {
-        for (const auto& entry : directory_iterator(path))
+        directory_iterator entry(path, error);
+        const directory_iterator end;
+        while (!error && entry != end)
         {
-            if (is_regular_file(entry) && entry.path().extension() == ".milk")
-            {
-                uint32_t currentIndex{InsertAtEnd};
-                if (index < InsertAtEnd)
-                {
-                    currentIndex = index + presetsAdded;
-                }
-                if (AddItem(entry.path().string(), currentIndex, allowDuplicates))
-                {
-                    presetsAdded++;
-                }
-            }
+            addEntry(entry->path());
+            entry.increment(error);
         }
+    }
+
+    if (error)
+    {
+        m_lastAddPathError = path + ": " + error.message();
     }
 
     // Increment indices of items in playback history equal or grater than the newly added index.
@@ -148,6 +164,12 @@ auto Playlist::AddPath(const std::string& path, uint32_t index, bool recursive, 
     }
 
     return presetsAdded;
+}
+
+
+auto Playlist::LastAddPathError() const -> const std::string&
+{
+    return m_lastAddPathError;
 }
 
 

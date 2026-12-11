@@ -55,7 +55,7 @@ jobs:
             status=1
           fi
 
-          if [ "${CHANGED_FILES:-0}" = "0" ] && grep -qiE '\b(close[sd]?|fix(e[sd])?|resolve[sd]?)[[:space:]]+([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)?#[0-9]+' author_body.txt; then
+          if [ "${CHANGED_FILES:-0}" = "0" ] && grep -qiE '\b(close[sd]?|fix(e[sd])?|resolve[sd]?):?[[:space:]]+([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)?#[0-9]+' author_body.txt; then
             echo "::error title=Empty PR closes an issue::The diff has no changed files but the body has a closing keyword (Closes/Fixes/Resolves #N). Merging it would close an issue with nothing built. Use \"Part of #N\" or add the change."
             status=1
           fi

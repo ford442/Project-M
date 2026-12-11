@@ -41,7 +41,7 @@ Engine and C API
   spends at most 2^25 work units (four full megabuf clears): one per loop iteration, one per megabuf entry a
   `memset`/`memcpy` writes. Past it loops stop and mem operations copy what is left, then nothing. The counting is exact,
   so native and WebAssembly builds stop at the same point; ordinary presets are far below it. In the
-  `vendor/projectm-eval` fork, branch `claude/vibrant-edison-3ycixk`, pin `3d89075`; `docs/FUZZING.md`.
+  `vendor/projectm-eval` fork, branch `claude/vibrant-edison-3ycixk`, pin `82a3e8d`; `docs/FUZZING.md`.
 - **HLSL macro expansion no longer throws on a bad argument placeholder.** The preprocessor read the text between a
   macro body's `#` marks with `std::stoi`, so a shader whose body had `#` followed by a non-number threw an uncaught
   `std::invalid_argument` (eight `fuzz_hlsl_transpile` crashes, one cause). A placeholder that does not name an

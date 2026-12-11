@@ -3,6 +3,7 @@
 #include "PresetFactory.hpp"
 
 #include <map>
+#include <memory>
 #include <utility>
 #include <vector>
 
@@ -40,7 +41,10 @@ class PresetFactoryManager
 public:
     PresetFactoryManager() = default;
 
-    ~PresetFactoryManager();
+    ~PresetFactoryManager() = default;
+
+    PresetFactoryManager(const PresetFactoryManager&) = delete;
+    auto operator=(const PresetFactoryManager&) -> PresetFactoryManager& = delete;
 
     /**
      * @brief Initializes the manager.
@@ -97,14 +101,14 @@ public:
 
 
 private:
-    void registerFactory(const std::string& extension, PresetFactory* factory);
+    void registerFactory(const std::string& extension, std::unique_ptr<PresetFactory> factory);
 
     static auto ParseExtension(const std::string& filename) -> std::string;
 
     auto ConstFactory(const std::string& extension) const -> const PresetFactory&;
 
-    mutable std::map<std::string, PresetFactory*> m_factoryMap;
-    mutable std::vector<PresetFactory*> m_factoryList;
+    std::map<std::string, PresetFactory*> m_factoryMap;           //!< Extension to factory, not owning.
+    std::vector<std::unique_ptr<PresetFactory>> m_factoryList; //!< Owns every registered factory.
     void ClearFactories();
 };
 

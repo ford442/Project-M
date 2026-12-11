@@ -135,12 +135,7 @@ export type ExternalPcmFeedFn = (
     samplesPerChannel: number,
 ) => boolean | void;
 
-/** A queued external-PCM chunk awaiting a ready module. */
-export interface ExternalPcmChunk {
-    buffer: Float32Array;
-    channels: number;
-    sampleRate: number | undefined;
-}
+export type { ExternalPcmChunk } from './external-pcm';
 
 declare global {
     interface Window {

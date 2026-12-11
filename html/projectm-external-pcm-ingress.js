@@ -1,7 +1,7 @@
-// Ingress policy and counters for projectm-external-pcm.js: which external
+// Ingress policy and counters for projectm-external-pcm.ts: which external
 // PCM chunks get fed (tagged producers win over untagged ones, postMessage
 // over BroadcastChannel, repeats dropped) and the page-wide stats the PCM HUD
-// reads. Split out of projectm-external-pcm.js, which re-exports the public
+// reads. Split out of projectm-external-pcm.ts, which re-exports the public
 // names.
 
 /**

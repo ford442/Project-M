@@ -135,6 +135,8 @@ jobs:
     # PerPixelThreadEquivalence skips. This one runs the unit suite with the OpenMP loops on,
     # including that test: every preset in presets/tests/ on 1 and on 4 threads must render the
     # same pixels (#352 C, docs/GPU_PERPIXEL_EVAL.md "Evaluation order").
+    # It also builds the SDL developer test UI (src/sdl-test-ui), which nothing else compiles:
+    # one job is enough to keep it building, it is not installed or run.
     name: "Release + OpenMP: unit tests, 1 vs 4 threads"
     runs-on: ubuntu-24.04
     steps:
@@ -165,6 +167,7 @@ jobs:
             -DCMAKE_BUILD_TYPE=Release \
             -DENABLE_OPENMP=ON \
             -DENABLE_WERROR_RATCHET=ON \
+            -DENABLE_SDL_UI=ON \
             -DBUILD_TESTING=YES
 
       - name: Build

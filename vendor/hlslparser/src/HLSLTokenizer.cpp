@@ -1,6 +1,7 @@
 //#include "Engine/Log.h"
 //#include "Engine/String.h"
 #include "Engine.h"
+#include "CharClass.h"
 
 #include "HLSLTokenizer.h"
 
@@ -154,7 +155,7 @@ static bool GetIsSymbol(char c)
 /** Returns true if the character is a valid token separator at the end of a number type token */
 static bool GetIsNumberSeparator(char c)
 {
-    return c == 0 || isspace(c) || GetIsSymbol(c);
+    return c == 0 || IsSpaceChar(c) || GetIsSymbol(c);
 }
 
 HLSLTokenizer::HLSLTokenizer(const char* fileName, const char* buffer, size_t length)
@@ -283,7 +284,7 @@ void HLSLTokenizer::Next(const bool EOLSkipping)
     }
 
     // Must be an identifier or a reserved word.
-    while (m_buffer < m_bufferEnd && m_buffer[0] != 0 && !GetIsSymbol(m_buffer[0]) && !isspace(m_buffer[0]))
+    while (m_buffer < m_bufferEnd && m_buffer[0] != 0 && !GetIsSymbol(m_buffer[0]) && !IsSpaceChar(m_buffer[0]))
     {
         ++m_buffer;
     }
@@ -316,7 +317,7 @@ void HLSLTokenizer::Next(const bool EOLSkipping)
 
 bool HLSLTokenizer::NextIsWhitespace()
 {
-    return isspace(m_buffer[0]);
+    return IsSpaceChar(m_buffer[0]);
 }
 
 const char* HLSLTokenizer::getLastPos(const bool trimmed)
@@ -326,7 +327,7 @@ const char* HLSLTokenizer::getLastPos(const bool trimmed)
     if (trimmed)
     {
         // Skip white space
-        while(isspace(start[0])) {
+        while(IsSpaceChar(start[0])) {
             start++;
         }
     }
@@ -338,7 +339,7 @@ const char* HLSLTokenizer::getLastPos(const bool trimmed)
 bool HLSLTokenizer::SkipWhitespace(const bool EOLSkipping)
 {
     bool result = false;
-    while (m_buffer < m_bufferEnd && isspace(m_buffer[0]) &&
+    while (m_buffer < m_bufferEnd && IsSpaceChar(m_buffer[0]) &&
             (EOLSkipping || (!EOLSkipping && m_buffer[0] != '\n')))
     {
         result = true;
@@ -407,10 +408,10 @@ bool HLSLTokenizer::SkipPragmaDirective()
 	if( m_bufferEnd - m_buffer > 7 && *m_buffer == '#' )
 	{
 		const char* ptr = m_buffer + 1;
-		while( isspace( *ptr ) )
+		while( IsSpaceChar( *ptr ) )
 			ptr++;
 
-		if( strncmp( ptr, "pragma", 6 ) == 0 && isspace( ptr[ 6 ] ) )
+		if( strncmp( ptr, "pragma", 6 ) == 0 && IsSpaceChar( ptr[ 6 ] ) )
 		{
 			m_buffer = ptr + 6;
 			result = true;
@@ -489,12 +490,12 @@ bool HLSLTokenizer::ScanNumber()
 bool HLSLTokenizer::ScanLineDirective()
 {
     
-    if (m_bufferEnd - m_buffer > 5 && strncmp(m_buffer, "#line", 5) == 0 && isspace(m_buffer[5]))
+    if (m_bufferEnd - m_buffer > 5 && strncmp(m_buffer, "#line", 5) == 0 && IsSpaceChar(m_buffer[5]))
     {
 
         m_buffer += 5;
         
-        while (m_buffer < m_bufferEnd && isspace(m_buffer[0]))
+        while (m_buffer < m_bufferEnd && IsSpaceChar(m_buffer[0]))
         {
             if (m_buffer[0] == '\n')
             {
@@ -507,14 +508,14 @@ bool HLSLTokenizer::ScanLineDirective()
         char* iEnd = NULL;
         int lineNumber = String_ToInteger(m_buffer, &iEnd);
 
-        if (!isspace(*iEnd))
+        if (!IsSpaceChar(*iEnd))
         {
             Error("Syntax error: expected line number after #line");
             return false;
         }
 
         m_buffer = iEnd;
-        while (m_buffer < m_bufferEnd && isspace(m_buffer[0]))
+        while (m_buffer < m_bufferEnd && IsSpaceChar(m_buffer[0]))
         {
             char c = m_buffer[0];
             ++m_buffer;
@@ -572,7 +573,7 @@ bool HLSLTokenizer::ScanLineDirective()
         
         while (m_buffer < m_bufferEnd && m_buffer[0] != '\n')
         {
-            if (!isspace(m_buffer[0]))
+            if (!IsSpaceChar(m_buffer[0]))
             {
                 Error("Syntax error: unexpected input after file name near #line");
                 return false;

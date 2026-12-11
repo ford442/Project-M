@@ -1,5 +1,6 @@
 
 #include "Engine.h"
+#include "CharClass.h"
 #include <cctype>
 
 //#include "libprojectM/Logging.hpp"
@@ -115,7 +116,7 @@ static inline double iss_strtod(const char * in, char ** end) {
     // The tokenizer calls this for every token, so only the characters that can form a number
     // are passed to the stream.
     const char * numEnd = in;
-    while (isdigit(*numEnd) || *numEnd == '.' || *numEnd == 'e' || *numEnd == 'E' ||
+    while (IsDigitChar(*numEnd) || *numEnd == '.' || *numEnd == 'e' || *numEnd == 'E' ||
            ((*numEnd == '+' || *numEnd == '-') && numEnd > in && (numEnd[-1] == 'e' || numEnd[-1] == 'E')))
         ++numEnd;
     if (numEnd == in) {

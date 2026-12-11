@@ -203,6 +203,12 @@ Presets
   the moon, the starfield and the planet they describe); `shader_swarm_candy` and `shader_swarm_reactive` had a wave
   alpha of 0.001 and nothing to feed their feedback loops, so they were black (now an additive wave).
   `tests/wasm-smoke/known_capture_failures.txt` is empty.
+  `shader_swarm_candy` still rendered black in the browser capture (mean RGB 2.3): all four of its warp samples
+  read a few pixels around the frame centre, so the frame was a copy of whatever the centre held, and that was
+  black unless the wave happened to cross it. The warp shader now adds its own coloured petal pattern, so it has a
+  light source of its own. Measured with `projectm-render` (native, not the browser), frame 124 at 60/10/2 fps:
+  mean RGB ~111-114 with the wave and ~41 with the wave off. The browser capture of this version is checked by
+  the nightly, not by those numbers.
   The two `presets/custom/milk011` WASM goldens (frames 60 and 300) were captured while it rendered the black
   fallback; they are re-captured from the repaired preset (CI's own render, reviewed: an eye with an orange orb).
 - **Weeks on Fire presets, production pass** (`presets/weeks/wof/`): `wof_laser_serpent`, `wof_burning_cabaret`,
@@ -329,6 +335,12 @@ Browser host and hosting
 - Host layer: one owner per piece of state (#343). SDK build finds URL assets instead of listing them.
 
 Build, CI and docs
+- **hlslparser: no `<cctype>` call on a negative `char`** (`vendor/hlslparser/src/CharClass.h`: `IsSpaceChar`,
+  `IsDigitChar`). The tokenizer, parser and GLSL generator passed plain `char` to `isspace()`/`isdigit()`, which is
+  undefined for bytes >= 0x80. The MSVC debug CRT asserts on it, and with no UI that blocks the job: every Windows leg
+  sat in `FuzzRegression.fuzz_hlsl_transpile` (on `define-nul-byte-hang`, whose bytes include 0x95) until the 90
+  minute timeout. Hidden until the Windows build compiled again. glibc tolerates the call, so Linux never showed it;
+  the Windows legs are the check.
 - **Main is green again** after PRs #374, #378, #389 and #392 merged red: Windows (`RenderGraph`, above),
   Linux (the engine-globals check: pass-name tables and parser constants are no longer writable statics), macOS
   (`FloatLiteralTest` read floats with `operator>>`, which sets failbit for subnormals in libc++; it uses

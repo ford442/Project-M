@@ -55,6 +55,8 @@ jobs:
           node-version: '24'
       - name: Install Apache
         run: |
+          # The runner image's Microsoft apt source 403s intermittently and aborts the update; nothing here uses it.
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.*
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends apache2
           sudo systemctl stop apache2 || true

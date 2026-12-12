@@ -377,6 +377,9 @@ Browser host and hosting
 - Host layer: one owner per piece of state (#343). SDK build finds URL assets instead of listing them.
 
 Build, CI and docs
+- **Workflows drop the runner image's Microsoft apt source before `apt-get update`.** `packages.microsoft.com` answered 403
+  intermittently ("repository ... is no longer signed", exit 100), which failed the OpenMP and hazard-inventory jobs on #411
+  before any build ran and would take the nightlies down the same way. No workflow installs anything from it.
 - **The Intel macOS boost legs get a 120-minute job limit.** `brew install boost` builds Boost from source on `macos-15-intel`
   (no bottle) and outlasted the 45-minute limit, so both `FS Lib: boost` legs were cancelled in that step on `main`. The
   other macOS legs keep 45 minutes.

@@ -1,0 +1,31 @@
+MILKDROP_PRESET_VERSION=201
+PSVERSION=2
+PSVERSION_WARP=2
+PSVERSION_COMP=2
+[preset00]
+per_frame_1000=// [pm_ext] audio textures: sampler_pm_fft (#398, docs/MILK_PRESET_GUIDE.md "The [pm_ext] section")
+
+// Spectrum bars: red is this frame's spectrum (row 0, v 0.25), green the smoothed one
+// (row 1, v 0.75), low frequencies on the left. Blue is texsize_pm_fft.x / 512 * 0.25,
+// so a build that binds the 512x2 texture shows a blue tint of 0.25.
+// Players without [pm_ext] support read sampler_pm_fft as an unknown texture (black bars).
+fDecay=0
+zoom=1
+rot=0
+warp=0
+wave_a=0
+ob_size=0
+ib_size=0
+bMotionVectorsOn=0
+
+comp_1=`shader_body
+comp_2=`{
+comp_3=`float now = tex2D(sampler_pm_fft, float2(uv.x, 0.25)).x;
+comp_4=`float smoothed = tex2D(sampler_pm_fft, float2(uv.x, 0.75)).x;
+comp_5=`float height = 1 - uv.y;
+comp_6=`ret = float3(step(height, now), step(height, smoothed), 0.25 * texsize_pm_fft.x / 512);
+comp_7=`}
+
+[pm_ext]
+pm_ext_version=1
+audio_tex=1

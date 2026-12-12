@@ -1,0 +1,31 @@
+MILKDROP_PRESET_VERSION=201
+PSVERSION=2
+PSVERSION_WARP=2
+PSVERSION_COMP=2
+[preset00]
+per_frame_1000=// [pm_ext] raymarch_ (#398 phase 4): read and checked, not rendered by this build
+
+// A sphere distance field blended in before the warp, so it would feed back. Without the
+// pass the preset is its composite gradient.
+fDecay=0.9
+zoom=1
+rot=0
+warp=0
+wave_a=0
+ob_size=0
+ib_size=0
+
+comp_1=`shader_body
+comp_2=`{
+comp_3=`ret = tex2D(sampler_main, uv).xyz + float3(uv.x, uv.y, 0.5) * 0.2;
+comp_4=`}
+
+[pm_ext]
+pm_ext_version=1
+raymarch_layer=warp
+raymarch_steps=48
+raymarch_shader_1=`float map(float3 p) { return length(p) - 1.0; }
+raymarch_shader_2=`shader_body
+raymarch_shader_3=`{
+raymarch_shader_4=`ret = float3(0.2, 0.6, 1.0);
+raymarch_shader_5=`}

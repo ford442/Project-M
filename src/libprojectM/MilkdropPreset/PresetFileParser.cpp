@@ -9,6 +9,14 @@
 namespace libprojectM {
 namespace MilkdropPreset {
 
+PresetFileParser::PresetFileParser() = default;
+
+PresetFileParser::~PresetFileParser() = default;
+
+PresetFileParser::PresetFileParser(PresetFileParser&&) noexcept = default;
+
+auto PresetFileParser::operator=(PresetFileParser&&) noexcept -> PresetFileParser& = default;
+
 auto PresetFileParser::Read(const std::string& presetFile) -> bool
 {
     std::ifstream presetStream(presetFile.c_str(), std::ios_base::in | std::ios_base::binary);
@@ -74,6 +82,7 @@ auto PresetFileParser::Read(std::istream& presetStream) -> bool
 
     parseLineIfDataAvailable();
 
+    // A file holding nothing but a [pm_ext] section is no preset.
     return !m_presetValues.empty();
 }
 
@@ -258,7 +267,7 @@ auto PresetFileParser::JoinEquationLines(const std::vector<std::string>& lines) 
     return code;
 }
 
-auto PresetFileParser::GetInt(const std::string& key, int defaultValue) -> int
+auto PresetFileParser::GetInt(const std::string& key, int defaultValue) const -> int
 {
     auto lowerKey = ToLower(key);
     if (m_presetValues.find(lowerKey) != m_presetValues.end())
@@ -276,7 +285,7 @@ auto PresetFileParser::GetInt(const std::string& key, int defaultValue) -> int
     return defaultValue;
 }
 
-auto PresetFileParser::GetFloat(const std::string& key, float defaultValue) -> float
+auto PresetFileParser::GetFloat(const std::string& key, float defaultValue) const -> float
 {
     auto lowerKey = ToLower(key);
     if (m_presetValues.find(lowerKey) != m_presetValues.end())
@@ -294,12 +303,12 @@ auto PresetFileParser::GetFloat(const std::string& key, float defaultValue) -> f
     return defaultValue;
 }
 
-auto PresetFileParser::GetBool(const std::string& key, bool defaultValue) -> bool
+auto PresetFileParser::GetBool(const std::string& key, bool defaultValue) const -> bool
 {
     return GetInt(key, static_cast<int>(defaultValue)) > 0;
 }
 
-auto PresetFileParser::GetString(const std::string& key, const std::string& defaultValue) -> std::string
+auto PresetFileParser::GetString(const std::string& key, const std::string& defaultValue) const -> std::string
 {
     auto lowerKey = ToLower(key);
     if (m_presetValues.find(lowerKey) != m_presetValues.end())
@@ -320,6 +329,31 @@ auto PresetFileParser::ExperimentalDirectives() const -> const std::string&
     return m_experimentalDirectives;
 }
 
+auto PresetFileParser::ExtensionSection() const -> const PresetFileParser*
+{
+    return m_extension.get();
+}
+
+auto PresetFileParser::SectionHeader(const std::string& line, std::string& name) -> bool
+{
+    auto const first = line.find_first_not_of(" \t");
+    auto const last = line.find_last_not_of(" \t");
+    if (first == std::string::npos || line.at(first) != '[' || line.at(last) != ']' || last == first)
+    {
+        return false;
+    }
+
+    auto const nameFirst = line.find_first_not_of(" \t", first + 1);
+    auto const nameLast = line.find_last_not_of(" \t", last - 1);
+    if (nameFirst == std::string::npos || nameFirst >= last || nameLast <= first)
+    {
+        name.clear();
+        return true; // "[]" or "[  ]": a header without a name.
+    }
+    name = ToLower(line.substr(nameFirst, nameLast - nameFirst + 1));
+    return true;
+}
+
 void PresetFileParser::ParseLine(const std::string& line)
 {
     // "// pm:experimental key=value ..." (the same shape projectm-experimental-bridge.js
@@ -338,6 +372,24 @@ void PresetFileParser::ParseLine(const std::string& line)
                 m_experimentalDirectives = line.substr(first);
             }
         }
+    }
+
+    // Section headers only matter for [pm_ext]: every other one (Milkdrop's [preset00] too) puts
+    // the keys after it into the preset's own map, as before sections were told apart.
+    std::string section;
+    if (SectionHeader(line, section))
+    {
+        m_inExtensionSection = section == ExtensionSectionName;
+        if (m_inExtensionSection && !m_extension)
+        {
+            m_extension = std::make_unique<PresetFileParser>();
+        }
+        return;
+    }
+    if (m_inExtensionSection)
+    {
+        m_extension->ParseLine(line);
+        return;
     }
 
     // Search for first delimiter, either space or equal

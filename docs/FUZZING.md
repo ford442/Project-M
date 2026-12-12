@@ -2,7 +2,7 @@
 
 Preset files are untrusted input (AGENTS.md, "Security Considerations"). They come from preset
 packs, drag-and-drop and the network, and libprojectM parses them, transpiles their HLSL and
-compiles and runs their equations. `tests/fuzz/` holds libFuzzer targets for each of those stages.
+compiles and runs their equations. `tests/fuzz/` holds libFuzzer targets for each of those stages, plus one for the `[pm_ext]` section.
 CI runs them on every push and every night (#351).
 
 ## Targets
@@ -13,6 +13,7 @@ CI runs them on every push and every night (#351).
 | `fuzz_hlsl_transpile` | one preset shader, as `GetCode("warp_")` returns it (`shader_body { ... }`) | `ShaderTranspiler::PreprocessPresetShader()` + `TranspileToGlsl()` (hlslparser), as a warp shader and as a composite shader. This is the path PresetCompat checks | the warp/comp shaders of the presets above, plus `tests/fuzz/seeds/fuzz_hlsl_transpile/` | `hlsl.dict` |
 | `fuzz_eval_compile` | Milkdrop equation code | `projectm_eval_code_compile()` in a fresh context with the per-frame and per-pixel variables registered, then one `projectm_eval_code_execute()` | the equation blocks of the presets above, plus `tests/fuzz/seeds/fuzz_eval_compile/` | `eval.dict` |
 | `fuzz_shader_passes` | a whole `.milk` file | reads the file the way `PresetState` does (shader versions, `ExperimentalDepthSampler::ShaderCode()`, `PresetState::ReadShaderPasses()` for `warp_nPasses`/`comp_nPasses`, #229), then transpiles every stage and pass shader | as `fuzz_preset_parser` (`310`/`311` are the pass fixtures) | `milk.dict` |
+| `fuzz_preset_ext` | a whole `.milk` file | `PresetFileParser` splits off the `[pm_ext]` section (#398) and `PresetExtensions::Read()` reads it into typed blocks; the harness **aborts if a result breaks a clamp** below. For `audio_tex=1` it runs the audio-texture name lookup on every sampler the stage shaders reference | `presets/tests/ext/`, `tests/fuzz/seeds/fuzz_preset_ext/` | `ext.dict` |
 
 A harness catches only the exceptions the engine itself handles at that point:
 `Renderer::ShaderException` from preprocessing, which `MilkdropShader` catches, and
@@ -25,6 +26,27 @@ bounded. It is not a memory bug, and without a limit it would bury real findings
 loop around `memset()`/`memcpy()` is not bounded by that: the evaluator's per-execution work budget
 stops it, see "Findings so far".) So the harness skips any input with more than one `loop`/`while` keyword, and any input with one
 keyword that is longer than 256 bytes.
+
+### `[pm_ext]` clamps
+
+`PresetExtensions::Read()` never fails: what it cannot use becomes a warning. What it returns is
+bounded, so the renderers of the extension blocks (#398 phases 2-5) can size buffers and loops
+from it. `fuzz_preset_ext` checks every line of this table on every input; a violation is a
+finding (an `abort()` with the line's text).
+
+| Value | Bound |
+|---|---|
+| `pm_ext_version` | 0 (no usable section: nothing enabled) or the declared version, from 1 on |
+| `feedback_count` | 1..4 |
+| particle systems | at most 4, indices 0..3, each once |
+| `particles_N_count` | 1..1048576 (a particle renderer may cap lower) |
+| `particles_N_life` | finite, 0.01..60 s |
+| `particles_N_texture` | empty, or 1..64 of `[A-Za-z0-9_]` |
+| mesh layers | at most 4, indices 0..3, each once |
+| `mesh_N_file` | 1..128 of `[A-Za-z0-9_.-]`, not starting with `.`, no `..`, ends in `.glb`/`.gltf` (any case): a base name, never a path |
+| `mesh_N_material=shader` | only with a non-empty `mesh_N_shader_` |
+| raymarch pass | only with a non-empty `raymarch_shader_`; `raymarch_steps` 1..256 |
+| warnings | at most 33 (32 and an "... and N more" line) |
 
 ## Two builds of the same targets
 
@@ -50,7 +72,7 @@ cmake -G Ninja -S . -B cmake-build-fuzz \
 ```
 
 ```bash
-cmake --build cmake-build-fuzz --parallel --target fuzz_preset_parser fuzz_hlsl_transpile fuzz_eval_compile fuzz_shader_passes
+cmake --build cmake-build-fuzz --parallel --target fuzz_preset_parser fuzz_hlsl_transpile fuzz_eval_compile fuzz_shader_passes fuzz_preset_ext
 ```
 
 ```bash
@@ -58,7 +80,7 @@ ctest --test-dir cmake-build-fuzz -L fuzz --output-on-failure
 ```
 
 ```bash
-scripts/fuzz_run.sh cmake-build-fuzz 300 fuzz-work            # all four, 5 min each, in parallel
+scripts/fuzz_run.sh cmake-build-fuzz 300 fuzz-work            # all five, 5 min each, in parallel
 ```
 
 ```bash

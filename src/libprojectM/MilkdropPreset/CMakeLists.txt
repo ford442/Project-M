@@ -37,6 +37,8 @@ add_library(MilkdropPreset OBJECT
         ${SHADER_FILES}
         ${CMAKE_CURRENT_BINARY_DIR}/MilkdropStaticShaders.cpp
         ${CMAKE_CURRENT_BINARY_DIR}/MilkdropStaticShaders.hpp
+        AudioTextures.cpp
+        AudioTextures.hpp
         BlurTexture.cpp
         BlurTexture.hpp
         Border.cpp
@@ -79,6 +81,8 @@ add_library(MilkdropPreset OBJECT
         PerPixelGlslLowering.hpp
         PerPixelMesh.cpp
         PerPixelMesh.hpp
+        PresetExtensions.cpp
+        PresetExtensions.hpp
         PresetFileParser.cpp
         PresetFileParser.hpp
         PresetState.cpp

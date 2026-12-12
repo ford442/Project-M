@@ -5,6 +5,7 @@
 #include "MilkdropStaticShaders.hpp"
 #include "PresetFileParser.hpp"
 
+#include <Logging.hpp>
 #include <RandomSeed.hpp>
 #include <Renderer/ShaderCache.hpp>
 
@@ -140,6 +141,17 @@ void PresetState::Initialize(PresetFileParser& parsedFile)
         std::string const shapePrefix = "shape_" + std::to_string(i) + "_";
         customShapeInitCode[i] = parsedFile.GetEquationCode(shapePrefix + "init");
         customShapePerFrameCode[i] = parsedFile.GetEquationCode(shapePrefix + "per_frame");
+    }
+
+    // Milkdrop+ extensions (#398). Reading them never fails the load.
+    extensions = PresetExtensions::Read(parsedFile);
+    for (const auto& warning : extensions.warnings)
+    {
+        LOG_WARN("[MilkdropPreset] " + warning);
+    }
+    for (const auto& block : extensions.UnrenderedBlocks())
+    {
+        LOG_INFO("[MilkdropPreset] [pm_ext] " + block + " is not rendered by this build: the preset renders without it.");
     }
 
     // Shader code (pm_depth is rewritten only in presets marked "// pm:experimental depth...").

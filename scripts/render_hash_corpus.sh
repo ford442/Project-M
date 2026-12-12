@@ -5,9 +5,9 @@
 #
 #   scripts/render_hash_corpus.sh <projectm-render> <out-file> [preset-dir...]
 #
-# Default dirs: presets/tests presets/custom presets/weeks presets/weeks/wof (each scanned
-# flat, so the Weeks on Fire subfolder is listed on its own). Each preset renders
-# RENDER_HASH_SECONDS (default 0.3) of tests/tools/data/beat-10s.flac at
+# Default dirs: presets/tests presets/tests/ext presets/custom presets/weeks presets/weeks/wof
+# (each scanned flat, so the [pm_ext] fixtures and the Weeks on Fire subfolder are listed on
+# their own). Each preset renders RENDER_HASH_SECONDS (default 0.3) of tests/tools/data/beat-10s.flac at
 # RENDER_HASH_SIZE (default 256x192), 30 fps, seed 1, once per variant:
 #   default     the default render paths
 #   copypaths   PROJECTM_COPY_SHADER_PATH=1 PROJECTM_BLUR_COPY_PATH=1
@@ -23,7 +23,7 @@ shift 2
 root=$(cd "$(dirname "$0")/.." && pwd)
 dirs=("$@")
 if [ ${#dirs[@]} -eq 0 ]; then
-    dirs=("$root/presets/tests" "$root/presets/custom" "$root/presets/weeks" "$root/presets/weeks/wof")
+    dirs=("$root/presets/tests" "$root/presets/tests/ext" "$root/presets/custom" "$root/presets/weeks" "$root/presets/weeks/wof")
 fi
 size=${RENDER_HASH_SIZE:-256x192}
 seconds=${RENDER_HASH_SECONDS:-0.3}

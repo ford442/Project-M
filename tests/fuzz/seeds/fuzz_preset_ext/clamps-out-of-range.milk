@@ -1,0 +1,19 @@
+[preset00]
+zoom=1
+[pm_ext]
+pm_ext_version=1
+audio_tex=1
+feedback_count=-7
+particles_0_count=2147483647
+particles_0_life=1e39
+particles_0_texture=../../etc
+particles_3_count=0
+particles_4_count=10
+particles_01_count=10
+mesh_0_file=../outside.glb
+mesh_1_file=UPPER.GLTF
+mesh_1_material=shader
+mesh_2_file=.hidden.glb
+raymarch_steps=100000
+raymarch_layer=sideways
+raymarch_shader_1=`shader_body { ret = 1; }

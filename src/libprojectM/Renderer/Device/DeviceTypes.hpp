@@ -94,6 +94,7 @@ enum class TextureFormat : uint8_t
     RGB8,            //!< Sized 8-bit RGB (color-renderable, unlike unsized RGB everywhere).
     RGBA8,           //!< Sized 8-bit RGBA.
     SRGB8Alpha8,     //!< 8-bit sRGB-encoded RGB with linear alpha.
+    R16F,            //!< 16-bit float red, float data. Filterable on GLES 3 / WebGL 2.
     RG16F,           //!< 16-bit float red/green, float data.
     RGBA16F,         //!< 16-bit float RGBA, half-float data.
     RGBA32F,         //!< 32-bit float RGBA, float data.

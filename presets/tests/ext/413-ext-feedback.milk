@@ -1,0 +1,20 @@
+MILKDROP_PRESET_VERSION=201
+PSVERSION=2
+PSVERSION_WARP=2
+PSVERSION_COMP=2
+[preset00]
+per_frame_1000=// [pm_ext] feedback_count (#398 phase 5): read and checked, not rendered by this build
+
+// Three feedback buffers requested; this build keeps Milkdrop's one, so the preset renders
+// as a single-buffer zoom.
+fDecay=0.97
+zoom=0.98
+rot=-0.01
+warp=0.5
+wave_a=1
+ob_size=0
+ib_size=0
+
+[pm_ext]
+pm_ext_version=1
+feedback_count=3

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <map>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -11,7 +12,12 @@ namespace MilkdropPreset {
  * @brief Milkdrop preset file parser
  *
  * Reads in the file as key/value pairs, where the key is either separated from the value by an equal sign or a space.
- * Lines not matching this pattern are simply ignored, e.g. the [preset00] INI section.
+ * Lines not matching this pattern are simply ignored, e.g. the [preset00] INI section header.
+ *
+ * Sections are not told apart, like before the format had extensions, with one exception: the keys
+ * under a <tt>[pm_ext]</tt> header (docs/MILK_PRESET_GUIDE.md "The [pm_ext] section") go to ExtensionSection(), never
+ * to PresetValues(), so an extension key cannot shadow a preset key. Any other header, <tt>[preset00]</tt>
+ * included, switches back to the preset's own keys.
  *
  * Values and code blocks can easily be accessed via the helper functions. It is also possible to access the parsed
  * map contents directly if required.
@@ -22,6 +28,13 @@ public:
     using ValueMap = std::map<std::string, std::string>; //!< A map with key/value pairs, each representing one line in the preset file.
 
     static constexpr size_t maxFileSize = 0x100000; //!< Maximum size of a preset file. Used for sanity checks.
+
+    PresetFileParser();
+    ~PresetFileParser();
+    PresetFileParser(const PresetFileParser&) = delete;
+    auto operator=(const PresetFileParser&) -> PresetFileParser& = delete;
+    PresetFileParser(PresetFileParser&&) noexcept;
+    auto operator=(PresetFileParser&&) noexcept -> PresetFileParser&;
 
     /**
      * @brief Reads the preset file into an internal map to prepare for parsing.
@@ -86,7 +99,7 @@ public:
      * @param defaultValue The default value to return if key is not found.
      * @return The converted value or the default value.
      */
-    [[nodiscard]] auto GetInt(const std::string& key, int defaultValue) -> int;
+    [[nodiscard]] auto GetInt(const std::string& key, int defaultValue) const -> int;
 
     /**
      * @brief Returns the given key value as a floating-point value.
@@ -99,7 +112,7 @@ public:
      * @param defaultValue The default value to return if key is not found.
      * @return The converted value or the default value.
      */
-    [[nodiscard]] auto GetFloat(const std::string& key, float defaultValue) -> float;
+    [[nodiscard]] auto GetFloat(const std::string& key, float defaultValue) const -> float;
 
     /**
      * @brief Returns the given key value as a boolean.
@@ -112,7 +125,7 @@ public:
      * @param defaultValue The default value to return if key is not found.
      * @return True if the value is non-zero, false otherwise.
      */
-    [[nodiscard]] auto GetBool(const std::string& key, bool defaultValue) -> bool;
+    [[nodiscard]] auto GetBool(const std::string& key, bool defaultValue) const -> bool;
 
     /**
      * @brief Returns the given key value as a string.
@@ -123,7 +136,7 @@ public:
      * @param defaultValue The default value to return if key is not found.
      * @return the string content of the key, or the default value.
      */
-    [[nodiscard]] auto GetString(const std::string& key, const std::string& defaultValue) -> std::string;
+    [[nodiscard]] auto GetString(const std::string& key, const std::string& defaultValue) const -> std::string;
 
     /**
      * @brief Returns a reference to the internal value map.
@@ -143,6 +156,18 @@ public:
      * @return The directive text, e.g. "depth=auto depth-texture=pm_depth_map".
      */
     auto ExperimentalDirectives() const -> const std::string&;
+
+    /**
+     * @brief The keys of the preset's <tt>[pm_ext]</tt> section, as a parser of their own.
+     *
+     * Every getter works on it (GetInt(), GetCode(), ...). PresetExtensions::Read() turns it
+     * into typed blocks.
+     *
+     * @return The section, or nullptr if the preset has no <tt>[pm_ext]</tt> header.
+     */
+    auto ExtensionSection() const -> const PresetFileParser*;
+
+    static constexpr const char* ExtensionSectionName = "pm_ext"; //!< The section header, without brackets, lower case.
 
 protected:
     /**
@@ -169,8 +194,16 @@ private:
      */
     static auto ToLower(std::string str) -> std::string;
 
-    ValueMap m_presetValues;              //!< Map with preset keys and their value.
-    std::string m_experimentalDirectives; //!< Text after the first "// pm:experimental", if any.
+    /**
+     * @brief If @a line is an INI section header ("[name]", blanks allowed around it), its name in lower case.
+     * @return True if it was a header.
+     */
+    static auto SectionHeader(const std::string& line, std::string& name) -> bool;
+
+    ValueMap m_presetValues;                       //!< Map with preset keys and their value.
+    std::string m_experimentalDirectives;          //!< Text after the first "// pm:experimental", if any.
+    std::unique_ptr<PresetFileParser> m_extension; //!< The [pm_ext] section's keys, if the preset has one.
+    bool m_inExtensionSection{false};              //!< The lines being read are under a [pm_ext] header.
 };
 
 } // namespace MilkdropPreset

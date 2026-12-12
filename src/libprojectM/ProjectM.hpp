@@ -54,6 +54,10 @@ namespace UserSprites {
 class SpriteManager;
 } // namespace UserSprites
 
+namespace MilkdropPreset {
+class AudioTextures;
+} // namespace MilkdropPreset
+
 class EngineContext;
 class Preset;
 class PresetFactoryManager;
@@ -781,6 +785,7 @@ private:
 
     Audio::PCM m_audioStorage;                                                    //!< Audio data buffer and analyzer instance.
     std::unique_ptr<Renderer::TextureManager> m_textureManager;                   //!< The texture manager.
+    std::unique_ptr<MilkdropPreset::AudioTextures> m_audioTextures;               //!< sampler_pm_fft & co. for [pm_ext] audio_tex=1 presets.
     std::map<std::string, double> m_hostVariables;                                //!< SetHostVariable() overrides by lower-case name.
     std::unique_ptr<Renderer::ShaderCache> m_shaderCache;                         //!< The global shader cache.
     std::unique_ptr<Renderer::UniformRingBuffer> m_uniformRing;                   //!< Per-draw uniform blocks (EngineContext::UniformRing()).

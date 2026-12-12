@@ -1,5 +1,6 @@
 #include "MilkdropShader.hpp"
 
+#include "AudioTextures.hpp"
 #include "PerFrameContext.hpp"
 #include "PerPixelGlslLowering.hpp"
 #include "PresetState.hpp"
@@ -164,6 +165,17 @@ void MilkdropShader::PrepareTranspile(ShaderType type, PreparedMilkdropShader& s
 
         std::string const lowerCaseName = Utils::ToLower(baseName);
 
+        // LoadTexturesAndCompile() takes these from the engine's AudioTextures: 2D, texsize_pm_*.
+        if (shader.audioTextures)
+        {
+            if (const auto kind = AudioTextures::Find(name))
+            {
+                samplerDeclarations.insert(Renderer::TextureSamplerDescriptor::SamplerDeclarationFor(name, false));
+                texSizeDeclarations.insert(Renderer::TextureSamplerDescriptor::TexSizeDeclarationFor(std::string(AudioTextures::Name(*kind))));
+                continue;
+            }
+        }
+
         // The main texture is the preset framebuffer's color attachment, always a 2D texture.
         if (lowerCaseName == "main" || lowerCaseName == "lastpass")
         {
@@ -287,6 +299,15 @@ void MilkdropShader::LoadTexturesAndCompile(PresetState& presetState)
         }
 
         std::string lowerCaseName = Utils::ToLower(baseName);
+
+        // The engine's audio textures, in a preset that asked for them ([pm_ext] audio_tex=1, #398).
+        // Anywhere else "pm_fft" stays an ordinary texture name.
+        if (presetState.extensions.audioTextures && presetState.renderContext.audioTextures != nullptr &&
+            AudioTextures::Find(name))
+        {
+            m_textureSamplerDescriptors.push_back(presetState.renderContext.audioTextures->Descriptor(name, *presetState.renderContext.textureManager));
+            continue;
+        }
 
         // The "main" and "blurX" textures are preset-specific and are not managed by TextureManager.
         if (lowerCaseName == "main")

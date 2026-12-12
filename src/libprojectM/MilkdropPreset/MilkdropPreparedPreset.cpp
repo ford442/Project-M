@@ -5,6 +5,7 @@
 #include "MilkdropPreset.hpp"
 #include "MilkdropPresetExceptions.hpp"
 #include "PerPixelMesh.hpp"
+#include "PresetExtensions.hpp"
 #include "PresetFileParser.hpp"
 #include "PresetState.hpp"
 
@@ -92,6 +93,18 @@ void MilkdropPreparedPreset::Prepare(const PresetPrepareContext& context)
     {
         m_compositeShader.emplace();
         m_compositeShader->source = FinalComposite::SelectCompositeShaderSource(compositeCode);
+    }
+
+    // The audio textures declare texsize_pm_* rather than a file texture's size (#398).
+    if (PresetExtensions::Read(*m_parser).audioTextures)
+    {
+        for (auto* shader : {m_warpShader ? &*m_warpShader : nullptr, m_compositeShader ? &*m_compositeShader : nullptr})
+        {
+            if (shader != nullptr)
+            {
+                shader->audioTextures = true;
+            }
+        }
     }
 
     // The transpile cache state the load began with, for the render thread's compile.

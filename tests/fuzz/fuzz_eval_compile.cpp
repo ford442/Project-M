@@ -10,8 +10,12 @@
 // Loop budget: loop(n, ...) and while(...) each run up to 1048576 times (MAX_LOOP_COUNT in
 // vendor/projectm-eval/projectm-eval/TreeFunctions.c), so nested loops multiply into hours.
 // That is a known, bounded cost, not a memory-safety bug, and it would bury real findings in
-// timeouts. So an input may contain at most one loop/while keyword, and then only 256 bytes
-// of code around it: at most ~1M executions of a body that small, well under the timeout.
+// timeouts. So an input may contain at most one loop/while keyword, and then only a few
+// bytes of code around it: at most ~1M executions of a body that small, well under the timeout.
+// "A few" is 256 bytes when replaying a corpus (the regression inputs run natively and in
+// milliseconds) but 96 under libFuzzer: a 235-byte mutation of loop(033333333333333333333334,
+// <heavy body>) took 0.7 s natively and 10 s under ASan + UBSan on a shared 2-core runner, i.e.
+// libFuzzer's slow-unit and timeout threshold, so the smoke job would flake on bounded work.
 
 #include <projectm-eval.h>
 
@@ -25,7 +29,11 @@
 namespace {
 
 constexpr size_t MaxCodeSize = 16 * 1024;
+#ifdef PROJECTM_FUZZ_LIBFUZZER
+constexpr size_t MaxCodeSizeWithLoop = 96;
+#else
 constexpr size_t MaxCodeSizeWithLoop = 256;
+#endif
 
 /**
  * @brief Counts "loop" and "while" substrings, case-insensitively (the scanner is case-insensitive).

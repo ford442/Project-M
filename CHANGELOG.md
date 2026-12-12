@@ -377,6 +377,9 @@ Browser host and hosting
 - Host layer: one owner per piece of state (#343). SDK build finds URL assets instead of listing them.
 
 Build, CI and docs
+- **`fuzz_eval_compile` under libFuzzer allows 96 bytes around a `loop()`, not 256.** A 235-byte mutation of one `loop()` at
+  Milkdrop's own 1048576-iteration cap took 10 s under ASan + UBSan on a CI runner (0.7 s natively), the slow-unit and timeout
+  threshold, so `fuzz_smoke` failed on bounded work. Documented as a non-bug in `docs/FUZZING.md`; corpus replay keeps 256.
 - **Workflows drop the runner image's Microsoft apt source before `apt-get update`.** `packages.microsoft.com` answered 403
   intermittently ("repository ... is no longer signed", exit 100), which failed the OpenMP and hazard-inventory jobs on #411
   before any build ran and would take the nightlies down the same way. No workflow installs anything from it.

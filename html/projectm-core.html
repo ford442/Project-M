@@ -279,6 +279,25 @@ body.has-lock .led--lock {
   display: block;
 }
 
+#open-remote-btn {
+  position: fixed;
+  bottom: 2vh;
+  left: 160px;
+  z-index: 3301;
+  padding: 8px 14px;
+  background-color: #1e3a5f;
+  color: #e0f2fe;
+  border: 1px solid #3b82f6;
+  border-radius: 6px;
+  font-size: 12px;
+  cursor: pointer;
+  opacity: 0.85;
+}
+#open-remote-btn:hover {
+  opacity: 1;
+  background-color: #2563eb;
+}
+
 #preset-name {
   position: fixed;
   bottom: 2vh;
@@ -491,6 +510,7 @@ canvas.emscripten {
 
 <!-- Show Button -->
 <button data-pm-action="showPanel" id="show-btn" class="hidden">Show Controls</button>
+<button type="button" id="open-remote-btn" data-pm-action="openRemote" title="Open floating remote control">Remote</button>
 <button type="button" id="transparencyBtn" data-pm-action="toggleTransparencyMode" title="Toggle glass-layer transparency (near-black pixels become see-through)">Glass Layer</button>
 
 <!-- Preset Display -->

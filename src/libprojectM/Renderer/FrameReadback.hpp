@@ -11,6 +11,7 @@
 #pragma once
 
 #include "Renderer/Device/RenderDevice.hpp"
+#include "Renderer/FrameReadbackInfo.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -26,13 +27,7 @@ public:
     static constexpr uint32_t MaxDepth = 8;
     static constexpr int MaxDimension = 16384;
 
-    struct FrameInfo {
-        uint32_t width{0};
-        uint32_t height{0};
-        uint64_t tag{0};      //!< The caller's value passed to Submit().
-        uint64_t sequence{0}; //!< 0 for the first frame submitted, then counts up.
-        uint64_t dropped{0};  //!< Submit() calls refused so far because every slot was busy.
-    };
+    using FrameInfo = FrameReadbackInfo;
 
     FrameReadback();
     ~FrameReadback();

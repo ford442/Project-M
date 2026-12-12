@@ -189,7 +189,7 @@ without anything built). A phase is done when its pull request is merged.
 | C | HLSL to WGSL (`WGSLGenerator`), this ADR, the corpus and parity checks | #377 |
 | C | The built-in shaders' uniforms as std140 blocks | #378 |
 | C | Float literals printed with the author's digits in both generators | #392 |
-| D0 | The interface without GL's shape: `ShaderModuleDesc` + `BindGroupLayoutDesc`, textures only through bind groups, buffers by handle, vertex inputs and the layout in `PipelineDesc`, copies on handles, scissor/dither as pass state, no line width; `check_gl_shape.sh` ([`RENDER_DEVICE.md`](../RENDER_DEVICE.md) "No GL shape") | D0_PR |
+| D0 | The interface without GL's shape: `ShaderModuleDesc` + `BindGroupLayoutDesc`, textures only through bind groups, buffers by handle, vertex inputs and the layout in `PipelineDesc`, copies on handles, scissor/dither as pass state, no line width; `check_gl_shape.sh` ([`RENDER_DEVICE.md`](../RENDER_DEVICE.md) "No GL shape") | #406 |
 | D | `WgpuDevice` on Dawn / emdawnwebgpu | not started |
 | E | Compute per-pixel | not started |
 | F | The `?gpu=` host switch | not started |

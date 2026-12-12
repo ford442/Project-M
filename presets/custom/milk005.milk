@@ -54,7 +54,7 @@ shapecode_0_rad=0.05
 shapecode_0_a=0.2
 shapecode_0_border_a=0.0
 shape_0_per_frame1=angle=(instance/30.0)*6.283+time*0.5;
-shape_0_per_frame2=hue=frac(instance/30.0+time*0.1);
+shape_0_per_frame2=hue=(instance/30.0+time*0.1)-int(instance/30.0+time*0.1);
 shape_0_per_frame3=x=0.5+cos(angle)*q2;
 shape_0_per_frame4=y=0.5+sin(angle)*q2;
 shape_0_per_frame5=rad=0.05+q1*0.1;

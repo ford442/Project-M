@@ -3,6 +3,7 @@
 
 #include "pmSDL.hpp"
 
+#include <memory>
 #include <string>
 
 class projectMSDL;
@@ -22,7 +23,7 @@ void dumpOpenGLInfo();
 void initStereoscopicView(SDL_Window *win);
 void enableGLDebugOutput();
 void testAllPresets(projectMSDL *app);
-projectMSDL *setupSDLApp();
+std::unique_ptr<projectMSDL> setupSDLApp();
 int64_t startUnlockedFPSCounter();
 void advanceUnlockedFPSCounterFrame(int64_t startFrame);
 

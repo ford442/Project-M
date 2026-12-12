@@ -12,6 +12,7 @@
 // a missing field is one too.
 
 import type { HostHandle } from './wasm-api.js';
+import type { WasmContextConfig } from './context-fields.ts';
 
 /**
  * Descriptor for the WASM-owned PCM ring (src/wasm/WasmPcmRing.cpp), as posted
@@ -42,22 +43,9 @@ export interface PcmRingDescriptor {
     indexModulus: number;
 }
 
-/**
- * `create_host_with_config()`'s context arguments — the one shape both
- * topologies use. `resolveWasmContextConfig()` (projectm-context-config.js)
- * builds it from `ProjectMContextOptions`; the main thread passes it to the
- * export, the render worker gets it in its `init` message and passes the same
- * three numbers. Attributes are baked into the WebGL context when the host is
- * created.
- */
-export interface WasmContextConfig {
-    /** Bitmask of `CONTEXT_CONFIG_FLAGS` (mirrors `WasmContextConfigFlag` in WasmWebGLContext.hpp). */
-    flags: number;
-    /** 0 default, 1 low-power, 2 high-performance. */
-    powerPreference: number;
-    /** Preferred dual-FBO format: 0 RGBA16F, 1 RGBA32F, 2 RGBA8 (as `dual_fbo_get_format()` reports). */
-    fboPrecision: number;
-}
+// create_host_with_config()'s context arguments, the one shape both topologies use:
+// generated from cmake/WasmContextManifest.json.
+export type { WasmContextConfig } from './context-fields.ts';
 
 /**
  * The page's render-path ablation switches (`?blurPath=copy`,
@@ -367,6 +355,11 @@ export interface RenderWorkerReadyMessage {
      * Absent from a bundle that predates the export.
      */
     contextLimits?: number[];
+    /**
+     * `get_context_snapshot_ext()`: the snapshot's version-2 word, sent when
+     * `contextSnapshot` has the `extended` bit. Absent from a bundle without it.
+     */
+    contextSnapshotExt?: number;
 }
 
 /** Worker → host: this browser/worker cannot run the offscreen path. */
@@ -514,6 +507,8 @@ export interface RenderWorkerContextRecoveredMessage {
     contextSnapshot?: number;
     /** As in {@link RenderWorkerReadyMessage}; sent when `status` is `0`. */
     contextLimits?: number[];
+    /** As in {@link RenderWorkerReadyMessage}; sent when `status` is `0`. */
+    contextSnapshotExt?: number;
 }
 
 /**
@@ -601,6 +596,8 @@ export interface RenderWorkerHandle {
     contextSnapshot(): number | null;
     /** `get_context_limit()`'s answers, reported with {@link contextSnapshot}; null when it was not. */
     contextLimits(): readonly number[] | null;
+    /** `get_context_snapshot_ext()`'s word, reported with {@link contextSnapshot}; null when it was not. */
+    contextSnapshotExt(): number | null;
     /**
      * Subscribes to the worker's context-loss notifications. Returns the
      * unsubscribe function.

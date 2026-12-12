@@ -260,6 +260,9 @@ void PS(float4 _vDiffuse : COLOR,
 
             case '}':
                 bracesOpen--;
+                break;
+            default:
+                break;
         }
     }
 

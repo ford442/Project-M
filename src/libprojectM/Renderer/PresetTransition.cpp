@@ -26,6 +26,7 @@
 
 #include "Renderer/Texture.hpp"
 #include "Renderer/TextureManager.hpp"
+#include "Renderer/TransitionShaderManager.hpp"
 #include "Renderer/UniformBlocks.hpp"
 
 #include <Logging.hpp>
@@ -309,47 +310,35 @@ void PresetTransition::Draw(const Preset& oldPreset,
         m_uniforms.Write(block);
     };
 
-    // Texture samplers
-    // Explicitly activate each texture unit before binding to ensure correct
-    // state on all drivers, including Emscripten/WebGL where implicit state
-    // assumptions can cause issues.
-    //
-    // High-quality linear filtering is set on both transition textures.
-    // This makes wipes, curls, and other effects look much smoother,
-    // matching the quality of classic Milkdrop transitions.
+    // The textures, on the units TransitionShaderManager::TextureLayout() gives the samplers:
+    // both presets with bilinear filtering (smooth wipes and curls, like classic Milkdrop
+    // transitions), then the noise textures.
     auto& commands = Device::Commands();
-    constexpr auto texture2D = Device::TextureTarget::Texture2D;
+    Device::BindGroupDesc group;
+    group.AddTexture(oldTex->Binding(0, m_presetSampler.get()));
+    group.AddTexture(newTex->Binding(1, m_presetSampler.get()));
 
-    commands.SetActiveTextureUnit(0);
-    m_transitionShader->SetUniformInt("iChannel0", 0);
-    oldTex->Bind(0, m_presetSampler);
-    commands.SetBoundTextureFilter(0, texture2D, Device::FilterMode::Linear);
-
-    commands.SetActiveTextureUnit(1);
-    m_transitionShader->SetUniformInt("iChannel1", 1);
-    newTex->Bind(1, m_presetSampler);
-    commands.SetBoundTextureFilter(1, texture2D, Device::FilterMode::Linear);
-
-    // Optional anisotropic filtering on desktop for even sharper transitions.
-    // Skipped on Emscripten/WebGL where the extension may not be present (reported as 0).
-    const float maxAniso = Device::Current().MaxTextureAnisotropy();
-    if (maxAniso > 1.0f)
+    // Resolved on the transition's first frame only: GetTexture() parses the name and builds a
+    // descriptor (strings, map lookups), which would allocate on every frame. The noise textures
+    // are created once by the TextureManager and reloaded in place, so the descriptors stay valid.
+    if (m_noiseDescriptors.empty())
     {
-        commands.SetBoundTextureMaxAnisotropy(0, texture2D, maxAniso);
-        commands.SetBoundTextureMaxAnisotropy(1, texture2D, maxAniso);
+        m_noiseDescriptors.reserve(TransitionShaderManager::NoiseTextureNames.size());
+        for (const char* noiseTextureName : TransitionShaderManager::NoiseTextureNames)
+        {
+            m_noiseDescriptors.push_back(context.textureManager->GetTexture(noiseTextureName));
+        }
     }
-
-    int textureUnit = 2;
-    // Reused every frame: only the first frame of a transition allocates the list.
-    auto& noiseDescriptors = m_noiseDescriptors;
-    noiseDescriptors.resize(m_noiseTextureNames.size());
-    for (const auto& noiseTextureName : m_noiseTextureNames)
+    int textureUnit = TransitionShaderManager::FirstNoiseUnit;
+    for (const auto& noiseDescriptor : m_noiseDescriptors)
     {
-        noiseDescriptors[textureUnit - 2] = context.textureManager->GetTexture(noiseTextureName);
-        noiseDescriptors[textureUnit - 2].Bind(textureUnit, *m_transitionShader);
+        if (const auto binding = noiseDescriptor.Binding(textureUnit))
+        {
+            group.AddTexture(*binding);
+            noiseDescriptor.SetSizeUniforms(*m_transitionShader);
+        }
         textureUnit++;
     }
-    const int noiseTextureEnd = textureUnit;
 
     // Host wipe mask for the Masked blend mode, looked up once per transition and only
     // if this transition uses that mode. Without one the shader uses its procedural noise.
@@ -361,16 +350,14 @@ void PresetTransition::Draw(const Preset& oldPreset,
             m_maskTexture = mask->Texture();
         }
     }
-    const int maskTextureUnit = textureUnit;
     const bool maskBound = m_blendMode == TransitionBlendMode::Masked && m_maskTexture != nullptr && !m_maskTexture->Empty();
     block.maskBound = maskBound ? 1 : 0;
-    if (maskBound)
-    {
-        commands.SetActiveTextureUnit(maskTextureUnit);
-        m_transitionShader->SetUniformInt("iMask", maskTextureUnit);
-        m_maskTexture->Bind(maskTextureUnit, m_presetSampler);
-        textureUnit++;
-    }
+    // The shader reads iMask only if iMaskBound, and iLastPassTex only in pass 1: otherwise their
+    // units get the old preset's texture, so no stale texture is left on them.
+    group.AddTexture(maskBound ? m_maskTexture->Binding(TransitionShaderManager::MaskUnit, m_presetSampler.get())
+                               : oldTex->Binding(TransitionShaderManager::MaskUnit, m_presetSampler.get()));
+    group.AddTexture(oldTex->Binding(TransitionShaderManager::LastPassUnit, m_presetSampler.get()));
+    commands.SetBindGroup(group, {});
 
     // ------------------------------------------------------------------
     // Render the transition quad (single-pass or multi-pass)
@@ -392,19 +379,12 @@ void PresetTransition::Draw(const Preset& oldPreset,
         auto pass0Tex = GetPassTexture(0);
         if (pass0Tex)
         {
-            commands.SetActiveTextureUnit(textureUnit);
-            m_transitionShader->SetUniformInt("iLastPassTex", textureUnit);
-            pass0Tex->Bind(textureUnit, m_presetSampler);
-            commands.SetBoundTextureFilter(textureUnit, texture2D, Device::FilterMode::Linear);
+            Device::BindGroupDesc lastPass;
+            lastPass.AddTexture(pass0Tex->Binding(TransitionShaderManager::LastPassUnit, m_presetSampler.get()));
+            commands.SetBindGroup(lastPass, {});
         }
 
         m_mesh.Draw();
-
-        // Unbind pass texture if it was bound.
-        if (pass0Tex)
-        {
-            pass0Tex->Unbind(textureUnit);
-        }
     }
     else
     {
@@ -414,25 +394,6 @@ void PresetTransition::Draw(const Preset& oldPreset,
         m_mesh.Draw();
         EndPass();
     }
-
-    // Clean up — explicitly unbind each texture unit to leave the driver in a
-    // predictable state. This prevents texture leakage during rapid preset
-    // switches, which is especially important on Emscripten/WebGL.
-    oldTex->Unbind(0);
-    newTex->Unbind(1);
-
-    for (int i = 2; i < noiseTextureEnd; i++)
-    {
-        noiseDescriptors[i - 2].Unbind(i);
-    }
-    if (maskBound)
-    {
-        m_maskTexture->Unbind(maskTextureUnit);
-    }
-
-    commands.SetActiveTextureUnit(0);
-
-    Mesh::Unbind();
 
     // Update last frame time.
     m_lastFrameTime = currentFrameTime;

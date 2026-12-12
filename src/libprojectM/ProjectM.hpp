@@ -22,6 +22,7 @@
 
 #include <projectM-4/projectM_cxx_export.h>
 
+#include <Renderer/FrameReadback.hpp>
 #include <Renderer/RenderContext.hpp>
 #include <Renderer/TextureTypes.hpp>
 
@@ -52,6 +53,10 @@ class TransitionShaderManager;
 namespace UserSprites {
 class SpriteManager;
 } // namespace UserSprites
+
+namespace MilkdropPreset {
+class AudioTextures;
+} // namespace MilkdropPreset
 
 class EngineContext;
 class Preset;
@@ -345,11 +350,51 @@ public:
     auto RhythmInfo() const -> const Audio::RhythmInfo&;
 
     /**
+     * @brief Bass/mid/treb loudness of the last rendered frame, as presets read them.
+     */
+    struct BandLoudness {
+        float bass{0.0f};
+        float bassAtt{0.0f};
+        float mid{0.0f};
+        float midAtt{0.0f};
+        float treb{0.0f};
+        float trebAtt{0.0f};
+    };
+
+    /**
+     * @brief The bass/mid/treb loudness of the last rendered frame. All zero before the first frame.
+     */
+    auto FrameBandLoudness() const -> const BandLoudness&;
+
+    /**
      * @brief Overrides tempo estimation with a known tempo, 0 to clear. See projectm_set_rhythm_hint().
      */
     void SetRhythmHint(float bpm);
 
     auto RhythmHint() const -> float;
+
+    /**
+     * @brief Frame readback ring (projectM-4/frame_readback.h). The ring is created on first use.
+     */
+    auto SetReadbackDepth(uint32_t depth) -> bool;
+    auto ReadbackDepth() -> uint32_t;
+    auto SubmitReadback(uint32_t framebuffer, uint32_t width, uint32_t height, uint64_t tag) -> bool;
+    auto PendingReadbacks() -> uint32_t;
+    auto NextReadbackBytes() -> size_t;
+    auto AcquireReadback(void* destination, size_t bytes, bool topRowFirst, bool wait,
+                         Renderer::FrameReadback::FrameInfo& info) -> bool;
+
+    /**
+     * @brief Locks the beat clock to a host transport. See projectm_set_rhythm_transport().
+     */
+    void SetRhythmTransport(const Audio::RhythmAnalyzer::Transport& transport);
+
+    /**
+     * @brief Goes back to the audio-locked beat clock. See projectm_set_rhythm_transport().
+     */
+    void ClearRhythmTransport();
+
+    auto HasRhythmTransport() const -> bool;
 
     /**
      * @brief Sets when a preset switch is requested. See projectm_set_preset_switch_policy().
@@ -631,6 +676,8 @@ private:
 
     void CheckGLSLVersion();
 
+    auto FrameReadbackRing() -> Renderer::FrameReadback&;
+
     void StartPresetTransition(std::unique_ptr<Preset>&& preset, bool hardCut,
                                bool deferShaderLink = false, const std::string& filename = {});
 
@@ -710,6 +757,7 @@ private:
     float m_previousFrameVolume{};   //!< Volume in previous frame, used for hard cuts.
 
     Audio::RhythmInfo m_rhythmInfo;                           //!< Musical-time values of the last rendered frame.
+    BandLoudness m_bandLoudness;                              //!< Bass/mid/treb loudness of the last rendered frame.
     std::unique_ptr<PresetSwitchScheduler> m_switchScheduler; //!< Timer or musical preset switching, beat-aligned hard cuts.
     double m_softCutDurationBeats{0.0};                       //!< Soft cut length in beats, 0 = use m_softCutDuration.
     float m_texelOffsetX{0.0};       //!< Horizontal warp shader texel offset
@@ -737,12 +785,14 @@ private:
 
     Audio::PCM m_audioStorage;                                                    //!< Audio data buffer and analyzer instance.
     std::unique_ptr<Renderer::TextureManager> m_textureManager;                   //!< The texture manager.
+    std::unique_ptr<MilkdropPreset::AudioTextures> m_audioTextures;               //!< sampler_pm_fft & co. for [pm_ext] audio_tex=1 presets.
     std::map<std::string, double> m_hostVariables;                                //!< SetHostVariable() overrides by lower-case name.
     std::unique_ptr<Renderer::ShaderCache> m_shaderCache;                         //!< The global shader cache.
     std::unique_ptr<Renderer::UniformRingBuffer> m_uniformRing;                   //!< Per-draw uniform blocks (EngineContext::UniformRing()).
     std::unique_ptr<Renderer::RenderGraph> m_frameGraph;                          //!< The frame's top-level passes, declared each frame.
     std::unique_ptr<Renderer::TransitionShaderManager> m_transitionShaderManager; //!< The transition shader manager.
     std::unique_ptr<Renderer::CopyTexture> m_textureCopier;                       //!< Class that copies textures 1:1 to another texture or framebuffer.
+    std::unique_ptr<Renderer::FrameReadback> m_frameReadback;                     //!< Async readback ring (frame_readback.h), created on first use.
     std::unique_ptr<Renderer::FlashLimiter> m_flashLimiter;                       //!< Opt-in temporal flash limiter applied before present.
     std::unique_ptr<Preset> m_activePreset;                                       //!< Currently loaded preset.
     std::unique_ptr<Preset> m_transitioningPreset;                                //!< Destination preset when smooth preset switching.

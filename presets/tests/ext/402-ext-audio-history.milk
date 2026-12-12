@@ -1,0 +1,32 @@
+MILKDROP_PRESET_VERSION=201
+PSVERSION=2
+PSVERSION_WARP=2
+PSVERSION_COMP=2
+[preset00]
+per_frame_1000=// [pm_ext] audio textures: sampler_pm_history (#398, docs/MILK_PRESET_GUIDE.md "The [pm_ext] section")
+
+// Spectrogram: frequency left to right, the newest spectrum at the top (row 0) and older
+// ones below it, texsize_pm_history.y (128) rows in all. The warp shader also reads the
+// texture, so both stages declare it.
+fDecay=0
+zoom=1
+rot=0
+warp=0
+wave_a=0
+ob_size=0
+ib_size=0
+bMotionVectorsOn=0
+
+warp_1=`shader_body
+warp_2=`{
+warp_3=`ret = tex2D(sampler_pm_history, float2(uv.x, 0.5 / texsize_pm_history.y)).xxx * 0.1;
+warp_4=`}
+comp_1=`shader_body
+comp_2=`{
+comp_3=`float level = tex2D(sampler_pm_history, uv).x;
+comp_4=`ret = float3(level, level * level, 1 - level) * step(0.001, level);
+comp_5=`}
+
+[pm_ext]
+pm_ext_version=1
+audio_tex=1

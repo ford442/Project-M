@@ -52,27 +52,34 @@ public:
     auto Empty() const -> bool;
 
     /**
-     * @brief Binds the texture, sampler and  in the descriptor to the given texture unit.
-     * @param unit The texture unit to bind the descriptor's contents to.
-     * @param shader The shader to register the sampler/texsize uniforms with. Must already be bound.
-     */
-    void Bind(int unit, const Shader& shader) const;
-
-    /**
-     * @brief The bind group entry Bind() binds, or nothing without a texture and sampler.
+     * @brief The bind group entry for this texture and sampler on @a unit, or nothing without both.
      */
     [[nodiscard]] auto Binding(int unit) const -> std::optional<Device::TextureBinding>;
 
     /**
-     * @brief The uniforms Bind() sets: the sampler's unit and the texsize. The shader must be bound.
+     * @brief The sampler's uniform name in the GLSL ("sampler_" + its name).
      */
-    void SetUniforms(int unit, const Shader& shader) const;
+    [[nodiscard]] auto SamplerUniform() const -> const std::string&
+    {
+        return m_samplerUniform;
+    }
 
     /**
-     * @brief Unbinds the texture and sampler in the descriptor from the given texture unit.
-     * @param unit The texture unit to undbind the descriptor's contents from.
+     * @brief The short sampler name SamplerDeclaration() also declares for a prefixed random
+     *        texture ("sampler_rand00" for "rand00_smalltiled"), else empty.
+     *
+     * Milkdrop never bound it, so it reads texture unit 0 (BindGroupLayoutDesc entries map it there).
      */
-    void Unbind(int unit);
+    [[nodiscard]] auto ShortSamplerUniform() const -> const std::string&
+    {
+        return m_shortSamplerUniform;
+    }
+
+    /**
+     * @brief Sets the texsize uniforms (and the short one of a prefixed random texture). The
+     *        shader must be bound.
+     */
+    void SetSizeUniforms(const Shader& shader) const;
 
     /**
      * @brief Returns a pointer to the stored texture.
@@ -140,6 +147,13 @@ private:
     std::shared_ptr<class Sampler> m_sampler; //!< A reference to the sampler.
     std::string m_samplerName; //!< The name of the texture sampler as referenced in the shader.
     std::string m_sizeName; //!< The name of the "texsize_" uniform as referenced in the shader.
+
+    // The uniform names SetSizeUniforms() sets, built once here: it runs every frame
+    // (transitions, user sprites) and must not build strings.
+    std::string m_samplerUniform;       //!< "sampler_" + m_samplerName.
+    std::string m_sizeUniform;          //!< "texsize_" + m_sizeName.
+    std::string m_shortSizeUniform;     //!< "texsize_randNN" for a prefixed random texture, else empty.
+    std::string m_shortSamplerUniform;  //!< "sampler_randNN" for a prefixed random texture, else empty.
     bool m_updateFailed{false}; //!< Set to true if the update try failed, e.g. texture could not be loaded.
 };
 

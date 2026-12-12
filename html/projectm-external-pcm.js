@@ -1,79 +1,34 @@
-import { feedPcm } from './projectm-pcm-ring.js';
+// GENERATED from projectm-external-pcm.ts by scripts/build_html_ts.mjs — do not edit.
+// Edit the .ts, then run `npm run build:html` (CI: npm run check:html-build).
 import { DEFAULT_HOST } from './generated/projectm-wasm-api.js';
-import { acceptExternalPcmChunk, pcmStats, resetIngressPolicy, resetIngressState } from './projectm-external-pcm-ingress.js';
-import { logExternalPcmRms, normalizePcmPayload, preprocessExternalPcm, setExternalPcmGain } from './projectm-external-pcm-preprocess.js';
-
+import { feedPcm } from './projectm-pcm-ring.js';
+import {
+    acceptExternalPcmChunk,
+    pcmStats,
+    resetIngressPolicy,
+    resetIngressState,
+} from './projectm-external-pcm-ingress.js';
+import {
+    logExternalPcmRms,
+    normalizePcmPayload,
+    preprocessExternalPcm,
+    setExternalPcmGain,
+} from './projectm-external-pcm-preprocess.js';
 export { setExternalPcmGain } from './projectm-external-pcm-preprocess.js';
-
 export {
     TAGGED_PRODUCER_HOLD_MS,
     acceptExternalPcmChunk,
     getExternalPcmStats,
 } from './projectm-external-pcm-ingress.js';
-
-/**
- * @typedef {import('@projectm/types/host').ProjectMModuleLike} ProjectMModuleLike
- * @typedef {import('@projectm/types/host').ExternalPcmFeedFn} ExternalPcmFeedFn
- * @typedef {import('@projectm/types/host').ExternalPcmChunk} ExternalPcmChunk
- * @typedef {import('@projectm/types/transport').RenderTransport} RenderTransport
- * @typedef {import('./projectm-external-pcm-ingress.js').ExternalPcmStats} ExternalPcmStats
- */
-
-/**
- * @typedef {object} Receiver
- * @property {ExternalPcmFeedFn | null} onFeed Replaces the default feed when set.
- * @property {(() => boolean) | null} feedGate When it returns false, PCM is dropped.
- * @property {RenderTransport | null} transport The engine this receiver feeds.
- * @property {string[] | null} allowedOrigins Null means the default allowlist.
- */
-
-/**
- * Open receivers, oldest first. The LAST one is live: it decides the origin
- * allowlist, the gate and the feed for every message, and closing it hands
- * that role back to the one before it.
- *
- * This used to be a set of module-level variables, so a second
- * setupExternalAudioReceiver() silently replaced the first one's gate and feed,
- * and the first receiver's close() then cleared the second one's. Only the live
- * receiver feeds — not all of them — because a page-level receiver (core.html,
- * the panel hosts) and the ProjectMContext that started next to it target the
- * same engine, and feeding it from both would double every chunk.
- *
- * @type {Receiver[]}
- */
+import { resolveLocationParams } from './projectm-params.js';
+import { createLogger } from './projectm-log.js';
+const logger = createLogger('external-pcm');
 const receivers = [];
-
-/** @returns {Receiver | null} */
 function liveReceiver() {
     return receivers[receivers.length - 1] ?? null;
 }
-
-/**
- * Transports registered as the page default, oldest first; the last is current.
- *
- * External PCM arrives on the main thread by postMessage regardless of where
- * rendering happens, so this is the seam where it learns which engine to hand
- * the samples to. With nothing registered (the default) it keeps the historical
- * behaviour of reaching for `globalThis.Module`.
- *
- * @type {{ transport: RenderTransport }[]}
- */
 const transportClaims = [];
-
-/** @type {RenderTransport | null} */
 let renderTransport = null;
-
-/**
- * Registers a transport external PCM should feed by default, until the
- * returned function is called. Claims stack: the newest wins, and releasing one
- * only removes that claim, so a context being destroyed no longer unregisters
- * the transport a sibling context is using.
- *
- * `setExternalPcmTransport(null)` is the blunt legacy form: it drops every claim.
- *
- * @param {RenderTransport | null} transport
- * @returns {() => void} Releases this claim. Idempotent.
- */
 export function setExternalPcmTransport(transport) {
     if (!transport) {
         transportClaims.length = 0;
@@ -92,19 +47,10 @@ export function setExternalPcmTransport(transport) {
         renderTransport = transportClaims[transportClaims.length - 1]?.transport ?? null;
     };
 }
-
-/** The transport the next chunk goes to: the live receiver's own, else the page default. */
 function currentTransport() {
     return liveReceiver()?.transport ?? renderTransport;
 }
-
 const AUDIO_CHANNEL_NAME = 'projectm-audio';
-/**
- * First-party players / hosts that postMessage PCM into the visualizer.
- * Keep in sync with html/projectm-audio-player.js (go.1ink.us shells) and
- * panel embeds that still open flac.1ink.us / mod.1ink.us.
- * The page's own origin is always trusted at runtime (see allowedOriginSet).
- */
 export const DEFAULT_EXTERNAL_PCM_ORIGINS = Object.freeze([
     'https://go.1ink.us',
     'https://test.1ink.us',
@@ -112,92 +58,54 @@ export const DEFAULT_EXTERNAL_PCM_ORIGINS = Object.freeze([
     'https://flac.1ink.us',
     'https://mod.1ink.us',
 ]);
-const LOCAL_STORAGE_ORIGIN_KEYS = [
-    'externalPcmOrigins',
-    'externalPcmAllowedOrigins'
-];
+const LOCAL_STORAGE_ORIGIN_KEYS = ['externalPcmOrigins', 'externalPcmAllowedOrigins'];
 const MAX_PENDING_EXTERNAL_PCM = 24;
 const DEFAULT_PCM_TRANSFER_CAP = 2048;
-/** @type {string[] | null} */
 let configuredAllowedOrigins = null;
 let debugRmsEnabled = false;
-/**
- * Per-chunk feed logging. Off unless the page asks (`?pcmDebug=1`, or
- * `debugPcm: true` on a receiver): it runs once per PCM chunk.
- */
 let pcmDebugEnabled = readPcmDebugFlag();
-
 function readPcmDebugFlag() {
     try {
-        return new URLSearchParams(globalThis.location?.search ?? '').get('pcmDebug') === '1';
+        return resolveLocationParams().pcmDebug;
     } catch (_) {
         return false;
     }
 }
-/**
- * The page-wide ingress shared by every open receiver: one `message` listener,
- * one BroadcastChannel, one flush timer. Installed with the first receiver and
- * removed with the last.
- *
- * @type {{
- *   window: Window | null,
- *   onMessage: ((event: MessageEvent) => void) | null,
- *   onBeforeUnload: (() => void) | null,
- *   channel: BroadcastChannel | null,
- * } | null}
- */
 let ingress = null;
-/** @type {ReturnType<typeof setInterval> | 0} */
 let flushInterval = 0;
 let pcmTransferPtr = 0;
-/** @type {ProjectMModuleLike | null} */
 let pcmTransferModule = null;
 let pcmTransferCap = DEFAULT_PCM_TRANSFER_CAP;
-/** @type {ExternalPcmChunk[]} */
 const pendingExternalPCM = [];
-
-/**
- * @param {string[] | Set<string> | string | null | undefined} origins
- * @returns {string[] | null} Normalized list, or null when the caller omitted origins
- *   so the default allowlist should apply. An explicit empty list stays empty
- *   (embedder opt-out).
- */
 function normalizedOriginList(origins) {
     if (origins == null) return null;
     if (origins instanceof Set) {
-        return Array.from(origins).map((origin) => String(origin).trim()).filter(Boolean);
+        return Array.from(origins)
+            .map((origin) => String(origin).trim())
+            .filter(Boolean);
     }
     if (Array.isArray(origins)) {
         return origins.map((origin) => String(origin).trim()).filter(Boolean);
     }
-    return String(origins).split(',').map((origin) => origin.trim()).filter(Boolean);
+    return String(origins)
+        .split(',')
+        .map((origin) => origin.trim())
+        .filter(Boolean);
 }
-
 function readAllowedOriginsFromStorage() {
     try {
         for (const key of LOCAL_STORAGE_ORIGIN_KEYS) {
             const raw = localStorage.getItem(key);
             if (!raw) continue;
-            const values = raw.trim().startsWith('[')
-                ? JSON.parse(raw)
-                : raw.split(',');
+            const values = raw.trim().startsWith('[') ? JSON.parse(raw) : raw.split(',');
             const origins = normalizedOriginList(values);
             if (origins && origins.length > 0) return origins;
         }
     } catch (_) {
-        console.debug('[projectM external PCM] localStorage unavailable; using configured origin allowlist');
+        logger.debug('localStorage unavailable; using configured origin allowlist');
     }
     return null;
 }
-
-/**
- * Active allowlist for postMessage PCM. Prefer localStorage override, then the
- * value passed to setupExternalAudioReceiver / setConfiguredAllowedOrigins, then
- * {@link DEFAULT_EXTERNAL_PCM_ORIGINS}. Always includes the page's own origin so
- * same-origin iframes (e.g. /flac/ on projectm.1ink.us) are not dropped.
- *
- * @returns {Set<string>}
- */
 function allowedOriginSet() {
     const fromStorage = readAllowedOriginsFromStorage();
     let origins;
@@ -205,8 +113,6 @@ function allowedOriginSet() {
     if (fromStorage) {
         origins = fromStorage;
     } else if (live) {
-        // An open receiver's own list decides; null means "defaults", exactly
-        // as an omitted `allowedOrigins` always did.
         origins = live.allowedOrigins ?? [...DEFAULT_EXTERNAL_PCM_ORIGINS];
     } else if (configuredAllowedOrigins != null) {
         origins = configuredAllowedOrigins;
@@ -218,32 +124,19 @@ function allowedOriginSet() {
         if (typeof location !== 'undefined' && location.origin && location.origin !== 'null') {
             set.add(location.origin);
         }
-    } catch (_) {
-        // Non-browser / opaque origin environments.
-    }
+    } catch (_) {}
     return set;
 }
-
-/**
- * @param {string} origin
- * @returns {boolean}
- */
 export function isTrustedExternalPcmOrigin(origin) {
     return allowedOriginSet().has(origin);
 }
-
-/** @param {string[] | Set<string> | string | null | undefined} origins */
 export function setConfiguredAllowedOrigins(origins) {
     configuredAllowedOrigins = origins == null ? null : (normalizedOriginList(origins) ?? []);
-    // A host that tightens the policy at run time expects it to apply to the
-    // receiver it already opened.
     const live = liveReceiver();
     if (live) {
         live.allowedOrigins = configuredAllowedOrigins;
     }
 }
-
-/** Test helper: reset module-level receiver state between unit tests. */
 export function resetExternalPcmStateForTests() {
     receivers.length = 0;
     teardownIngress();
@@ -256,19 +149,9 @@ export function resetExternalPcmStateForTests() {
     pendingExternalPCM.length = 0;
     resetIngressState();
 }
-
-/**
- * How many receivers are open. For tests and leak diagnostics.
- * @returns {number}
- */
 export function getExternalPcmReceiverCount() {
     return receivers.length;
 }
-
-/**
- * @param {ProjectMModuleLike | null | undefined} moduleInstance
- * @returns {moduleInstance is ProjectMModuleLike}
- */
 function moduleCanAcceptExternalPCM(moduleInstance) {
     return !!(
         moduleInstance &&
@@ -277,15 +160,9 @@ function moduleCanAcceptExternalPCM(moduleInstance) {
         moduleInstance._malloc
     );
 }
-
 function currentProjectMModule() {
     return globalThis.Module;
 }
-
-/**
- * @param {ProjectMModuleLike} moduleInstance
- * @returns {number}
- */
 function ensurePcmTransferBuffer(moduleInstance) {
     if (pcmTransferModule && pcmTransferModule !== moduleInstance) {
         if (pcmTransferPtr && pcmTransferModule._free) {
@@ -293,124 +170,77 @@ function ensurePcmTransferBuffer(moduleInstance) {
         }
         pcmTransferPtr = 0;
     }
-
     pcmTransferModule = moduleInstance;
     if (pcmTransferPtr) return pcmTransferPtr;
     if (!moduleCanAcceptExternalPCM(moduleInstance) || !moduleInstance._malloc) return 0;
-
     pcmTransferPtr = moduleInstance._malloc(pcmTransferCap * 4);
     return pcmTransferPtr;
 }
-
-/**
- * @param {Float32Array} buffer
- * @param {number} channels
- * @param {number | undefined} sampleRate
- */
 function queueExternalPCM(buffer, channels, sampleRate) {
     if (pendingExternalPCM.length >= MAX_PENDING_EXTERNAL_PCM) {
-        console.warn('[projectM external PCM] queue full, dropping oldest chunk');
+        logger.warn('queue full, dropping oldest chunk');
         pendingExternalPCM.shift();
     }
     pendingExternalPCM.push({ buffer, channels, sampleRate });
 }
-
-/**
- * @param {Float32Array} buffer
- * @param {number} channels
- * @param {number | undefined} sampleRate
- * @param {number} samplesPerChannel
- * @returns {boolean}
- */
 export function defaultFeedPCMToModule(buffer, channels, sampleRate, samplesPerChannel) {
-    // With rendering in the worker there is no module on this thread to check
-    // or marshal into: the transport owns the ingest and the samples cross
-    // once, here. Gain still applies first, so the two topologies hear the
-    // same signal.
     const transport = currentTransport();
     if (transport && transport.topology === 'worker') {
-        const { samples } = preprocessExternalPcm(buffer, samplesPerChannel);
-        transport.feedPcm(samples, channels);
+        const { samples: samples2 } = preprocessExternalPcm(buffer, samplesPerChannel);
+        transport.feedPcm(samples2, channels);
         return true;
     }
-
-    // On the main thread, feed the module the transport wraps rather than
-    // whichever one `window.Module` currently names: with two contexts that
-    // global belongs to the newer one. And feed the transport's *engine*: a
-    // Module running several of them would otherwise route every chunk to
-    // whichever host happened to be active.
     const moduleInstance = transport?.module ?? currentProjectMModule();
     if (!moduleCanAcceptExternalPCM(moduleInstance)) return false;
     const host = transport?.host ?? DEFAULT_HOST;
-
-    const { samples, samplesPerChannel: framesPerChannel } = preprocessExternalPcm(
-        buffer, samplesPerChannel
-    );
-
-    // The ring when the bundle has one; otherwise the marshaling fallback,
-    // reusing this module's preallocated transfer block when the chunk fits.
+    const { samples, samplesPerChannel: framesPerChannel } = preprocessExternalPcm(buffer, samplesPerChannel);
     const ptr = samples.length <= pcmTransferCap ? ensurePcmTransferBuffer(moduleInstance) : 0;
     const fed = feedPcm({ module: moduleInstance, host }, samples, {
         channels,
         scratch: ptr ? { ptr, capacity: pcmTransferCap } : null,
     });
-    // Per chunk, at audio rate: building this object unconditionally was the
-    // cost even with the console closed. ?pcmDebug=1 or debugPcm: true turns it on.
     if (fed && pcmDebugEnabled) {
-        console.debug('[projectM external PCM] fed chunk', {
+        logger.debug('fed chunk', {
             host,
             channels,
             samplesPerChannel: framesPerChannel,
             totalSamples: samples.length,
-            sampleRate
+            sampleRate,
         });
     }
     return fed;
 }
-
-/**
- * @param {unknown} buffer
- * @param {number} [channels]
- * @param {number} [sampleRate]
- * @returns {boolean}
- */
 export function feedPCMToModule(buffer, channels = 2, sampleRate) {
     const payload = normalizePcmPayload(buffer, channels, sampleRate);
     if (!payload) {
         pcmStats.dropped.invalid += 1;
         return false;
     }
-
-    // With no receiver open this is the direct-call API (debug hooks, hosts
-    // that push chunks themselves): no gate, default feed.
     const live = liveReceiver();
     if (live?.feedGate && !live.feedGate()) {
         pcmStats.dropped.gated += 1;
         return false;
     }
-
     if (debugRmsEnabled) logExternalPcmRms(payload.buffer);
-
     const customFeed = live?.onFeed ?? null;
     const feedResult = customFeed
         ? customFeed(payload.buffer, payload.channels, payload.sampleRate, payload.samplesPerChannel)
         : defaultFeedPCMToModule(payload.buffer, payload.channels, payload.sampleRate, payload.samplesPerChannel);
     const fed = customFeed ? feedResult !== false : feedResult;
-
     if (!fed) {
         pcmStats.dropped.queued += 1;
         queueExternalPCM(payload.buffer, payload.channels, payload.sampleRate);
         return false;
     }
-
     pcmStats.chunksFed += 1;
     pcmStats.framesFed += payload.samplesPerChannel;
     return true;
 }
-
+export function asExternalPcmMessage(data) {
+    return data !== null && typeof data === 'object' && data.type === 'pcm' ? data : null;
+}
 export function flushQueuedExternalPCM() {
     if (pendingExternalPCM.length === 0) return;
-
     while (pendingExternalPCM.length > 0) {
         const next = pendingExternalPCM.shift();
         if (!next) break;
@@ -419,8 +249,6 @@ export function flushQueuedExternalPCM() {
         }
     }
 }
-
-/** Removes the page-wide ingress once no receiver needs it. */
 function teardownIngress() {
     if (flushInterval) {
         clearInterval(flushInterval);
@@ -429,7 +257,7 @@ function teardownIngress() {
     if (ingress) {
         const { window: target, onMessage, onBeforeUnload, channel } = ingress;
         if (target && onMessage) {
-            target.removeEventListener('message', /** @type {EventListener} */ (onMessage));
+            target.removeEventListener('message', onMessage);
         }
         if (target && onBeforeUnload) {
             target.removeEventListener('beforeunload', onBeforeUnload);
@@ -440,7 +268,6 @@ function teardownIngress() {
         }
         ingress = null;
     }
-    // Chunks queued for a receiver that is gone must not reach the next one.
     pendingExternalPCM.length = 0;
     resetIngressPolicy();
     if (pcmTransferPtr && pcmTransferModule && pcmTransferModule._free) {
@@ -449,8 +276,6 @@ function teardownIngress() {
     pcmTransferPtr = 0;
     pcmTransferModule = null;
 }
-
-/** @param {Receiver} receiver */
 function closeReceiver(receiver) {
     const index = receivers.indexOf(receiver);
     if (index === -1) {
@@ -461,25 +286,20 @@ function closeReceiver(receiver) {
         teardownIngress();
     }
 }
-
-/** Opens the `message` listener, BroadcastChannel and flush timer shared by all receivers. */
 function installIngress() {
-    /** @type {NonNullable<typeof ingress>} */
     const next = { window: null, onMessage: null, onBeforeUnload: null, channel: null };
     ingress = next;
-
     if (typeof window !== 'undefined') {
         next.window = window;
         next.onMessage = (event) => {
-            const data = event.data;
+            const message = asExternalPcmMessage(event.data);
             if (!isTrustedExternalPcmOrigin(event.origin)) {
-                if (data && data.type === 'pcm') pcmStats.dropped.origin += 1;
-                console.debug('[projectM external PCM] ignored untrusted origin:', event.origin);
+                if (message) pcmStats.dropped.origin += 1;
+                logger.debug('ignored untrusted origin:', event.origin);
                 return;
             }
-
-            if (data && data.type === 'pcm' && acceptExternalPcmChunk(data, 'postMessage')) {
-                feedPCMToModule(data.buffer, data.channels, data.sampleRate);
+            if (message && acceptExternalPcmChunk(message, 'postMessage')) {
+                feedPCMToModule(message.buffer, message.channels, message.sampleRate);
             }
         };
         window.addEventListener('message', next.onMessage);
@@ -489,45 +309,20 @@ function installIngress() {
         };
         window.addEventListener('beforeunload', next.onBeforeUnload, { once: true });
     }
-
     try {
         const channel = new BroadcastChannel(AUDIO_CHANNEL_NAME);
         channel.onmessage = (event) => {
-            const data = event.data;
-            if (data && data.type === 'pcm' && acceptExternalPcmChunk(data, 'broadcast')) {
-                feedPCMToModule(data.buffer, data.channels, data.sampleRate);
+            const message = asExternalPcmMessage(event.data);
+            if (message && acceptExternalPcmChunk(message, 'broadcast')) {
+                feedPCMToModule(message.buffer, message.channels, message.sampleRate);
             }
         };
         next.channel = channel;
     } catch (error) {
-        console.debug('[projectM external PCM] BroadcastChannel unavailable:', error);
+        logger.debug('BroadcastChannel unavailable:', error);
     }
-
     flushInterval = setInterval(flushQueuedExternalPCM, 100);
 }
-
-/**
- * Opens an external-PCM receiver.
- *
- * Receivers stack: the newest is live, and `close()` on any of them removes just
- * that one. The page's `message` listener, BroadcastChannel and flush timer are
- * shared, opened with the first receiver and torn down with the last — so a
- * context that is destroyed leaves nothing behind, and one that is destroyed
- * while another is open leaves that other one running.
- *
- * @param {object} [options]
- * @param {ExternalPcmFeedFn} [options.onFeed]
- * @param {() => boolean} [options.feedGate] When it returns false, PCM is dropped
- *   (not queued). Used by {@link AudioSourceRouter} for exclusive-source policy.
- * @param {RenderTransport | null} [options.transport] The engine this receiver
- *   feeds. Defaults to the page default registered with {@link setExternalPcmTransport}.
- * @param {string[] | Set<string> | string} [options.allowedOrigins]
- * @param {number} [options.preallocSize]
- * @param {number} [options.gain]
- * @param {boolean} [options.debugRms]
- * @param {boolean} [options.debugPcm] Log every fed chunk (also `?pcmDebug=1`).
- * @returns {{ feedPCMToModule: typeof feedPCMToModule; flushQueuedExternalPCM: typeof flushQueuedExternalPCM; close: () => void; dispose: () => void }}
- */
 export function setupExternalAudioReceiver({
     onFeed,
     feedGate: feedGateOption,
@@ -538,29 +333,24 @@ export function setupExternalAudioReceiver({
     debugRms,
     debugPcm,
 } = {}) {
-    /** @type {Receiver} */
     const receiver = {
         onFeed: typeof onFeed === 'function' ? onFeed : null,
         feedGate: typeof feedGateOption === 'function' ? feedGateOption : null,
         transport: transport ?? null,
         // null/undefined → defaults; explicit [] disables all remote origins (same-origin still allowed).
-        allowedOrigins: allowedOrigins === undefined
-            ? null
-            : (normalizedOriginList(allowedOrigins) ?? []),
+        allowedOrigins: allowedOrigins === void 0 ? null : (normalizedOriginList(allowedOrigins) ?? []),
     };
     receivers.push(receiver);
-
-    pcmTransferCap = preallocSize !== undefined && Number.isFinite(preallocSize) && preallocSize > 0
-        ? Math.floor(preallocSize)
-        : DEFAULT_PCM_TRANSFER_CAP;
-    if (gain !== undefined) setExternalPcmGain(gain);
+    pcmTransferCap =
+        preallocSize !== void 0 && Number.isFinite(preallocSize) && preallocSize > 0
+            ? Math.floor(preallocSize)
+            : DEFAULT_PCM_TRANSFER_CAP;
+    if (gain !== void 0) setExternalPcmGain(gain);
     debugRmsEnabled = !!debugRms;
-    if (debugPcm !== undefined) pcmDebugEnabled = !!debugPcm;
-
+    if (debugPcm !== void 0) pcmDebugEnabled = !!debugPcm;
     if (!ingress) {
         installIngress();
     }
-
     const close = () => closeReceiver(receiver);
     return {
         feedPCMToModule,

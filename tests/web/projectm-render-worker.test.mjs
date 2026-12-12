@@ -1499,6 +1499,24 @@ test('ready carries get_context_limit() for each CONTEXT_LIMITS entry, in its or
     assert.deepEqual(Object.values(CONTEXT_LIMITS), [0, 1, 2]);
 });
 
+test('ready carries the version-2 snapshot word when the bundle exports get_context_snapshot_ext()', async () => {
+    const module = fakeRingModule();
+    module._get_context_snapshot = () => 0x4000810f; // ... + the extended bit
+    module._get_context_snapshot_ext = () => (2 << 28) | 0x220;
+    const worker = loadWorker({ createModule: async () => module });
+    await worker.send(initMessage());
+    const ready = worker.posted.find((m) => m.type === 'ready');
+    assert.equal(ready.contextSnapshotExt, (2 << 28) | 0x220);
+});
+
+test('ready leaves the version-2 word out for a bundle without get_context_snapshot_ext()', async () => {
+    const module = fakeRingModule();
+    module._get_context_snapshot = () => 0x10f;
+    const worker = loadWorker({ createModule: async () => module });
+    await worker.send(initMessage());
+    assert.equal('contextSnapshotExt' in worker.posted.find((m) => m.type === 'ready'), false);
+});
+
 test('ready leaves the limits out for a bundle without get_context_limit()', async () => {
     const module = fakeRingModule();
     module._get_context_snapshot = () => 0x10f;

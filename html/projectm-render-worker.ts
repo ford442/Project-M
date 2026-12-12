@@ -360,17 +360,23 @@ const CONTEXT_LIMIT_ORDER = [0, 1, 2] as const;
  * context negotiated without a round trip it would have to wait for. Absent from
  * a bundle that predates the export.
  */
-function contextSnapshotField(): { contextSnapshot?: number; contextLimits?: number[] } {
+function contextSnapshotField(): { contextSnapshot?: number; contextLimits?: number[]; contextSnapshotExt?: number } {
     const m = selectEngine(engineHost);
     if (!m || typeof m._get_context_snapshot !== 'function') {
         return {};
     }
-    const field: { contextSnapshot: number; contextLimits?: number[] } = { contextSnapshot: m._get_context_snapshot() };
+    const field: { contextSnapshot: number; contextLimits?: number[]; contextSnapshotExt?: number } = {
+        contextSnapshot: m._get_context_snapshot(),
+    };
     // get_context_limit()'s argument per limit: CONTEXT_LIMITS in projectm-context-config.js.
     // A classic worker cannot import it; tests/web/projectm-render-worker.test.mjs keeps the two equal.
     if (typeof m._get_context_limit === 'function') {
         const getLimit = m._get_context_limit;
         field.contextLimits = CONTEXT_LIMIT_ORDER.map((which) => getLimit(which));
+    }
+    // The snapshot's version-2 word (the extended bit says it exists).
+    if (typeof m._get_context_snapshot_ext === 'function') {
+        field.contextSnapshotExt = m._get_context_snapshot_ext();
     }
     return field;
 }

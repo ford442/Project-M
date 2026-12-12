@@ -19,7 +19,7 @@ auto UniformBlockWriter::Ring() -> UniformRingBuffer&
     }
     if (!m_ownRing)
     {
-        m_ownRing = std::make_unique<UniformRingBuffer>(Device::Current(), OwnRingCapacity);
+        m_ownRing = std::make_unique<UniformRingBuffer>(Device::Current(), size_t{OwnRingCapacity}); // a copy: binding the constexpr member by reference would emit it as a writable global
     }
     return *m_ownRing;
 }

@@ -7,7 +7,7 @@
 
 // GLSL ES 3.00 vertex shader: maps NDC positions and derives UV coords.
 inline constexpr char kCompositorVertexShader[] = R"(#version 300 es
-in vec2 aPosition;
+layout(location = 0) in vec2 aPosition;
 out vec2 vTexCoord;
 void main() {
     vTexCoord = aPosition * 0.5 + 0.5;

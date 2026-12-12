@@ -72,7 +72,10 @@ public:
 
     void OnDraw();
     void OnBlit();
-    void OnCopyToTexture(int unit);
+    /**
+     * @brief A copy from the read target's read buffer into @a destination.
+     */
+    void OnCopyToTexture(TextureHandle destination);
 
     void OnDestroyTexture(TextureHandle texture);
     void OnDestroyRenderTarget(RenderTargetHandle target);

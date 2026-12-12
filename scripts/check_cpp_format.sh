@@ -47,10 +47,12 @@ fi
 # per directory, never all at once.
 PATHS=(
     "src/wasm"
+    "src/host-kit"
     "src/libprojectM/Audio"
     "src/libprojectM/MilkdropPreset"
     "src/libprojectM/Renderer/Platform"
     "tests/cxx-interface"
+    "tests/host-kit"
     "tests/fuzz"
 )
 

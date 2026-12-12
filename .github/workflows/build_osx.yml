@@ -76,6 +76,7 @@ jobs:
             -DENABLE_BOOST_FILESYSTEM="${use_boost}" \
             -DCMAKE_OSX_ARCHITECTURES="${{ matrix.arch }}" \
             -DENABLE_CXX_INTERFACE=YES \
+            -DENABLE_HOST_KIT=ON \
             -DBUILD_TESTING=YES
 
       - name: Build Debug

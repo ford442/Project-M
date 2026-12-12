@@ -28,6 +28,7 @@ import {
 import { createModuleTransport, createWorkerTransport } from '../../html/projectm-render-transport.js';
 import { ProjectMContextControls } from '../../html/context/controls.js';
 import { resolveLiveTextureConfig, setupLiveTextureSource } from '../../html/projectm-live-texture-source.js';
+import { resolveParams } from '../../html/projectm-params.js';
 import { wireLiveTexture } from '../../html/app-shell/engine.js';
 
 // ---- the module's helpers --------------------------------------------------------------------
@@ -743,7 +744,7 @@ test('wireLiveTexture does nothing without ?liveTex=1, and registers before reso
             log: '[test]',
             documentRef: page.documentRef,
             windowRef: { navigator: page.navigatorRef },
-            params: new URLSearchParams(query),
+            params: resolveParams(query, null),
         });
 
     await wireLiveTexture(/** @type {any} */ (context), deps(''));

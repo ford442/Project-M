@@ -70,72 +70,58 @@ mv_g=1.0
 mv_b=1.0
 mv_a=0.0
 
-per_frame_init_1=`
-    decay = 0.98;
-    vol = bass + mid + treb;
-`
-per_frame_1=`
-    q1 = time;
-    q2 = vol * 0.1;
-    q3 = time * 5.0;
-    q4 = treb_att * 2.0;
-`
+per_frame_init_1=decay = 0.98;
+per_frame_init_2=vol = bass + mid + treb;
+per_frame_1=q1 = time;
+per_frame_2=q2 = vol * 0.1;
+per_frame_3=q3 = time * 5.0;
+per_frame_4=q4 = treb_att * 2.0;
 per_pixel_1=zoom=1.0;
 
-comp_1=`
-    // Basic setup
-    float2 center_uv = float2(0.5, 0.5);
-    float3 background_color = float3(0.0, 0.0, 0.1); // Dark blue background
-    ret = background_color;
-
-    // Pulsing Moon
-    float moon_pulse = 1.0 + 0.2 * sin(time * 2.0) * q2;
-    float2 moon_uv = uv - center_uv;
-
-    float moon_radius = 0.2 * moon_pulse;
-    float moon_dist = length(moon_uv);
-    float moon_shape = smoothstep(moon_radius, moon_radius - 0.01, moon_dist);
-
-    float cutout_radius = 0.18 * moon_pulse;
-    float2 cutout_offset = float2(0.08 * moon_pulse, 0.0);
-    float cutout_dist = length(moon_uv - cutout_offset);
-    float cutout_shape = smoothstep(cutout_radius, cutout_radius - 0.01, cutout_dist);
-
-    float final_moon = saturate(moon_shape - cutout_shape);
-    float3 moon_color = float3(0.9, 0.9, 0.7);
-    ret = lerp(ret, moon_color, final_moon);
-
-    // Swirling, Twinkling Stars
-    float2 star_uv = uv;
-    float angle = time * 0.1 + (bass_att * 0.05);
-    float s = sin(angle);
-    float c = cos(angle);
-    star_uv -= center_uv;
-    star_uv = float2(star_uv.x * c - star_uv.y * s, star_uv.x * s + star_uv.y * c);
-    star_uv += center_uv;
-
-    // Create a procedural starfield using a hash function
-    float star_brightness = 0.0;
-    float3 star_color = float3(1.0, 1.0, 1.0);
-
-    float2 grid = floor(star_uv * 100.0);
-    float2 grid_frac = frac(star_uv * 100.0);
-
-    // A simple hash function to generate pseudo-random values
-    float hash = frac(sin(dot(grid, float2(12.9898, 78.233))) * 43758.5453);
-
-    // Branchless star logic
-    float is_star = step(0.99, hash);
-    float star_twinkle = 0.5 + 0.5 * sin(q3 + hash * 100.0) * (1.0 + q4);
-    float star_size = 0.01 + hash * 0.02;
-    float star_dist = length(grid_frac - float2(0.5, 0.5));
-    star_brightness = smoothstep(star_size, 0.0, star_dist) * star_twinkle * is_star;
-
-    // Color twinkling
-    float3 twinkle_color = float3(sin(time + hash), sin(time + hash + 2.0), sin(time + hash + 4.0));
-    twinkle_color = 0.5 + 0.5 * twinkle_color;
-    star_color = lerp(float3(1.0,1.0,1.0), twinkle_color, saturate(q4));
-
-    ret = lerp(ret, star_color, star_brightness);
-    ret = saturate(ret);
-`
+comp_1=`shader_body
+comp_2=`{
+comp_3=`// Basic setup
+comp_4=`float2 center_uv = float2(0.5, 0.5);
+comp_5=`float3 background_color = float3(0.0, 0.0, 0.1); // Dark blue background
+comp_6=`ret = background_color;
+comp_7=`// Pulsing Moon
+comp_8=`float moon_pulse = 1.0 + 0.2 * sin(time * 2.0) * q2;
+comp_9=`float2 moon_uv = uv - center_uv;
+comp_10=`float moon_radius = 0.2 * moon_pulse;
+comp_11=`float moon_dist = length(moon_uv);
+comp_12=`float moon_shape = smoothstep(moon_radius, moon_radius - 0.01, moon_dist);
+comp_13=`float cutout_radius = 0.18 * moon_pulse;
+comp_14=`float2 cutout_offset = float2(0.08 * moon_pulse, 0.0);
+comp_15=`float cutout_dist = length(moon_uv - cutout_offset);
+comp_16=`float cutout_shape = smoothstep(cutout_radius, cutout_radius - 0.01, cutout_dist);
+comp_17=`float final_moon = saturate(moon_shape - cutout_shape);
+comp_18=`float3 moon_color = float3(0.9, 0.9, 0.7);
+comp_19=`ret = lerp(ret, moon_color, final_moon);
+comp_20=`// Swirling, Twinkling Stars
+comp_21=`float2 star_uv = uv;
+comp_22=`float angle = time * 0.1 + (bass_att * 0.05);
+comp_23=`float s = sin(angle);
+comp_24=`float c = cos(angle);
+comp_25=`star_uv -= center_uv;
+comp_26=`star_uv = float2(star_uv.x * c - star_uv.y * s, star_uv.x * s + star_uv.y * c);
+comp_27=`star_uv += center_uv;
+comp_28=`// Create a procedural starfield using a hash function
+comp_29=`float star_brightness = 0.0;
+comp_30=`float3 star_color = float3(1.0, 1.0, 1.0);
+comp_31=`float2 grid = floor(star_uv * 100.0);
+comp_32=`float2 grid_frac = frac(star_uv * 100.0);
+comp_33=`// A simple hash function to generate pseudo-random values
+comp_34=`float hash = frac(sin(dot(grid, float2(12.9898, 78.233))) * 43758.5453);
+comp_35=`// Branchless star logic
+comp_36=`float is_star = step(0.99, hash);
+comp_37=`float star_twinkle = 0.5 + 0.5 * sin(q3 + hash * 100.0) * (1.0 + q4);
+comp_38=`float star_size = 0.01 + hash * 0.02;
+comp_39=`float star_dist = length(grid_frac - float2(0.5, 0.5));
+comp_40=`star_brightness = smoothstep(star_size, 0.0, star_dist) * star_twinkle * is_star;
+comp_41=`// Color twinkling
+comp_42=`float3 twinkle_color = float3(sin(time + hash), sin(time + hash + 2.0), sin(time + hash + 4.0));
+comp_43=`twinkle_color = 0.5 + 0.5 * twinkle_color;
+comp_44=`star_color = lerp(float3(1.0,1.0,1.0), twinkle_color, saturate(q4));
+comp_45=`ret = lerp(ret, star_color, star_brightness);
+comp_46=`ret = saturate(ret);
+comp_47=`}

@@ -3,10 +3,19 @@
 #include <algorithm>
 #include <fstream>
 #include <sstream>
+#include <string_view>
 #include <vector>
 
 namespace libprojectM {
 namespace MilkdropPreset {
+
+PresetFileParser::PresetFileParser() = default;
+
+PresetFileParser::~PresetFileParser() = default;
+
+PresetFileParser::PresetFileParser(PresetFileParser&&) noexcept = default;
+
+auto PresetFileParser::operator=(PresetFileParser&&) noexcept -> PresetFileParser& = default;
 
 auto PresetFileParser::Read(const std::string& presetFile) -> bool
 {
@@ -45,7 +54,7 @@ auto PresetFileParser::Read(std::istream& presetStream) -> bool
         if (pos > startPos)
         {
             auto beg = presetFileContents.begin();
-            std::string line(beg + startPos, beg + pos);
+            std::string line(beg + static_cast<std::ptrdiff_t>(startPos), beg + static_cast<std::ptrdiff_t>(pos));
             ParseLine(line);
         }
     };
@@ -64,6 +73,8 @@ auto PresetFileParser::Read(std::istream& presetStream) -> bool
             case '\0':
                 // Null char is not expected. Could be a random binary file.
                 return false;
+            default:
+                break;
         }
 
         ++pos;
@@ -71,6 +82,7 @@ auto PresetFileParser::Read(std::istream& presetStream) -> bool
 
     parseLineIfDataAvailable();
 
+    // A file holding nothing but a [pm_ext] section is no preset.
     return !m_presetValues.empty();
 }
 
@@ -187,15 +199,15 @@ void ScanEquationLine(const std::string& line, bool& inBlockComment, size_t& fir
 /// A line ending in one of these continues on the next line (an unfinished expression).
 auto EndsExpressionOpen(char chr) -> bool
 {
-    static const std::string open = ";(,+-*/%=&|^<>!?:{[";
-    return open.find(chr) != std::string::npos;
+    constexpr std::string_view open = ";(,+-*/%=&|^<>!?:{["; // a local constant, not a static: no writable global
+    return open.find(chr) != std::string_view::npos;
 }
 
 /// A line starting with one of these continues the previous one. '-' and '!' are left out: they start statements too.
 auto StartsContinuation(char chr) -> bool
 {
-    static const std::string cont = ")]},+*/%=&|^<>?:;";
-    return cont.find(chr) != std::string::npos;
+    constexpr std::string_view cont = ")]},+*/%=&|^<>?:;";
+    return cont.find(chr) != std::string_view::npos;
 }
 
 } // namespace
@@ -255,7 +267,7 @@ auto PresetFileParser::JoinEquationLines(const std::vector<std::string>& lines) 
     return code;
 }
 
-auto PresetFileParser::GetInt(const std::string& key, int defaultValue) -> int
+auto PresetFileParser::GetInt(const std::string& key, int defaultValue) const -> int
 {
     auto lowerKey = ToLower(key);
     if (m_presetValues.find(lowerKey) != m_presetValues.end())
@@ -266,13 +278,14 @@ auto PresetFileParser::GetInt(const std::string& key, int defaultValue) -> int
         }
         catch (std::logic_error&)
         {
+            return defaultValue; // Not a number (or out of range): the default.
         }
     }
 
     return defaultValue;
 }
 
-auto PresetFileParser::GetFloat(const std::string& key, float defaultValue) -> float
+auto PresetFileParser::GetFloat(const std::string& key, float defaultValue) const -> float
 {
     auto lowerKey = ToLower(key);
     if (m_presetValues.find(lowerKey) != m_presetValues.end())
@@ -283,18 +296,19 @@ auto PresetFileParser::GetFloat(const std::string& key, float defaultValue) -> f
         }
         catch (std::logic_error&)
         {
+            return defaultValue; // Not a number (or out of range): the default.
         }
     }
 
     return defaultValue;
 }
 
-auto PresetFileParser::GetBool(const std::string& key, bool defaultValue) -> bool
+auto PresetFileParser::GetBool(const std::string& key, bool defaultValue) const -> bool
 {
     return GetInt(key, static_cast<int>(defaultValue)) > 0;
 }
 
-auto PresetFileParser::GetString(const std::string& key, const std::string& defaultValue) -> std::string
+auto PresetFileParser::GetString(const std::string& key, const std::string& defaultValue) const -> std::string
 {
     auto lowerKey = ToLower(key);
     if (m_presetValues.find(lowerKey) != m_presetValues.end())
@@ -313,6 +327,31 @@ const std::map<std::string, std::string>& PresetFileParser::PresetValues() const
 auto PresetFileParser::ExperimentalDirectives() const -> const std::string&
 {
     return m_experimentalDirectives;
+}
+
+auto PresetFileParser::ExtensionSection() const -> const PresetFileParser*
+{
+    return m_extension.get();
+}
+
+auto PresetFileParser::SectionHeader(const std::string& line, std::string& name) -> bool
+{
+    auto const first = line.find_first_not_of(" \t");
+    auto const last = line.find_last_not_of(" \t");
+    if (first == std::string::npos || line.at(first) != '[' || line.at(last) != ']' || last == first)
+    {
+        return false;
+    }
+
+    auto const nameFirst = line.find_first_not_of(" \t", first + 1);
+    auto const nameLast = line.find_last_not_of(" \t", last - 1);
+    if (nameFirst == std::string::npos || nameFirst >= last || nameLast <= first)
+    {
+        name.clear();
+        return true; // "[]" or "[  ]": a header without a name.
+    }
+    name = ToLower(line.substr(nameFirst, nameLast - nameFirst + 1));
+    return true;
 }
 
 void PresetFileParser::ParseLine(const std::string& line)
@@ -335,6 +374,24 @@ void PresetFileParser::ParseLine(const std::string& line)
         }
     }
 
+    // Section headers only matter for [pm_ext]: every other one (Milkdrop's [preset00] too) puts
+    // the keys after it into the preset's own map, as before sections were told apart.
+    std::string section;
+    if (SectionHeader(line, section))
+    {
+        m_inExtensionSection = section == ExtensionSectionName;
+        if (m_inExtensionSection && !m_extension)
+        {
+            m_extension = std::make_unique<PresetFileParser>();
+        }
+        return;
+    }
+    if (m_inExtensionSection)
+    {
+        m_extension->ParseLine(line);
+        return;
+    }
+
     // Search for first delimiter, either space or equal
     auto varNameDelimiterPos = line.find_first_of(" =");
 
@@ -345,8 +402,8 @@ void PresetFileParser::ParseLine(const std::string& line)
     }
 
     // Convert key to lower case, as INI functions are not case-sensitive.
-    std::string varName(ToLower(std::string(line.begin(), line.begin() + varNameDelimiterPos)));
-    std::string value(line.begin() + varNameDelimiterPos + 1, line.end());
+    std::string varName(ToLower(std::string(line.begin(), line.begin() + static_cast<std::ptrdiff_t>(varNameDelimiterPos))));
+    std::string value(line.begin() + static_cast<std::ptrdiff_t>(varNameDelimiterPos) + 1, line.end());
 
     // Only add first occurrence to mimic Milkdrop behaviour
     if (!varName.empty() && m_presetValues.find(varName) == m_presetValues.end())

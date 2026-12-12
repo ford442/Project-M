@@ -9,6 +9,7 @@
 
 #include "BlurTexture.hpp"
 #include "PerPixelGlslLowering.hpp"
+#include "PresetExtensions.hpp"
 
 #include <Audio/FrameAudioData.hpp>
 
@@ -192,6 +193,8 @@ public:
 
     std::string warpShader;      //!< Warp shader code.
     std::string compositeShader; //!< Composite shader code.
+
+    PresetExtensions extensions; //!< The [pm_ext] section (#398): audio textures and the blocks read for later phases.
 
     std::vector<std::string> warpPassShaders;      //!< Extra warp passes before warpShader (warp_nPasses), in order.
     std::vector<std::string> compositePassShaders; //!< Extra composite passes before compositeShader (comp_nPasses), in order.

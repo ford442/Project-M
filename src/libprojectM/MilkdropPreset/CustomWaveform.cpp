@@ -37,7 +37,6 @@ CustomWaveform::CustomWaveform(PresetState& presetState)
 void CustomWaveform::Initialize(PresetFileParser& parsedFile, int index)
 {
     std::string const wavecodePrefix = "wavecode_" + std::to_string(index) + "_";
-    std::string const wavePrefix = "wave_" + std::to_string(index) + "_";
 
     m_index = index;
     m_enabled = parsedFile.GetBool(wavecodePrefix + "enabled", m_enabled);
@@ -224,8 +223,6 @@ void CustomWaveform::Draw(const PerFrameContext& presetPerFrameContext)
 
     SmoothWave(points, colors);
 
-    Renderer::Device::Commands().SetLineWidth(1.0f);
-
     // Additive wave drawing (vice overwrite)
     auto shader = m_presetState.untexturedShader.lock();
     Renderer::Device::SetPipeline(m_mesh.Pipeline(*shader, m_additive ? Renderer::Device::BlendState::AdditiveAlpha()
@@ -277,8 +274,6 @@ void CustomWaveform::Draw(const PerFrameContext& presetPerFrameContext)
         m_mesh.Update();
         m_mesh.Draw();
     }
-
-    m_mesh.Unbind();
 }
 
 void CustomWaveform::LoadPerFrameEvaluationVariables(const PerFrameContext& presetPerFrameContext)

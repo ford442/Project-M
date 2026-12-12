@@ -1,5 +1,6 @@
 #include "Shader.hpp"
 
+#include "Renderer/ShaderPrelude.hpp"
 #include "Renderer/UniformBlocks.hpp"
 
 
@@ -27,15 +28,40 @@ Shader::~Shader()
     m_device->DestroyProgram(m_shaderProgram);
 }
 
-void Shader::CompileProgram(const std::string& vertexShaderSource,
-                            const std::string& fragmentShaderSource)
+namespace {
+
+auto GlslModule(const std::string& vertexShaderSource, const std::string& fragmentShaderSource,
+                Device::BindGroupLayoutDesc layout) -> Device::ShaderModuleDesc
 {
-    BeginCompileProgram(vertexShaderSource, fragmentShaderSource);
+    Device::ShaderModuleDesc module;
+    module.sources.push_back({kShaderLanguage, vertexShaderSource, fragmentShaderSource});
+    module.layout = std::move(layout);
+    return module;
+}
+
+} // namespace
+
+void Shader::CompileProgram(Device::ShaderModuleDesc module)
+{
+    BeginCompileProgram(std::move(module));
     FinishCompileProgram();
 }
 
+void Shader::CompileProgram(const std::string& vertexShaderSource,
+                            const std::string& fragmentShaderSource,
+                            Device::BindGroupLayoutDesc layout)
+{
+    CompileProgram(GlslModule(vertexShaderSource, fragmentShaderSource, std::move(layout)));
+}
+
 void Shader::BeginCompileProgram(const std::string& vertexShaderSource,
-                                 const std::string& fragmentShaderSource)
+                                 const std::string& fragmentShaderSource,
+                                 Device::BindGroupLayoutDesc layout)
+{
+    BeginCompileProgram(GlslModule(vertexShaderSource, fragmentShaderSource, std::move(layout)));
+}
+
+void Shader::BeginCompileProgram(Device::ShaderModuleDesc module)
 {
     ReleasePendingCompile();
 
@@ -43,10 +69,20 @@ void Shader::BeginCompileProgram(const std::string& vertexShaderSource,
     m_uniformLocations.clear();
     m_linked = false;
 
+    // Every built-in block the program declares reads from its slot (UniformBlocks.hpp), and so
+    // does every block SetUniformBlockBinding() named.
+    for (const auto& block : BuiltInUniformBlocks)
+    {
+        module.layout.AddUniformBlock(block.name, block.slot);
+    }
+    for (const auto& [blockName, slot] : m_uniformBlockBindings)
+    {
+        module.layout.AddUniformBlock(blockName, slot);
+    }
+    m_module = std::move(module);
+
     m_pending = std::make_unique<PendingCompile>();
-    m_pending->vertexShaderSource = vertexShaderSource;
-    m_pending->fragmentShaderSource = fragmentShaderSource;
-    m_pending->stages = m_device->BeginCompileProgram(m_shaderProgram, vertexShaderSource, fragmentShaderSource);
+    m_pending->stages = m_device->BeginCompileProgram(m_shaderProgram, m_module);
 }
 
 auto Shader::IsCompilePending() const -> bool
@@ -84,17 +120,9 @@ void Shader::FinishCompileProgram()
     switch (result.status)
     {
         case Status::Ok:
+            // The device applied the module's layout: sampler units and block slots.
             m_linked = true;
             m_linkCount++;
-            // Every built-in block the program declares reads from its slot (UniformBlocks.hpp).
-            for (const auto& block : BuiltInUniformBlocks)
-            {
-                m_device->BindUniformBlock(m_shaderProgram, block.name, block.slot);
-            }
-            for (const auto& [blockName, slot] : m_uniformBlockBindings)
-            {
-                m_device->BindUniformBlock(m_shaderProgram, blockName.c_str(), slot);
-            }
             if (g_linkObserver)
             {
                 g_linkObserver(m_shaderProgram);
@@ -108,7 +136,7 @@ void Shader::FinishCompileProgram()
             const bool vertex = result.status == Status::VertexCompileFailed;
             std::string compileError = "[Shader] Error compiling " + std::string(vertex ? "vertex" : "fragment") + " shader: " + result.log;
             LOG_ERROR(compileError);
-            LOG_DEBUG("[Shader] Failed source: " + (vertex ? pending->vertexShaderSource : pending->fragmentShaderSource));
+            LOG_DEBUG("[Shader] Failed source: " + StageSourceForLog(vertex));
             throw ShaderException(compileError);
         }
 
@@ -118,9 +146,19 @@ void Shader::FinishCompileProgram()
 
     std::string linkError = "[Shader] Error linking compiled shader program: " + result.log;
     LOG_ERROR(linkError);
-    LOG_DEBUG("[Shader] Vertex shader source: " + pending->vertexShaderSource);
-    LOG_DEBUG("[Shader] Fragment shader source: " + pending->fragmentShaderSource);
+    LOG_DEBUG("[Shader] Vertex shader source: " + StageSourceForLog(true));
+    LOG_DEBUG("[Shader] Fragment shader source: " + StageSourceForLog(false));
     throw ShaderException(linkError);
+}
+
+auto Shader::StageSourceForLog(bool vertex) const -> std::string
+{
+    const auto* source = m_module.Source(m_device->ShadingLanguage().language);
+    if (source == nullptr)
+    {
+        return {};
+    }
+    return vertex ? source->vertex : source->fragment;
 }
 
 void Shader::ReleasePendingCompile()
@@ -167,11 +205,6 @@ auto Shader::AttributeLocation(const char* attribute) const -> int
 void Shader::SetUniformFloat(const char* uniform, float value) const
 {
     SetUniform(uniform, Device::UniformType::Float, 1, &value);
-}
-
-void Shader::SetUniformInt(const char* uniform, int value) const
-{
-    SetUniform(uniform, Device::UniformType::Int, 1, &value);
 }
 
 void Shader::SetUniformFloat2(const char* uniform, const glm::vec2& values) const
@@ -263,42 +296,6 @@ void Shader::OverrideCompileCompleteForTesting(std::optional<bool> complete)
 auto Shader::ParallelCompileSupported() -> bool
 {
     return Device::Current().SupportsParallelShaderCompile();
-}
-
-auto Shader::GetShaderLanguageVersion() -> Shader::GlslVersion
-{
-    std::string shaderLanguageVersionString = Device::Current().ShadingLanguageVersionString();
-
-    if (shaderLanguageVersionString.empty())
-    {
-        return {};
-    }
-
-    // Some OpenGL implementations add non-standard-conforming text in front, e.g. WebGL, which returns "OpenGL ES GLSL ES 3.00 ..."
-    // Find the first digit and start there.
-    auto firstDigit = shaderLanguageVersionString.find_first_of("0123456789");
-    if (firstDigit != std::string::npos && firstDigit != 0)
-    {
-        shaderLanguageVersionString = shaderLanguageVersionString.substr(firstDigit);
-    }
-
-    // Cut off the vendor-specific information, if any
-    auto spacePos = shaderLanguageVersionString.find(' ');
-    if (spacePos != std::string::npos)
-    {
-        shaderLanguageVersionString.resize(spacePos);
-    }
-
-    auto dotPos = shaderLanguageVersionString.find('.');
-    if (dotPos == std::string::npos)
-    {
-        return {};
-    }
-
-    int versionMajor = std::stoi(shaderLanguageVersionString.substr(0, dotPos));
-    int versionMinor = std::stoi(shaderLanguageVersionString.substr(dotPos + 1));
-
-    return {versionMajor, versionMinor};
 }
 
 } // namespace Renderer

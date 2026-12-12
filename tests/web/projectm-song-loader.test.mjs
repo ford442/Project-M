@@ -343,3 +343,200 @@ test('install -> dispose -> install leaves exactly one #musicBtn listener, none 
         delete globalThis.__projectMSongLoaderInstalled;
     }
 });
+
+// ---- the song loader's players belong to the audio-player controller -----------------
+
+import { MOD_PLAYER_BASE_URL, createAudioPlayerController } from '../../html/projectm-audio-player.js';
+import { openBridgedFlacPlayer, openModSong } from '../../html/projectm-song-loader.js';
+
+/** Stubs window.open with windows that remember being closed; restores in `restore()`. */
+function stubWindowOpen() {
+    const previous = globalThis.open;
+    /** @type {Array<{ url: string, target?: string, closed: boolean, close(): void }>} */
+    const windows = [];
+    globalThis.open = (url, target) => {
+        const handle = {
+            url,
+            target,
+            closed: false,
+            close() {
+                handle.closed = true;
+            },
+        };
+        windows.push(handle);
+        return handle;
+    };
+    return {
+        windows,
+        restore() {
+            globalThis.open = previous;
+        },
+    };
+}
+
+test('openModSong opens the MOD player through the controller: its URL, and closed with it', () => {
+    const stub = stubWindowOpen();
+    try {
+        const controller = createAudioPlayerController({ updateUi() {} });
+        delete globalThis.__projectMSongLoaderInstalled;
+        const uninstall = installSongLoaderInterceptor({ audioPlayer: controller });
+        openModSong('https://example.com/mod/demo.xm');
+        assert.equal(stub.windows.length, 1);
+        const url = new URL(stub.windows[0].url);
+        assert.equal(`${url.origin}${url.pathname}`, MOD_PLAYER_BASE_URL.replace(/\/$/, '') + '/', 'the controller’s base URL, not a copy');
+        assert.equal(url.searchParams.get('projectm'), '1');
+        assert.equal(url.searchParams.get('url'), 'https://example.com/mod/demo.xm');
+        assert.equal(stub.windows[0].target, 'mod-player');
+        assert.equal(controller.activeSourceId(), 'mod');
+
+        controller.dispose();
+        assert.equal(stub.windows[0].closed, true, 'disposing the controller closes the MOD player');
+        uninstall();
+    } finally {
+        stub.restore();
+        delete globalThis.__projectMSongLoaderInstalled;
+    }
+});
+
+test('openModSong honours a #modPlayerUrl the page sets, like the audio button does', async () => {
+    const { createFakeDocument, FakeElement } = await import('./helpers/fake-dom.mjs');
+    const { document } = createFakeDocument();
+    const holder = new FakeElement('div');
+    holder.id = 'modPlayerUrl';
+    holder.textContent = 'https://mods.example/player/';
+    document.body.appendChild(holder);
+    const stub = stubWindowOpen();
+    const previousDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');
+    Object.defineProperty(globalThis, 'document', { configurable: true, writable: true, value: document });
+    try {
+        const controller = createAudioPlayerController({ updateUi() {}, documentRef: document });
+        delete globalThis.__projectMSongLoaderInstalled;
+        const uninstall = installSongLoaderInterceptor({ audioPlayer: controller });
+        openModSong();
+        assert.match(stub.windows[0].url, /^https:\/\/mods\.example\/player\/\?projectm=1/);
+        controller.dispose();
+        uninstall();
+    } finally {
+        stub.restore();
+        if (previousDocument) Object.defineProperty(globalThis, 'document', previousDocument);
+        else delete globalThis.document;
+        delete globalThis.__projectMSongLoaderInstalled;
+    }
+});
+
+test('the bridged FLAC shell opens through the controller and is closed with it', () => {
+    const stub = stubWindowOpen();
+    try {
+        const controller = createAudioPlayerController({ updateUi() {} });
+        delete globalThis.__projectMSongLoaderInstalled;
+        const uninstall = installSongLoaderInterceptor({ audioPlayer: controller });
+        const handle = openBridgedFlacPlayer('https://projectm.1ink.us/songs/carol.flac');
+        assert.ok(handle, 'the controller returns what it opened');
+        assert.equal(stub.windows.length, 1);
+        assert.equal(controller.activeSourceId(), 'flac');
+        controller.dispose();
+        assert.equal(stub.windows[0].closed, true);
+        uninstall();
+    } finally {
+        stub.restore();
+        delete globalThis.__projectMSongLoaderInstalled;
+    }
+});
+
+/** A BroadcastChannel that records what happens to it. */
+function recordingChannel() {
+    /** @type {Array<{ name: string, posts: unknown[], closed: boolean }>} */
+    const channels = [];
+    const previous = globalThis.BroadcastChannel;
+    globalThis.BroadcastChannel = class {
+        constructor(name) {
+            this.record = { name, posts: [], closed: false };
+            channels.push(this.record);
+        }
+        postMessage(data) {
+            this.record.posts.push(data);
+        }
+        addEventListener() {}
+        close() {
+            this.record.closed = true;
+        }
+    };
+    return {
+        channels,
+        restore() {
+            globalThis.BroadcastChannel = previous;
+        },
+    };
+}
+
+test('the legacy FLAC decoder fallback posts twice on one channel, then closes it', async (t) => {
+    const stub = stubWindowOpen();
+    const recording = recordingChannel();
+    globalThis.open = () => null; // the shell cannot open: the legacy path runs
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    try {
+        const controller = createAudioPlayerController({ updateUi() {} });
+        delete globalThis.__projectMSongLoaderInstalled;
+        const uninstall = installSongLoaderInterceptor({ audioPlayer: controller });
+        const done = openLegacyFlacDecoder('https://projectm.1ink.us/songs/carol.flac');
+        await Promise.resolve();
+        t.mock.timers.tick(800);
+        await done;
+        assert.equal(recording.channels.length, 1, 'one channel, not one per post');
+        assert.equal(recording.channels[0].posts.length, 1);
+        t.mock.timers.tick(1500);
+        assert.deepEqual(recording.channels[0].posts, [
+            { data: 'https://projectm.1ink.us/songs/carol.flac' },
+            { data: 'https://projectm.1ink.us/songs/carol.flac' },
+        ]);
+        assert.equal(recording.channels[0].closed, true, 'closed after the last post');
+        controller.dispose();
+        uninstall();
+    } finally {
+        recording.restore();
+        stub.restore();
+        delete globalThis.__projectMSongLoaderInstalled;
+    }
+});
+
+test('disposing the controller cancels the legacy decoder’s pending posts and closes its channel', async (t) => {
+    const stub = stubWindowOpen();
+    const recording = recordingChannel();
+    globalThis.open = () => null;
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    try {
+        const controller = createAudioPlayerController({ updateUi() {} });
+        delete globalThis.__projectMSongLoaderInstalled;
+        const uninstall = installSongLoaderInterceptor({ audioPlayer: controller });
+        const done = openLegacyFlacDecoder('https://projectm.1ink.us/songs/carol.flac');
+        await Promise.resolve();
+        controller.dispose();
+        await done; // released: the function ends instead of waiting for a timer that is gone
+        t.mock.timers.tick(5000);
+        assert.deepEqual(recording.channels.map((channel) => channel.posts.length), [0], 'nothing posted after dispose');
+        assert.equal(recording.channels[0].closed, true);
+        uninstall();
+    } finally {
+        recording.restore();
+        stub.restore();
+        delete globalThis.__projectMSongLoaderInstalled;
+    }
+});
+
+test('a window the controller opened for the loader is closed by dispose even after a later source', () => {
+    const stub = stubWindowOpen();
+    try {
+        const controller = createAudioPlayerController({ updateUi() {} });
+        delete globalThis.__projectMSongLoaderInstalled;
+        const uninstall = installSongLoaderInterceptor({ audioPlayer: controller });
+        openModSong('https://example.com/mod/a.xm');
+        openBridgedFlacPlayer('https://projectm.1ink.us/songs/a.flac');
+        assert.equal(stub.windows[0].closed, true, 'switching sources closes the MOD player');
+        controller.dispose();
+        assert.deepEqual(stub.windows.map((handle) => handle.closed), [true, true]);
+        uninstall();
+    } finally {
+        stub.restore();
+        delete globalThis.__projectMSongLoaderInstalled;
+    }
+});

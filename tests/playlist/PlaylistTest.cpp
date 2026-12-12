@@ -3,6 +3,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <string>
 
 using libprojectM::Playlist::Item;
 using libprojectM::Playlist::Playlist;
@@ -206,6 +207,22 @@ TEST(projectMPlaylistPlaylist, AddPathRecursively)
               }),
               items.cend())
         << "Unexpected file found in playlist.";
+}
+
+
+TEST(projectMPlaylistPlaylist, AddPathReportsScanErrors)
+{
+    Playlist playlist;
+
+    EXPECT_EQ(playlist.AddPath(PROJECTM_PLAYLIST_TEST_DATA_DIR "/does-not-exist", 0, true, false), 0);
+    EXPECT_NE(playlist.LastAddPathError().find("does-not-exist"), std::string::npos);
+
+    EXPECT_EQ(playlist.AddPath(PROJECTM_PLAYLIST_TEST_DATA_DIR "/does-not-exist", 0, false, false), 0);
+    EXPECT_FALSE(playlist.LastAddPathError().empty());
+
+    // A successful scan clears the error.
+    EXPECT_EQ(playlist.AddPath(PROJECTM_PLAYLIST_TEST_DATA_DIR "/presets", 0, true, false), 4);
+    EXPECT_TRUE(playlist.LastAddPathError().empty());
 }
 
 

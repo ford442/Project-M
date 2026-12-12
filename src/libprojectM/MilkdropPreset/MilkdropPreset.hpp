@@ -44,7 +44,6 @@
 #include <vector>
 
 namespace libprojectM {
-class PresetFileParser;
 
 namespace MilkdropPreset {
 
@@ -97,7 +96,7 @@ public:
 
     auto FramebufferPass() const -> std::optional<Renderer::Device::RenderPassDesc> override;
 
-    void BindOutputForRead() override;
+    auto OutputRenderTarget() const -> std::optional<Renderer::Device::RenderTargetHandle> override;
 
     auto ShaderCompilePending() const -> bool override;
 

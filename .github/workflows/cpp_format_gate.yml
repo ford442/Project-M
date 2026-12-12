@@ -47,6 +47,11 @@ jobs:
       - name: Render-device seam gate
         run: scripts/check_gl_seam.sh
 
+      # WebGPU Phase D0 (#396): no GL binding model (texture units, bind points, VAOs,
+      # capability switches) in the code that drives the device.
+      - name: Render-device shape gate
+        run: scripts/check_gl_shape.sh
+
       # src/wasm/ logs through Logging (WasmLog.hpp), never printf/fprintf.
       - name: WASM no-printf gate
         run: scripts/check_wasm_no_printf.sh

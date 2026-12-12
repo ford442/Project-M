@@ -30,27 +30,17 @@ import {
     setQualityGovernor as wasmSetQualityGovernor,
     setTargetFps as wasmSetTargetFps,
 } from './generated/projectm-wasm-api.js';
+import { paramsFrom } from './projectm-params.js';
 import { subscribeWasmCallback } from './projectm-wasm-callbacks.js';
 
 const DEFAULT_TARGET_FPS = 60;
 
 /**
  * `localStorage` throws on *access* in a sandboxed iframe (opaque origin) and in
- * some private modes, not just on getItem/setItem, so every touch goes through
- * these two. A page that cannot persist a preference still gets the preference
- * for the current load.
- *
- * @param {string} key
- * @returns {string | null}
+ * some private modes, not just on setItem, so the write goes through this. A page
+ * that cannot persist a preference still gets the preference for the current
+ * load. (Reading the stored value is projectm-params.ts's job.)
  */
-function readStoredSetting(key) {
-    try {
-        return globalThis.localStorage.getItem(key);
-    } catch {
-        return null;
-    }
-}
-
 /**
  * @param {string} key
  * @param {string} value
@@ -79,20 +69,6 @@ const activeGovernors = new WeakMap();
 function resolveTargetFps(value) {
     const fps = parseInt(String(value), 10);
     return Number.isFinite(fps) && fps > 0 ? fps : DEFAULT_TARGET_FPS;
-}
-
-/**
- * @param {string | null | undefined} value
- * @returns {boolean}
- */
-function resolveGovernorEnabled(value) {
-    if (value === '0' || value === 'false') {
-        return false;
-    }
-    if (value === '1' || value === 'true') {
-        return true;
-    }
-    return true;
 }
 
 /**
@@ -175,24 +151,21 @@ export function getGovernorBlurCap(Module) {
  * `exposeGovernorGlobals()` in projectm-legacy-globals.js.
  *
  * @param {*} Module The Emscripten module instance (must already be initialized).
- * @param {{ onRenderScaleChange?: (scale: number) => void, params?: URLSearchParams }} [options]
+ * @param {{ onRenderScaleChange?: (scale: number) => void, params?: import('./projectm-params.js').ParamsSource }} [options]
+ *   `params` are the page's resolved parameters (projectm-params.ts). The app shell hands
+ *   the same object the context was built from, so both topologies apply the same
+ *   `targetFps` / `governor`; left out, the page's own are resolved.
  * @returns {FpsGovernorApi}
  */
 export function setupFpsGovernor(Module, options = {}) {
     const { onRenderScaleChange } = options;
-    const params = options.params || new URLSearchParams(location.search);
+    const params = paramsFrom(options.params);
 
     activeGovernors.get(Module)?.();
 
-    const targetFps = setTargetFps(
-        Module,
-        params.get('targetFps') || readStoredSetting('targetFps') || DEFAULT_TARGET_FPS
-    );
+    const targetFps = setTargetFps(Module, params.targetFps);
 
-    const governorEnabled = setQualityGovernorEnabled(
-        Module,
-        resolveGovernorEnabled(params.get('governor') || readStoredSetting('qualityGovernor'))
-    );
+    const governorEnabled = setQualityGovernorEnabled(Module, params.governor);
 
     let currentRenderScale = getGovernorRenderScale(Module);
     let currentBlurCap = getGovernorBlurCap(Module);

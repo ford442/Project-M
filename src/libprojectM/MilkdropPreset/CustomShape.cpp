@@ -139,32 +139,31 @@ void CustomShape::Draw()
             auto shader = m_presetState.texturedShader.lock();
             Renderer::Device::SetPipeline(m_fillMesh.Pipeline(*shader, blend));
             m_uniforms.Write(Renderer::TransformUniforms{PresetState::orthogonalProjection, 1.0f});
-            shader->SetUniformInt("texture_sampler", 0);
 
             // Textured shape, either main texture or texture from "image" key
             auto textureAspectY = m_presetState.renderContext.aspectY;
-            if (m_image.empty())
+            Renderer::Device::BindGroupDesc group;
+            bool hasImage{false};
+            if (!m_image.empty())
             {
-                assert(!m_presetState.mainTexture.expired());
-                m_presetState.mainTexture.lock()->Bind(0);
-            }
-            else
-            {
-                auto desc = m_presetState.renderContext.textureManager->GetTexture(m_image);
+                const auto desc = m_presetState.renderContext.textureManager->GetTexture(m_image);
                 if (!desc.Empty())
                 {
-                    desc.Bind(0, *shader);
+                    if (const auto binding = desc.Binding(0))
+                    {
+                        group.AddTexture(*binding);
+                    }
                     textureAspectY = 1.0f;
-                }
-                else
-                {
-                    // No texture found, fall back to main texture.
-                    assert(!m_presetState.mainTexture.expired());
-                    m_presetState.mainTexture.lock()->Bind(0);
+                    hasImage = true;
                 }
             }
-
-            Renderer::Device::Commands().SetBoundTextureWrap(0, Renderer::Device::TextureTarget::Texture2D, Renderer::Device::WrapMode::Repeat);
+            if (!hasImage)
+            {
+                // No image, or no texture found for it: the main texture.
+                assert(!m_presetState.mainTexture.expired());
+                group.AddTexture(m_presetState.mainTexture.lock()->Binding(0, &m_mainTextureSampler));
+            }
+            Renderer::Device::Commands().SetBindGroup(group, {});
 
             auto& uvs = m_fillMesh.UVs();
 
@@ -194,11 +193,6 @@ void CustomShape::Draw()
         m_fillMesh.Update();
         m_fillMesh.Draw();
 
-        // Unbinds on whichever unit is active, as the untextured path binds none.
-        auto& commands = Renderer::Device::Commands();
-        commands.BindTexture(commands.ActiveTextureUnit(), Renderer::Device::TextureTarget::Texture2D, {});
-        Renderer::Sampler::Unbind(0);
-
         if (*m_perFrameContext.border_a > 0.0001f)
         {
             m_outlineMesh.Indices().Resize(sides);
@@ -221,7 +215,6 @@ void CustomShape::Draw()
                                                                         static_cast<float>(*m_perFrameContext.border_g),
                                                                         static_cast<float>(*m_perFrameContext.border_b),
                                                                         static_cast<float>(*m_perFrameContext.border_a)});
-            Renderer::Device::Commands().SetLineWidth(1.0f);
 
             const auto iterations = m_thickOutline ? 4 : 1;
 
@@ -258,6 +251,8 @@ void CustomShape::Draw()
                             points[j].SetX(points[j].X() - incrementX);
                         }
                         break;
+                    default:
+                        break;
                 }
 
                 m_outlineMesh.Update();
@@ -265,8 +260,6 @@ void CustomShape::Draw()
             }
         }
     }
-
-    Renderer::Mesh::Unbind();
 }
 
 } // namespace MilkdropPreset

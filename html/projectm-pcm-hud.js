@@ -19,6 +19,8 @@
 import { getExternalPcmStats } from './projectm-external-pcm.js';
 import { readPcmRingCounters, readPcmRingDescriptor } from './projectm-pcm-ring.js';
 import { asDisposable } from './projectm-disposables.js';
+import { claimGlobal } from './projectm-globals.js';
+import { resolveLocationParams } from './projectm-params.js';
 
 /**
  * @typedef {import('@projectm/types/transport').RenderTransport} RenderTransport
@@ -184,7 +186,7 @@ export function formatPcmHudText(rates, stats, topology) {
  */
 function hudRequested(windowRef) {
     try {
-        if (new URLSearchParams(windowRef?.location?.search ?? '').get('pcmhud') === '1') return true;
+        if (resolveLocationParams(windowRef).pcmhud) return true;
     } catch (_) {
         // No location.
     }
@@ -256,15 +258,11 @@ export function setupPcmHud({
 
     tick();
     const timer = setInterval(tick, intervalMs);
-    const g = /** @type {any} */ (globalThis);
-    const statsFn = () => latest;
-    g.projectMPcmStats = statsFn;
+    const releaseStats = claimGlobal(globalThis, 'projectMPcmStats', () => latest);
 
     return asDisposable(() => {
         clearInterval(timer);
-        if (g.projectMPcmStats === statsFn) {
-            delete g.projectMPcmStats;
-        }
+        releaseStats();
         overlay?.remove();
         overlay = null;
     });

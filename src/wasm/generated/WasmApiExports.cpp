@@ -104,6 +104,7 @@ float pm_dual_fbo_get_idle_release_seconds(uintptr_t host);
 bool pm_dual_fbo_is_preset_b_ready(uintptr_t host);
 int pm_dual_fbo_get_format(uintptr_t host);
 int pm_get_context_snapshot(uintptr_t host);
+int pm_get_context_snapshot_ext(uintptr_t host);
 int pm_get_context_limit(uintptr_t host, int which);
 void pm_dual_fbo_render_preset_a(uintptr_t host);
 void pm_dual_fbo_render_preset_b(uintptr_t host);
@@ -1559,7 +1560,7 @@ int dual_fbo_get_format()
     return pm_dual_fbo_get_format(ActiveHostHandle());
 }
 
-// What this host negotiated with WebGL, packed in an int (0 before init): bit0 has a context, bit1 EXT_color_buffer_float, bit2 EXT_float_blend, bit3 WEBGL_lose_context present, bits 8-9 active dual-FBO format (0=RGBA16F, 1=RGBA32F, 2=RGBA8), bit14 EXT_disjoint_timer_query_webgl2 offered, bit15 get_context_limit() answers. Decoded into ProjectMContext.contextSnapshot and contextCaps
+// What this host negotiated with WebGL, packed in an int (0 before init): bit0 has a context, bit1 EXT_color_buffer_float, bit2 EXT_float_blend, bit3 WEBGL_lose_context present, bits 8-9 active dual-FBO format (0=RGBA16F, 1=RGBA32F, 2=RGBA8), bit14 EXT_disjoint_timer_query_webgl2 offered, bit15 get_context_limit() answers, bit30 get_context_snapshot_ext() answers. Decoded into ProjectMContext.contextSnapshot and contextCaps
 EMSCRIPTEN_KEEPALIVE
 int pm_get_context_snapshot(uintptr_t host)
 {
@@ -1571,6 +1572,20 @@ EMSCRIPTEN_KEEPALIVE
 int get_context_snapshot()
 {
     return pm_get_context_snapshot(ActiveHostHandle());
+}
+
+// The context snapshot's version-2 word (0 before init): bits 28-31 the version (2), bits 0-15 every attribute flag the context has, bits 16-19 the backend (0 webgl). Present when get_context_snapshot() has bit 30. Decoded into ProjectMContext.contextSnapshot
+EMSCRIPTEN_KEEPALIVE
+int pm_get_context_snapshot_ext(uintptr_t host)
+{
+    return WithHost<int>(host, {}, "pm_get_context_snapshot_ext", [&](WasmHost& h) { return WasmApi::get_context_snapshot_ext(h); });
+}
+
+// Compat shim: pm_get_context_snapshot_ext() on the host set_active_host() selected.
+EMSCRIPTEN_KEEPALIVE
+int get_context_snapshot_ext()
+{
+    return pm_get_context_snapshot_ext(ActiveHostHandle());
 }
 
 // One limit of this host's WebGL context, read when it was created (which: 0 MAX_TEXTURE_SIZE, 1 MAX_RENDERBUFFER_SIZE, 2 MAX_SAMPLES), 0 without a context. Decoded into ProjectMContext.contextCaps

@@ -98,6 +98,35 @@ message and passes the same three numbers. `resolveWasmContextConfig(options)` t
 `localStorage` — query-string parsing (`?aa=1`, `?capture=1`, `?fboPrecision=high`) lives in the host JS
 layer (`projectm-core.html`).
 
+### The context ABI table (context ABI v2)
+
+Every context field is one line of `cmake/WasmContextManifest.json`: its C++ name, JS name, kind (a
+`flags` bit, or an enum with its values in numbering order), default and snapshot slot.
+`node scripts/generate_wasm_context.mjs` generates from it `src/wasm/generated/WasmContextFields.hpp`
+(`struct WasmContextConfig`, `WasmContextConfigFlag`, the enum ranges and defaults, the snapshot
+layout), `html/generated/projectm-context-fields.js` (`CONTEXT_CONFIG_FLAGS`, the enum names, the
+layout) and `packages/types/src/context-fields.ts` (`WasmContextConfig`, the attribute name types).
+`npm run check:wasm-dts` fails when a generated file is not the table's output. Adding a field is a
+table line plus the regenerated files; append, never renumber.
+
+An unknown `powerPreference` is `high-performance` and an unknown `fboPrecision` is `half` (RGBA16F):
+the table's defaults, on both sides (`WasmContextConfigFromArgs()`, `resolveWasmContextConfig()`).
+
+**Snapshot versions.** `get_context_snapshot()` keeps its version-1 bit layout (nine attribute bits at
+16, powerPreference at 12, the dual-FBO format at 8), so a page built before v2 still decodes a new
+bundle. A v2 bundle also sets bit 30 (`extended`), which says `get_context_snapshot_ext()` answers: a
+second word with the version (2) at bits 28-31, every attribute flag at 0-15 and the backend id at
+16-19. The worker sends it as `contextSnapshotExt` next to `contextSnapshot`. `decodeContextSnapshot()`
+reads version 1 from a snapshot without the bit, version 2 from the word, and throws on any other
+version instead of reading its fields with this layout (`html/context/render.js` logs that and
+reports the snapshot as unavailable).
+
+**Reserved fields.** `xrCompatible` (flag bit 9, #288) and `backend` (`webgl`/`webgpu`, #370) are in
+the table, defaulting off and `webgl`. Neither is enabled: a requested `xrCompatible` is logged and
+dropped by `WasmContextConfigFromArgs()` (the context is created without it and reports it as not
+granted), and `backend` is not an argument of `create_host_with_config()` yet, so every snapshot says
+`webgl`. No WebGPU context is created.
+
 | Attribute | `flags` bit | `ProjectMContext` option | Default | Rationale |
 |-----------|-------------|--------------------------|---------|-----------|
 | `majorVersion` / `minorVersion` | — | — (fixed 2 / 0) | 2 / 0 | WebGL 2 only (`MIN/MAX_WEBGL_VERSION=2`) |

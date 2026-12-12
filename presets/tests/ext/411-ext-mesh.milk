@@ -1,0 +1,27 @@
+MILKDROP_PRESET_VERSION=201
+PSVERSION=2
+PSVERSION_WARP=2
+PSVERSION_COMP=2
+[preset00]
+per_frame_1000=// [pm_ext] mesh_N_ (#398 phase 3): read and checked, not rendered by this build
+
+// A glTF layer over a plain rotating feedback image. The file is a base name looked up in
+// the texture and preset directories; none ships with the tests, since nothing loads it yet.
+fDecay=0.98
+zoom=1
+rot=0.02
+warp=0
+wave_a=0.6
+ob_size=0
+ib_size=0
+
+[pm_ext]
+pm_ext_version=1
+mesh_0_file=test-cube.glb
+mesh_0_material=shader
+mesh_0_per_frame_1=ry = time * 0.5; rx = 0.3;
+mesh_0_per_frame_2=scale = 0.4 + 0.2 * bass;
+mesh_0_shader_1=`shader_body
+mesh_0_shader_2=`{
+mesh_0_shader_3=`ret = float3(0.5, 0.5, 0.5) + 0.5 * normal;
+mesh_0_shader_4=`}

@@ -19,7 +19,7 @@ VideoEcho::VideoEcho(const PresetState& presetState)
 
 void VideoEcho::Draw()
 {
-    float const aspect = m_presetState.renderContext.viewportSizeX / static_cast<float>(m_presetState.renderContext.viewportSizeY * m_presetState.renderContext.invAspectY);
+    float const aspect = static_cast<float>(m_presetState.renderContext.viewportSizeX) / (static_cast<float>(m_presetState.renderContext.viewportSizeY) * m_presetState.renderContext.invAspectY);
     float aspectMultX = 1.0f;
     float aspectMultY = 1.0f;
 
@@ -65,13 +65,13 @@ void VideoEcho::Draw()
     m_shader = shader.get();
     shader->Bind();
     m_uniforms.Write(Renderer::TransformUniforms{PresetState::orthogonalProjection, 1.0f});
-    shader->SetUniformInt("texture_sampler", 0);
 
     auto mainTexture = m_presetState.mainTexture.lock();
     if (mainTexture)
     {
-        mainTexture->Bind(0);
-        m_sampler.Bind(0);
+        Renderer::Device::BindGroupDesc group;
+        group.AddTexture(mainTexture->Binding(0, &m_sampler));
+        Renderer::Device::Commands().SetBindGroup(group, {});
     }
 
     if (m_presetState.videoEchoAlpha > 0.001f)
@@ -83,14 +83,7 @@ void VideoEcho::Draw()
         DrawGammaAdjustment();
     }
 
-    Renderer::Mesh::Unbind();
     m_shader = nullptr;
-
-    if (mainTexture)
-    {
-        mainTexture->Unbind(0);
-        Renderer::Sampler::Unbind(0);
-    }
 }
 
 void VideoEcho::SetBlend(const Renderer::Device::BlendState& blend)

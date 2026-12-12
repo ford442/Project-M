@@ -5,6 +5,7 @@
 #include "MilkdropStaticShaders.hpp"
 #include "PresetFileParser.hpp"
 
+#include <Logging.hpp>
 #include <RandomSeed.hpp>
 #include <Renderer/ShaderCache.hpp>
 
@@ -15,8 +16,10 @@
 namespace libprojectM {
 namespace MilkdropPreset {
 
+// NOLINTBEGIN(bugprone-throwing-static-initialization): glm::ortho is arithmetic and does not throw; the check cannot see that.
 const glm::mat4 PresetState::orthogonalProjection = glm::ortho(-1.0f, 1.0f, 1.0f, -1.0f, -40.0f, 40.0f);
 const glm::mat4 PresetState::orthogonalProjectionFlipped = glm::ortho(-1.0f, 1.0f, -1.0f, 1.0f, -40.0f, 40.0f);
+// NOLINTEND(bugprone-throwing-static-initialization)
 
 PresetState::PresetState()
     : globalMemory(projectm_eval_memory_buffer_create())
@@ -140,6 +143,17 @@ void PresetState::Initialize(PresetFileParser& parsedFile)
         customShapePerFrameCode[i] = parsedFile.GetEquationCode(shapePrefix + "per_frame");
     }
 
+    // Milkdrop+ extensions (#398). Reading them never fails the load.
+    extensions = PresetExtensions::Read(parsedFile);
+    for (const auto& warning : extensions.warnings)
+    {
+        LOG_WARN("[MilkdropPreset] " + warning);
+    }
+    for (const auto& block : extensions.UnrenderedBlocks())
+    {
+        LOG_INFO("[MilkdropPreset] [pm_ext] " + block + " is not rendered by this build: the preset renders without it.");
+    }
+
     // Shader code (pm_depth is rewritten only in presets marked "// pm:experimental depth...").
     warpShader = ExperimentalDepthSampler::ShaderCode(parsedFile, "warp_");
     compositeShader = ExperimentalDepthSampler::ShaderCode(parsedFile, "comp_");
@@ -173,8 +187,14 @@ auto PresetState::ReadShaderPasses(PresetFileParser& parsedFile, const std::stri
         auto code = ExperimentalDepthSampler::ShaderCode(parsedFile, prefix);
         if (code.empty())
         {
-            throw MilkdropPresetLoadException("[MilkdropPreset] " + countKey + "=" + std::to_string(passCount) +
-                                              " but there is no " + prefix + "1 shader code.");
+            std::string message = "[MilkdropPreset] ";
+            message += countKey;
+            message += "=";
+            message += std::to_string(passCount);
+            message += " but there is no ";
+            message += prefix;
+            message += "1 shader code.";
+            throw MilkdropPresetLoadException(message);
         }
         passes.push_back(std::move(code));
     }
@@ -223,7 +243,8 @@ void PresetState::LoadShaders()
     {
         texturedShaderShared = std::make_shared<Renderer::Shader>();
         texturedShaderShared->CompileProgram(staticShaders->GetTexturedDrawVertexShader(),
-                                             staticShaders->GetTexturedDrawFragmentShader());
+                                             staticShaders->GetTexturedDrawFragmentShader(),
+                                             Renderer::Device::BindGroupLayoutDesc{}.AddTexture("texture_sampler", 0));
         renderContext.shaderCache->Insert("milkdrop_generic_textured", texturedShaderShared);
     }
     texturedShader = texturedShaderShared;

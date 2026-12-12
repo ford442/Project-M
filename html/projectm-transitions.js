@@ -8,6 +8,9 @@ import {
     transitionSetDuration,
     transitionStart,
 } from './generated/projectm-wasm-api.js';
+import { createLogger } from './projectm-log.js';
+
+const logger = createLogger('transitions');
 
 /**
  * @typedef {import('@projectm/types/host').ProjectMModuleLike} ProjectMModuleLike
@@ -112,7 +115,7 @@ export function startTransitionWhenReady({
 } = {}) {
     setTransitionDuration(module, durationSec);
     if (!hasTransitionApi(module)) {
-        console.debug('[projectM transitions] dual-FBO transition API unavailable; keeping legacy preset switch');
+        logger.debug('dual-FBO transition API unavailable; keeping legacy preset switch');
         return Promise.resolve(false);
     }
 
@@ -154,7 +157,7 @@ export function startTransitionWhenReady({
 
             frames += 1;
             if (frames >= maxFrames) {
-                console.warn('[projectM transitions] timed out waiting for preset readiness');
+                logger.warn('timed out waiting for preset readiness');
                 // The poll may have already allocated the FBO pairs for a
                 // transition that will now never start. Hand them back, or they
                 // stay resident until some later transition happens to reuse

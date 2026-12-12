@@ -76,7 +76,8 @@ void BlurTexture::Initialize(const Renderer::RenderContext& renderContext)
     {
         blur1Shader = std::make_shared<Renderer::Shader>();
         blur1Shader->CompileProgram(staticShaders->GetBlurVertexShader(),
-                                    staticShaders->GetBlur1FragmentShader());
+                                    staticShaders->GetBlur1FragmentShader(),
+                                    Renderer::Device::BindGroupLayoutDesc{}.AddTexture("texture_sampler", 0));
         renderContext.shaderCache->Insert("milkdrop_blur1", blur1Shader);
     }
 
@@ -85,7 +86,8 @@ void BlurTexture::Initialize(const Renderer::RenderContext& renderContext)
     {
         blur2Shader = std::make_shared<Renderer::Shader>();
         blur2Shader->CompileProgram(staticShaders->GetBlurVertexShader(),
-                                    staticShaders->GetBlur2FragmentShader());
+                                    staticShaders->GetBlur2FragmentShader(),
+                                    Renderer::Device::BindGroupLayoutDesc{}.AddTexture("texture_sampler", 0));
         renderContext.shaderCache->Insert("milkdrop_blur2", blur2Shader);
     }
 
@@ -246,7 +248,6 @@ void BlurTexture::RenderLevel(unsigned int pass, bool copyPath)
     }
 
     Renderer::Device::SetPipeline(*m_device, m_blurMesh.Pipeline(*blurShader, blend));
-    blurShader->SetUniformInt("texture_sampler", 0);
 
     // Point the framebuffer at this pass' destination texture (direct path) or at the
     // shared scratch attachment (copy fallback), and size the viewport to match.
@@ -256,17 +257,11 @@ void BlurTexture::RenderLevel(unsigned int pass, bool copyPath)
     Renderer::BlurUniforms constants;
 
     // hook up correct source texture - assume there is only one, at stage 0
-    if (pass == 0)
-    {
-        m_frame.source->Bind(0);
-        constants.flipVertical = 1;
-    }
-    else
-    {
-        m_blurTextures[pass - 1]->Bind(0);
-        constants.flipVertical = 0;
-    }
-    m_blurSampler->Bind(0);
+    const Renderer::Texture& source = pass == 0 ? *m_frame.source : *m_blurTextures[pass - 1];
+    constants.flipVertical = pass == 0 ? 1 : 0;
+    Renderer::Device::BindGroupDesc sourceGroup;
+    sourceGroup.AddTexture(source.Binding(0, m_blurSampler.get()));
+    commands.SetBindGroup(sourceGroup, {});
 
     float srcWidth = static_cast<float>((pass == 0) ? m_frame.source->Width() : m_blurTextures[pass - 1]->Width());
     float srcHeight = static_cast<float>((pass == 0) ? m_frame.source->Height() : m_blurTextures[pass - 1]->Height());
@@ -343,9 +338,9 @@ void BlurTexture::RenderLevel(unsigned int pass, bool copyPath)
     {
         // Legacy fallback: the pass rendered into the scratch attachment, so the result
         // still has to be copied into the blur texture.
-        m_blurTextures[pass]->Bind(0);
-        commands.CopyToBoundTexture(0, m_blurTextures[pass]->Width(), m_blurTextures[pass]->Height());
-        m_blurTextures[pass]->Unbind(0);
+        commands.CopyRenderTargetToTexture(m_blurFramebuffer.Target(0), Renderer::Device::AttachmentPoint::Color0,
+                                           {0, 0, m_blurTextures[pass]->Width(), m_blurTextures[pass]->Height()},
+                                           m_blurTextures[pass]->Handle());
     }
 }
 
@@ -357,7 +352,6 @@ void BlurTexture::EndPasses()
     }
     using Renderer::Device::TargetBinding;
     auto& commands = m_device->Commands();
-    Renderer::Mesh::Unbind();
 
     // Bind previous framebuffer and reset viewport size
     commands.BindRenderTarget(TargetBinding::Read, m_frame.origReadFramebuffer);
@@ -405,11 +399,25 @@ void BlurTexture::AddPasses(Renderer::RenderGraph& graph, const Renderer::Textur
     // first frame has probed the format, the path the probe defaults to is declared.
     const bool copyPath = m_renderPath == RenderPath::Copy || (m_renderPath == RenderPath::Undecided && CopyPathForcedByEnvironment());
     const auto passes = static_cast<unsigned int>(EffectiveLevel(m_blurLevel)) * 2;
-    static constexpr std::array<const char*, NumBlurTextures> directNames{
-        "blur1 horizontal", "blur1 vertical", "blur2 horizontal", "blur2 vertical", "blur3 horizontal", "blur3 vertical"};
-    static constexpr std::array<const char*, NumBlurTextures> copyNames{
-        "blur1 horizontal + copy", "blur1 vertical + copy", "blur2 horizontal + copy", "blur2 vertical + copy",
-        "blur3 horizontal + copy", "blur3 vertical + copy"};
+    // Pass names are string literals picked by a switch rather than a static table: a table of
+    // pointers is writable data (relocated at load) and scripts/check_engine_globals.sh lists it.
+    const auto levelName = [copyPath](unsigned int pass) -> const char* {
+        switch (pass)
+        {
+            case 0:
+                return copyPath ? "blur1 horizontal + copy" : "blur1 horizontal";
+            case 1:
+                return copyPath ? "blur1 vertical + copy" : "blur1 vertical";
+            case 2:
+                return copyPath ? "blur2 horizontal + copy" : "blur2 horizontal";
+            case 3:
+                return copyPath ? "blur2 vertical + copy" : "blur2 vertical";
+            case 4:
+                return copyPath ? "blur3 horizontal + copy" : "blur3 horizontal";
+            default:
+                return copyPath ? "blur3 vertical + copy" : "blur3 vertical";
+        }
+    };
 
     m_steps.at(1) = {this, Step::Begin, 0, copyPath};
     graph.AddPass(copyPath ? "blur begin (copy path)" : "blur begin", {.kind = RenderGraph::PassKind::Encoder}, m_steps.at(1));
@@ -418,7 +426,7 @@ void BlurTexture::AddPasses(Renderer::RenderGraph& graph, const Renderer::Textur
         m_steps.at(pass + 2) = {this, Step::Level, pass, copyPath};
         // Each level runs its own render pass (and, on the copy path, its copy): the direct path
         // re-attaches the one render target to each level's texture in between.
-        graph.AddPass(copyPath ? copyNames.at(pass) : directNames.at(pass),
+        graph.AddPass(levelName(pass),
                       {.kind = RenderGraph::PassKind::Encoder, .reads = {pass == 0 ? source : blurTextures}, .writes = {blurTextures}},
                       m_steps.at(pass + 2));
     }
@@ -535,41 +543,22 @@ void BlurTexture::BindPassTarget(size_t pass, bool copyPath)
     commands.SetViewport({0, 0, texture->Width(), texture->Height()});
 }
 
-void BlurTexture::AddBindings(int& unit, Renderer::Device::BindGroupDesc& group) const
+void BlurTexture::AddBindings(int& unit, BlurLevel levels, Renderer::Device::BindGroupDesc& group, std::vector<int>& emptyUnits) const
 {
-    for (size_t i = 0; i < static_cast<size_t>(EffectiveLevel(m_blurLevel)) * 2; i++)
+    const auto rendered = static_cast<int>(EffectiveLevel(m_blurLevel));
+    for (int level = 1; level <= static_cast<int>(levels); level++)
     {
-        if (i % 2 == 1)
+        // The user-readable texture of each level is the second of its two passes.
+        const auto& texture = m_blurTextures.at(static_cast<size_t>(level) * 2 - 1);
+        if (level <= rendered)
         {
-            group.AddTexture({unit, m_blurTextures[i]->Type(), m_blurTextures[i]->Handle(),
-                              m_blurSampler ? m_blurSampler->Handle() : Renderer::Device::SamplerHandle{}});
-            unit++;
+            group.AddTexture(texture->Binding(unit, m_blurSampler.get()));
         }
-    }
-}
-
-void BlurTexture::SetUniforms(int& unit, const Renderer::Shader& shader) const
-{
-    for (size_t i = 0; i < static_cast<size_t>(EffectiveLevel(m_blurLevel)) * 2; i++)
-    {
-        if (i % 2 == 1)
+        else
         {
-            shader.SetUniformInt(std::string("sampler_blur" + std::to_string(i / 2 + 1)).c_str(), unit);
-            unit++;
+            emptyUnits.push_back(unit);
         }
-    }
-}
-
-void BlurTexture::Bind(int& unit, Renderer::Shader& shader) const
-{
-    for (size_t i = 0; i < static_cast<size_t>(EffectiveLevel(m_blurLevel)) * 2; i++)
-    {
-        if (i % 2 == 1)
-        {
-            m_blurTextures[i]->Bind(unit, m_blurSampler);
-            shader.SetUniformInt(std::string("sampler_blur" + std::to_string(i / 2 + 1)).c_str(), unit);
-            unit++;
-        }
+        unit++;
     }
 }
 

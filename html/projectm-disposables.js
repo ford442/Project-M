@@ -12,6 +12,8 @@
 // wraps add/removeEventListener (the listener ledger the tests assert with), and
 // it works on targets that predate the `signal` option.
 
+import { createLogger } from './projectm-log.js';
+
 /**
  * @typedef {import('@projectm/types/host').Disposable} Disposable
  * @typedef {(() => void) | Disposable | null | undefined} DisposeStep
@@ -23,8 +25,7 @@
  *
  * @param {DisposeStep} step
  * @returns {(() => void) | null}
- */
-export function toDisposeFunction(step) {
+ */ export function toDisposeFunction(step) {
     if (typeof step === 'function') {
         return step;
     }
@@ -38,7 +39,8 @@ export function toDisposeFunction(step) {
  * @param {object} [options]
  * @param {string} [options.label] Prefixes the warning a failing step logs.
  */
-export function createDisposables({ label = 'projectM' } = {}) {
+export function createDisposables({ label = 'disposables' } = {}) {
+    const logger = createLogger(label);
     /** @type {Array<() => void>} */
     const steps = [];
     let disposed = false;
@@ -48,7 +50,7 @@ export function createDisposables({ label = 'projectM' } = {}) {
         try {
             step();
         } catch (error) {
-            console.warn(`[${label}] cleanup step failed:`, error);
+            logger.warn('cleanup step failed:', error);
         }
     };
 

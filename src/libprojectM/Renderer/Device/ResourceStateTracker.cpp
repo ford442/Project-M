@@ -276,17 +276,16 @@ void ResourceStateTracker::OnBlit()
     }
 }
 
-void ResourceStateTracker::OnCopyToTexture(int unit)
+void ResourceStateTracker::OnCopyToTexture(TextureHandle destination)
 {
-    if (!m_enabled || unit < 0 || unit >= MaxTextureUnits)
+    if (!m_enabled)
     {
         return;
     }
     if (m_inPass)
     {
-        ReportPassViolation("copy into the texture on unit " + std::to_string(unit) + " inside " + PassName());
+        ReportPassViolation("copy into texture " + std::to_string(destination.id) + " inside " + PassName());
     }
-    const auto destination = m_units2D.at(unit);
     const auto* source = AttachmentsOf(m_readTarget);
     if (source != nullptr)
     {

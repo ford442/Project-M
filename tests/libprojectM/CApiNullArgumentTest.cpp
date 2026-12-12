@@ -17,6 +17,7 @@
 #include <gtest/gtest.h>
 
 #include <projectM-4/debug.h>
+#include <projectM-4/frame_readback.h>
 #include <projectM-4/live_input.h>
 #include <projectM-4/preset_prepare.h>
 #include <projectM-4/projectM.h>
@@ -124,8 +125,23 @@ TEST(CApiNullArgument, NullHandleReturnsFallbacks)
     projectm_get_rhythm_info(nullptr, nullptr);
     projectm_rhythm_info rhythm{};
     projectm_get_rhythm_info(nullptr, &rhythm);
+    projectm_rhythm_info_v2 rhythmV2{};
+    EXPECT_EQ(projectm_get_rhythm_info_v2(nullptr, nullptr, 0), 0U);
+    EXPECT_EQ(projectm_get_rhythm_info_v2(nullptr, &rhythmV2, sizeof(rhythmV2)), 0U);
     projectm_set_rhythm_hint(nullptr, 0);
     EXPECT_EQ(projectm_get_rhythm_hint(nullptr), 0.0f);
+    EXPECT_FALSE(projectm_set_rhythm_transport(nullptr, nullptr));
+    projectm_rhythm_transport transport{};
+    transport.struct_size = sizeof(transport);
+    EXPECT_FALSE(projectm_set_rhythm_transport(nullptr, &transport));
+    EXPECT_FALSE(projectm_has_rhythm_transport(nullptr));
+
+    EXPECT_FALSE(projectm_readback_set_depth(nullptr, 3));
+    EXPECT_EQ(projectm_readback_get_depth(nullptr), 0U);
+    EXPECT_FALSE(projectm_readback_submit(nullptr, 0, 16, 16, 0));
+    EXPECT_EQ(projectm_readback_pending(nullptr), 0U);
+    EXPECT_EQ(projectm_readback_next_size(nullptr), 0U);
+    EXPECT_FALSE(projectm_readback_acquire(nullptr, nullptr, 0, 0, nullptr));
     projectm_set_preset_switch_policy(nullptr, PROJECTM_PRESET_SWITCH_TIMER, 0);
     EXPECT_EQ(projectm_get_preset_switch_policy(nullptr, nullptr), PROJECTM_PRESET_SWITCH_TIMER);
     projectm_set_soft_cut_duration_beats(nullptr, 0);
@@ -274,6 +290,15 @@ TEST_F(CApiNullArgumentWithInstance, NullPointersIntoARealInstance)
 
     projectm_get_rhythm_info(m_instance, nullptr);
     projectm_get_preset_switch_policy(m_instance, nullptr);
+    EXPECT_TRUE(projectm_set_rhythm_transport(m_instance, nullptr)) << "NULL clears";
+    projectm_rhythm_transport shortTransport{};
+    shortTransport.struct_size = sizeof(uint32_t);
+    EXPECT_FALSE(projectm_set_rhythm_transport(m_instance, &shortTransport)) << "struct_size too small";
+    EXPECT_FALSE(projectm_has_rhythm_transport(m_instance));
+    EXPECT_FALSE(projectm_readback_acquire(m_instance, nullptr, 0, PROJECTM_READBACK_WAIT, nullptr)) << "nothing pending";
+    projectm_readback_frame_info badInfo{};
+    unsigned char pixel[4]{};
+    EXPECT_FALSE(projectm_readback_acquire(m_instance, pixel, sizeof(pixel), 0, &badInfo)) << "struct_size 0";
 
     EXPECT_FALSE(projectm_reload_texture(m_instance, nullptr));
 

@@ -48,6 +48,12 @@ constexpr double kPhaseRecencySeconds = 1.5; //!< Age weighting of onsets in the
 constexpr double kPhaseGain = 0.2;           //!< Share of the measured phase error corrected per measurement.
 constexpr double kPulseSeconds = 0.1;        //!< beatPulse decay.
 
+// Host transport.
+constexpr double kMinTransportBpm = 1.0;
+constexpr double kMaxTransportBpm = 1000.0;
+constexpr int kMaxBeatsPerBar = 32;
+constexpr double kTransportJitterBeats = 0.25; //!< A smaller step back is timing jitter, not a scrub.
+
 // Bars.
 constexpr double kAccentWindow = 0.15; //!< Beat phase distance in which a low onset counts as the beat's accent.
 constexpr float kAccentSmoothing = 0.15f;
@@ -207,6 +213,18 @@ void RhythmAnalyzer::Reset()
     m_accent.fill(0.0f);
     m_accentWindow = 0.0f;
     m_downbeatOffset = 0;
+    m_barLength = BeatsPerBar;
+
+    m_transportActive = false;
+    m_transportFresh = false;
+    m_transportStarted = false;
+    m_transportClock = 0.0;
+    m_transportLastBeat = -1;
+    {
+        // A transport set before the reset is applied again by the next Update().
+        const std::lock_guard<std::mutex> lock(m_transportMutex);
+        m_transportPending = m_transportSet;
+    }
 
     m_rmsSlow = 0.0f;
     m_confidence = 0.0f;
@@ -246,6 +264,114 @@ auto RhythmAnalyzer::OutputLatency() const -> double
     return m_outputLatency.load(std::memory_order_relaxed);
 }
 
+void RhythmAnalyzer::SetTransport(const Transport& transport)
+{
+    Transport clean = transport;
+    clean.bpm = std::isfinite(clean.bpm) ? std::clamp(clean.bpm, kMinTransportBpm, kMaxTransportBpm) : 120.0;
+    clean.beatPosition = std::isfinite(clean.beatPosition) ? clean.beatPosition : 0.0;
+    clean.barStart = std::isfinite(clean.barStart) ? clean.barStart : 0.0;
+    clean.beatsPerBar = std::clamp(clean.beatsPerBar, 1, kMaxBeatsPerBar);
+
+    const std::lock_guard<std::mutex> lock(m_transportMutex);
+    m_pendingTransport = clean;
+    m_transportPending = true;
+    m_transportSet = true;
+}
+
+void RhythmAnalyzer::ClearTransport()
+{
+    const std::lock_guard<std::mutex> lock(m_transportMutex);
+    m_transportPending = false;
+    m_transportSet = false;
+}
+
+auto RhythmAnalyzer::HasTransport() const -> bool
+{
+    const std::lock_guard<std::mutex> lock(m_transportMutex);
+    return m_transportSet;
+}
+
+void RhythmAnalyzer::ApplyPendingTransport()
+{
+    bool set{false};
+    bool pending{false};
+    Transport transport;
+    {
+        const std::lock_guard<std::mutex> lock(m_transportMutex);
+        set = m_transportSet;
+        pending = m_transportPending;
+        transport = m_pendingTransport;
+        m_transportPending = false;
+    }
+
+    m_transportFresh = false;
+    if (!set)
+    {
+        if (m_transportActive)
+        {
+            // Back to the audio clock, from where the transport left it. The tempo hint, if
+            // any, is applied again below; otherwise the comb takes over from this period.
+            m_transportActive = false;
+            m_transportStarted = false;
+            m_transportLastBeat = -1;
+            m_barLength = BeatsPerBar;
+            m_downbeatOffset %= BeatsPerBar;
+            m_activeHint = 0.0f;
+            m_nextPhaseUpdate = m_time + kPhaseUpdateSeconds;
+        }
+        return;
+    }
+
+    m_transportActive = true;
+    if (pending)
+    {
+        m_transport = transport;
+        m_transportFresh = true;
+        SetTempoPeriod(60.0 / transport.bpm);
+        const auto length = static_cast<std::int64_t>(transport.beatsPerBar);
+        const auto barStart = static_cast<std::int64_t>(std::floor(transport.barStart));
+        m_barLength = transport.beatsPerBar;
+        m_downbeatOffset = static_cast<std::uint64_t>(((barStart % length) + length) % length);
+    }
+}
+
+void RhythmAnalyzer::AdvanceTransportClock(double dt)
+{
+    const double step = m_transport.playing ? dt / m_tempoPeriod : 0.0;
+    const double expected = m_transportClock + step;
+    const double target = m_transportFresh ? m_transport.beatPosition : expected;
+
+    // A jump the host made (scrub, loop, locate) rather than the clock running: backwards by
+    // more than jitter between the audio block and the frame, or ahead by more than a beat.
+    const bool jump = !m_transportStarted ||
+                      target < m_transportClock - kTransportJitterBeats ||
+                      target > expected + 1.0;
+    m_transportStarted = true;
+    m_transportClock = target;
+
+    // A count-in (negative position) holds the clock at beat 0.
+    const double clock = std::max(target, 0.0);
+    m_beatIndex = static_cast<std::uint64_t>(std::floor(clock));
+    m_phase = clock - std::floor(clock);
+
+    // Beats are counted on the unclamped position, so beat 0 is reported when a count-in
+    // reaches it, and each beat at most once however the position wobbles.
+    const auto beat = static_cast<std::int64_t>(std::floor(target));
+    if (jump)
+    {
+        // Land without a beat event, and let the reported clock follow even if it went back.
+        m_transportLastBeat = beat;
+        m_reportedBeat = -1;
+        m_clockBeatConfident = false;
+        return;
+    }
+    if (beat > m_transportLastBeat)
+    {
+        m_transportLastBeat = beat;
+        m_clockBeatConfident = m_transport.playing && target >= 0.0;
+    }
+}
+
 auto RhythmAnalyzer::Info() const -> const RhythmInfo&
 {
     return m_info;
@@ -260,7 +386,9 @@ void RhythmAnalyzer::Update(const float* samples, std::size_t sampleCount, doubl
     m_info.sectionChanged = false;
     m_clockBeatConfident = false;
 
-    const float hint = m_tempoHint.load(std::memory_order_relaxed);
+    ApplyPendingTransport();
+
+    const float hint = m_transportActive ? m_activeHint : m_tempoHint.load(std::memory_order_relaxed);
     if (hint != m_activeHint)
     {
         m_activeHint = hint;
@@ -295,7 +423,7 @@ void RhythmAnalyzer::Update(const float* samples, std::size_t sampleCount, doubl
     const float rms = WindowRms();
     if (dt > 0.0)
     {
-        if (m_activeHint <= 0.0f && m_time >= m_nextTempoUpdate)
+        if (!m_transportActive && m_activeHint <= 0.0f && m_time >= m_nextTempoUpdate)
         {
             m_nextTempoUpdate = m_time + kTempoUpdateSeconds;
             EstimateTempo();
@@ -305,13 +433,20 @@ void RhythmAnalyzer::Update(const float* samples, std::size_t sampleCount, doubl
         const float activity = Smoothstep(kSilentRms, kActiveRms, m_rmsSlow);
         m_confidence += static_cast<float>(FollowRate(dt, kConfidenceSeconds)) * (m_periodicity * activity - m_confidence);
     }
-    if (m_activeHint > 0.0f)
+    if (m_activeHint > 0.0f || m_transportActive)
     {
         // The host knows the tempo; nothing to be unsure about.
         m_confidence = 1.0f;
     }
 
-    AdvanceClock(dt, m_frameLow);
+    if (m_transportActive)
+    {
+        AdvanceTransportClock(dt);
+    }
+    else
+    {
+        AdvanceClock(dt, m_frameLow);
+    }
 
     const bool confident = m_confidence >= ConfidenceThreshold;
 
@@ -367,8 +502,9 @@ void RhythmAnalyzer::ReportClock(double dt)
     m_info.beatPhase = std::min(static_cast<float>(phase), belowOne);
     m_info.beatIndex = reportedIndex;
 
-    const auto barPosition = static_cast<int>((reportedIndex + BeatsPerBar - m_downbeatOffset) % BeatsPerBar);
-    m_info.barPhase = std::min(static_cast<float>((static_cast<double>(barPosition) + phase) / BeatsPerBar), belowOne);
+    const auto barLength = static_cast<std::uint64_t>(m_barLength);
+    const auto barPosition = static_cast<int>((reportedIndex + barLength - m_downbeatOffset % barLength) % barLength);
+    m_info.barPhase = std::min(static_cast<float>((static_cast<double>(barPosition) + phase) / static_cast<double>(m_barLength)), belowOne);
     if (m_info.beat)
     {
         m_info.bar = barPosition == 0;

@@ -1,6 +1,6 @@
 # Fuzz targets for the untrusted-input surface (docs/FUZZING.md).
 #
-# Two builds of the same four LLVMFuzzerTestOneInput() harnesses:
+# Two builds of the same five LLVMFuzzerTestOneInput() harnesses:
 #  - ENABLE_FUZZING=ON (clang): libFuzzer binaries, everything instrumented with ASan + UBSan
 #    (cmake/FuzzingFlags.cmake). fuzz_smoke.yml / fuzz_nightly.yml run these.
 #  - BUILD_TESTING=ON without ENABLE_FUZZING (any compiler, MSVC included): the harnesses
@@ -15,6 +15,7 @@ set(PROJECTM_FUZZ_TARGETS
         fuzz_hlsl_transpile
         fuzz_eval_compile
         fuzz_shader_passes
+        fuzz_preset_ext
         )
 
 if(NOT ENABLE_FUZZING)
@@ -45,6 +46,13 @@ foreach(_target IN LISTS PROJECTM_FUZZ_TARGETS)
             "${PROJECTM_SOURCE_DIR}/vendor/hlslparser/src"
             )
 
+    # The per-context rand() stream (projectm_eval_context_seed_rand) exists only in the vendored
+    # projectm-eval fork; an installed one (the vcpkg package on Windows) does not have it.
+    get_property(PROJECTM_EVAL_INTERNAL_TREE GLOBAL PROPERTY PROJECTM_EVAL_INTERNAL_TREE)
+    if(PROJECTM_EVAL_INTERNAL_TREE)
+        target_compile_definitions(${_target} PRIVATE PROJECTM_EVAL_INTERNAL_TREE_AVAILABLE)
+    endif()
+
     target_link_libraries(${_target}
             PRIVATE
             projectM_main
@@ -72,6 +80,10 @@ set(_fuzz_milk_seeds
         )
 set(FUZZ_SEEDS_fuzz_preset_parser ${_fuzz_milk_seeds})
 set(FUZZ_SEEDS_fuzz_shader_passes ${_fuzz_milk_seeds})
+set(FUZZ_SEEDS_fuzz_preset_ext
+        "${PROJECTM_SOURCE_DIR}/presets/tests/ext"
+        "${CMAKE_CURRENT_SOURCE_DIR}/seeds/fuzz_preset_ext"
+        )
 set(FUZZ_SEEDS_fuzz_hlsl_transpile "${CMAKE_CURRENT_SOURCE_DIR}/seeds/fuzz_hlsl_transpile")
 set(FUZZ_SEEDS_fuzz_eval_compile "${CMAKE_CURRENT_SOURCE_DIR}/seeds/fuzz_eval_compile")
 

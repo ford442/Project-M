@@ -30,6 +30,18 @@ public:
      */
     explicit PlaylistCWrapper(projectm_handle projectMInstance);
 
+    PlaylistCWrapper(const PlaylistCWrapper&) = delete;
+    auto operator=(const PlaylistCWrapper&) -> PlaylistCWrapper& = delete;
+
+    ~PlaylistCWrapper() override;
+
+    /**
+     * @brief Whether @a instance is a PlaylistCWrapper that exists now.
+     *
+     * The C API checks every projectm_playlist_handle with this before casting it back.
+     */
+    static auto IsLive(const PlaylistCWrapper* instance) -> bool;
+
     /**
      * @brief Reconnects the playlist instance to another projectM instance, or disconnects it.
      * @param projectMInstance A pointer to an existing projectM instance or nullptr to disconnect.

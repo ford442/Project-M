@@ -8,6 +8,8 @@ import {
     renderWorkerUnsupportedReason,
 } from './projectm-render-worker-support.js';
 import { DEFAULT_HOST } from './generated/projectm-wasm-api.js';
+import { createLogger } from './projectm-log.js';
+const logger = createLogger('render-worker-host');
 export {
     isCanvasTransferred,
     isRenderWorkerEnabled,
@@ -58,6 +60,7 @@ export function setupRenderWorker({
     let engineHost = DEFAULT_HOST;
     let contextSnapshotBits = null;
     let contextLimitValues = null;
+    let contextSnapshotExtWord = null;
     const limitsOf = (limits) =>
         Array.isArray(limits) && limits.every((n) => typeof n === 'number') ? Object.freeze([...limits]) : null;
     const contextListeners = /* @__PURE__ */ new Set();
@@ -78,7 +81,7 @@ export function setupRenderWorker({
             try {
                 listener(value);
             } catch (error) {
-                console.error('[projectM] render worker listener threw:', error);
+                logger.error('render worker listener threw:', error);
             }
         }
     };
@@ -114,6 +117,7 @@ export function setupRenderWorker({
                 engineHost = typeof msg.host === 'number' ? msg.host : DEFAULT_HOST;
                 contextSnapshotBits = typeof msg.contextSnapshot === 'number' ? msg.contextSnapshot : null;
                 contextLimitValues = limitsOf(msg.contextLimits);
+                contextSnapshotExtWord = typeof msg.contextSnapshotExt === 'number' ? msg.contextSnapshotExt : null;
                 if (onReady) onReady();
                 break;
             case 'unsupported':
@@ -163,6 +167,7 @@ export function setupRenderWorker({
                 if (msg.status === 0) {
                     contextSnapshotBits = typeof msg.contextSnapshot === 'number' ? msg.contextSnapshot : null;
                     contextLimitValues = limitsOf(msg.contextLimits);
+                    contextSnapshotExtWord = typeof msg.contextSnapshotExt === 'number' ? msg.contextSnapshotExt : null;
                 }
                 if (settleRecovery) {
                     settleRecovery(msg.status);
@@ -227,6 +232,9 @@ export function setupRenderWorker({
         },
         contextLimits() {
             return contextLimitValues;
+        },
+        contextSnapshotExt() {
+            return contextSnapshotExtWord;
         },
         onContextEvent(listener) {
             contextListeners.add(listener);

@@ -31,6 +31,32 @@ const WINDOW_WRITE = {
 };
 
 /**
+ * The page's URL parameters have one reader, html/projectm-params.ts
+ * (resolveLocationParams / resolveParams). Everything else takes the resolved
+ * values. tests/web/params-registry.test.mjs scans for the same things.
+ */
+const URL_PARAMS_MESSAGE =
+    'Read URL parameters through html/projectm-params.ts: add the key to PARAM_DEFS and take the value from resolveLocationParams() / the ResolvedParams you were handed. A classic script that cannot import it carries an eslint-disable with the reason.';
+const URL_PARAMS_READ = [
+    { selector: "NewExpression[callee.name='URLSearchParams']", message: URL_PARAMS_MESSAGE },
+    { selector: "MemberExpression[property.name='search'][object.name='location']", message: URL_PARAMS_MESSAGE },
+    {
+        selector: "MemberExpression[property.name='search'][object.property.name='location']",
+        message: URL_PARAMS_MESSAGE,
+    },
+];
+
+/**
+ * An alias of the page's global object (`var win = window`) writes through a
+ * name neither this rule nor scripts/check_host_globals.sh can see.
+ */
+const WINDOW_ALIAS = {
+    selector: "VariableDeclarator[init.type='Identifier'][init.name=/^(window|globalThis|self)$/]",
+    message:
+        'Do not alias window / globalThis / self: pass the object in (windowRef) so writes through it stay visible to WINDOW_WRITE and scripts/check_host_globals.sh.',
+};
+
+/**
  * What isolatedModules would have caught in the per-file emit
  * (scripts/build_html_ts.mjs): a type imported or re-exported as a value
  * survives the emit and fails to link at run time.
@@ -110,7 +136,7 @@ export default tseslint.config(
         plugins: { '@typescript-eslint': tseslint.plugin },
         rules: {
             ...TYPE_AWARE_RULES,
-            'no-restricted-syntax': ['error', WINDOW_WRITE, INNERHTML_WRITE],
+            'no-restricted-syntax': ['error', WINDOW_WRITE, WINDOW_ALIAS, INNERHTML_WRITE, ...URL_PARAMS_READ],
         },
     },
     {
@@ -128,19 +154,24 @@ export default tseslint.config(
         rules: {
             ...TYPE_AWARE_RULES,
             ...TS_MODULE_RULES,
-            'no-restricted-syntax': ['error', WINDOW_WRITE, INNERHTML_WRITE],
+            'no-restricted-syntax': ['error', WINDOW_WRITE, WINDOW_ALIAS, INNERHTML_WRITE, ...URL_PARAMS_READ],
         },
     },
     {
         // claimGlobal() itself, and the classic (non-module) scripts.
         files: ['html/projectm-globals.js'],
-        rules: { 'no-restricted-syntax': ['error', INNERHTML_WRITE] },
+        rules: { 'no-restricted-syntax': ['error', WINDOW_ALIAS, INNERHTML_WRITE, ...URL_PARAMS_READ] },
+    },
+    {
+        // The registry: the one reader of location.search / URLSearchParams.
+        files: ['html/projectm-params.ts'],
+        rules: { 'no-restricted-syntax': ['error', WINDOW_WRITE, WINDOW_ALIAS, INNERHTML_WRITE] },
     },
     {
         // The FLAC player is its own page (loaded in an iframe or tab), not
         // the projectM host: its globals are that page's, with one owner.
         files: ['html/flac-player/**/*.js'],
-        rules: { 'no-restricted-syntax': ['error', INNERHTML_WRITE] },
+        rules: { 'no-restricted-syntax': ['error', INNERHTML_WRITE, ...URL_PARAMS_READ] },
     },
 
     // ---- the render worker (WebWorker program) -----------------------------

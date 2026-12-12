@@ -15,6 +15,12 @@
 // worker and there is no message that writes a bare file (writePreset also loads
 // it as a preset), which is what the old DOM-gated scan did as well: nothing.
 
+import { resolveLocationParams } from './projectm-params.js';
+import { parseDirectoryListing } from './projectm-directory-listing.js';
+import { createLogger } from './projectm-log.js';
+
+const logger = createLogger('textures');
+
 /** File extensions the engine's texture loader can decode. */
 export const TEXTURE_EXTENSIONS = Object.freeze(['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp', 'tga', 'dds']);
 
@@ -46,22 +52,7 @@ export function isTextureFile(href) {
  * @returns {string[]}
  */
 export function parseTextureListing(html, baseUrl) {
-    /** @type {Set<string>} */
-    const urls = new Set();
-    const anchorRe = /<a\s+[^>]*href=["']([^"']+)["'][^>]*>/gi;
-    let match;
-    while ((match = anchorRe.exec(html)) !== null) {
-        const href = match[1];
-        if (href.startsWith('?') || !isTextureFile(href)) {
-            continue;
-        }
-        try {
-            urls.add(new URL(href, baseUrl).href);
-        } catch {
-            // skip a malformed href
-        }
-    }
-    return [...urls];
+    return parseDirectoryListing(html, baseUrl, { filter: (_name, href) => isTextureFile(href) });
 }
 
 /**
@@ -129,8 +120,7 @@ export function isCaptureMode(windowRef) {
         return true;
     }
     try {
-        const capture = new URLSearchParams(windowRef?.location?.search || '').get('capture');
-        return capture === '1' || capture === 'true';
+        return resolveLocationParams(windowRef).capture;
     } catch {
         return false;
     }
@@ -157,7 +147,7 @@ export function isCaptureMode(windowRef) {
 export async function loadTextureDirectory({ baseUrl, writeFile, fetchImpl = fetch }) {
     const listing = await fetchImpl(baseUrl);
     if (!listing.ok) {
-        console.debug('[projectM textures] no texture directory at', baseUrl, listing.status);
+        logger.debug('no texture directory at', baseUrl, listing.status);
         return { urls: [], loaded: 0, failed: 0 };
     }
     const urls = parseTextureListing(await listing.text(), baseUrl);
@@ -177,10 +167,10 @@ export async function loadTextureDirectory({ baseUrl, writeFile, fetchImpl = fet
             loaded += 1;
         } catch (error) {
             failed += 1;
-            console.warn(`[projectM textures] ${url}:`, error);
+            logger.warn(`${url}:`, error);
         }
     }));
-    console.log(`[projectM textures] ${loaded}/${urls.length} textures from ${baseUrl}`);
+    logger.log(`${loaded}/${urls.length} textures from ${baseUrl}`);
     return { urls, loaded, failed };
 }
 
@@ -209,11 +199,11 @@ export async function loadPageTextures({
     fetchImpl,
 }) {
     if (isCaptureMode(windowRef)) {
-        console.log('[projectM textures] capture mode: skipping the texture scan.');
+        logger.log('capture mode: skipping the texture scan.');
         return null;
     }
     if (bundleScansAssets(windowRef ?? globalThis)) {
-        console.log('[projectM textures] this bundle scans textures itself; not loading them twice.');
+        logger.log('this bundle scans textures itself; not loading them twice.');
         return null;
     }
     const fs = /** @type {TextureVfs | undefined} */ (module?.FS);
@@ -232,7 +222,7 @@ export async function loadPageTextures({
             ...(fetchImpl ? { fetchImpl } : {}),
         });
     } catch (error) {
-        console.warn('[projectM textures] texture scan failed:', error);
+        logger.warn('texture scan failed:', error);
         return null;
     }
 }

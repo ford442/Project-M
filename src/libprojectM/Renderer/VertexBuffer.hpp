@@ -38,28 +38,26 @@ public:
      */
     virtual ~VertexBuffer();
 
-    /**
-     * Binds the stored vertex buffer object.
-     */
-    void Bind() const;
+    VertexBuffer(const VertexBuffer&) = delete;
+    auto operator=(const VertexBuffer&) -> VertexBuffer& = delete;
 
     /**
-     * Binds the default vertex buffer object with ID 0.
+     * @brief The device buffer, for a vertex input (Device::VertexInputDesc::vertexBuffers).
      */
-    static void Unbind();
+    [[nodiscard]] auto Handle() const -> Device::BufferHandle
+    {
+        return m_vboID;
+    }
 
     /**
-     * Initializes the attribute array pointer for this buffer.
-     * @param attributeIndex The index to use for the attributes stored in this buffer.
+     * @brief The vertex layout entry for this buffer's attribute at @a location (its slot too).
      */
-    void InitializeAttributePointer(uint32_t attributeIndex) const;
-
-    /**
-     * Enables or disabled the use of the given attribute array index.
-     * @param attributeIndex The index to enable or disable.
-     * @param enable true to enable the given attribute array index, false to disable.
-     */
-    static void SetEnableAttributeArray(uint32_t attributeIndex, bool enable);
+    static void AddToLayout(Device::VertexLayout& layout, uint8_t location)
+    {
+        static_assert(sizeof(VT) % sizeof(float) == 0 && sizeof(VT) / sizeof(float) <= 4,
+                      "A vertex attribute type holds 1 to 4 floats.");
+        layout.AddBuffer(location, static_cast<uint8_t>(sizeof(VT) / sizeof(float)), static_cast<uint32_t>(sizeof(VT)));
+    }
 
     /**
      * Return a reference to the internal vector storing the buffer's elements.
@@ -135,7 +133,6 @@ public:
     /**
      * @brief Uploads the current buffer contents to the GPU.
      * This method won't change the GPU buffer if the buffer is empty.
-     * @note This method binds the stored vertex buffer object and leaves it bound.
      */
     void Update();
 
@@ -167,13 +164,13 @@ private:
 
 template<class VT>
 VertexBuffer<VT>::VertexBuffer()
-    : m_vboID(m_device->CreateBuffer())
+    : m_vboID(m_device->CreateBuffer({Device::BufferKind::Vertex, 0, VertexBufferUsage::StaticDraw}, nullptr))
 {
 }
 
 template<class VT>
 VertexBuffer<VT>::VertexBuffer(VertexBufferUsage usage)
-    : m_vboID(m_device->CreateBuffer())
+    : m_vboID(m_device->CreateBuffer({Device::BufferKind::Vertex, 0, usage}, nullptr))
     , m_vboUsage(usage)
 {
 }
@@ -182,35 +179,6 @@ template<class VT>
 VertexBuffer<VT>::~VertexBuffer()
 {
     m_device->DestroyBuffer(m_vboID);
-}
-
-template<class VT>
-void VertexBuffer<VT>::Bind() const
-{
-    m_device->Commands().BindBuffer(Device::BufferKind::Vertex, m_vboID);
-}
-
-template<class VT>
-void VertexBuffer<VT>::Unbind()
-{
-    Device::Commands().BindBuffer(Device::BufferKind::Vertex, {});
-}
-
-template<class VT>
-void VertexBuffer<VT>::InitializeAttributePointer(uint32_t attributeIndex) const
-{
-    static_assert(sizeof(VT) % sizeof(float) == 0 && sizeof(VT) / sizeof(float) <= 4,
-                  "A vertex attribute type holds 1 to 4 floats.");
-
-    Bind();
-    m_device->Commands().SetVertexAttributeLayout(static_cast<int>(attributeIndex),
-                                                  {static_cast<int>(sizeof(VT) / sizeof(float)), static_cast<int>(sizeof(VT)), 0});
-}
-
-template<class VT>
-void VertexBuffer<VT>::SetEnableAttributeArray(uint32_t attributeIndex, bool enable)
-{
-    Device::Commands().SetVertexAttributeEnabled(static_cast<int>(attributeIndex), enable);
 }
 
 template<class VT>
@@ -276,15 +244,20 @@ void VertexBuffer<VT>::Resize(size_t size, const VT& elem)
 template<class VT>
 void VertexBuffer<VT>::Update()
 {
-    Bind();
-
     if (m_vertices.empty())
     {
         return;
     }
 
-    const bool reallocate = m_vboSize != m_vertices.size();
-    m_device->Commands().UploadBoundBuffer(Device::BufferKind::Vertex, m_vertices.data(), sizeof(VT) * m_vertices.size(), m_vboUsage, reallocate);
+    const size_t bytes = sizeof(VT) * m_vertices.size();
+    if (m_vboSize != m_vertices.size())
+    {
+        m_device->UpdateBuffer(m_vboID, {Device::BufferKind::Vertex, bytes, m_vboUsage}, m_vertices.data());
+    }
+    else
+    {
+        m_device->WriteBuffer(m_vboID, 0, m_vertices.data(), bytes);
+    }
     m_vboSize = m_vertices.size();
 }
 

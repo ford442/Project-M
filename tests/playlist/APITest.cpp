@@ -4,6 +4,9 @@
 
 #include <gtest/gtest.h>
 
+#include <new>
+#include <stdexcept>
+
 using ::testing::Return;
 using ::testing::ReturnRef;
 using ::testing::Throw;
@@ -214,6 +217,73 @@ TEST(projectMPlaylistAPI, AddPath)
         .WillOnce(Return(35));
 
     EXPECT_EQ(projectm_playlist_add_path(reinterpret_cast<projectm_playlist_handle>(&mockPlaylist), "/some/path", true, false), 35);
+}
+
+
+TEST(projectMPlaylistAPI, AddPathMissingDirectoryReturnsZero)
+{
+    // A real playlist, not the mock: Playlist::AddPath used to let filesystem_error escape the C ABI.
+    auto* playlistHandle = projectm_playlist_create(nullptr);
+    ASSERT_NE(playlistHandle, nullptr);
+
+    EXPECT_EQ(projectm_playlist_add_path(playlistHandle, PROJECTM_PLAYLIST_TEST_DATA_DIR "/does-not-exist", true, false), 0);
+    EXPECT_EQ(projectm_playlist_add_path(playlistHandle, PROJECTM_PLAYLIST_TEST_DATA_DIR "/does-not-exist", false, false), 0);
+    EXPECT_EQ(projectm_playlist_insert_path(playlistHandle, PROJECTM_PLAYLIST_TEST_DATA_DIR "/does-not-exist", 0, false, false), 0);
+    EXPECT_EQ(projectm_playlist_add_path(playlistHandle, nullptr, false, false), 0);
+    EXPECT_EQ(projectm_playlist_size(playlistHandle), 0);
+
+    // A file is not a directory either.
+    EXPECT_EQ(projectm_playlist_add_path(playlistHandle, PROJECTM_PLAYLIST_TEST_DATA_DIR "/presets/Test_A.milk", false, false), 0);
+
+    // The handle still works after the failures.
+    EXPECT_EQ(projectm_playlist_add_path(playlistHandle, PROJECTM_PLAYLIST_TEST_DATA_DIR "/presets", true, false), 4);
+
+    projectm_playlist_destroy(playlistHandle);
+}
+
+
+TEST(projectMPlaylistAPI, ExceptionsDoNotEscape)
+{
+    PlaylistCWrapperMock mockPlaylist;
+    auto* handle = reinterpret_cast<projectm_playlist_handle>(&mockPlaylist);
+
+    EXPECT_CALL(mockPlaylist, AddPath("/some/path", libprojectM::Playlist::Playlist::InsertAtEnd, true, false))
+        .WillOnce(Throw(std::runtime_error("disk on fire")));
+    EXPECT_CALL(mockPlaylist, AddItem("/some/file.milk", libprojectM::Playlist::Playlist::InsertAtEnd, false))
+        .WillOnce(Throw(std::bad_alloc()));
+    EXPECT_CALL(mockPlaylist, Size())
+        .WillOnce(Throw(42));
+    EXPECT_CALL(mockPlaylist, Clear())
+        .WillOnce(Throw(std::logic_error("no")));
+
+    EXPECT_EQ(projectm_playlist_add_path(handle, "/some/path", true, false), 0);
+    EXPECT_FALSE(projectm_playlist_add_preset(handle, "/some/file.milk", false));
+    EXPECT_EQ(projectm_playlist_size(handle), 0);
+    EXPECT_NO_THROW(projectm_playlist_clear(handle));
+}
+
+
+TEST(projectMPlaylistAPI, UnknownHandlesAreRefused)
+{
+    auto* stale = projectm_playlist_create(nullptr);
+    ASSERT_NE(stale, nullptr);
+    projectm_playlist_destroy(stale);
+
+    int notAPlaylist{0};
+    for (auto* handle : {static_cast<projectm_playlist_handle>(nullptr),
+                         stale,
+                         reinterpret_cast<projectm_playlist_handle>(&notAPlaylist)})
+    {
+        EXPECT_EQ(projectm_playlist_size(handle), 0);
+        EXPECT_EQ(projectm_playlist_add_path(handle, PROJECTM_PLAYLIST_TEST_DATA_DIR "/presets", true, false), 0);
+        EXPECT_FALSE(projectm_playlist_add_preset(handle, "/some/file.milk", false));
+        EXPECT_EQ(projectm_playlist_items(handle, 0, 10), nullptr);
+        EXPECT_EQ(projectm_playlist_play_next(handle, true), 0);
+        EXPECT_NO_THROW(projectm_playlist_clear(handle));
+        EXPECT_NO_THROW(projectm_playlist_destroy(handle));
+    }
+
+    EXPECT_NO_THROW(projectm_playlist_free_string_array(nullptr));
 }
 
 

@@ -27,6 +27,10 @@
  */
 
 /** How often the wake lock follows the AudioContext's state, ms. */
+
+import { createLogger } from '../projectm-log.js';
+
+const logger = createLogger('context/lifecycle');
 const WAKE_LOCK_POLL_MS = 2000;
 
 /**
@@ -65,7 +69,7 @@ export function watchPageLifecycle({
             transport.callVoid('setRenderLoopPaused', true);
             pausedByUs = true;
         } catch (error) {
-            console.warn('[ProjectMContext] could not pause the render loop:', error);
+            logger.warn('could not pause the render loop:', error);
         }
     };
     const resume = () => {
@@ -74,7 +78,7 @@ export function watchPageLifecycle({
         try {
             transport.callVoid('setRenderLoopPaused', false);
         } catch (error) {
-            console.warn('[ProjectMContext] could not resume the render loop:', error);
+            logger.warn('could not resume the render loop:', error);
         }
     };
 

@@ -39,6 +39,7 @@ import {
 import { checkCrossOriginIsolation, setupInitErrorHandling } from './projectm-init-errors.js';
 import { exposeAudioPlayerGlobals, patchBroadcastChannel } from './projectm-legacy-globals.js';
 import { setupPresetPicker } from './projectm-preset-picker.js';
+import { resolveLocationParams, setLocationQueryParam } from './projectm-params.js';
 import { updatePresetDisplay } from './projectm-presets.js';
 import { startTransitionWhenReady } from './projectm-transitions.js';
 import { loadWasmBuildsManifest } from './projectm-wasm-manifest.js';
@@ -57,6 +58,9 @@ import { setupShellDevPanels } from './app-shell/dev-tools.js';
 import { buildContextOptions, wireLiveTexture, wireStartedContext } from './app-shell/engine.js';
 import { createShellPresets } from './app-shell/presets.js';
 import { setupRemoteListener } from './projectm-remote-listener.js';
+import { createLogger } from './projectm-log.js';
+
+const logger = createLogger('app-shell');
 
 // The pure profile / URL-settings helpers live in app-shell/config.js.
 export {
@@ -103,9 +107,10 @@ export function boot(documentRef, options = {}) {
     const windowRef =
         options.windowRef ?? /** @type {Window & typeof globalThis} */ (documentRef.defaultView ?? window);
     const profile = resolveShellProfile(documentRef, options.profile);
-    const log = profile.log;
-    const owned = createDisposables({ label: `projectM shell ${profile.name}` });
-    const params = new URLSearchParams(windowRef.location?.search ?? '');
+    const owned = createDisposables({ label: `shell:${profile.name}` });
+    // The one resolution of the page's URL and storage settings; everything
+    // below is handed values from it (docs/HOST_LAYER.md "URL parameters").
+    const params = resolveLocationParams(windowRef);
     /** @type {Storage | null} */
     let storage = null;
     try {
@@ -120,11 +125,7 @@ export function boot(documentRef, options = {}) {
     const state = {
         bezel: true,
         locked: profile.persistLock && readStorage(storage, LOCK_STORAGE_KEY) === '1',
-        transparent:
-            profile.transparency &&
-            (params.get('transparent') === '1' ||
-                params.get('transparent') === 'true' ||
-                readStorage(storage, TRANSPARENCY_STORAGE_KEY) === '1'),
+        transparent: profile.transparency && params.transparent,
         startupPresetsLoaded: false,
     };
     /** @type {ProjectMContext | null} */
@@ -138,14 +139,14 @@ export function boot(documentRef, options = {}) {
     import('./projectm-song-loader.js')
         .then((mod) => {
             if (owned.disposed) return;
-            owned.add(mod.installSongLoaderInterceptor());
+            owned.add(mod.installSongLoaderInterceptor({ audioPlayer }));
             // The WASM glue posts its song URL on `new BroadcastChannel('sng')`
             // itself, so intercepting it means wrapping the global constructor:
             // an explicit, reversible opt-in (projectm-legacy-globals.js).
             owned.add(patchBroadcastChannel(mod.wrapSongChannel));
         })
         .catch((error) => {
-            console.warn(`${log} song loader unavailable; Start/Change Song uses /flac/`, error);
+            logger.warn(`song loader unavailable; Start/Change Song uses /flac/`, error);
         });
 
     wireFlacDecoderBridge(documentRef);
@@ -156,13 +157,13 @@ export function boot(documentRef, options = {}) {
 
     // ---- WASM build selection (panel2): ?wasm= / localStorage / pm/builds.json
     const wasmManifestReady = profile.wasmPicker ? loadWasmBuildsManifest({ baseUrl }) : Promise.resolve(null);
-    let selectedWasmVersion = profile.wasmPicker ? resolveSelectedWasmVersion({ searchParams: params }) : undefined;
+    let selectedWasmVersion = profile.wasmPicker ? resolveSelectedWasmVersion({ params }) : undefined;
 
     // ---- audio
     const audioRouter = profile.audioRouter
         ? createAudioSourceRouter({
               autoSwitchOnFeed: true,
-              onStatusChange: (status) => console.debug(`${log} audio source:`, status.activeSource),
+              onStatusChange: (status) => logger.debug(`audio source:`, status.activeSource),
           })
         : null;
     if (audioRouter) owned.add(() => audioRouter.destroy());
@@ -195,7 +196,6 @@ export function boot(documentRef, options = {}) {
     // ---- presets
     const { randomRemote, loadStartupPresets, weeksPreset } = createShellPresets({
         profile,
-        log,
         windowRef,
         storage,
         state,
@@ -218,7 +218,7 @@ export function boot(documentRef, options = {}) {
         try {
             return build();
         } catch (error) {
-            console.warn(`${log} ${label} unavailable:`, error);
+            logger.warn(`${label} unavailable:`, error);
             return null;
         }
     };
@@ -295,12 +295,12 @@ export function boot(documentRef, options = {}) {
                     if (presets && presets.length) presetPicker.pickRandom({ onlyOk: true });
                     else randomRemote();
                 })
-                .catch((error) => console.warn(`${log} preset library unavailable:`, error));
+                .catch((error) => logger.warn(`preset library unavailable:`, error));
         },
         startChangeSong() {
             ensureAudioRunning()
                 .then(() => ensureWorkletReady())
-                .catch((error) => console.warn(`${log} audio/worklet unlock failed:`, error));
+                .catch((error) => logger.warn(`audio/worklet unlock failed:`, error));
         },
         fullWindow() {
             state.bezel = !state.bezel;
@@ -372,15 +372,13 @@ export function boot(documentRef, options = {}) {
             active: () => buildWasmBundlePaths(selectedWasmVersion).version,
             onChange: (version) => {
                 writeStorage(storage, PROJECTM_WASM_VERSION_STORAGE_KEY, version);
-                const next = new URLSearchParams(windowRef.location.search);
-                next.set('wasm', version);
-                windowRef.location.search = next.toString();
+                setLocationQueryParam(windowRef, 'wasm', version);
             },
         });
         wasmManifestReady
             .then((manifest) => {
                 if (!manifest || owned.disposed) return;
-                selectedWasmVersion = resolveSelectedWasmVersion({ searchParams: params });
+                selectedWasmVersion = resolveSelectedWasmVersion({ params });
                 rerender();
             })
             .catch(() => {});
@@ -394,7 +392,6 @@ export function boot(documentRef, options = {}) {
             documentRef,
             params,
             storage,
-            log,
             audioPlayer,
             extrasDelayMs,
             getContext: () => pmContext,
@@ -406,11 +403,9 @@ export function boot(documentRef, options = {}) {
     /** @type {import('./app-shell/engine.js').ShellEngineDeps} */
     const engineDeps = {
         profile,
-        log,
         documentRef,
         windowRef,
         params,
-        storage,
         state,
         getUi: () => ui,
         audioRouter,
@@ -449,16 +444,14 @@ export function boot(documentRef, options = {}) {
         if (owned.disposed || pmContext !== context) return;
         wireStartedContext(context, engineDeps);
         ui.hideSplash();
-        await wireLiveTexture(context, engineDeps).catch((error) =>
-            console.warn(`${log} ?liveTex=1 could not start:`, error)
-        );
+        await wireLiveTexture(context, engineDeps).catch((error) => logger.warn(`?liveTex=1 could not start:`, error));
         if (owned.disposed || pmContext !== context) return;
         await loadStartupPresets();
     }
 
     function init() {
         initInFlight ??= attemptInit()
-            .catch((error) => console.error(`${log} projectM initialization failed:`, error))
+            .catch((error) => logger.error(`projectM initialization failed:`, error))
             .finally(() => {
                 initInFlight = null;
             });

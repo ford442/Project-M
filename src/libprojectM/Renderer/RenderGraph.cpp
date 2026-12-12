@@ -51,7 +51,7 @@ auto RenderGraph::CreateTransient(const char* name, const TargetDesc& desc) -> R
 
 void RenderGraph::AddPass(const char* name, const PassDesc& desc, PassFunction function)
 {
-    if (m_passCount >= MaxPasses || desc.reads.size() > MaxPassResources || desc.writes.size() > MaxPassResources)
+    if (m_passCount >= MaxPasses || desc.reads.Overflowed() || desc.writes.Overflowed())
     {
         m_overflow = true;
         return;

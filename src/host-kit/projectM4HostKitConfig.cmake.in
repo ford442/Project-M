@@ -1,0 +1,9 @@
+set(projectM4HostKit_VERSION @PROJECT_VERSION@)
+
+@PACKAGE_INIT@
+
+include(CMakeFindDependencyMacro)
+# The engine's package is installed next to this one.
+find_dependency(projectM4 PATHS "${CMAKE_CURRENT_LIST_DIR}/../projectM4")
+
+include("${CMAKE_CURRENT_LIST_DIR}/projectM4HostKitTargets.cmake")

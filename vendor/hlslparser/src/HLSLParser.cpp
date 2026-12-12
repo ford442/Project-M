@@ -9,17 +9,20 @@
 
 //#include "Engine/String.h"
 #include "Engine.h"
+#include "CharClass.h"
 
 #include "HLSLParser.h"
 #include "HLSLTree.h"
 
 #include <algorithm>
+#include <charconv>
 #include <cmath>
 #include <cstdlib>
 #include <ctype.h>
 #include <iostream>
 #include <stack>
 #include <string.h>
+#include <system_error>
 
 #if defined _WIN32 && !defined alloca
 #include <malloc.h>
@@ -3925,8 +3928,13 @@ bool HLSLParser::ProcessMacroArguments(HLSLMacro* macro, std::string & sourcePre
         }
         else if (macro->value[index] == '#' && argFound)
         {
-            unsigned indexArg = std::stoi(arg);
-            if (indexArg < argumentsValues.size())
+            // "#<n>#" is an argument placeholder. The text between the '#'s comes from the
+            // (untrusted) source: std::stoi threw std::invalid_argument / out_of_range on anything
+            // that is not a number, which nothing catches. A placeholder that does not name an
+            // argument expands to nothing, like an index past the last argument always did.
+            unsigned indexArg = 0;
+            const auto parsed = std::from_chars(arg.data(), arg.data() + arg.size(), indexArg);
+            if (parsed.ec == std::errc() && parsed.ptr == arg.data() + arg.size() && indexArg < argumentsValues.size())
             {
                 sourcePreprocessed.append(argumentsValues[indexArg]);
             }
@@ -4557,7 +4565,7 @@ bool HLSLParser::GetMemberType(const HLSLType& objectType, HLSLMemberAccess * me
                 base = 0;
                 ++n;
             }
-            if (!isdigit(n[0]) || !isdigit(n[1]))
+            if (!IsDigitChar(n[0]) || !IsDigitChar(n[1]))
             {
                 return false;
             }

@@ -75,3 +75,14 @@ test('the type checker sees each .ts, never the .js emitted from it', () => {
         assert.ok(strictProgram.has(source), `html/${source} is not in its strict program`);
     }
 });
+
+test('docs/HOST_LAYER.md names every TypeScript module', () => {
+    const doc = readFileSync(join(HTML_ROOT, '..', 'docs', 'HOST_LAYER.md'), 'utf8').replace(/\s+/g, ' ');
+    // The doc lists them as `projectm-x.ts` / `context/y.ts` / `worker/z.ts`,
+    // and abbreviates a directory's members after the first (`context/options.ts`,
+    // `session.ts`); a bare file name is enough to count as listed.
+    const missing = modules
+        .map(({ ts: file }) => file)
+        .filter((file) => !doc.includes(file) && !doc.includes(`\`${file.split('/').pop()}\``));
+    assert.deepEqual(missing, [], 'add each new .ts module to the list in docs/HOST_LAYER.md "TypeScript strategy"');
+});

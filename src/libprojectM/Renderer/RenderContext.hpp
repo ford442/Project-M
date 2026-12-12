@@ -10,6 +10,11 @@
 #include <string>
 
 namespace libprojectM {
+
+namespace MilkdropPreset {
+class AudioTextures;
+} // namespace MilkdropPreset
+
 namespace Renderer {
 
 class ShaderCache;
@@ -56,6 +61,12 @@ public:
 
     TextureManager* textureManager{nullptr}; //!< Holds all loaded textures for shader access.
     ShaderCache* shaderCache{nullptr}; //!< The shader chace of this projectM instance.
+
+    /**
+     * The engine's audio textures (sampler_pm_fft, ...) for presets with audio_tex=1 in [pm_ext].
+     * Null: those names resolve like any other texture name.
+     */
+    MilkdropPreset::AudioTextures* audioTextures{nullptr};
 
     /**
      * Per-frame variables the host set (projectm_eval_set()), by lower-case name. Each preset loads

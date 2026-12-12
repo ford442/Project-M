@@ -35,6 +35,89 @@ whose registration commit comes after it on `main`: "in the tree when that bundl
 ## Unreleased (after 039, up to 2026-11-08; the next bundle is not cut)
 
 Engine and C API
+- **Milkdrop+ presets: the `[pm_ext]` section and audio textures** (#398 phases 0 and 1; `docs/MILK_PRESET_GUIDE.md`
+  "The [pm_ext] section"). A preset can put projectM-only keys in a `[pm_ext]` section after its own keys, with
+  `pm_ext_version=1`. The parser keeps that section's keys apart, so they never shadow a preset key, and checks them:
+  an unknown key, block or newer version, or a value out of range, is a `[pm_ext]` warning in the log and never fails
+  the load. Every other section header behaves as before. `audio_tex=1` gives the preset's shaders the audio as
+  textures: `sampler_pm_fft` (512x2 R16F: this frame's log-frequency spectrum in dB, 0..1, and a smoothed copy),
+  `sampler_pm_wave` (512x2: left and right channel) and `sampler_pm_history` (512x128: the last 128 spectra, newest
+  first). They are computed and uploaded only while a loaded shader samples one, once per frame per instance. The
+  particle (`particles_N_*`), glTF mesh (`mesh_N_*`), raymarch (`raymarch_*`) and feedback-buffer (`feedback_count`)
+  blocks are read, checked and clamped, and logged as not rendered by this build: such a preset renders as its base
+  preset, as on Milkdrop. Presets without `audio_tex=1` render bit-identically: all 2048 `scripts/render_hash_corpus.sh`
+  renders are unchanged. `presets/tests/ext/` has a minimal preset for each texture and block, and
+  `docs/schemas/pm_ext.schema.json` describes the keys for editors.
+- **Host integrations: the host kit, frame readback and a host transport lock** (ADR 0003, `docs/HOST_KIT.md`).
+  `frame_readback.h` reads rendered frames into a per-instance ring of pixel-pack buffers behind fences
+  (`projectm_readback_submit/acquire()`, 3 slots by default, FIFO, a full ring drops instead of waiting).
+  `projectm_set_rhythm_transport()` locks the beat clock to a host's tempo and play head, so beats, bars and
+  beat-locked switching follow a DAW, and scrubbing or looping moves the clock without spurious beats. The new
+  optional library `projectm-host-kit` (`-DENABLE_HOST_KIT=ON`, package `projectM4HostKit`) adds a lock-free
+  audio adapter (any rate from 1 to 768 kHz, float/int16, interleaved/planar, an in-tree polyphase resampler at
+  ≥ 91 dB SNR), RGBA/BGRA/NV12 frame output to a consumer thread, and a transport bridge from the audio thread.
+  `integrations/host-kit-smoke` is built in CI against the installed packages. `GlDevice::PollFence()` now
+  flushes the fence it polls, so a host that only polls can't wait on it forever (pixels unchanged).
+- **Textured custom shapes sample the main texture with a sampler of their own: linear filtering, repeat
+  addressing** (part of #396, phase D0). They had none: the first textured shape of a frame read with whatever sampler
+  the pass before it left on texture unit 0 (the blur's linear/clamp after a blur, the warp's otherwise), the later
+  ones with the main texture's own parameters (nearest, or linear once a soft transition had changed them), and the
+  shape code's request for repeat addressing changed the main texture's parameters for everyone after it. Presets with
+  textured shapes render differently: 635 of the 2048 `scripts/render_hash_corpus.sh` renders, every one of them a
+  preset with a textured shape (or a transition from or to one). Shapes with an `image` texture keep the sampler its
+  name selects. No WASM golden preset has a textured shape.
+- **The render device no longer has GL's shape** (part of #396, phase D0; `docs/RENDER_DEVICE.md` "No GL shape").
+  Programs are `ShaderModuleDesc`s (source per language plus a `BindGroupLayoutDesc` that sets sampler units and
+  block slots at link), textures reach draws only through bind groups, buffers are created, written and read by
+  handle, vertex buffers come from vertex inputs with the attribute layout in `PipelineDesc`, copies and blits take
+  handles, scissor and dither are `RenderPassDesc` state, and `SetLineWidth()` is gone. Rendering is unchanged: all
+  2048 `scripts/render_hash_corpus.sh` renders are identical. What a host can notice: every projectM pass turns the
+  scissor test off (it no longer inherits the host's), a blit ignores the scissor, the end of a frame
+  (`ResetPipelineState()`) also unbinds the textures and samplers projectM bound and its vertex array, and in the
+  opt-in sRGB build `GL_FRAMEBUFFER_SRGB` follows the pass target (on for projectM's framebuffers, off for the
+  host's). The WASM host no longer enables the scissor test in `start_render()`, and the compositor's pass dithers
+  only with the RGBA8 fallback, as before.
+- **`projectm_get_rhythm_info_v2()`: a size-versioned rhythm getter.** `projectm_rhythm_info` has no size field, so
+  adding the values the analyzer already computes would have broken the ABI. `projectm_rhythm_info_v2` starts with
+  `uint32_t struct_size`; the getter writes `min(size, sizeof)` bytes and returns how many, so later releases can append
+  fields. v2 adds the per-band onsets, spectral centroid, flatness, RMS and bass/mid/treb loudness (with their
+  attenuated values). `projectm_get_rhythm_info()` is unchanged.
+- **The playlist C API no longer lets exceptions escape.** `projectm_playlist_add_path()` on a missing or unreadable
+  directory threw `filesystem_error` through `extern "C"` (non-recursive scans); it now returns the count added so far
+  (0). Every `projectm_playlist_*` export runs in an exception barrier like the core API's and checks its handle
+  against the live playlists, so a null or destroyed handle is an error return, not a crash.
+- **Transitions stop allocating per frame.** A soft cut looked up its ten noise textures and built uniform-name strings
+  on every frame (17 heap allocations); it now resolves them once. `TransitionAllocationTest` holds it there.
+- Internal: the C API is split into one translation unit per public header (`CApi*.cpp`, `CApiGuard.hpp`), and
+  `GlCommandList` moved out of `GlDevice.cpp`; both are pure moves. CI now compiles the SDL test UI.
+- **Preset equations: a work budget per execution.** `loop()`, `while()`, `memset()` and `memcpy()` each had a
+  bound, but a loop around a memset multiplied them (`loop(1048576, memset(0, 1, 8388608))` is 8.8e12 writes), so
+  preset code could stall the render thread for hours (`fuzz_eval_compile` found six such inputs). An execution now
+  spends at most 2^25 work units (four full megabuf clears): one per loop iteration, one per megabuf entry a
+  `memset`/`memcpy` writes. Past it loops stop and mem operations copy what is left, then nothing. The counting is exact,
+  so native and WebAssembly builds stop at the same point; ordinary presets are far below it. In the
+  `vendor/projectm-eval` fork, branch `claude/vibrant-edison-3ycixk`, pin `82a3e8d`; `docs/FUZZING.md`.
+- **HLSL macro expansion no longer throws on a bad argument placeholder.** The preprocessor read the text between a
+  macro body's `#` marks with `std::stoi`, so a shader whose body had `#` followed by a non-number threw an uncaught
+  `std::invalid_argument` (eight `fuzz_hlsl_transpile` crashes, one cause). A placeholder that does not name an
+  argument now expands to nothing, as one past the last argument always did.
+- **`RenderGraph::PassDesc` holds its `reads`/`writes` by value** (`RenderGraph::ResourceList`, up to 8 resources)
+  instead of `std::initializer_list` members, which MSVC rejects as default member initializers (C2797, every
+  Windows job) and which left `reads`/`writes` dangling after `PassDesc d; d.reads = {a};`. Call sites are unchanged.
+- **Context ABI v2.** The WebGL context config is one table, `cmake/WasmContextManifest.json`,
+  from which the C++ header, the JS encoder's `CONTEXT_CONFIG_FLAGS` and `@projectm/types`'
+  `WasmContextConfig` are generated (`npm run check:wasm-dts` checks they agree). The snapshot is
+  versioned: `get_context_snapshot()` keeps the version-1 layout and sets bit 30, and the new export
+  `get_context_snapshot_ext()` returns the version-2 word (every attribute flag, a backend id); the
+  worker reports it as `contextSnapshotExt`. `contextSnapshot` gains `version` and `backend`, and its
+  `attributes` gain `xrCompatible`. An unknown snapshot version is rejected, not misread. Reserved,
+  not enabled: `xrCompatible` (#288) is a logged no-op, `backend` is always `webgl` (#370). Defaults
+  are unchanged; an unknown `powerPreference`/`fboPrecision` still falls back to high-performance/RGBA16F.
+- **clang-tidy over MilkdropPreset.** `scripts/check_cpp_tidy_native.sh` runs the WASM gate's check
+  list over `src/libprojectM/MilkdropPreset` with the native `compile_commands.json`
+  (`build_linux.yml`). Its first run's findings are fixed: a custom wave's per-frame compile error
+  printed the wave index as a character code instead of a number, and the rest are explicit casts,
+  `default:` cases and catch bodies with no change in behaviour.
 - **Preset equations: integer conversions are defined.** `%`, `|`, `&` (and `%=`, `|=`, `&=`),
   `loop()` counts and `megabuf`/`gmegabuf`/`memcpy`/`memset`/`freembuf` arguments now convert a
   value to an integer by saturating: truncate, out of range becomes the extreme of the integer type
@@ -155,6 +238,21 @@ Engine and C API
   with `std::terminate`); it stays queued until the context is back.
 
 Presets
+- **Repaired for the nightly capture** (`presets/custom/`): `milk005` called the HLSL intrinsic `frac()` in shape
+  code, which the equation language does not have (now `x-int(x)`), so it never loaded; `milk009`, `milk010`
+  and `milk011` kept their shader code in a multi-line backtick block the preset parser does not read, so their
+  composite shader was empty and they rendered the fallback, nearly black (now numbered `comp_N=` lines; they draw
+  the moon, the starfield and the planet they describe); `shader_swarm_candy` and `shader_swarm_reactive` had a wave
+  alpha of 0.001 and nothing to feed their feedback loops, so they were black (now an additive wave).
+  `tests/wasm-smoke/known_capture_failures.txt` is empty.
+  `shader_swarm_candy` still rendered black in the browser capture (mean RGB 2.3): all four of its warp samples
+  read a few pixels around the frame centre, so the frame was a copy of whatever the centre held, and that was
+  black unless the wave happened to cross it. The warp shader now adds its own coloured petal pattern, so it has a
+  light source of its own. Measured with `projectm-render` (native, not the browser), frame 124 at 60/10/2 fps:
+  mean RGB ~111-114 with the wave and ~41 with the wave off. The browser capture of this version is checked by
+  the nightly, not by those numbers.
+  The two `presets/custom/milk011` WASM goldens (frames 60 and 300) were captured while it rendered the black
+  fallback; they are re-captured from the repaired preset (CI's own render, reviewed: an eye with an orange orb).
 - **Weeks on Fire presets, production pass** (`presets/weeks/wof/`): `wof_laser_serpent`, `wof_burning_cabaret`,
   `wof_hoa_morning_after` and `wof_night_basketball_court` are rewritten. The first drafts added light in the
   warp shader every frame and washed out to flat yellow or white (mean 130-238 of 255 on the synthetic test
@@ -171,6 +269,51 @@ Presets
   `presets/weeks/wof/README.md`.
 
 Browser host and hosting
+- **Host layer hardening: one settings registry, owned windows, one parser, one logger.** (`@projectm/web`
+  gets the same changes; see `packages/web/CHANGELOG.md`.)
+  - **`html/projectm-params.ts` is the one table of URL parameters and persisted settings** (key, type, default,
+    storage key, topologies, doc). `resolveParams()` runs once at boot and the frozen result is passed down; no
+    other `html/` module reads `location.search` (ESLint `no-restricted-syntax` plus a source-scan test that also
+    fails on an undeclared key). The parameter table in `docs/HOST_LAYER.md` is generated from it
+    (`npm run build:params-docs`; `check:html-build` fails when it is stale). `?gpu=` (`webgl|webgpu|auto`) and
+    `?xr=` are reserved and not implemented.
+  - **`?targetFps=`, `?governor=` and `?meshQuality=` no longer resolve twice.** The app shell and the dev tools
+    each re-read them, with `??` in one place and `||` in the other, and `meshQuality=auto` was mapped through
+    `hardwareConcurrency` on one path and passed raw on the other. Both paths now take the resolved value, and a test
+    per parameter checks the main-thread and render-worker topologies agree. Behaviour changes to know: an empty or
+    unparsable value counts as absent and falls through to the stored setting, then the default; `meshQuality=auto`
+    in the worker topology is `low` below 8 cores (it was below 4), as on the main thread and in the docs; every
+    boolean accepts `1/true/0/false`; `?transparent=0` now overrides a stored transparency mode; `rhythmLatency`
+    below 0 resolves to `auto`; `crossfadeSec` below 0.5 and `devPollMs` below 500 resolve to their defaults.
+  - **The audio-player controller owns the song loader's windows.** `openModSong` bypassed the controller and
+    hard-coded `https://test.1ink.us/xm-player/` instead of `MOD_PLAYER_BASE_URL`; `openBridgedFlacPlayer` used
+    `openPlayerForPcmFeed`; neither was closed on dispose. Both go through the controller now (the MOD player opens
+    as a tab like the FLAC player, not a sized popup). `openLegacyFlacDecoder` opened `BroadcastChannel('sng')`
+    twice, closed neither, and posted from an uncancellable `setTimeout(…, 1500)`; it uses one channel, cancellable
+    timers, and closes the channel after the second post or on dispose.
+  - **`projectm-wasm-default-redirect.js` publishes `__projectMWasmRedirectPending` through `claimGlobal()`** (it
+    wrote it through `var win = window`). ESLint and `check_host_globals.sh` now also reject aliasing `window`,
+    `globalThis` or `self` to a variable. The redirect is an ES module with a test.
+  - **One `idbTransaction()` for IndexedDB** (`html/projectm-idb.js`). The shader and preset caches resolved at
+    different points and neither handled `onabort`; a quota abort left a promise pending. Both use the helper,
+    which settles from the transaction only. The fake IndexedDB models `onabort`, rollback and quota errors.
+    `projectm-perf.js` uses `Promise.allSettled` for the OpenMP queries (one failing query no longer drops the rest).
+  - **One `parseDirectoryListing()`** (`html/projectm-directory-listing.js`) replaces three parsers. The weeks one
+    had no `try/catch` around `decodeURIComponent`/`new URL` (one bad `%` lost the whole listing) and its
+    `DOMParser` branch matched only `pre a`, so an Apache table-style index returned `[]` in the browser. Fixture
+    tests: Apache table, nginx `<pre>`, malformed `%`.
+  - **One preset fetch**: `fetchPresetBytes()`, `presetUrlTarget()` and `safePresetName()` (three copies) are
+    shared by the main-thread and worker load paths. The deprecated `loadCustomPresetFile` and the test-only
+    `ensureDefaultWasmQueryParam` are gone.
+  - **One logger, one prefix scheme.** `createLogger('<module>')` (`html/projectm-log.js`) puts `[pm:<module>]` on
+    every console line, replacing 22 ad-hoc prefixes. Filter the console on `pm:`. A test fails any new
+    `console.*` or hand-written `[projectM…]` prefix in `html/`.
+  - **The external-PCM protocol is TypeScript** against one declaration, `@projectm/types/external-pcm`
+    (`ExternalPcmMessage`, `ExternalPcmWireMessage`, `ExternalPcmChunk`): `projectm-pcm-bridge.ts`,
+    `projectm-external-pcm.ts` and `projectm-pcm-test-sender.ts` (which redeclared the type). A two-sided test
+    (`tests/web/external-pcm-protocol.test.mjs`) fails when a message type is posted but not handled, or the
+    reverse, and checks that what each sender posts the receiver accepts.
+  - `docs/HOST_LAYER.md` lists every TypeScript module (it missed five) and a test keeps it complete.
 - **Fix: an export bound to the wrong function.** The link minifies export names to one or two letters, and the
   song export was called `pl`, one of those names: the glue then bound a second export to `pl()`. In this tree's
   bundle that was `__emscripten_tls_init`, which every pthread runs at start (thread-local storage was never set up
@@ -234,6 +377,36 @@ Browser host and hosting
 - Host layer: one owner per piece of state (#343). SDK build finds URL assets instead of listing them.
 
 Build, CI and docs
+- **main builds again.** `FrameReadback` (#405) still called the buffer functions D0 (#406) removed (`BindBuffer()`,
+  `UploadBoundBuffer()`, `ReadBoundBuffer()`), so after both merged no platform compiled and `check_gl_shape.sh` failed.
+  It creates, resizes and reads its pixel-pack buffers by handle now; pixels and timing are unchanged.
+- **`fuzz_preset_ext`**, a fifth fuzz target (`fuzz_smoke.yml`, `fuzz_nightly.yml`): the `[pm_ext]` section through
+  `PresetExtensions::Read()`, aborting on any result outside the clamps `docs/FUZZING.md` lists. Seeds:
+  `presets/tests/ext/` and `tests/fuzz/seeds/fuzz_preset_ext/`.
+- **`scripts/check_gl_shape.sh`** (run by `cpp_format_gate.yml`): fails a call to a device function D0 removed
+  (`BindTexture`, `SetActiveTextureUnit`, `BindBuffer`, `BindVertexArray`, `SetScissor`, `SetLineWidth`,
+  `SetUniformInt`, ...) or a `Capability::` outside `Renderer/Device/Gl/` and `Renderer/Platform/`, so GL's binding
+  model cannot come back into the code a WebGPU backend has to serve. ADR 0002 has a table of the WebGPU phases and
+  their pull requests.
+- **hlslparser: no `<cctype>` call on a negative `char`** (`vendor/hlslparser/src/CharClass.h`: `IsSpaceChar`,
+  `IsDigitChar`). The tokenizer, parser and GLSL generator passed plain `char` to `isspace()`/`isdigit()`, which is
+  undefined for bytes >= 0x80. The MSVC debug CRT asserts on it, and with no UI that blocks the job: every Windows leg
+  sat in `FuzzRegression.fuzz_hlsl_transpile` (on `define-nul-byte-hang`, whose bytes include 0x95) until the 90
+  minute timeout. Hidden until the Windows build compiled again. glibc tolerates the call, so Linux never showed it;
+  the Windows legs are the check.
+- **Main is green again** after PRs #374, #378, #389 and #392 merged red: Windows (`RenderGraph`, above),
+  Linux (the engine-globals check: pass-name tables and parser constants are no longer writable statics), macOS
+  (`FloatLiteralTest` read floats with `operator>>`, which sets failbit for subnormals in libc++; it uses
+  `std::strtof` now), Emscripten (`UniformBlockLayoutTest` called `glGetActiveUniformName`, which GLES 3 lacks) and
+  the WGSL corpus (`scripts/check_wgsl_corpus.sh` used a relative out dir after `cd`, so naga never saw a file and
+  it reported "871 modules, 871 rejected"; it now fails when naga accepts none, so a broken harness cannot read as
+  data. Honest run: 875 modules, 0 rejected). The parity step behind it had never run in CI, and
+  CI's Chromium 131 found no WebGPU adapter without `--use-vulkan=swiftshader`; `tests/webgpu/wgsl_parity.mjs`
+  passes it, and both 131 and 158 get an adapter. Parity: 74 modules, 0 diffs.
+- **`fuzz_nightly.yml` opens (or comments on) a "Fuzz nightly: findings need triage" issue** when a target finds
+  something, naming the targets and linking the artifacts, and closes it on the next green night.
+- **`pr_honesty`** (`.github/workflows/pr_honesty.yml`) fails a PR whose body says "Not started" or "[WIP]", or whose
+  diff is empty while the body has `Closes/Fixes/Resolves #N`; the PR template has a matching checkbox.
 - One WASM build entry, `scripts/build_wasm.sh` (#308); the bundle is the `projectM_wasm` CMake target (#347).
 - **Build flavors**: `scripts/build_wasm.sh --flavor release|profile|debug`. `profile` keeps function names
   (`-g2 --profiling-funcs`) and splits DWARF into `projectm-v.030-thread.debug.wasm`; it is never deployable

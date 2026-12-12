@@ -14,9 +14,9 @@ fGammaAdj=1.650000
 fDecay=0.962000
 fVideoEchoZoom=1.000000
 fVideoEchoAlpha=0.000000
-nWaveMode=0
-bAdditiveWaves=0
-fWaveAlpha=0.001000
+nWaveMode=6
+bAdditiveWaves=1
+fWaveAlpha=0.1
 fWarpScale=1.331000
 zoom=1.000000
 rot=0.000000
@@ -54,8 +54,9 @@ warp_9=`float2 p1=base*0.15*q10+0.5; acc+=tex2D(sampler_main,p1).xyz*0.8;
 warp_10=`float2 p2=base*0.30*q10+0.5; acc+=tex2D(sampler_main,p2).xyz*0.6;
 warp_11=`float2 p3=base*0.45*q10+0.5; acc+=tex2D(sampler_main,p3).xyz*0.4;
 warp_12=`float3 candy=float3(1.0,0.5+q8*0.5,0.7+q3*0.3);
-warp_13=`ret=acc*0.25*candy*q11;
-warp_14=`}
+warp_13=`float3 petals=0.5+0.5*sin(a*6.0+q12+r*q6*4.0+float3(0.0,2.1,4.2));
+warp_14=`ret=acc*0.25*candy*q11+candy*petals*0.05*(1.0-r);
+warp_15=`}
 
 comp_1=`shader_body
 comp_2=`{

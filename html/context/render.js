@@ -8,6 +8,9 @@
 import { watchDevicePixelRatio } from '../projectm-init.js';
 import { decodeContextCaps, decodeContextSnapshot, readContextLimits } from '../projectm-context-config.js';
 import { bindModuleToHost } from '../generated/projectm-wasm-api.js';
+import { createLogger } from '../projectm-log.js';
+
+const logger = createLogger('context/render');
 
 /**
  * @typedef {import('../generated/projectm-wasm-api.js').ProjectMModule} ProjectMModule
@@ -320,6 +323,44 @@ export function meshGridFor(quality) {
 }
 
 /**
+ * The transport's get_context_snapshot_ext() word, or null when it has none.
+ *
+ * @param {RenderTransport} transport
+ * @returns {number | null}
+ */
+function readSnapshotExt(transport) {
+    return typeof transport.contextSnapshotExt === 'function' ? transport.contextSnapshotExt() : null;
+}
+
+/**
+ * Runs a snapshot decode, except that a snapshot version this page does not
+ * know is logged and read as unavailable: the snapshot is information, and an
+ * unreadable one must not fail a start or a recovery.
+ *
+ * @template T
+ * @param {() => T} decode
+ * @returns {T | null}
+ */
+function decodeOrNull(decode) {
+    try {
+        return decode();
+    } catch (error) {
+        logger.warn(String(error instanceof Error ? error.message : error));
+        return null;
+    }
+}
+
+/**
+ * @param {number} packed
+ * @param {WasmContextConfig | undefined} requested
+ * @param {number | null} ext
+ * @returns {ProjectMContextSnapshot | null}
+ */
+function decodeSnapshotOrNull(packed, requested, ext) {
+    return decodeOrNull(() => decodeContextSnapshot(packed, requested, ext));
+}
+
+/**
  * The transport's `get_context_snapshot()` result, decoded. Null on a bundle
  * without the export: the snapshot is information, and not having it must not
  * fail a start or a recovery.
@@ -335,12 +376,12 @@ export function meshGridFor(quality) {
  * @returns {ProjectMContextSnapshot | null}
  */
 export function readContextSnapshot(transport, requested, packed = transport.contextSnapshot()) {
-    const snapshot = packed === null ? null : decodeContextSnapshot(packed, requested);
+    const snapshot = packed === null ? null : decodeSnapshotOrNull(packed, requested, readSnapshotExt(transport));
     if (snapshot && snapshot.mismatches.length > 0) {
         const list = snapshot.mismatches
             .map(({ attribute, requested: want, effective }) => `${attribute} ${String(want)} -> ${String(effective)}`)
             .join(', ');
-        console.warn(`[projectM] the WebGL context does not have the requested attributes (requested -> effective): ${list}`);
+        logger.warn(`the WebGL context does not have the requested attributes (requested -> effective): ${list}`);
     }
     return snapshot;
 }
@@ -371,7 +412,9 @@ export function readContextCaps(transport, packed = transport.contextSnapshot())
         return null;
     }
     const limits = transport.contextLimits();
-    return decodeContextCaps(packed, limits ? readContextLimits(packed, (which) => limits[which] ?? 0) : null);
+    const ext = readSnapshotExt(transport);
+    return decodeOrNull(() =>
+        decodeContextCaps(packed, limits ? readContextLimits(packed, (which) => limits[which] ?? 0) : null, ext));
 }
 
 /**

@@ -15,6 +15,7 @@
 namespace libprojectM {
 namespace MilkdropPreset {
 
+// NOLINTNEXTLINE(bugprone-throwing-static-initialization): a literal; std::bad_alloc at load time ends the process anyway.
 static std::string const defaultCompositeShader = "shader_body\n{\nret = tex2D(sampler_main, uv).xyz;\n}";
 
 FinalComposite::FinalComposite()
@@ -22,19 +23,21 @@ FinalComposite::FinalComposite()
 {
     m_compositeMesh.SetRenderPrimitiveType(Renderer::Mesh::PrimitiveType::Triangles);
 
-    // Add attribute array for radius and angle information to the mesh.
-    m_compositeMesh.Bind();
-    m_radiusAngle.Bind();
+    // Add attribute array for radius and angle information to the mesh (CompositePipeline()).
+    m_compositeMesh.SetVertexBuffer(3, m_radiusAngle.Handle());
     m_radiusAngle.Resize(vertexCount);
-    m_radiusAngle.InitializeAttributePointer(3);
-    Renderer::VertexBuffer<Renderer::Point>::SetEnableAttributeArray(3, true);
 
     // Pre-allocate vertex and index buffers
     m_compositeMesh.SetVertexCount(vertexCount);
     m_compositeMesh.Indices().Resize(indexCount);
     m_compositeMesh.Update();
+}
 
-    Renderer::Mesh::Unbind();
+auto FinalComposite::CompositePipeline(const Renderer::Shader& shader) const -> Renderer::Device::PipelineDesc
+{
+    auto desc = m_compositeMesh.Pipeline(shader, Renderer::Device::BlendState::Replace());
+    Renderer::VertexBuffer<Renderer::Point>::AddToLayout(desc.vertexLayout, 3);
+    return desc;
 }
 
 void FinalComposite::LoadCompositeShader(const PresetState& presetState)
@@ -195,15 +198,14 @@ void FinalComposite::Draw(const PresetState& presetState, const PerFrameContext&
 
         // Extra passes (comp_nPasses) draw the same mesh into their own targets first.
         m_compositeShader->SetLastPassTexture(m_compositePasses.Render(presetState, perFrameContext, [this](MilkdropShader& pass) {
-            Renderer::Device::SetPipeline(m_compositeMesh.Pipeline(pass.Shader(), Renderer::Device::BlendState::Replace()));
+            Renderer::Device::SetPipeline(CompositePipeline(pass.Shader()));
             m_compositeMesh.Draw(); }, presetState.compositePassTargets));
 
         // Render the grid, no blending.
         m_compositeShader->LoadVariables(presetState, perFrameContext);
 
-        Renderer::Device::SetPipeline(m_compositeMesh.Pipeline(m_compositeShader->Shader(), Renderer::Device::BlendState::Replace()));
+        Renderer::Device::SetPipeline(CompositePipeline(m_compositeShader->Shader()));
         m_compositeMesh.Draw();
-        Renderer::Mesh::Unbind();
     }
     else
     {
@@ -246,13 +248,13 @@ void FinalComposite::InitializeMesh(const PresetState& presetState)
     for (int gridY = 0; gridY < compositeGridHeight; gridY++)
     {
         int const gridY2 = gridY - gridY / (compositeGridHeight / 2);
-        float const v = SquishToCenter(gridY2 * dividedByY, 3.0f);
+        float const v = SquishToCenter(static_cast<float>(gridY2) * dividedByY, 3.0f);
         float const sy = -(v * 2.0f - 1.0f);
 
         for (int gridX = 0; gridX < compositeGridWidth; gridX++)
         {
             int const gridX2 = gridX - gridX / (compositeGridWidth / 2);
-            float const u = SquishToCenter(gridX2 * dividedByX, 3.0f);
+            float const u = SquishToCenter(static_cast<float>(gridX2) * dividedByX, 3.0f);
             float const sx = u * 2.0f - 1.0f;
 
             const size_t vertexIndex = gridX + gridY * compositeGridWidth;
@@ -484,7 +486,6 @@ void FinalComposite::ApplyHueShaderColors(const PresetState& presetState)
     }
 
     // Only update color buffer.
-    m_compositeMesh.Bind();
     m_compositeMesh.Colors().Update();
 }
 

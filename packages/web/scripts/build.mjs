@@ -31,6 +31,9 @@ import { spawnSync } from 'node:child_process';
 import { dirname, join, posix as posixPath, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+// One language level for everything the repo ships to browsers (html/'s emitted .js and this bundle).
+import { EMIT_TARGET } from '../../../scripts/build_html_ts.mjs';
+
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const htmlRoot = resolve(packageRoot, '..', '..', 'html');
 const stagingRoot = join(packageRoot, 'staging');
@@ -98,7 +101,7 @@ async function computeClosure() {
     metafile: true,
     format: 'esm',
     platform: 'browser',
-    target: ['es2022'],
+    target: [EMIT_TARGET],
     logLevel: 'warning',
     plugins: [
       {
@@ -299,7 +302,11 @@ async function bundle() {
     bundle: true,
     minify: true,
     sourcemap: true,
-    target: ['es2022'],
+    // The same language level as html/'s emitted .js (EMIT_TARGET, ES2020):
+    // the browser floor is Safari 16.4 / Chrome 91 / Firefox 89 (docs/EMSCRIPTEN.md
+    // "Wasm feature floor"), and Firefox 89 and Chrome 91 predate ES2022's class
+    // static blocks. esbuild lowers what the floor lacks; it never raises it.
+    target: [EMIT_TARGET],
     platform: 'browser',
     logLevel: 'warning',
     absWorkingDir: packageRoot,
@@ -309,7 +316,8 @@ async function bundle() {
     ...shared,
     entryPoints: {
       // `.` and `./element` both resolve here; the element registers itself on
-      // import, which is what `sideEffects` in package.json points at.
+      // import, which is why package.json has no `sideEffects` field (see the
+      // note above; tests/web/projectm-web-treeshake.test.mjs checks both ways).
       'projectm-web': join(stagingRoot, 'projectm-element.js'),
       context: join(stagingRoot, 'projectm-context.js'),
       'wasm-version': join(stagingRoot, 'projectm-wasm-version.js'),

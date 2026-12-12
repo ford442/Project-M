@@ -14,6 +14,9 @@ import {
 } from '../projectm-audio-element-source.js';
 import { audioSourceToRouterSource, createAudioSourceRouter } from '../projectm-audio-source-router.js';
 import { defaultFeedPCMToModule, setupExternalAudioReceiver } from '../projectm-external-pcm.js';
+import { createLogger } from '../projectm-log.js';
+
+const logger = createLogger('context/audio');
 
 /**
  * @typedef {import('../generated/projectm-wasm-api.js').ProjectMModule} ProjectMModule
@@ -131,7 +134,7 @@ export function wireAudioSource({ audioSource, media, externalPcmOrigins, router
     }
 
     if (!media) {
-        console.warn('[ProjectMContext] audioSource=element but no audio element was provided');
+        logger.warn('audioSource=element but no audio element was provided');
         return null;
     }
 
@@ -155,7 +158,7 @@ export function wireAudioSource({ audioSource, media, externalPcmOrigins, router
             }
         })
         .catch((err) => {
-            console.warn('[ProjectMContext] could not connect audio element:', err);
+            logger.warn('could not connect audio element:', err);
         });
     return media;
 }

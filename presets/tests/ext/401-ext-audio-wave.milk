@@ -1,0 +1,31 @@
+MILKDROP_PRESET_VERSION=201
+PSVERSION=2
+PSVERSION_WARP=2
+PSVERSION_COMP=2
+[preset00]
+per_frame_1000=// [pm_ext] audio textures: sampler_pm_wave (#398, docs/MILK_PRESET_GUIDE.md "The [pm_ext] section")
+
+// Oscilloscope: the left channel (row 0) in red around the upper half's middle, the right
+// channel (row 1) in green around the lower half's middle. Samples run -1..1.
+fDecay=0
+zoom=1
+rot=0
+warp=0
+wave_a=0
+ob_size=0
+ib_size=0
+bMotionVectorsOn=0
+
+comp_1=`shader_body
+comp_2=`{
+comp_3=`float left = tex2D(sampler_pm_wave, float2(uv.x, 0.25)).x;
+comp_4=`float right = tex2D(sampler_pm_wave, float2(uv.x, 0.75)).x;
+comp_5=`float lineWidth = 2 * texsize.w;
+comp_6=`float r = 1 - saturate(abs(uv.y - (0.25 - 0.2 * left)) / lineWidth);
+comp_7=`float g = 1 - saturate(abs(uv.y - (0.75 - 0.2 * right)) / lineWidth);
+comp_8=`ret = float3(r, g, 0);
+comp_9=`}
+
+[pm_ext]
+pm_ext_version=1
+audio_tex=1

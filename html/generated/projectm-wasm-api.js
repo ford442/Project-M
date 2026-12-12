@@ -143,6 +143,7 @@ export const WASM_API_SYMBOLS = {
     dualFboIsPresetBReady: 'dual_fbo_is_preset_b_ready',
     dualFboGetFormat: 'dual_fbo_get_format',
     getContextSnapshot: 'get_context_snapshot',
+    getContextSnapshotExt: 'get_context_snapshot_ext',
     getContextLimit: 'get_context_limit',
     dualFboRenderPresetA: 'dual_fbo_render_preset_a',
     dualFboRenderPresetB: 'dual_fbo_render_preset_b',
@@ -332,6 +333,7 @@ export const WASM_API_SIGNATURES = {
     dualFboIsPresetBReady: { symbol: 'dual_fbo_is_preset_b_ready', returnType: 'boolean', argTypes: [], paramTypes: [], hostSymbol: 'pm_dual_fbo_is_preset_b_ready', hostMode: 'prepend' },
     dualFboGetFormat: { symbol: 'dual_fbo_get_format', returnType: 'number', argTypes: [], paramTypes: [], hostSymbol: 'pm_dual_fbo_get_format', hostMode: 'prepend' },
     getContextSnapshot: { symbol: 'get_context_snapshot', returnType: 'number', argTypes: [], paramTypes: [], hostSymbol: 'pm_get_context_snapshot', hostMode: 'prepend' },
+    getContextSnapshotExt: { symbol: 'get_context_snapshot_ext', returnType: 'number', argTypes: [], paramTypes: [], hostSymbol: 'pm_get_context_snapshot_ext', hostMode: 'prepend' },
     getContextLimit: { symbol: 'get_context_limit', returnType: 'number', argTypes: ['number'], paramTypes: ['number'], hostSymbol: 'pm_get_context_limit', hostMode: 'prepend' },
     dualFboRenderPresetA: { symbol: 'dual_fbo_render_preset_a', returnType: null, argTypes: [], paramTypes: [], hostSymbol: 'pm_dual_fbo_render_preset_a', hostMode: 'prepend' },
     dualFboRenderPresetB: { symbol: 'dual_fbo_render_preset_b', returnType: null, argTypes: [], paramTypes: [], hostSymbol: 'pm_dual_fbo_render_preset_b', hostMode: 'prepend' },
@@ -486,6 +488,7 @@ export const HOST_SYMBOLS = new Map([
     ['dual_fbo_is_preset_b_ready', ['pm_dual_fbo_is_preset_b_ready', 'prepend']],
     ['dual_fbo_get_format', ['pm_dual_fbo_get_format', 'prepend']],
     ['get_context_snapshot', ['pm_get_context_snapshot', 'prepend']],
+    ['get_context_snapshot_ext', ['pm_get_context_snapshot_ext', 'prepend']],
     ['get_context_limit', ['pm_get_context_limit', 'prepend']],
     ['dual_fbo_render_preset_a', ['pm_dual_fbo_render_preset_a', 'prepend']],
     ['dual_fbo_render_preset_b', ['pm_dual_fbo_render_preset_b', 'prepend']],
@@ -1235,9 +1238,14 @@ export function dualFboGetFormat(module) {
     return module._dual_fbo_get_format();
 }
 
-/** What this host negotiated with WebGL, packed in an int (0 before init): bit0 has a context, bit1 EXT_color_buffer_float, bit2 EXT_float_blend, bit3 WEBGL_lose_context present, bits 8-9 active dual-FBO format (0=RGBA16F, 1=RGBA32F, 2=RGBA8), bit14 EXT_disjoint_timer_query_webgl2 offered, bit15 get_context_limit() answers. Decoded into ProjectMContext.contextSnapshot and contextCaps */
+/** What this host negotiated with WebGL, packed in an int (0 before init): bit0 has a context, bit1 EXT_color_buffer_float, bit2 EXT_float_blend, bit3 WEBGL_lose_context present, bits 8-9 active dual-FBO format (0=RGBA16F, 1=RGBA32F, 2=RGBA8), bit14 EXT_disjoint_timer_query_webgl2 offered, bit15 get_context_limit() answers, bit30 get_context_snapshot_ext() answers. Decoded into ProjectMContext.contextSnapshot and contextCaps */
 export function getContextSnapshot(module) {
     return module._get_context_snapshot();
+}
+
+/** The context snapshot's version-2 word (0 before init): bits 28-31 the version (2), bits 0-15 every attribute flag the context has, bits 16-19 the backend (0 webgl). Present when get_context_snapshot() has bit 30. Decoded into ProjectMContext.contextSnapshot */
+export function getContextSnapshotExt(module) {
+    return module._get_context_snapshot_ext();
 }
 
 /** One limit of this host's WebGL context, read when it was created (which: 0 MAX_TEXTURE_SIZE, 1 MAX_RENDERBUFFER_SIZE, 2 MAX_SAMPLES), 0 without a context. Decoded into ProjectMContext.contextCaps */
@@ -1625,6 +1633,7 @@ export function createHostApi(module, host) {
         dualFboIsPresetBReady: () => dualFboIsPresetBReady(view),
         dualFboGetFormat: () => dualFboGetFormat(view),
         getContextSnapshot: () => getContextSnapshot(view),
+        getContextSnapshotExt: () => getContextSnapshotExt(view),
         getContextLimit: (which) => getContextLimit(view, which),
         dualFboRenderPresetA: () => dualFboRenderPresetA(view),
         dualFboRenderPresetB: () => dualFboRenderPresetB(view),
@@ -1756,6 +1765,7 @@ export const PUBLIC_WASM_API = [
     dualFboIsPresetBReady,
     dualFboGetFormat,
     getContextSnapshot,
+    getContextSnapshotExt,
     getContextLimit,
     transitionStart,
     transitionCancel,

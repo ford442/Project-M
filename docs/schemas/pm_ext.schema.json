@@ -1,0 +1,105 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/ford442/Project-M/docs/schemas/pm_ext.schema.json",
+  "title": "projectM [pm_ext] preset section, version 1",
+  "description": "The keys of a .milk preset's [pm_ext] section (#398, docs/MILK_PRESET_GUIDE.md \"The [pm_ext] section\") as a JSON object: one property per key=value line, keys lower case (the file's keys are case-insensitive), values typed. In the file every value is text: write numbers as plain decimals and code lines as they appear after the '=' (shader lines with their leading backtick). projectM never fails a load over this section: what this schema rejects, the engine ignores or clamps with a warning. Bounds are the parse-time clamps of src/libprojectM/MilkdropPreset/PresetExtensions.hpp, checked by tests/fuzz/fuzz_preset_ext.cpp.",
+  "type": "object",
+  "required": ["pm_ext_version"],
+  "properties": {
+    "pm_ext_version": {
+      "description": "The format version. Required. A newer version than the engine reads still uses the keys it knows.",
+      "type": "integer",
+      "minimum": 1
+    },
+    "audio_tex": {
+      "description": "1: the shaders can sample sampler_pm_fft (512x2), sampler_pm_wave (512x2) and sampler_pm_history (512x128). Rendered.",
+      "type": "integer",
+      "enum": [0, 1],
+      "default": 0
+    },
+    "feedback_count": {
+      "description": "Feedback buffers, Milkdrop's own included (phase 5, not rendered yet).",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 4,
+      "default": 1
+    },
+    "raymarch_layer": {
+      "description": "warp: blended in before the warp, so it feeds back. composite: this frame only (phase 4, not rendered yet).",
+      "enum": ["warp", "composite"],
+      "default": "warp"
+    },
+    "raymarch_steps": {
+      "description": "The raymarch loop bound the shader is compiled with.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 256,
+      "default": 64
+    }
+  },
+  "patternProperties": {
+    "^particles_[0-3]_count$": {
+      "description": "Sprites in particle system N (phase 2, not rendered yet). Required for the block.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1048576
+    },
+    "^particles_[0-3]_emitter$": {
+      "description": "Where particles are born.",
+      "enum": ["point", "ring", "screen"],
+      "default": "point"
+    },
+    "^particles_[0-3]_life$": {
+      "description": "Seconds a particle lives.",
+      "type": "number",
+      "minimum": 0.01,
+      "maximum": 60,
+      "default": 2
+    },
+    "^particles_[0-3]_blend$": {
+      "enum": ["additive", "alpha"],
+      "default": "additive"
+    },
+    "^particles_[0-3]_layer$": {
+      "description": "feedback: drawn into the feedback image like waves and shapes (trails). overlay: over the composite output.",
+      "enum": ["feedback", "overlay"],
+      "default": "feedback"
+    },
+    "^particles_[0-3]_texture$": {
+      "description": "A texture name the sprites sample.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_]{1,64}$"
+    },
+    "^particles_[0-3]_(init|per_particle)_[1-9][0-9]{0,4}$": {
+      "description": "Equation lines: init_ runs when a particle is born, per_particle_ every frame per particle. Numbered from 1 without gaps.",
+      "type": "string"
+    },
+    "^mesh_[0-3]_file$": {
+      "description": "A .glb/.gltf base name, looked up in the texture and preset directories (phase 3, not rendered yet). Required for the block.",
+      "type": "string",
+      "maxLength": 128,
+      "pattern": "^(?!\\.)(?!.*\\.\\.)[A-Za-z0-9_.-]*\\.([gG][lL][bB]|[gG][lL][tT][fF])$"
+    },
+    "^mesh_[0-3]_material$": {
+      "description": "flat: the mesh's base color. shader: mesh_N_shader_ lines (flat without them).",
+      "enum": ["flat", "shader"],
+      "default": "flat"
+    },
+    "^mesh_[0-3]_per_frame_[1-9][0-9]{0,4}$": {
+      "description": "Equation lines setting rx, ry, rz, tx, ty, tz, scale.",
+      "type": "string"
+    },
+    "^mesh_[0-3]_shader_[1-9][0-9]{0,4}$": {
+      "description": "HLSL pixel shader lines, each starting with a backtick.",
+      "type": "string"
+    },
+    "^raymarch_shader_[1-9][0-9]{0,4}$": {
+      "description": "HLSL lines of the full-screen raymarch/SDF pass, each starting with a backtick. Required for the pass.",
+      "type": "string"
+    },
+    "^(//|;)": {
+      "description": "A comment line: its first word is its key."
+    }
+  },
+  "additionalProperties": false
+}

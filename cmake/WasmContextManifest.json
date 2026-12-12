@@ -1,0 +1,28 @@
+{
+    "//": "The WebGL context config, one field per line. scripts/generate_wasm_context.mjs generates src/wasm/generated/WasmContextFields.hpp, html/generated/projectm-context-fields.js and packages/types/src/context-fields.ts from it; npm run check:wasm-dts fails when they are stale. kind flag: a bit of create_host_with_config()'s flags (bit), reported back at the same bit of the snapshot's attribute field. kind enum: its own argument or snapshot slot (word v1 = get_context_snapshot(), word ext = get_context_snapshot_ext(); shift/width), values in numbering order, an unknown value falls back to default. reserved: requested values are accepted and ignored (logged) until that issue lands. arg false: not an argument of create_host_with_config() yet. Field order is the flag order; append, never renumber.",
+    "fields": [
+        { "name": "antialias", "js": "antialias", "kind": "flag", "bit": 0, "default": 0, "doc": "multisampled canvas (default off, #178)" },
+        { "name": "preserveDrawingBuffer", "js": "preserveDrawingBuffer", "kind": "flag", "bit": 1, "default": 0, "doc": "stable back-buffer for capture/readback" },
+        { "name": "depth", "js": "depth", "kind": "flag", "bit": 2, "default": 0, "doc": "canvas depth attachment (default off, #246)" },
+        { "name": "stencil", "js": "stencil", "kind": "flag", "bit": 3, "default": 0, "doc": "canvas stencil attachment (default off, #246)" },
+        { "name": "alpha", "js": "contextAlpha", "kind": "flag", "bit": 4, "default": 0, "doc": "WebGL alpha channel; only transparency mode needs one" },
+        { "name": "premultipliedAlpha", "js": "premultipliedAlpha", "kind": "flag", "bit": 5, "default": 1, "doc": "canvas compositing assumes premultiplied colour" },
+        { "name": "failIfMajorPerformanceCaveat", "js": "failIfMajorPerformanceCaveat", "kind": "flag", "bit": 6, "default": 0, "doc": "refuse a software (SwiftShader / llvmpipe) context" },
+        { "name": "explicitSwapControl", "js": "explicitSwapControl", "kind": "flag", "bit": 7, "default": 0, "doc": "present only on emscripten_webgl_commit_frame()" },
+        { "name": "desynchronized", "js": "desynchronized", "kind": "flag", "bit": 8, "default": 0, "doc": "low-latency (desynchronized) canvas hint" },
+        { "name": "xrCompatible", "js": "xrCompatible", "kind": "flag", "bit": 9, "default": 0, "reserved": "#288", "doc": "WebXR-compatible context; a logged no-op until #288" },
+        { "name": "powerPreference", "js": "powerPreference", "kind": "enum", "values": ["default", "low-power", "high-performance"], "default": 2, "snapshot": { "word": "v1", "shift": 12, "width": 2 }, "doc": "GPU choice" },
+        { "name": "fboPrecision", "js": "fboPrecision", "kind": "enum", "values": ["half", "high", "byte"], "default": 0, "snapshot": { "word": "v1", "shift": 8, "width": 2 }, "doc": "preferred dual-FBO format (FboFloatFormat: RGBA16F, RGBA32F, RGBA8); the snapshot reports the active one" },
+        { "name": "backend", "js": "backend", "kind": "enum", "values": ["webgl", "webgpu"], "default": 0, "arg": false, "reserved": "#370", "snapshot": { "word": "ext", "shift": 16, "width": 4 }, "doc": "rendering backend; only webgl exists until #370" }
+    ],
+    "snapshot": {
+        "version": 2,
+        "v1AttributesShift": 16,
+        "v1AttributesWidth": 9,
+        "extendedBit": 30,
+        "extAttributesShift": 0,
+        "extAttributesWidth": 16,
+        "extVersionShift": 28,
+        "extVersionWidth": 4
+    }
+}

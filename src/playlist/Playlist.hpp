@@ -133,10 +133,19 @@ public:
      *                  directory given.
      * @param allowDuplicates If true, duplicate files are allowed. If false, identical filenames
 *                             (including the path) are not added if already present.
-     * @return The number of new presets added to the playlist.
+     * @return The number of new presets added to the playlist. A path that cannot be scanned
+     *         stops the scan: what was added before is kept and counted, and LastAddPathError()
+     *         says why. Never throws a filesystem error.
      */
     virtual auto AddPath(const std::string& path, uint32_t index, bool recursive,
                          bool allowDuplicates) -> uint32_t;
+
+    /**
+     * @brief Why the last AddPath() call stopped scanning.
+     * @return The path and the filesystem error message, or an empty string if the last scan
+     *         finished.
+     */
+    auto LastAddPathError() const -> const std::string&;
 
     /**
      * @brief Removes a playlist item at the given playlist index.
@@ -267,6 +276,8 @@ private:
     std::list<uint32_t> m_presetHistory; //!< The playback history.
 
     std::default_random_engine m_randomGenerator;
+
+    std::string m_lastAddPathError; //!< Why the last AddPath() stopped, empty if it finished.
 };
 
 } // namespace Playlist

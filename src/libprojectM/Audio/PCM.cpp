@@ -114,6 +114,21 @@ auto PCM::RhythmHint() const -> float
     return m_rhythm.TempoHint();
 }
 
+void PCM::SetRhythmTransport(const RhythmAnalyzer::Transport& transport)
+{
+    m_rhythm.SetTransport(transport);
+}
+
+void PCM::ClearRhythmTransport()
+{
+    m_rhythm.ClearTransport();
+}
+
+auto PCM::HasRhythmTransport() const -> bool
+{
+    return m_rhythm.HasTransport();
+}
+
 void PCM::SetRhythmLatency(double seconds)
 {
     m_rhythm.SetOutputLatency(seconds);

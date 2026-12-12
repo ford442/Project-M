@@ -41,6 +41,8 @@ auto ToGl(TextureFormat format, PixelOrder order) -> GlTextureFormat
             return {GL_RGBA8, order == PixelOrder::Bgra ? static_cast<GLenum>(GL_BGRA) : static_cast<GLenum>(GL_RGBA), GL_UNSIGNED_BYTE};
         case TextureFormat::SRGB8Alpha8:
             return {GL_SRGB8_ALPHA8, GL_RGBA, GL_UNSIGNED_BYTE};
+        case TextureFormat::R16F:
+            return {GL_R16F, GL_RED, GL_FLOAT};
         case TextureFormat::RG16F:
             return {GL_RG16F, GL_RG, GL_FLOAT};
         case TextureFormat::RGBA16F:
@@ -252,24 +254,6 @@ auto ToGl(AttachmentPoint point) -> GLenum
         case AttachmentPoint::Back:
         default:
             return GL_BACK;
-    }
-}
-
-auto ToGl(Capability capability) -> GLenum
-{
-    switch (capability)
-    {
-        case Capability::ScissorTest:
-        default:
-            return GL_SCISSOR_TEST;
-        case Capability::Dither:
-            return GL_DITHER;
-        case Capability::FramebufferSrgb:
-#ifdef USE_GLES
-            return GL_NONE;
-#else
-            return GL_FRAMEBUFFER_SRGB;
-#endif
     }
 }
 

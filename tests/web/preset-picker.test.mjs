@@ -8,10 +8,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import {
-    fetchCustomPresetManifest,
-    loadCustomPresetFile,
-} from '../../html/projectm-preset-picker.js';
+import { fetchCustomPresetManifest } from '../../html/projectm-preset-picker.js';
+import { loadPresetEntry } from '../../html/projectm-preset-library.js';
+
+// The picker's removed loadCustomPresetFile(file, opts) was a wrapper over
+// loadPresetEntry with the custom_milk_fixed base; the tests keep that shape.
+const loadCustomPresetFile = (file, options) =>
+    loadPresetEntry({ file, base: 'custom_milk_fixed', label: file }, options);
 
 function jsonResponse(body, ok = true, status = 200) {
     return Promise.resolve({ ok, status, json: () => Promise.resolve(body) });
@@ -71,8 +74,7 @@ test('loadCustomPresetFile falls through bases until one succeeds', async () => 
     });
     assert.equal(tried.length, 2, 'should retry the second base after a 404');
     assert.equal(result.filename, 'milk012.milk');
-    // VFS path is /presets/<entry.base>_<sanitised filename>; loadCustomPresetFile
-    // pins entry.base to 'custom_milk_fixed'.
+    // VFS path is /presets/<entry.base>_<sanitised filename>.
     assert.match(result.vfsPath, /^\/presets\/custom_milk_fixed_milk012\.milk$/);
     const write = module.calls.find((c) => c.kind === 'write');
     const load = module.calls.find((c) => c.kind === 'ccall');

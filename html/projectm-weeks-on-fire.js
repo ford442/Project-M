@@ -11,6 +11,11 @@
 // projectm-song-loader.js (`#songDir`).
 
 import { claimGlobal } from './projectm-globals.js';
+import { paramsFrom } from './projectm-params.js';
+import { parseDirectoryListing } from './projectm-directory-listing.js';
+import { createLogger } from './projectm-log.js';
+
+const logger = createLogger('weeks-on-fire');
 
 export const WEEKS_ON_FIRE_MODE = 'weeks_on_fire';
 
@@ -136,22 +141,16 @@ export function wireFlacDecoderBridge(documentRef = document) {
     wireWeeksOnFireFlacBridge(documentRef);
 }
 
-/** @param {URLSearchParams|string|undefined} search */
+/** @param {import('./projectm-params.js').ParamsSource} [search] The page's resolved parameters, a query string, or nothing for the page's own. */
 export function isWeeksOnFireMode(search) {
     if (typeof globalThis !== 'undefined' && globalThis.__projectMWeeksOnFire === true) {
         return true;
     }
-    let params = search;
-    if (!params) {
-        try {
-            params = new URLSearchParams(globalThis.location?.search || '');
-        } catch {
-            return false;
-        }
-    } else if (typeof params === 'string') {
-        params = new URLSearchParams(params);
+    try {
+        return paramsFrom(search, null).mode === WEEKS_ON_FIRE_MODE;
+    } catch {
+        return false;
     }
-    return params.get('mode') === WEEKS_ON_FIRE_MODE;
 }
 
 /**
@@ -195,39 +194,12 @@ export function applyWeeksOnFireDomConfig(documentRef = document, paths = DEFAUL
 }
 
 /**
- * Parse an Apache-style directory index and return absolute .milk URLs.
+ * Absolute .milk URLs of a directory index (see projectm-directory-listing.js).
  * @param {string} html
  * @param {string} baseUrl
  */
 export function parseMilkDirectoryListing(html, baseUrl) {
-    if (typeof DOMParser !== 'undefined') {
-        const parser = new DOMParser();
-        const doc = parser.parseFromString(html, 'text/html');
-        const anchors = Array.from(doc.querySelectorAll('pre a'));
-        /** @type {string[]} */
-        const urls = [];
-        for (const anchor of anchors) {
-            const href = anchor.getAttribute('href');
-            if (!href || href.startsWith('?') || href === '../' || href === '/') continue;
-            const decoded = decodeURIComponent(href);
-            if (!decoded.toLowerCase().endsWith('.milk')) continue;
-            urls.push(new URL(href, baseUrl).href);
-        }
-        return urls;
-    }
-
-    /** @type {string[]} */
-    const urls = [];
-    const anchorRe = /<a\s+[^>]*href=["']([^"']+)["'][^>]*>/gi;
-    let match;
-    while ((match = anchorRe.exec(html)) !== null) {
-        const href = match[1];
-        if (!href || href.startsWith('?') || href === '../' || href === '/') continue;
-        const decoded = decodeURIComponent(href);
-        if (!decoded.toLowerCase().endsWith('.milk')) continue;
-        urls.push(new URL(href, baseUrl).href);
-    }
-    return urls;
+    return parseDirectoryListing(html, baseUrl, { filter: (name) => name.toLowerCase().endsWith('.milk') });
 }
 
 /**
@@ -315,7 +287,7 @@ export function createWeeksPresetLoader({
                     throw new Error(`Failed to list weeks presets (${listing.status})`);
                 }
                 const found = parseMilkDirectoryListing(await listing.text(), listing.url || base);
-                console.log(`[projectM weeks] scanned ${found.length} presets from ${base}`);
+                logger.log(`scanned ${found.length} presets from ${base}`);
                 urls = found;
                 return found;
             })().finally(() => {
@@ -336,14 +308,14 @@ export function createWeeksPresetLoader({
          */
         async loadRandom() {
             if (pickInFlight) {
-                console.log('[projectM weeks] preset pick already in flight; ignoring duplicate request.');
+                logger.log('preset pick already in flight; ignoring duplicate request.');
                 return null;
             }
             pickInFlight = true;
             try {
                 const all = await scan();
                 if (all.length === 0) {
-                    console.log('[projectM weeks] no weeks presets available.');
+                    logger.log('no weeks presets available.');
                     return null;
                 }
                 const url = all[Math.floor(random() * all.length)];
@@ -352,7 +324,7 @@ export function createWeeksPresetLoader({
                 onPresetLoaded?.(name);
                 return name;
             } catch (error) {
-                console.warn('[projectM weeks] failed to load a weeks preset:', error);
+                logger.warn('failed to load a weeks preset:', error);
                 return null;
             } finally {
                 pickInFlight = false;
@@ -385,10 +357,10 @@ export function createWeeksPresetLoader({
                         onPresetLoaded?.(fileName(url));
                     }
                 } catch (error) {
-                    console.warn(`[projectM weeks] failed to download weeks preset ${url}:`, error);
+                    logger.warn(`failed to download weeks preset ${url}:`, error);
                 }
             }));
-            console.log(`[projectM weeks] seeded ${seeded.length} presets into the playlist.`);
+            logger.log(`seeded ${seeded.length} presets into the playlist.`);
             return seeded;
         },
     };
@@ -421,12 +393,12 @@ export function startWeeksOnFire({ count = 5, playSong, songDelayMs = 2500, ...l
             setTimeout(() => {
                 Promise.resolve()
                     .then(playSong)
-                    .catch((error) => console.warn('[projectM weeks] could not start a song:', error));
+                    .catch((error) => logger.warn('could not start a song:', error));
             }, songDelayMs);
         }
         return seeded;
     }).catch((error) => {
-        console.warn('[projectM weeks] could not seed the weeks presets:', error);
+        logger.warn('could not seed the weeks presets:', error);
         return /** @type {string[]} */ ([]);
     });
     return { loader, ready };

@@ -10,7 +10,7 @@ This document provides essential context for AI coding agents working on the pro
 
 ## Project Overview
 
-projectM reads audio PCM data, analyzes it (FFT, beat detection), and renders mesmerizing visuals using OpenGL. The core deliverable is **libprojectM** — a shared or static library with a stable C API. End-user frontends (SDL2, Steam, Qt, etc.) live in separate repositories; this repo contains only the library, a playlist management library, an SDL2-based developer test UI, and the test suite.
+projectM reads audio PCM data, analyzes it (FFT, beat detection), and renders mesmerizing visuals using OpenGL. The core deliverable is **libprojectM** — a shared or static library with a stable C API. This repo contains the library, a playlist management library, the optional host kit for applications that embed projectM (`src/host-kit/`), an SDL2-based developer test UI, and the test suite. Host integrations (OBS, CLAP, players) live under `integrations/` as standalone CMake projects built against the *installed* packages, never by the root build; other end-user frontends (Steam, Qt, ...) live in separate repositories. See [`docs/adr/0003-host-integrations.md`](docs/adr/0003-host-integrations.md).
 
 Supported platforms: Windows, Linux, macOS (including iOS/tvOS), BSD, Android, and WebGL/WASM via Emscripten. Supported architectures: i686, x86_64, armv7, aarch64, WASM.
 
@@ -21,7 +21,7 @@ Supported platforms: Windows, Linux, macOS (including iOS/tvOS), BSD, Android, a
 ```
 ├── cmake/                  # CMake modules and helper scripts
 ├── docs/                   # Sphinx/Doxygen documentation sources
-├── presets/                # Preset data: tests/ (parser fixtures, CMake-installed), custom/ (curated
+├── presets/                # Preset data: tests/ (parser fixtures, CMake-installed; tests/ext/ = [pm_ext]), custom/ (curated
 │                           # corpus), weeks/ (community corpus), quarantine/, drafts/. Deployed as
 │                           # custom_milk_fixed/ and weeks_presets/ (deploy.py DEPLOY_PRESET_DIRS)
 ├── scripts/                # Build and upload helper shell scripts
@@ -36,16 +36,22 @@ Supported platforms: Windows, Linux, macOS (including iOS/tvOS), BSD, Android, a
 │   │   │   └── Platform/   # GL context/loader glue
 │   │   ├── UserSprites/    # User sprite rendering
 │   │   ├── ProjectM.hpp    # Main C++ class
-│   │   └── ProjectMCWrapper.cpp  # C API implementation
+│   │   ├── ProjectMCWrapper.cpp  # C API implementation: core, memory, callbacks, render_opengl, debug, logging, touch
+│   │   └── CApi*.cpp, CApiGuard.hpp # The rest of the C API, one TU per public header, sharing the exception barrier
 │   ├── playlist/           # Playlist management library (C API + C++ implementation)
+│   ├── host-kit/           # projectm-host-kit (ENABLE_HOST_KIT): audio adapter + resampler, CPU frame output,
+│   │                       # transport bridge; no GL of its own (docs/HOST_KIT.md)
 │   ├── sdl-test-ui/        # SDL2-based developer test application
 │   └── tools/projectm-render/ # Headless EGL offline renderer (docs/OFFLINE_RENDER.md)
 ├── tests/
 │   ├── libprojectM/        # Unit tests for core library (Google Test)
 │   ├── playlist/           # Unit tests for playlist library (Google Test)
+│   ├── host-kit/           # projectM-host-kit-test: links the installed-style libraries, GPU tests via HeadlessGlContext
 │   ├── fuzz/               # libFuzzer targets + regression corpus for the preset-input surface (docs/FUZZING.md)
 │   ├── webgpu/             # wgsl_parity.mjs: WGSL on WebGPU vs GLSL ES on WebGL 2, in Chromium (docs/adr/0002-wgsl-shader-path.md)
 │   └── cxx-interface/      # Integration test for installed C++ headers
+├── integrations/           # Host integrations, each a standalone CMake project against the installed packages
+│                           # (host-kit-smoke = the template CI builds; ADR 0003 for OBS/CLAP/players)
 ├── vendor/                 # Bundled third-party code
 │   ├── glad/               # OpenGL function loader
 │   ├── glm/                # OpenGL Mathematics (optional system override)
@@ -187,7 +193,8 @@ sudo cmake --build . --target install
 | `ENABLE_HDR_RENDERING` | `OFF` | Enable 16-bit float (GL_RGBA16F) framebuffer + Reinhard tone-mapping. |
 | `ENABLE_HDR_P3` | `OFF` | Enable Display-P3 wide-gamut output (requires HDR rendering). |
 | `ENABLE_SRGB_FRAMEBUFFER` | `OFF` | Enable hardware sRGB encode/decode (SDR only, incompatible with HDR). |
-| `ENABLE_FUZZING` | `OFF` | Build the libFuzzer targets in `tests/fuzz/` (`fuzz_preset_parser`, `fuzz_hlsl_transpile`, `fuzz_eval_compile`, `fuzz_shader_passes`). Clang only; `cmake/FuzzingFlags.cmake` instruments **every** target with ASan + UBSan and forces `ENABLE_SYSTEM_PROJECTM_EVAL=OFF`. Without it, `BUILD_TESTING` builds the same harnesses as plain replay binaries for the `FuzzRegression.*` ctests. See `docs/FUZZING.md`. |
+| `ENABLE_FUZZING` | `OFF` | Build the libFuzzer targets in `tests/fuzz/` (`fuzz_preset_parser`, `fuzz_hlsl_transpile`, `fuzz_eval_compile`, `fuzz_shader_passes`, `fuzz_preset_ext`). Clang only; `cmake/FuzzingFlags.cmake` instruments **every** target with ASan + UBSan and forces `ENABLE_SYSTEM_PROJECTM_EVAL=OFF`. Without it, `BUILD_TESTING` builds the same harnesses as plain replay binaries for the `FuzzRegression.*` ctests. See `docs/FUZZING.md`. |
+| `ENABLE_HOST_KIT` | `OFF` | Build `projectm-host-kit` (`src/host-kit/`) and its tests (`tests/host-kit/`): audio adapters, frame output and transport sync for applications that embed projectM. CI turns it on for Linux, Windows and macOS. See `docs/HOST_KIT.md`. |
 | `ENABLE_RENDER_TOOL` | `OFF` | Build `projectm-render` (`src/tools/projectm-render`), the headless EGL offline renderer: preset + FLAC/WAV/MP3 in, raw RGBA frames and/or a pixel hash out. Linux/BSD only; CI's Linux matrix turns it on. See `docs/OFFLINE_RENDER.md`. |
 | `ENABLE_WGSL_EMIT` | `ON` (`OFF` for Emscripten) | Build `WGSLGenerator` (HLSL preset shaders to WGSL, the WebGPU backend's Phase C) and define `PROJECTM_WGSL_EMIT`, which enables `ShaderTranspiler::TranspileToWgsl()`, the `WgslGenerator`/`PresetCompatWgsl` tests and WGSL generation in the shader fuzz targets. Off in the Emscripten build so the WebGL 2 bundle does not carry it. See `docs/adr/0002-wgsl-shader-path.md`. |
 | `ENABLE_VERBOSE_LOGGING` | `OFF` | Compile `TRACE`/`DEBUG` log levels into release builds (hurts performance). |
@@ -232,6 +239,10 @@ Defines the stable **C API** used by all language bindings and frontends. Header
 - `texture_reload.h` — fork extension: `projectm_reload_texture()` re-reads a loaded texture's file
   in place, so running presets sample a rewritten image without a reload (the experimental depth
   map; see `docs/EXPERIMENTAL_PRESET_HOOKS.md`)
+- `frame_readback.h` — fork extension: a per-instance ring of pixel-pack buffers behind fences
+  (`projectm_readback_submit/acquire()`), so a host reads every frame back without stalling the render
+  loop; built on `IRenderDevice` (`Renderer/FrameReadback`). `rhythm.h`'s `projectm_set_rhythm_transport()`
+  locks the beat clock to a host play head. Both are the engine half of `docs/HOST_KIT.md`
 
 Export headers (`projectM_export.h`, `projectM_cxx_export.h`) are generated by CMake.
 
@@ -244,10 +255,17 @@ The core visualization engine. It is subdivided into:
   `Renderer/Device/Gl/` and `Renderer/Platform/` call GL. See [`docs/RENDER_DEVICE.md`](docs/RENDER_DEVICE.md).
 - **UserSprites/** — `SpriteManager` and shaders for user-provided sprite overlays.
 - **ProjectM.hpp/cpp** — The main orchestrator class. Owns the audio pipeline, preset manager, renderer, and time keeper.
-- **ProjectMCWrapper.cpp** — Thin C wrappers around the C++ `ProjectM` and `PCM` classes.
+- **ProjectMCWrapper.cpp**, **CApi\<Header\>.cpp** — Thin C wrappers around the C++ `ProjectM` and `PCM` classes, one translation unit per public header (`CApiRhythm.cpp` implements `rhythm.h`, and so on; `ProjectMCWrapper.cpp` keeps core, memory, callbacks, render_opengl, debug, logging and touch). Every export runs in `CApiGuard()` (`CApiGuard.hpp`), so no exception crosses the C ABI.
 
 ### `src/playlist/`
 A separate library (`libprojectM-playlist`) for managing preset playlists: filtering, item metadata, playback order, and callbacks. It has its own C API in `src/playlist/api/projectM-4/`.
+
+### `src/host-kit/`
+`libprojectM-host-kit` (`-DENABLE_HOST_KIT=ON`, target `libprojectM::host-kit`, package `projectM4HostKit`):
+audio from any thread/rate/layout into an instance (lock-free SPSC ring, in-tree polyphase resampler),
+RGBA/BGRA/NV12 frames from `frame_readback.h` to a consumer thread (triple buffer), and the host transport
+from the audio thread to the render thread (seqlock). Plain C++20 with no GL: GPU work stays behind the
+device seam in the engine. C API in `src/host-kit/api/projectM-4/host_kit.h`; thread rules in `docs/HOST_KIT.md`.
 
 ### `src/sdl-test-ui/`
 A minimal SDL2 application (`projectM-Test-UI`) for manual developer testing. It is **not installed** and is not an end-user frontend. Requires `ENABLE_SDL_UI=ON`.
@@ -284,8 +302,9 @@ Third-party code that is compiled as part of the project:
   - Pointer alignment: left (`int* ptr`)
   - Short functions/lambdas: allowed on single line; other blocks: never
 - `scripts/check_cpp_format.sh` runs `clang-format --dry-run -Werror` over a
-  fixed, growing list of directories (currently `src/wasm/`, `src/libprojectM/Audio/`,
-  `src/libprojectM/Renderer/Platform/`, `tests/cxx-interface/`, `tests/fuzz/`) and runs in
+  fixed, growing list of directories (currently `src/wasm/`, `src/host-kit/`, `src/libprojectM/Audio/`,
+  `src/libprojectM/MilkdropPreset/`, `src/libprojectM/Renderer/Platform/`, `tests/cxx-interface/`,
+  `tests/host-kit/`, `tests/fuzz/`) and runs in
   its own `cpp_format_gate.yml` workflow. It is deliberately not
   repo-wide yet: most of `src/libprojectM/` and `src/playlist/` are not
   clang-format clean, and a repo-wide reformat in one commit would drown
@@ -326,6 +345,15 @@ Third-party code that is compiled as part of the project:
   `scripts/check_gl_seam.sh` enforces it over its `PATHS` list (`src/libprojectM`,
   `src/wasm`), and `cpp_format_gate.yml` runs it. Comments are ignored, but string
   literals are not.
+- No GL shape in the interface either (WebGPU Phase D0, #396): textures reach a draw only
+  through bind groups, a program's sampler units and block slots come from its
+  `ShaderModuleDesc`'s `BindGroupLayoutDesc`, buffers are written and read by handle,
+  vertex buffers through a vertex input with the layout in `PipelineDesc`, copies and
+  blits take handles, and scissor/dither are `RenderPassDesc` state. Never add a call
+  that binds something "current" for a later call. `scripts/check_gl_shape.sh` (also in
+  `cpp_format_gate.yml`) fails the removed names (`BindTexture(`, `SetActiveTextureUnit(`,
+  `BindBuffer(`, `SetScissor(`, `SetUniformInt(`, `Capability::`, ...) outside
+  `Renderer/Device/Gl/` and `Renderer/Platform/`. See `docs/RENDER_DEVICE.md` "No GL shape".
 - Handles are values whose id is the GL name on the GL backend, and
   `RenderTargetHandle{0}` is the default framebuffer. Resource wrappers capture
   `Device::Current()` when they are constructed.
@@ -346,7 +374,7 @@ Third-party code that is compiled as part of the project:
 - Device changes must stay bit-identical unless they mean to change output. Check
   with the WASM goldens and `PresetCompat`, plus a before/after render of the preset
   corpora if the change touches draw order: `scripts/render_hash_corpus.sh <projectm-render> <out>`
-  on both builds, then `diff` (2048 renders, four render-path variants including transitions).
+  on both builds, then `diff` (2080 renders, four render-path variants including transitions).
 
 ### Engine state
 - State that belongs to one engine (a `ProjectM` instance) lives in its `EngineContext`
@@ -386,6 +414,13 @@ Third-party code that is compiled as part of the project:
   prerequisite is missing; `CPP_TIDY_REQUIRED=1` makes that fatal. Widen the
   check list and the directory coverage together, gradually, same reasoning
   as `check_cpp_format.sh`'s PATHS list.
+- `scripts/check_cpp_tidy_native.sh` runs the same check list (both scripts source
+  `scripts/cpp_tidy_checks.inc.sh`) over `src/libprojectM/MilkdropPreset` with the native
+  gcc/g++ command lines from a build dir configured with `CMAKE_EXPORT_COMPILE_COMMANDS=ON`
+  and built. It is a hard gate in `build_linux.yml` (one matrix leg). Same prerequisites and
+  `CPP_TIDY_REQUIRED=1` behaviour as the WASM script, minus em++. Widen its `DIRS` one clean
+  directory at a time; fix a finding or narrow one check on that line with a `NOLINTNEXTLINE`
+  that says why, never suppress a directory.
 
 ### Sanitizers
 - `build_linux.yml`'s `sanitizers` job builds Debug with
@@ -411,7 +446,7 @@ Third-party code that is compiled as part of the project:
 ### Symbol Visibility
 - Default visibility is **hidden** for both C and C++ (`CMAKE_C_VISIBILITY_PRESET hidden`, `CMAKE_CXX_VISIBILITY_PRESET hidden`).
 - Only symbols explicitly annotated with `PROJECTM_API` / `PROJECTM_CXX_EXPORT` are exported from shared libraries.
-- If `ENABLE_CXX_INTERFACE=OFF` (the default), C++ symbols are **not** exported and `ProjectMCWrapper.cpp` is the only exported compilation unit.
+- If `ENABLE_CXX_INTERFACE=OFF` (the default), C++ symbols are **not** exported and the C API sources (`PROJECTM_C_API_SOURCES` in `src/libprojectM/CMakeLists.txt`: `ProjectMCWrapper.cpp` and the `CApi*.cpp` files) are the only exported compilation units.
 - If `ENABLE_CXX_INTERFACE=ON`, the installed `libprojectM::projectM` target carries `cxx_std_20` as an `INTERFACE` compile feature (`src/libprojectM/CMakeLists.txt`): the installed C++ headers use `std::optional`/`std::span`, so a consumer must build as C++20 even when it sets no standard (MSVC defaults to C++14). The feature is only added when the option is ON.
 
 ### Logging
@@ -444,10 +479,11 @@ ctest --test-dir <build-dir> --verbose --build-config <Debug|Release>
 
 | Directory | Framework | Coverage |
 |-----------|-----------|----------|
-| `tests/libprojectM/` | Google Test | HLSL parser, logging, preset file parser, waveform aligner, preset compat, shader cache, temporal flash limiter (`FlashLimiterTest`, GPU, see `docs/FLASH_LIMITER.md`), the color output contract (`ColorOutputTest`, GPU: canvas alpha opaque or valid premultiplied, Display-P3 encode order; see `docs/EMSCRIPTEN.md` "Canvas alpha"), GPU-timer stage markers (`PerfGpuStageTest`: where each Y-flip falls), the render-device seam (`RenderDeviceTest`: the feedback-hazard tracker without GL, `GlDevice` clear/readback, state capture/restore and a real feedback draw on GPU), the user-sprite C API (`UserSpriteApiTest`, GPU), extra shader passes in presets (`ShaderPassTest`: `warp_nPasses`/`comp_nPasses` parsing without GL, pass output, refusals and leaks on GPU; see `docs/MILK_SHADER_PASSES.md`), the Shatter/StarWipe transitions and the host wipe mask for `Masked` (`TransitionLooksTest`, GPU) and the experimental `pm_depth` sampler plus `projectm_reload_texture()` (`ExperimentalDepthSamplerTest`: header parsing and rewrite without GL, in-place reload on GPU), GPU per-pixel lowering and CPU-vs-GPU render (need SDL2 + a display or `xvfb-run` on Linux, and a vendored projectM-eval, see `ENABLE_SYSTEM_PROJECTM_EVAL`), per-pixel evaluation order (`PerPixelThreadEquivalence`: which programs may run on the OpenMP pool, and `presets/tests/` rendering the same pixels on 1 and 4 threads; the thread half needs `ENABLE_OPENMP=ON`, which `build_linux.yml`'s `openmp` job sets) |
+| `tests/libprojectM/` | Google Test | HLSL parser, logging, preset file parser, waveform aligner, preset compat, shader cache, temporal flash limiter (`FlashLimiterTest`, GPU, see `docs/FLASH_LIMITER.md`), the color output contract (`ColorOutputTest`, GPU: canvas alpha opaque or valid premultiplied, Display-P3 encode order; see `docs/EMSCRIPTEN.md` "Canvas alpha"), GPU-timer stage markers (`PerfGpuStageTest`: where each Y-flip falls), the render-device seam (`RenderDeviceTest`: the feedback-hazard tracker without GL, `GlDevice` clear/readback, state capture/restore and a real feedback draw on GPU), the user-sprite C API (`UserSpriteApiTest`, GPU), extra shader passes in presets (`ShaderPassTest`: `warp_nPasses`/`comp_nPasses` parsing without GL, pass output, refusals and leaks on GPU; see `docs/MILK_SHADER_PASSES.md`), the Shatter/StarWipe transitions and the host wipe mask for `Masked` (`TransitionLooksTest`, GPU) and the experimental `pm_depth` sampler plus `projectm_reload_texture()` (`ExperimentalDepthSamplerTest`: header parsing and rewrite without GL, in-place reload on GPU), the `[pm_ext]` section (`PresetExtensionsTest`: section split, versions, clamps, without GL) and its audio textures (`AudioTexturesTest`: spectrum levels, smoothing, history and the `audio_tex=1` gate, GPU; see `docs/MILK_PRESET_GUIDE.md` "The [pm_ext] section"), GPU per-pixel lowering and CPU-vs-GPU render (need SDL2 + a display or `xvfb-run` on Linux, and a vendored projectM-eval, see `ENABLE_SYSTEM_PROJECTM_EVAL`), per-pixel evaluation order (`PerPixelThreadEquivalence`: which programs may run on the OpenMP pool, and `presets/tests/` rendering the same pixels on 1 and 4 threads; the thread half needs `ENABLE_OPENMP=ON`, which `build_linux.yml`'s `openmp` job sets) |
 | `tests/playlist/` | Google Test | Playlist API, filter logic, item handling |
 | `tests/libprojectM/` (WGSL) | Google Test + naga + Chromium | `WgslGeneratorTest` (the generator: frame-block layout against `MilkdropFrameUniforms`, bindings, swizzle stores, the GLSL path's quirks; validated with naga when `PROJECTM_NAGA` names it) and `PresetCompatWgsl` (every GLSL-passing preset of `presets/tests`, `presets/custom`, `presets/weeks` transpiles to WGSL, except `data/PresetCompat/wgsl_known_failures.txt`; `PROJECTM_WGSL_OUT_DIR` writes the modules). `scripts/check_wgsl_corpus.sh <build-dir>` adds naga validation; `node tests/webgpu/wgsl_parity.mjs <out-dir>` compiles each module with Tint and diffs WebGPU against WebGL 2. `ENABLE_WGSL_EMIT` builds only. See `docs/adr/0002-wgsl-shader-path.md` |
-| `tests/fuzz/` | libFuzzer / replay main | Four fuzz targets for untrusted preset input. `FuzzRegression.<target>` (ctest label `fuzz`) replays `tests/fuzz/regressions/<target>/` and the seeds in every `BUILD_TESTING` build. A fixed crasher's input goes into `regressions/` in the same change. See `docs/FUZZING.md` |
+| `tests/fuzz/` | libFuzzer / replay main | Five fuzz targets for untrusted preset input (`fuzz_preset_ext` also checks the `[pm_ext]` clamps). `FuzzRegression.<target>` (ctest label `fuzz`) replays `tests/fuzz/regressions/<target>/` and the seeds in every `BUILD_TESTING` build. A fixed crasher's input goes into `regressions/` in the same change. See `docs/FUZZING.md` |
+| `tests/host-kit/` | Google Test | `projectM-host-kit-test` (ctest `HostKit`, `ENABLE_HOST_KIT` builds only): resampler accuracy and alias rejection, layouts/formats, overflow and a two-thread SPSC ring without GL; on GPU the frame output (BGRA/NV12 against a synchronous read), the transport bridge, feeding, and two complete hosts on two threads rendering what they render alone. Links `libprojectM::projectM` + `libprojectM::host-kit` like a host. `integrations/host-kit-smoke` (C99, against the install prefix) runs in `build_linux.yml` after `install` |
 | `tests/cxx-interface/` | CMake compile test | Verifies installed C++ headers can be consumed by an external project. It sets C++20 itself and fails at configure time if the installed target does not export `cxx_std_20`, so the install must come from a build with `-DENABLE_CXX_INTERFACE=ON` (as in `build_linux.yml`) |
 
 The CI builds both `Debug` and `Release` configurations and runs `ctest` for each.
@@ -598,7 +634,7 @@ must also build with MSVC: no `M_PI`, `setenv` or other POSIX-only names.
 
 ### Preset Compatibility Harness
 
-`tests/libprojectM/PresetCompatTest.cpp` parses every `.milk` preset in `presets/tests/` and
+`tests/libprojectM/PresetCompatTest.cpp` parses every `.milk` preset in `presets/tests/` (and the `[pm_ext]` fixtures in `presets/tests/ext/`) and
 (optionally) `presets/custom/` and transpiles its warp/composite shaders from HLSL to GLSL,
 without requiring an OpenGL context. It reports the file path and error message for any preset
 that fails to parse or transpile.
@@ -642,8 +678,9 @@ GitHub Actions workflows are in `.github/workflows/`:
 - `cpp_format_gate.yml`, `host_layer_gate.yml`, `web_host_tests.yml`, `web_lint_gate.yml` — the format/seam/globals checks, the browser host-layer tests and ESLint + Prettier + typecheck; none has a `paths:` filter, so they can be required checks
 - `graphics_perf_bench.yml` — real-GPU frame-budget benchmark; **manual dispatch only**. It needs a self-hosted runner labelled `gpu` and none is registered (a job whose label matches no runner queues and is cancelled after 24 hours, so the nightly schedule was removed; restore it when a runner exists). The only record in `benchmark-results/` is software GL, so no hardware baseline exists (see `docs/GRAPHICS_BENCHMARK_HARNESS.md`)
 - `nightly_preset_screenshots.yml` — captures `presets/custom/` in headless Chromium; the job **fails on any capture failure not listed in `tests/wasm-smoke/known_capture_failures.txt`** (and on a listed preset that now captures fine), judged by `scripts/check_capture_report.mjs`. That ledger only shrinks: repair the preset and delete its line in the same change, never add a line to make the nightly green
-- `fuzz_smoke.yml` — the four `tests/fuzz/` libFuzzer targets for 60 s each with ASan + UBSan on every push/PR, after replaying the regression corpus; no `paths:` filter, so it can be a required check. `fuzz_nightly.yml` runs each one for 30 min (fork mode, corpus cached across runs) and uploads findings as artifacts. See `docs/FUZZING.md`
+- `fuzz_smoke.yml` — the five `tests/fuzz/` libFuzzer targets for 60 s each with ASan + UBSan on every push/PR, after replaying the regression corpus; no `paths:` filter, so it can be a required check. `fuzz_nightly.yml` runs each one for 30 min (fork mode, corpus cached across runs) and uploads findings as artifacts. See `docs/FUZZING.md`
 - `wgsl_corpus.yml` — the WGSL shader path: generator tests, `scripts/check_wgsl_corpus.sh` (transpile + pinned naga over the three corpora) and `tests/webgpu/wgsl_parity.mjs` (Tint compile + WebGPU vs WebGL 2 pixel diff on SwiftShader; gating for `presets/tests` + `presets/custom`, report-only for `presets/weeks`); no `paths:` filter. See `docs/adr/0002-wgsl-shader-path.md`
+- `pr_honesty.yml` — fails a PR whose body says "Not started" or "[WIP]", or whose diff is empty while the body has `Closes/Fixes/Resolves #N` (#387 closed #386 that way, with nothing built); no `paths:` filter
 - `hazard_inventory.yml` — renders every preset corpus with `PROJECTM_DEVICE_VALIDATION=1` (`scripts/hazard_inventory.sh`) and uploads the feedback-hazard list (the WebGPU risk list, #315 B0); report-only
 
 `push_release.yml` was deleted: it waited on job names that do not exist in this fork. There is no library release workflow; the `@projectm/web` npm package is published from a `web-v<version>` tag by `publish_web_package.yml` (see `packages/web/`).
@@ -660,9 +697,9 @@ Conventions shared by the push/PR workflows:
   not in this repo). Do not add a `paths:` filter back to them. `graphics_harness_tests`,
   `hosting_headers` and `preset_audit` still have filters, so they must not be made required as
   they are.
-- Every workflow declares top-level `permissions: contents: read`; the two that need more say so
-  (`upstream_sync_reminder.yml` adds `issues: write`, `publish_web_package.yml` adds `id-token: write`
-  on its job for npm provenance). Every job sets `timeout-minutes`.
+- Every workflow declares top-level `permissions: contents: read`; the ones that need more say so
+  (`upstream_sync_reminder.yml` adds `issues: write`, `fuzz_nightly.yml`'s `report` job adds `issues: write`
+  on that job alone, `publish_web_package.yml` adds `id-token: write` on its job for npm provenance). Every job sets `timeout-minutes`.
 - Third-party actions are pinned to a commit SHA with the tag in a trailing comment
   (`uses: actions/checkout@<sha> # v7`); `.github/dependabot.yml` moves the SHA and the comment
   together (weekly, grouped). Pin new actions the same way.

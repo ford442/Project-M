@@ -342,14 +342,11 @@ auto MilkdropPreset::FramebufferPass() const -> std::optional<Renderer::Device::
     return std::nullopt;
 }
 
-void MilkdropPreset::BindOutputForRead()
+auto MilkdropPreset::OutputRenderTarget() const -> std::optional<Renderer::Device::RenderTargetHandle>
 {
-    // Bind the framebuffer that holds the most recently composited frame as
-    // the OpenGL read framebuffer.  This lets the caller use glBlitFramebuffer
-    // to copy the output to the target without a shader quad draw.
-    // OutputTexture() returns GetColorAttachmentTexture(m_currentFrameBuffer, 0),
-    // so the matching read bind uses the same index.
-    m_framebuffer.BindRead(m_currentFrameBuffer);
+    // OutputTexture() returns GetColorAttachmentTexture(m_currentFrameBuffer, 0), so the target
+    // holding it is the same index's.
+    return m_framebuffer.Target(m_currentFrameBuffer);
 }
 
 void MilkdropPreset::PerFrameUpdate()
@@ -519,6 +516,7 @@ void MilkdropPreset::LowerPerPixelCodeToGlsl()
     m_state.perPixelGpuQVectors = lowering.qVectors;
     // The slice runs on m_perPixelContext, whose program it was lowered from.
     m_state.perPixelGpuCpuSlice = lowering.cpuSlice;
+    // NOLINTNEXTLINE(bugprone-branch-clone): LOG_DEBUG compiles to nothing in release builds, which leaves both branches empty.
     if (lowering.cpuSlice)
     {
         LOG_DEBUG("[MilkdropPreset] Per-pixel code compiled to GLSL, running on the GPU; " + lowering.cpuSliceReason);

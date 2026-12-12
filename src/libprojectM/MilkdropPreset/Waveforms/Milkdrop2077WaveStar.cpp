@@ -41,7 +41,7 @@ void Milkdrop2077WaveStar::GenerateVertices(const PresetState& presetState,
     {
         float radius = 0.7f + 0.4f * m_pcmDataR[sample + sampleOffset] + m_mysteryWaveParam;
         float const angle = static_cast<float>(sample) * invertedSamplesMinusOne * 6.28f + presetState.renderContext.time * 0.2f;
-        if (static_cast<float>(sample) < m_samples / radius)
+        if (static_cast<float>(sample) < static_cast<float>(m_samples) / radius)
         {
             float mix = static_cast<float>(sample) / tenthSamples;
             mix = 0.5f - 0.5f * cosf(mix * 3.1416f);

@@ -1,5 +1,6 @@
 #include "MilkdropShader.hpp"
 
+#include "AudioTextures.hpp"
 #include "PerFrameContext.hpp"
 #include "PerPixelGlslLowering.hpp"
 #include "PresetState.hpp"
@@ -23,6 +24,7 @@
 #include <atomic>
 #include <locale>
 #include <set>
+#include <string_view>
 
 namespace libprojectM {
 namespace MilkdropPreset {
@@ -42,7 +44,7 @@ MilkdropShader::MilkdropShader(ShaderType type)
         for (int i = 0; i < 4; i++)
         {
             float const m_randTranslationMult = 1;
-            float const rotMult = 0.9f * powf(index / 8.0f, 3.2f);
+            float const rotMult = 0.9f * powf(static_cast<float>(index) / 8.0f, 3.2f);
             m_randTranslation[index].x = (floatRand() * 2 - 1) * m_randTranslationMult;
             m_randTranslation[index].y = (floatRand() * 2 - 1) * m_randTranslationMult;
             m_randTranslation[index].z = (floatRand() * 2 - 1) * m_randTranslationMult;
@@ -163,6 +165,17 @@ void MilkdropShader::PrepareTranspile(ShaderType type, PreparedMilkdropShader& s
 
         std::string const lowerCaseName = Utils::ToLower(baseName);
 
+        // LoadTexturesAndCompile() takes these from the engine's AudioTextures: 2D, texsize_pm_*.
+        if (shader.audioTextures)
+        {
+            if (const auto kind = AudioTextures::Find(name))
+            {
+                samplerDeclarations.insert(Renderer::TextureSamplerDescriptor::SamplerDeclarationFor(name, false));
+                texSizeDeclarations.insert(Renderer::TextureSamplerDescriptor::TexSizeDeclarationFor(std::string(AudioTextures::Name(*kind))));
+                continue;
+            }
+        }
+
         // The main texture is the preset framebuffer's color attachment, always a 2D texture.
         if (lowerCaseName == "main" || lowerCaseName == "lastpass")
         {
@@ -196,6 +209,7 @@ void MilkdropShader::PrepareTranspile(ShaderType type, PreparedMilkdropShader& s
             }
             catch (...)
             {
+                randomSlot = -1; // Not a number: no slot, the texture is picked at random.
             }
 
             if (randomSlot >= 0 && randomSlot <= 15)
@@ -286,6 +300,15 @@ void MilkdropShader::LoadTexturesAndCompile(PresetState& presetState)
 
         std::string lowerCaseName = Utils::ToLower(baseName);
 
+        // The engine's audio textures, in a preset that asked for them ([pm_ext] audio_tex=1, #398).
+        // Anywhere else "pm_fft" stays an ordinary texture name.
+        if (presetState.extensions.audioTextures && presetState.renderContext.audioTextures != nullptr &&
+            AudioTextures::Find(name))
+        {
+            m_textureSamplerDescriptors.push_back(presetState.renderContext.audioTextures->Descriptor(name, *presetState.renderContext.textureManager));
+            continue;
+        }
+
         // The "main" and "blurX" textures are preset-specific and are not managed by TextureManager.
         if (lowerCaseName == "main")
         {
@@ -337,6 +360,7 @@ void MilkdropShader::LoadTexturesAndCompile(PresetState& presetState)
             }
             catch (...) // Ignore any conversion errors.
             {
+                randomSlot = -1;
             }
 
             if (randomSlot >= 0 && randomSlot <= 15)
@@ -417,12 +441,56 @@ auto MilkdropShader::VertexTransformation() const -> const glm::mat4&
     return m_extraPass ? PresetState::orthogonalProjectionFlipped : PresetState::orthogonalProjection;
 }
 
-void MilkdropShader::LoadVariables(const PresetState& presetState, const PerFrameContext& perFrameContext)
+auto MilkdropShader::TextureLayout() const -> Renderer::Device::BindGroupLayoutDesc
+{
+    Renderer::Device::BindGroupLayoutDesc layout;
+    std::vector<std::string> shortNames;
+    int unit{0};
+    const auto add = [&](const Renderer::TextureSamplerDescriptor& descriptor) {
+        const auto texture = descriptor.Texture();
+        layout.AddTexture(descriptor.SamplerUniform(), unit, texture ? texture->Type() : Renderer::Device::TextureTarget::Texture2D);
+        if (!descriptor.ShortSamplerUniform().empty())
+        {
+            shortNames.push_back(descriptor.ShortSamplerUniform());
+        }
+        unit++;
+    };
+    for (const auto& descriptor : m_mainTextureDescriptors)
+    {
+        add(descriptor);
+    }
+    for (const auto& descriptor : m_lastPassDescriptors)
+    {
+        add(descriptor);
+    }
+    for (int level = 1; level <= static_cast<int>(m_source.maxBlurLevelRequired); level++)
+    {
+        layout.AddTexture("sampler_blur" + std::to_string(level), unit);
+        unit++;
+    }
+    for (const auto& descriptor : m_textureSamplerDescriptors)
+    {
+        add(descriptor);
+    }
+    // The short name of a prefixed random texture ("sampler_rand00" for "rand00_smalltiled") was
+    // never given a unit, so it reads unit 0, unless the shader samples that name itself.
+    for (const auto& name : shortNames)
+    {
+        if (layout.UnitOf(name) < 0)
+        {
+            layout.AddTexture(name, 0);
+        }
+    }
+    return layout;
+}
+
+void MilkdropShader::LoadVariables(const PresetState& presetState, const PerFrameContext& perFrameContext,
+                                   const std::optional<Renderer::Device::TextureBinding>& unit0)
 {
     // These are the inputs: http://www.geisswerks.com/milkdrop/milkdrop_preset_authoring.html#3f6
 
     auto floatTime = static_cast<float>(presetState.renderContext.time);
-    auto timeSincePresetStartWrapped = floatTime - static_cast<int>(floatTime / 10000.0) * 10000;
+    auto timeSincePresetStartWrapped = floatTime - static_cast<float>(static_cast<int>(floatTime / 10000.0) * 10000);
     auto mipX = logf(static_cast<float>(presetState.renderContext.viewportSizeX)) / logf(2.0f);
     auto mipY = logf(static_cast<float>(presetState.renderContext.viewportSizeY)) / logf(2.0f);
     auto mipAvg = 0.5f * (mipX + mipY);
@@ -582,18 +650,23 @@ void MilkdropShader::LoadVariables(const PresetState& presetState, const PerFram
     // One std140 block per draw, in the engine's ring (WebGPU: a dynamic offset).
     const auto range = m_uniforms.Ring().Write(&u, sizeof(u));
 
-    // The textures and samplers, unit by unit as they always were (main, lastpass, blur, the
-    // preset's own), and the frame block: one bind group (B1.4). Each group is created the first
-    // time its textures appear, which is when its sampler and texsize uniforms are set.
+    // The textures and samplers, on the units TextureLayout() gives them (main, lastpass, blur,
+    // the preset's own), and the frame block: one bind group (B1.4). Each group is created the
+    // first time its textures appear, which is when its texsize uniforms are set.
     Renderer::Device::BindGroupDesc group;
     std::array<std::array<int, 2>, Renderer::Device::BindGroupDesc::MaxTextures> sizes{};
     int textureUnit{0};
+    m_emptyUnits.clear();
     const auto add = [&](const Renderer::TextureSamplerDescriptor& desc) {
         if (const auto binding = desc.Binding(textureUnit))
         {
             const auto texture = desc.Texture();
             sizes.at(group.textureCount) = {texture->Width(), texture->Height()};
             group.AddTexture(*binding);
+        }
+        else
+        {
+            m_emptyUnits.push_back(textureUnit);
         }
         textureUnit++;
     };
@@ -608,7 +681,7 @@ void MilkdropShader::LoadVariables(const PresetState& presetState, const PerFram
         desc.Texture(m_lastPassTexture ? m_lastPassTexture : presetState.mainTexture.lock());
         add(desc);
     }
-    presetState.blurTexture.AddBindings(textureUnit, group);
+    presetState.blurTexture.AddBindings(textureUnit, m_source.maxBlurLevelRequired, group, m_emptyUnits);
     for (auto& desc : m_textureSamplerDescriptors)
     {
         if (desc.Empty())
@@ -617,15 +690,41 @@ void MilkdropShader::LoadVariables(const PresetState& presetState, const PerFram
         }
         add(desc);
     }
+
+    // The warp mesh's main texture replaces whatever the shader has on unit 0.
+    const Renderer::Device::TextureBinding* first{nullptr};
+    for (uint8_t i = 0; i < group.textureCount; i++)
+    {
+        if (group.textures.at(i).unit == 0)
+        {
+            if (unit0)
+            {
+                group.textures.at(i) = *unit0;
+            }
+            first = &group.textures.at(i);
+        }
+    }
+    if (first == nullptr && unit0)
+    {
+        group.AddTexture(*unit0);
+        first = &group.textures.at(group.textureCount - 1);
+    }
+    // A sampler without a texture (one that failed to load, a capped blur level) was never given
+    // a unit, so it read unit 0: its unit gets unit 0's texture and sampler.
+    const Renderer::Device::TextureBinding unitZero = first != nullptr ? *first : Renderer::Device::TextureBinding{};
+    for (const int unit : m_emptyUnits)
+    {
+        group.AddTexture({unit, unitZero.target, unitZero.texture, unitZero.sampler});
+    }
+
     group.AddUniformBuffer({MilkdropFrameUniforms::Slot, range.buffer, 0, range.size, true});
 
     const std::array<uint32_t, 1> offsets{static_cast<uint32_t>(range.offset)};
-    m_device->Commands().SetBindGroup(FindOrCreateBindGroup(group, sizes, presetState), offsets);
+    m_device->Commands().SetBindGroup(FindOrCreateBindGroup(group, sizes), offsets);
 }
 
 auto MilkdropShader::FindOrCreateBindGroup(const Renderer::Device::BindGroupDesc& desc,
-                                           const std::array<std::array<int, 2>, Renderer::Device::BindGroupDesc::MaxTextures>& sizes,
-                                           const PresetState& presetState) -> Renderer::Device::BindGroupHandle
+                                           const std::array<std::array<int, 2>, Renderer::Device::BindGroupDesc::MaxTextures>& sizes) -> Renderer::Device::BindGroupHandle
 {
     // A relink resets the program's uniforms, which the groups' creation set.
     if (m_shader.LinkCount() != m_bindGroupLinkCount)
@@ -655,22 +754,14 @@ auto MilkdropShader::FindOrCreateBindGroup(const Renderer::Device::BindGroupDesc
     oldest->group = m_device->CreateBindGroup(desc);
     oldest->lastUse = m_bindGroupUses;
 
-    // The uniforms that go with the group's layout: which unit each sampler reads, and the
-    // texsize of what it holds. The program is bound (LoadVariables()).
-    int textureUnit{0};
-    for (const auto* descriptors : {&m_mainTextureDescriptors, &m_lastPassDescriptors})
+    // The texsize of what each sampler reads; the units are the program's layout. The program
+    // is bound (LoadVariables()).
+    for (const auto* descriptors : {&m_mainTextureDescriptors, &m_lastPassDescriptors, &m_textureSamplerDescriptors})
     {
         for (const auto& descriptor : *descriptors)
         {
-            descriptor.SetUniforms(textureUnit, m_shader);
-            textureUnit++;
+            descriptor.SetSizeUniforms(m_shader);
         }
-    }
-    presetState.blurTexture.SetUniforms(textureUnit, m_shader);
-    for (const auto& descriptor : m_textureSamplerDescriptors)
-    {
-        descriptor.SetUniforms(textureUnit, m_shader);
-        textureUnit++;
     }
 
     return oldest->group;
@@ -726,8 +817,7 @@ void MilkdropShader::PreprocessPresetShader(ShaderType type, std::string& progra
     }
     catch (const Renderer::ShaderException&)
     {
-        std::string shaderTypeString = (type == ShaderType::WarpShader) ? "warp" : "composite";
-        LOG_DEBUG("[MilkdropShader] Failed " + shaderTypeString + " shader code:\n" + program);
+        LOG_DEBUG(std::string("[MilkdropShader] Failed ") + ((type == ShaderType::WarpShader) ? "warp" : "composite") + " shader code:\n" + program);
         throw;
     }
 }
@@ -895,21 +985,21 @@ void MilkdropShader::TranspileHLSLShader(const PresetState& presetState, std::st
         {
             // The composite mesh is in clip space already (the warp pass flips with
             // vertex_transformation instead): an extra pass renders upside down.
-            static const std::string clipSpace = "gl_Position = position;";
+            constexpr std::string_view clipSpace = "gl_Position = position;";
             auto const pos = vertexShader.find(clipSpace);
             if (pos != std::string::npos)
             {
-                vertexShader.replace(pos, clipSpace.length(), "gl_Position = vec4(position.x, -position.y, position.zw);");
+                vertexShader.replace(pos, clipSpace.size(), "gl_Position = vec4(position.x, -position.y, position.zw);");
             }
         }
         if (deferLink)
         {
             // Errors surface in FinishCompile().
-            m_shader.BeginCompileProgram(vertexShader, glslCode);
+            m_shader.BeginCompileProgram(vertexShader, glslCode, TextureLayout());
         }
         else
         {
-            m_shader.CompileProgram(vertexShader, glslCode);
+            m_shader.CompileProgram(vertexShader, glslCode, TextureLayout());
         }
     };
 

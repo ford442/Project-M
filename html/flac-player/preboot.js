@@ -15,6 +15,9 @@
         );
     win.global = window;
     win.process = win.process || { env: {}, browser: true };
+    // A classic script that cannot import projectm-params.ts; it reads the one
+    // key the registry declares as `projectm`.
+    // eslint-disable-next-line no-restricted-syntax
     const params = new URLSearchParams(window.location.search);
     const audioOnly = params.get('projectm') === '1' || window.name === 'flac-player';
     win.__projectMAudioOnly = audioOnly;

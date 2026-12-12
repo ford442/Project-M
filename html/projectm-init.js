@@ -16,6 +16,7 @@ export {
     remapSmokeWasmArtifactName,
 } from './projectm-wasm-version.js';
 export { observeModuleSize, syncModuleSize, watchDevicePixelRatio } from './projectm-init-size.js';
+import { paramsFrom } from './projectm-params.js';
 import {
     PROJECTM_WASM_BUNDLE,
     PROJECTM_WASM_DEFAULT_VERSION,
@@ -470,55 +471,21 @@ export async function loadProjectMWasmScript(options = {}) {
 }
 
 /**
- * Redirect to add `?wasm=` when the URL omits it so the host default bundle loads
- * and stale localStorage picks do not override `PROJECTM_WASM_DEFAULT_VERSION`.
- *
- * @param {object} [options]
- * @param {string} [options.defaultVersion=PROJECTM_WASM_DEFAULT_VERSION]
- * @param {Location} [options.locationRef]
- * @returns {boolean} True when a redirect was started.
- */
-export function ensureDefaultWasmQueryParam({
-    defaultVersion = PROJECTM_WASM_DEFAULT_VERSION,
-    locationRef = typeof location !== 'undefined' ? location : undefined,
-} = {}) {
-    if (!locationRef) {
-        return false;
-    }
-    try {
-        const params = new URLSearchParams(locationRef.search);
-        if (params.has('wasm')) {
-            return false;
-        }
-        const version = normalizeWasmVersion(defaultVersion) || PROJECTM_WASM_DEFAULT_VERSION;
-        params.set('wasm', version);
-        const query = params.toString();
-        const next = `${locationRef.pathname}${query ? `?${query}` : ''}${locationRef.hash}`;
-        locationRef.replace(next);
-        return true;
-    } catch {
-        return false;
-    }
-}
-
-/**
  * Pick a selectable WASM version from URL (`?wasm=`), localStorage, or default.
  *
  * @param {object} [options]
- * @param {URLSearchParams | string | null} [options.searchParams]
+ * @param {import('./projectm-params.js').ParamsSource} [options.params] The page's resolved
+ *   parameters, or a query string; left out, the page's own.
  * @param {Storage | null} [options.storage]
  * @param {string} [options.fallback=PROJECTM_WASM_DEFAULT_VERSION]
  * @returns {string}
  */
 export function resolveSelectedWasmVersion({
-    searchParams = typeof location !== 'undefined' ? location.search : null,
+    params,
     storage = typeof localStorage !== 'undefined' ? localStorage : null,
     fallback = PROJECTM_WASM_DEFAULT_VERSION,
 } = {}) {
-    const params = typeof searchParams === 'string'
-        ? new URLSearchParams(searchParams.startsWith('?') ? searchParams.slice(1) : searchParams)
-        : (searchParams || new URLSearchParams());
-    const fromUrl = normalizeWasmVersion(params.get('wasm'));
+    const fromUrl = normalizeWasmVersion(paramsFrom(params, null).wasm);
     if (fromUrl) {
         return fromUrl;
     }

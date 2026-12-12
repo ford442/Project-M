@@ -508,7 +508,7 @@ test('setups a page hands to own() are disposed by destroy(): the listener ledge
         const context = env.newContext({ sharedModule: module, audioSource: 'external' });
         await context.start();
 
-        const panel = context.own(setupAudioTestPanel(module, { documentRef: env.document, search: '?audioTest=1' }));
+        const panel = context.own(setupAudioTestPanel(module, { documentRef: env.document, params: '?audioTest=1' }));
         assert.ok(panel.element, 'the audio test panel was built');
         const tweaker = context.own(setupPresetTweaker({ onApply: () => {}, documentRef: env.document }));
         assert.ok(tweaker);
@@ -1344,6 +1344,8 @@ test('contextSnapshot is null until start(), then what the engine negotiated, fr
             extensions: null,
             attributes: null,
             mismatches: [],
+            version: 1,
+            backend: 'webgl',
         });
         assert.ok(Object.isFrozen(context.contextSnapshot), 'a host must not be able to edit what the engine reported');
         assert.throws(() => { /** @type {any} */ (context).contextSnapshot = null; }, TypeError, 'read-only on the context too');
@@ -1415,6 +1417,8 @@ test('a degraded context shows up as RGBA8 with the float capabilities off', asy
             extensions: null,
             attributes: null,
             mismatches: [],
+            version: 1,
+            backend: 'webgl',
         });
     });
 });

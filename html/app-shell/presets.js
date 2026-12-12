@@ -13,6 +13,9 @@ import {
 import { bundleScansAssets } from '../projectm-textures.js';
 import { startTransitionWhenReady } from '../projectm-transitions.js';
 import { startWeeksOnFire } from '../projectm-weeks-on-fire.js';
+import { createLogger } from '../projectm-log.js';
+
+const logger = createLogger('app-shell/presets');
 
 /**
  * @typedef {import('../generated/projectm-wasm-api.js').ProjectMModule} ProjectMModule
@@ -21,7 +24,6 @@ import { startWeeksOnFire } from '../projectm-weeks-on-fire.js';
  *
  * @typedef {object} ShellPresetDeps
  * @property {ShellProfile} profile
- * @property {string} log
  * @property {Window & typeof globalThis} windowRef
  * @property {Storage | null} storage
  * @property {{ startupPresetsLoaded: boolean }} state
@@ -31,7 +33,7 @@ import { startWeeksOnFire } from '../projectm-weeks-on-fire.js';
  */
 
 /** @param {ShellPresetDeps} deps */
-export function createShellPresets({ profile, log, windowRef, storage, state, weeksOnFire, getContext, getModule }) {
+export function createShellPresets({ profile, windowRef, storage, state, weeksOnFire, getContext, getModule }) {
     // Weeks on fire's preset loader: set by startWeeksOnFire() once the engine is
     // up. Null in a normal session, and in weeks mode against a bundle old
     // enough to seed its own playlist.
@@ -69,12 +71,12 @@ export function createShellPresets({ profile, log, windowRef, storage, state, we
             try {
                 pmContext.nextPreset();
             } catch (error) {
-                console.warn(`${log} local preset fallback failed:`, error);
+                logger.warn(`local preset fallback failed:`, error);
             }
         }
     }
     const randomRemote = () => {
-        loadRandomPresetFromRemote().catch((error) => console.warn(`${log} random preset failed:`, error));
+        loadRandomPresetFromRemote().catch((error) => logger.warn(`random preset failed:`, error));
     };
 
     async function loadStartupPresets() {
@@ -83,7 +85,7 @@ export function createShellPresets({ profile, log, windowRef, storage, state, we
         if (weeksOnFire) {
             const context = getContext();
             if (bundleScansAssets(windowRef)) {
-                console.log(`${log} Weeks on fire: preset playlist seeded by the WASM bundle`);
+                logger.log(`Weeks on fire: preset playlist seeded by the WASM bundle`);
             } else if (context) {
                 weeksLoader = startWeeksOnFire({
                     writePreset: (vfsPath, bytes, mode) => context.transport?.writePreset?.(vfsPath, bytes, mode),
@@ -137,7 +139,7 @@ export function createShellPresets({ profile, log, windowRef, storage, state, we
         const pick = /** @type {{ loadRandomWeeksPreset?: () => void }} */ (/** @type {unknown} */ (windowRef))
             .loadRandomWeeksPreset;
         if (typeof pick === 'function') pick();
-        else console.warn(`${log} Weeks mode: preset scanner not ready yet`);
+        else logger.warn(`Weeks mode: preset scanner not ready yet`);
         return true;
     }
 

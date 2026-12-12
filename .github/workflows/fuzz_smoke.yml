@@ -1,6 +1,6 @@
 name: Fuzz smoke
 
-# libFuzzer smoke run on every push and PR (docs/FUZZING.md): the four tests/fuzz/ targets,
+# libFuzzer smoke run on every push and PR (docs/FUZZING.md): the five tests/fuzz/ targets,
 # ASan + UBSan, 60 s each, after replaying the regression corpus. No paths: filter, so it can be
 # a required check (a filtered workflow never reports on a PR that skips it).
 # The long runs live in fuzz_nightly.yml.
@@ -27,7 +27,7 @@ permissions:
 
 jobs:
   fuzz-smoke:
-    name: "libFuzzer smoke: 4 targets x 60 s, ASan + UBSan"
+    name: "libFuzzer smoke: 5 targets x 60 s, ASan + UBSan"
     runs-on: ubuntu-24.04
     timeout-minutes: 30
 
@@ -62,7 +62,7 @@ jobs:
       - name: Build fuzz targets
         run: |
           cmake --build cmake-build-fuzz --parallel \
-            --target fuzz_preset_parser fuzz_hlsl_transpile fuzz_eval_compile fuzz_shader_passes
+            --target fuzz_preset_parser fuzz_hlsl_transpile fuzz_eval_compile fuzz_shader_passes fuzz_preset_ext
 
       - name: Replay the regression corpus
         env:

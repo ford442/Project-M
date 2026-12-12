@@ -1,0 +1,34 @@
+MILKDROP_PRESET_VERSION=201
+PSVERSION=2
+PSVERSION_WARP=2
+PSVERSION_COMP=2
+[preset00]
+per_frame_1000=// [pm_ext] particles_N_ (#398 phase 2): read and checked, not rendered by this build
+
+// The base preset is a slow zoom with a dot wave, which is all a player without particle
+// support shows. The particle block declares 4096 sprites born on a ring that drift
+// outwards; the load log lists it as "not rendered by this build".
+fDecay=0.96
+zoom=1.02
+rot=0.01
+warp=0
+nWaveMode=0
+bWaveDots=1
+wave_a=1
+wave_r=0.4
+wave_g=0.8
+wave_b=1
+ob_size=0
+ib_size=0
+
+[pm_ext]
+pm_ext_version=1
+particles_0_count=4096
+particles_0_emitter=ring
+particles_0_life=3
+particles_0_blend=additive
+particles_0_layer=feedback
+particles_0_init_1=vx = 0.2 * cos(angle); vy = 0.2 * sin(angle);
+particles_0_init_2=r = 1; g = 0.5 + 0.5 * bass; b = 0.2;
+particles_0_per_particle_1=x = x + vx * dt; y = y + vy * dt;
+particles_0_per_particle_2=a = 1 - age / life;

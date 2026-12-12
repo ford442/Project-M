@@ -251,8 +251,8 @@ FlashLimiter::FlashLimiter() = default;
 FlashLimiter::~FlashLimiter()
 {
     Release(false);
-    m_device->DestroyVertexArray(m_vertexArray);
-    m_vertexArray = {};
+    m_device->DestroyVertexInput(m_vertexInput);
+    m_vertexInput = {};
 }
 
 void FlashLimiter::SetEnabled(bool enabled)
@@ -330,51 +330,32 @@ void FlashLimiter::EndFrame(Device::RenderTargetHandle targetFramebuffer, double
         return;
     }
 
-    using Device::Capability;
     auto& commands = m_device->Commands();
-    // Blending, culling and depth testing are off in the passes' pipelines. The scissor
-    // test is not pipeline state; the host's is put back for the final blit.
-    const bool scissorEnabled = commands.IsEnabled(Capability::ScissorTest);
-    commands.SetEnabled(Capability::ScissorTest, false);
-    commands.BindVertexArray(m_vertexArray);
+    // Blending, culling and depth testing are off in the passes' pipelines, and the scissor
+    // test in their render passes.
+    commands.SetVertexInput(m_vertexInput);
 
     const int previous = m_current;
     const int next = 1 - m_current;
 
     // Pass 1: frame -> 32x32 luminance cells.
     SetPassPipeline(*m_downsampleShader);
-    m_downsampleShader->SetUniformInt("frame_texture", 0);
-    BindTexture(0, m_frame.texture);
+    BindTextures({m_frame.texture});
     DrawFullscreen(m_luma, LumaGridSize, LumaGridSize);
 
     // Pass 2: cells + previous state -> next state.
     const double step = std::clamp(secondsSinceLastFrame, 0.0, 1.0);
     const auto envelopeDecay = static_cast<float>(static_cast<double>(m_threshold) * step / WindowSeconds);
     SetPassPipeline(*m_stateShader);
-    m_stateShader->SetUniformInt("luma_texture", 0);
-    m_stateShader->SetUniformInt("previous_state", 1);
     // One block for passes 2 and 3.
     m_uniforms.Write(FlashLimiterUniforms{m_threshold, envelopeDecay, m_resetHistory ? 1 : 0, premultipliedAlpha ? 1 : 0});
-    BindTexture(0, m_luma.texture);
-    BindTexture(1, m_state.at(previous).texture);
+    BindTextures({m_luma.texture, m_state.at(previous).texture});
     DrawFullscreen(m_state.at(next), StateWidth, 1);
 
     // Pass 3: frame + held frame + next state -> next held frame.
     SetPassPipeline(*m_mixShader);
-    m_mixShader->SetUniformInt("frame_texture", 0);
-    m_mixShader->SetUniformInt("held_texture", 1);
-    m_mixShader->SetUniformInt("state_texture", 2);
-    BindTexture(0, m_frame.texture);
-    BindTexture(1, m_held.at(previous).texture);
-    BindTexture(2, m_state.at(next).texture);
+    BindTextures({m_frame.texture, m_held.at(previous).texture, m_state.at(next).texture});
     DrawFullscreen(m_held.at(next), m_width, m_height);
-
-    for (int unit = 0; unit < 3; unit++)
-    {
-        BindTexture(unit, {});
-    }
-    commands.SetActiveTextureUnit(0);
-    commands.BindVertexArray({});
 
     m_current = next;
     m_presented = true;
@@ -382,23 +363,9 @@ void FlashLimiter::EndFrame(Device::RenderTargetHandle targetFramebuffer, double
     m_clampedFramesStale = true;
 
     // Present: copy the limited frame to where the frame belongs.
-    commands.BindRenderTarget(Device::TargetBinding::Read, m_held.at(next).framebuffer);
-    commands.SetReadBuffer(Device::AttachmentPoint::Color0);
-    commands.BindRenderTarget(Device::TargetBinding::Draw, targetFramebuffer);
-#ifdef USE_GLES
-    // Same as the unlimited path in ProjectM::RenderFrame(): FBO 0 must draw to GL_BACK.
-    if (!targetFramebuffer.Valid())
-    {
-        constexpr Device::AttachmentPoint back[]{Device::AttachmentPoint::Back};
-        commands.SetDrawBuffers(back);
-    }
-#endif
     commands.SetViewport({0, 0, m_width, m_height});
-    if (scissorEnabled)
-    {
-        commands.SetEnabled(Capability::ScissorTest, true);
-    }
-    commands.Blit({0, 0, m_width, m_height}, {0, 0, m_width, m_height}, Device::FilterMode::Nearest);
+    const Device::Rect frame{0, 0, m_width, m_height};
+    commands.Blit(m_held.at(next).framebuffer, Device::AttachmentPoint::Color0, frame, targetFramebuffer, frame, Device::FilterMode::Nearest);
 }
 
 auto FlashLimiter::ClampedFrames() -> uint32_t
@@ -422,9 +389,10 @@ auto FlashLimiter::Allocate(int width, int height) -> bool
     {
         return false;
     }
-    if (!m_vertexArray.Valid())
+    if (!m_vertexInput.Valid())
     {
-        m_vertexArray = m_device->CreateVertexArray();
+        // No vertex buffers: the fullscreen triangle comes from gl_VertexID.
+        m_vertexInput = m_device->CreateVertexInput({});
     }
 
     // A resize keeps the counters but the held frame no longer matches the frame size.
@@ -459,8 +427,6 @@ auto FlashLimiter::Allocate(int width, int height) -> bool
     if (!keepState && complete)
     {
         // Start the clamp count at zero: the count is carried in the state texture.
-        const bool scissorEnabled = commands.IsEnabled(Device::Capability::ScissorTest);
-        commands.SetEnabled(Device::Capability::ScissorTest, false);
         for (const auto& state : m_state)
         {
             Device::RenderPassDesc clear;
@@ -470,10 +436,6 @@ auto FlashLimiter::Allocate(int width, int height) -> bool
             clear.label = "flash limiter state reset";
             commands.BeginRenderPass(clear);
             commands.EndRenderPass();
-        }
-        if (scissorEnabled)
-        {
-            commands.SetEnabled(Device::Capability::ScissorTest, true);
         }
     }
     commands.BindRenderTarget(TargetBinding::Draw, previousDraw);
@@ -532,11 +494,14 @@ auto FlashLimiter::CompileShaders() -> bool
     {
         const std::string vertexShader = std::string(kShaderPrelude) + FullscreenVertexShader;
         auto downsample = std::make_unique<Shader>();
-        downsample->CompileProgram(vertexShader, BuildFragmentShader(DownsampleFragmentShader));
+        downsample->CompileProgram(vertexShader, BuildFragmentShader(DownsampleFragmentShader),
+                                   Device::BindGroupLayoutDesc{}.AddTexture("frame_texture", 0));
         auto state = std::make_unique<Shader>();
-        state->CompileProgram(vertexShader, BuildFragmentShader(StateFragmentShader));
+        state->CompileProgram(vertexShader, BuildFragmentShader(StateFragmentShader),
+                              Device::BindGroupLayoutDesc{}.AddTexture("luma_texture", 0).AddTexture("previous_state", 1));
         auto mix = std::make_unique<Shader>();
-        mix->CompileProgram(vertexShader, BuildFragmentShader(MixFragmentShader));
+        mix->CompileProgram(vertexShader, BuildFragmentShader(MixFragmentShader),
+                            Device::BindGroupLayoutDesc{}.AddTexture("frame_texture", 0).AddTexture("held_texture", 1).AddTexture("state_texture", 2));
         m_downsampleShader = std::move(downsample);
         m_stateShader = std::move(state);
         m_mixShader = std::move(mix);
@@ -609,12 +574,17 @@ void FlashLimiter::DeleteTarget(Target& target)
     target = {};
 }
 
-void FlashLimiter::BindTexture(int unit, Device::TextureHandle texture) const
+void FlashLimiter::BindTextures(std::initializer_list<Device::TextureHandle> textures) const
 {
-    // No sampler object overrides the texture's own parameters.
-    auto& commands = m_device->Commands();
-    commands.BindTexture(unit, Device::TextureTarget::Texture2D, texture);
-    commands.BindSampler(unit, {});
+    // Units 0, 1, ... in order. Every read is a texelFetch, which takes no sampler.
+    Device::BindGroupDesc group;
+    int unit{0};
+    for (const auto texture : textures)
+    {
+        group.AddTexture({unit, Device::TextureTarget::Texture2D, texture, {}});
+        unit++;
+    }
+    m_device->Commands().SetBindGroup(group, {});
 }
 
 } // namespace Renderer

@@ -3,10 +3,10 @@
 #include "Renderer/Color.hpp"
 #include "Renderer/Point.hpp"
 #include "Renderer/TextureUV.hpp"
-#include "Renderer/VertexArray.hpp"
 #include "Renderer/VertexBuffer.hpp"
 #include "Renderer/VertexBufferUsage.hpp"
 #include "Renderer/VertexIndexArray.hpp"
+#include "Renderer/VertexInput.hpp"
 
 #include <cstdint>
 
@@ -32,8 +32,8 @@ namespace Renderer {
  * empty on the first draw call, it will be populated with a 1:1 mapping of the vertex buffer. If
  * the vertex count changes, the caller has to make sure that the index array is updated accordingly.
  *
- * @note When using this class, attributes indices 1 and 2 will be toggled according to the
- * attribute enable flags. When using additional vertex arrays, make sure to start with index 3.
+ * @note Pipeline() lists attributes 1 and 2 according to the attribute enable flags. Additional
+ * vertex buffers (SetVertexBuffer()) start at location 3, and the caller adds them to the pipeline.
  */
 class Mesh
 {
@@ -315,20 +315,15 @@ public:
     auto Indices() const -> const VertexIndexArray&;
 
     /**
-     * Binds the vertex array object used to store the mesh vertex data.
+     * @brief Makes an additional vertex buffer the mesh's input for attribute @a location
+     *        (3 or higher). Its layout goes into the pipeline (Device::VertexLayout::AddBuffer()).
      */
-    void Bind() const;
-
-    /**
-     * Binds the default vertex array object with ID 0.
-     */
-    static void Unbind();
+    void SetVertexBuffer(uint8_t location, Device::BufferHandle buffer);
 
     /**
      * @brief Updates the data all enabled buffers, sending it to the GPU.
      * Calling this method is required to render any changed vertex data. As long
      * as Update() is not called, Draw() will always draw the same geometry.
-     * @note This method binds the vertex array object and all buffers and leaves them bound.
      */
     void Update();
 
@@ -338,13 +333,12 @@ public:
      * a continuous 1:1 mapping to the vertex position buffer.
      * @note Before calling this method, the caller has to ensure that all buffers have the correct
      * length and were properly uploaded to the GPU by calling Update().
-     * @note This method binds and unbinds the stored vertex array object.
      */
     void Draw();
 
 private:
     /**
-     * Binds the internal buffers to the vertex array object and initializes the array pointers.
+     * Creates the vertex input of the internal buffers.
      */
     void Initialize();
 
@@ -353,13 +347,13 @@ private:
     bool m_useColorAttributes{false}; //!< If true, the color attribute array is enabled and populated.
     bool m_useUVAttributes{false};    //!< If true, the UV attribute array is enabled and populated.
 
-    VertexArray m_vertexArray; //!< The vertex array object used to store all data of the mesh.
-
     VertexBuffer<Point> m_vertices;       //!< The vertex coordinates.
     VertexBuffer<class Color> m_colors;   //!< Vertex color values.
     VertexBuffer<TextureUV> m_textureUVs; //!< Vertex texture coordinates.
 
     VertexIndexArray m_indices; //!< The vertex indices used for rendering.
+
+    VertexInput m_vertexInput; //!< The buffers above (slots 0 to 2) and any SetVertexBuffer() ones.
 };
 
 } // namespace Renderer

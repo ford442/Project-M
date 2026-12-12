@@ -8,6 +8,7 @@ set(INCLUDE_FILES
         ${CMAKE_SOURCE_DIR}/src/api/include/projectM-4/callbacks.h
         ${CMAKE_SOURCE_DIR}/src/api/include/projectM-4/core.h
         ${CMAKE_SOURCE_DIR}/src/api/include/projectM-4/debug.h
+        ${CMAKE_SOURCE_DIR}/src/api/include/projectM-4/frame_readback.h
         ${CMAKE_SOURCE_DIR}/src/api/include/projectM-4/live_input.h
         ${CMAKE_SOURCE_DIR}/src/api/include/projectM-4/memory.h
         ${CMAKE_SOURCE_DIR}/src/api/include/projectM-4/parameters.h
@@ -33,6 +34,7 @@ test_api_headers(TestMainAPIHeaders
 
 add_executable(projectM-unittest
         CApiNullArgumentTest.cpp
+        AudioTexturesTest.cpp
         ColorOutputTest.cpp
         EngineContextTest.cpp
         OfflineRenderTest.cpp
@@ -41,6 +43,7 @@ add_executable(projectM-unittest
         FloatLiteralTest.cpp
         FlashLimiterTest.cpp
         FramebufferTest.cpp
+        FrameReadbackTest.cpp
         HeadlessGlContext.cpp
         HLSLParserTest.cpp
         HLSLModuloTest.cpp
@@ -53,6 +56,7 @@ add_executable(projectM-unittest
         PresetSwitchSchedulerTest.cpp
         PresetCompatTest.cpp
         PCMTest.cpp
+        PresetExtensionsTest.cpp
         PresetFileParserTest.cpp
         PresetTransitionMultiPassTest.cpp
         PresetTransitionStressTest.cpp
@@ -65,6 +69,9 @@ add_executable(projectM-unittest
         RenderDeviceTest.cpp
         RenderGraphTest.cpp
         RhythmAnalyzerTest.cpp
+        RhythmInfoCApi.c
+        RhythmInfoV2Test.cpp
+        TransitionAllocationTest.cpp
         BeatLockedSwitchTest.cpp
         ShaderCacheTest.cpp
         ShaderPassTest.cpp

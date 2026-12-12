@@ -13,11 +13,15 @@
 
 import { getGovernorRenderScale, getQualityTier, loadPresetFile, setPerfHud } from './generated/projectm-wasm-api.js';
 import { FORMAT_NAMES } from './projectm-fbo-format.js';
+import { paramsFrom } from './projectm-params.js';
 import { subscribeWasmCallback } from './projectm-wasm-callbacks.js';
 import { setHudVisible, updateHud } from './projectm-perf-hud.js';
 import { SAMPLE_KEYS, collectOpenmpInfo, readFboFormat, summarize } from './projectm-perf-stats.js';
 import { crossfadeActive, pumpCrossfade } from './projectm-perf-crossfade.js';
 import { runPresetSwitchBench } from './projectm-perf-preset-switch.js';
+import { createLogger } from './projectm-log.js';
+
+const logger = createLogger('perf');
 
 export { setHudVisible };
 
@@ -67,6 +71,7 @@ export { setHudVisible };
  *
  * @typedef {object} PerfSource
  * @property {object} key Identity for the one-controller-per-engine rule.
+ * @property {import('./projectm-params.js').ResolvedParams} params The page's resolved parameters.
  * @property {'main' | 'worker'} topology
  * @property {ProjectMModule | null} module Only on the main thread; the
  *   crossfade and preset-switch benchmarks need synchronous engine access.
@@ -103,11 +108,14 @@ const activePerfTools = new WeakMap();
  * so this module writes nothing to `window` and works without the legacy shim.
  *
  * @param {ProjectMModule} Module The Emscripten module instance (must already be initialized).
+ * @param {{ params?: import('./projectm-params.js').ParamsSource }} [options] The page's
+ *   resolved parameters (projectm-params.ts); left out, the page's own.
  * @returns {PerfTools}
  */
-export function setupPerfTools(Module) {
+export function setupPerfTools(Module, options = {}) {
     return startPerfTools({
         key: Module,
+        params: paramsFrom(options.params),
         topology: 'main',
         module: Module,
         onPerfFrame: (listener) => subscribeWasmCallback('pmOnPerfFrame', listener),
@@ -138,11 +146,13 @@ export function setupPerfTools(Module) {
  * run work in both.
  *
  * @param {RenderTransport} transport
+ * @param {{ params?: import('./projectm-params.js').ParamsSource }} [options]
  * @returns {PerfTools}
  */
-export function setupTransportPerfTools(transport) {
+export function setupTransportPerfTools(transport, options = {}) {
+    const params = paramsFrom(options.params);
     if (transport.module) {
-        return setupPerfTools(/** @type {ProjectMModule} */ (transport.module));
+        return setupPerfTools(/** @type {ProjectMModule} */ (transport.module), { params });
     }
 
     const handle = transport.workerHandle;
@@ -151,22 +161,29 @@ export function setupTransportPerfTools(transport) {
     // Answered asynchronously by the worker, well before a benchmark has
     // collected its frames. Each call that fails (an older bundle) keeps the
     // default above.
-    Promise.all([
+    // allSettled: one failed query must not drop the other three answers.
+    void Promise.allSettled([
         transport.call('getOmpEnabled'),
         transport.call('getOmpMaxThreads'),
         transport.call('getOmpThreadCountInParallel'),
         transport.call('getOmpBlocktime'),
     ]).then(([enabled, maxThreads, observed, blocktime]) => {
+        const previous = openmp;
         openmp = {
-            compiled: Number(enabled) !== 0,
-            maxThreads: Number(maxThreads) || 1,
-            parallelThreadsObserved: Number(observed) || 1,
-            blocktimeMs: typeof blocktime === 'number' ? blocktime : null,
+            compiled: enabled.status === 'fulfilled' ? Number(enabled.value) !== 0 : previous.compiled,
+            maxThreads: maxThreads.status === 'fulfilled' ? Number(maxThreads.value) || 1 : previous.maxThreads,
+            parallelThreadsObserved:
+                observed.status === 'fulfilled' ? Number(observed.value) || 1 : previous.parallelThreadsObserved,
+            blocktimeMs:
+                blocktime.status === 'fulfilled' && typeof blocktime.value === 'number'
+                    ? blocktime.value
+                    : previous.blocktimeMs,
         };
-    }, () => {});
+    });
 
     return startPerfTools({
         key: transport,
+        params,
         topology: 'worker',
         module: null,
         onPerfFrame: (listener) => transport.onPerfFrame(listener),
@@ -195,18 +212,18 @@ function startPerfTools(source) {
     activePerfTools.get(source.key)?.();
     const Module = source.module;
 
-    const params = new URLSearchParams(location.search);
-    const benchmarkRequested = params.get('benchmark') === '1';
-    const showHud = params.get('perfhud') === '1' || benchmarkRequested;
-    const frameTarget = Math.max(1, parseInt(params.get('frames') ?? '', 10) || 500);
-    const presetPath = params.get('preset');
-    const crossfadeRequested = benchmarkRequested && params.get('crossfade') === '1';
+    const params = source.params;
+    const benchmarkRequested = params.benchmark;
+    const showHud = params.perfhud || benchmarkRequested;
+    const frameTarget = params.frames;
+    const presetPath = params.preset;
+    const crossfadeRequested = benchmarkRequested && params.crossfade;
     // Polls transition_is_active() every frame, which needs the module here.
     const crossfadeBench = crossfadeRequested && !!Module;
     if (crossfadeRequested && !Module) {
-        console.warn('[projectM benchmark] crossfade mode needs the main-thread topology (?renderWorker=0); sampling steady-state frames instead');
+        logger.warn('crossfade mode needs the main-thread topology (?renderWorker=0); sampling steady-state frames instead');
     }
-    const crossfadeSec = Math.max(0.5, parseFloat(params.get('crossfadeSec') ?? '') || 20);
+    const crossfadeSec = params.crossfadeSec;
 
     /**
      * @type {{
@@ -310,10 +327,10 @@ function startPerfTools(source) {
             shaderLinkPendingFrames: samples.shaderLinkPendingFrames,
         };
 
-        console.log('[projectM benchmark] ' + JSON.stringify(result, null, 2));
+        logger.log('' + JSON.stringify(result, null, 2));
         window.postMessage({ type: 'pm-benchmark-result', result: result }, '*');
 
-        if (params.get('perfhud') !== '1') {
+        if (!params.perfhud) {
             source.setPerfHud(0);
         }
     }
@@ -343,16 +360,16 @@ function startPerfTools(source) {
                 durationSec: crossfadeSec,
                 stopped: () => benchmarkDone || disposed,
             }).catch((error) => {
-                console.warn('[projectM benchmark] crossfade pump stopped:', error);
+                logger.warn('crossfade pump stopped:', error);
             });
         }
     }
 
-    const presetSwitchRequested = params.get('presetSwitchBench') === '1';
+    const presetSwitchRequested = params.presetSwitchBench;
     // Drives loads and polls readiness through the module on this thread.
     const presetSwitchBench = presetSwitchRequested && !!Module;
     if (presetSwitchRequested && !Module) {
-        console.warn('[projectM] presetSwitchBench needs the main-thread topology (?renderWorker=0)');
+        logger.warn('presetSwitchBench needs the main-thread topology (?renderWorker=0)');
     }
     if (presetSwitchBench && Module) {
         void runPresetSwitchBench(Module);

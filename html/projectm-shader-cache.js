@@ -1,6 +1,7 @@
 // IndexedDB cache for transpiled preset GLSL (warp + composite).
 // Skips HLSL parse/transpile on repeat visits; glCompileShader still runs each session.
 
+import { idbTransaction } from './projectm-idb.js';
 import { PROJECTM_WASM_VERSION } from './projectm-wasm-version.js';
 import { subscribeWasmCallback } from './projectm-wasm-callbacks.js';
 import {
@@ -15,6 +16,9 @@ import {
     shaderCacheImportGlsl,
 } from './generated/projectm-wasm-api.js';
 import { asDisposable } from './projectm-disposables.js';
+import { createLogger } from './projectm-log.js';
+
+const logger = createLogger('shader-cache');
 
 /**
  * @typedef {import('@projectm/types/preset').PresetEntry} PresetEntry
@@ -95,12 +99,15 @@ export async function ensureShaderCacheEngineVersion(wasmVersion = PROJECTM_WASM
         const stored = localStorage.getItem(ENGINE_VERSION_KEY);
         if (stored === wasmVersion) return;
         const db = await openPresetCacheDb();
-        await /** @type {Promise<void>} */ (new Promise((resolve, reject) => {
-            const tx = db.transaction(SHADER_STORE, 'readwrite');
-            tx.oncomplete = () => { db.close(); resolve(); };
-            tx.onerror = () => { db.close(); reject(tx.error); };
-            tx.objectStore(SHADER_STORE).clear();
-        }));
+        await idbTransaction(
+            db,
+            SHADER_STORE,
+            'readwrite',
+            (tx) => {
+                tx.objectStore(SHADER_STORE).clear();
+            },
+            { closeDb: true }
+        );
         localStorage.setItem(ENGINE_VERSION_KEY, wasmVersion);
     } catch {
         // IndexedDB or localStorage unavailable — cache stays in-memory only.
@@ -114,24 +121,27 @@ export async function ensureShaderCacheEngineVersion(wasmVersion = PROJECTM_WASM
  */
 export async function getCachedTranspiledShaders(cacheKey) {
     const db = await openPresetCacheDb();
-    return new Promise((resolve, reject) => {
-        const tx = db.transaction(SHADER_STORE, 'readwrite');
-        const store = tx.objectStore(SHADER_STORE);
-        const req = store.get(cacheKey);
-        req.onsuccess = () => {
-            const row = req.result;
-            if (row?.warp && row?.composite) {
-                row.lastUsedAt = Date.now();
-                store.put(row);
-                resolve({ warp: row.warp, composite: row.composite });
-                return;
-            }
-            resolve(null);
-        };
-        req.onerror = () => reject(req.error);
-        tx.oncomplete = () => db.close();
-        tx.onerror = () => { db.close(); reject(tx.error); };
-    });
+    return idbTransaction(
+        db,
+        SHADER_STORE,
+        'readwrite',
+        (tx) => {
+            const store = tx.objectStore(SHADER_STORE);
+            const req = store.get(cacheKey);
+            /** @type {{ warp: string, composite: string } | null} */
+            let found = null;
+            req.onsuccess = () => {
+                const row = req.result;
+                if (row?.warp && row?.composite) {
+                    row.lastUsedAt = Date.now();
+                    store.put(row);
+                    found = { warp: row.warp, composite: row.composite };
+                }
+            };
+            return () => found;
+        },
+        { closeDb: true }
+    );
 }
 
 /**
@@ -142,9 +152,8 @@ export async function getCachedTranspiledShaders(cacheKey) {
  * @returns {Promise<void>}
  */
 async function evictShaderCacheIfNeeded(db, incomingBytes = 0) {
-    const tx = db.transaction(SHADER_STORE, 'readonly');
     /** @type {ShaderCacheRecord[]} */
-    const rows = await new Promise((resolve, reject) => {
+    const rows = await idbTransaction(db, SHADER_STORE, 'readonly', (tx) => {
         /** @type {ShaderCacheRecord[]} */
         const out = [];
         const req = tx.objectStore(SHADER_STORE).openCursor();
@@ -155,8 +164,7 @@ async function evictShaderCacheIfNeeded(db, incomingBytes = 0) {
                 cursor.continue();
             }
         };
-        tx.oncomplete = () => resolve(out);
-        tx.onerror = () => reject(tx.error);
+        return () => out;
     });
 
     let totalBytes = rows.reduce((sum, row) => sum + (row.sizeBytes || 0), 0);
@@ -174,13 +182,10 @@ async function evictShaderCacheIfNeeded(db, incomingBytes = 0) {
 
     if (!victims.length) return;
 
-    await /** @type {Promise<void>} */ (new Promise((resolve, reject) => {
-        const evictTx = db.transaction(SHADER_STORE, 'readwrite');
-        evictTx.oncomplete = () => resolve();
-        evictTx.onerror = () => reject(evictTx.error);
-        const evictStore = evictTx.objectStore(SHADER_STORE);
-        for (const id of victims) evictStore.delete(id);
-    }));
+    await idbTransaction(db, SHADER_STORE, 'readwrite', (tx) => {
+        const store = tx.objectStore(SHADER_STORE);
+        for (const id of victims) store.delete(id);
+    });
 }
 
 /**
@@ -193,21 +198,23 @@ export async function putCachedTranspiledShaders(cacheKey, { warp, composite }, 
     if (!warp || !composite) return false;
     const sizeBytes = bytesForStrings(warp, composite);
     const db = await openPresetCacheDb();
-    await evictShaderCacheIfNeeded(db, sizeBytes);
-    return new Promise((resolve, reject) => {
-        const tx = db.transaction(SHADER_STORE, 'readwrite');
-        tx.oncomplete = () => { db.close(); resolve(true); };
-        tx.onerror = () => { db.close(); reject(tx.error); };
-        tx.objectStore(SHADER_STORE).put({
-            id: cacheKey,
-            warp,
-            composite,
-            meta,
-            sizeBytes,
-            cachedAt: Date.now(),
-            lastUsedAt: Date.now(),
+    try {
+        await evictShaderCacheIfNeeded(db, sizeBytes);
+        return await idbTransaction(db, SHADER_STORE, 'readwrite', (tx) => {
+            tx.objectStore(SHADER_STORE).put({
+                id: cacheKey,
+                warp,
+                composite,
+                meta,
+                sizeBytes,
+                cachedAt: Date.now(),
+                lastUsedAt: Date.now(),
+            });
+            return () => true;
         });
-    });
+    } finally {
+        db.close(); // also when the eviction or the write fails or aborts
+    }
 }
 
 /**
@@ -335,11 +342,15 @@ export async function measurePresetSwitchTimings(module, entries, {
         if (clearShaderCache) {
             const db = await openPresetCacheDb().catch(() => null);
             if (db) {
-                await /** @type {Promise<void>} */ (new Promise((resolve) => {
-                    const tx = db.transaction(SHADER_STORE, 'readwrite');
-                    tx.oncomplete = () => { db.close(); resolve(); };
-                    tx.objectStore(SHADER_STORE).clear();
-                }));
+                await idbTransaction(
+                    db,
+                    SHADER_STORE,
+                    'readwrite',
+                    (tx) => {
+                        tx.objectStore(SHADER_STORE).clear();
+                    },
+                    { closeDb: true }
+                ).catch(() => {}); // a cache that cannot be cleared still lets the timing run
             }
         }
         const coldStart = performance.now();
@@ -358,7 +369,7 @@ export async function measurePresetSwitchTimings(module, entries, {
         });
     }
     const summary = { presets: results, timestamp: new Date().toISOString() };
-    console.log('[projectM preset-switch benchmark]', JSON.stringify(summary));
+    logger.log('', JSON.stringify(summary));
     window.postMessage({ type: 'pm-preset-switch-benchmark', result: summary }, '*');
     return summary;
 }

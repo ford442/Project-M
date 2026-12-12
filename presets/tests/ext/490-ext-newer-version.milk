@@ -1,0 +1,30 @@
+MILKDROP_PRESET_VERSION=201
+PSVERSION=2
+PSVERSION_WARP=2
+PSVERSION_COMP=2
+[preset00]
+per_frame_1000=// [pm_ext] from a newer format version: the known keys are used, the rest are reported
+
+// pm_ext_version=2 is newer than this build reads: audio_tex still turns the audio textures
+// on, the unknown block and the out-of-range values are warnings in the load log, and the
+// preset loads. Red is the wave's left channel at mid-screen.
+fDecay=0
+zoom=1
+rot=0
+warp=0
+wave_a=0
+ob_size=0
+ib_size=0
+
+comp_1=`shader_body
+comp_2=`{
+comp_3=`ret = float3(0.5 + 0.5 * tex2D(sampler_pm_wave, float2(uv.x, 0.25)).x, 0, 0);
+comp_4=`}
+
+[pm_ext]
+pm_ext_version=2
+audio_tex=1
+holograms_0_count=12
+particles_7_count=100
+particles_0_count=99999999
+feedback_count=9

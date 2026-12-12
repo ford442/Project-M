@@ -40,6 +40,7 @@ add_library(Renderer OBJECT
         CopyTexture.cpp
         CopyTexture.hpp
         Device/DeviceTypes.hpp
+        Device/Gl/GlCommandList.cpp
         Device/Gl/GlDevice.cpp
         Device/Gl/GlDevice.hpp
         Device/Gl/GlEnums.cpp
@@ -52,6 +53,8 @@ add_library(Renderer OBJECT
         FileScanner.hpp
         FlashLimiter.cpp
         FlashLimiter.hpp
+        FrameReadback.cpp
+        FrameReadback.hpp
         Framebuffer.cpp
         Framebuffer.hpp
         IdleTextures.cpp
@@ -99,7 +102,7 @@ add_library(Renderer OBJECT
         UniformRingBuffer.hpp
         TransitionShaderManager.cpp
         TransitionShaderManager.hpp
-        VertexArray.hpp
+        VertexInput.hpp
         VertexBuffer.hpp
         VertexBufferUsage.hpp
         VertexIndexArray.cpp

@@ -39,6 +39,8 @@ using libprojectM::MilkdropPreset::PresetFileParser;
 namespace ShaderTranspiler = libprojectM::MilkdropPreset::ShaderTranspiler;
 
 static constexpr auto presetTestsDir{PROJECTM_PRESET_TESTS_DIR};
+// The [pm_ext] fixtures (#398): a subfolder of presets/tests/, which the flat scans skip.
+static constexpr auto presetExtTestsDir{PROJECTM_PRESET_TESTS_DIR "/ext"};
 static constexpr auto customMilkFixedDir{PROJECTM_CUSTOM_MILK_FIXED_DIR};
 // The Weeks on Fire presets: a subfolder of presets/weeks/ (which the corpus scans do not
 // descend into), checked by default because every one of them is expected to pass.
@@ -678,6 +680,10 @@ INSTANTIATE_TEST_SUITE_P(PresetTests, PresetCompat,
                          ::testing::ValuesIn(CollectPresetFiles(presetTestsDir)),
                          PresetFileTestName);
 
+INSTANTIATE_TEST_SUITE_P(PresetExtTests, PresetCompat,
+                         ::testing::ValuesIn(CollectPresetFiles(presetExtTestsDir)),
+                         PresetFileTestName);
+
 // The presets/custom/ collection currently contains some presets with known format
 // issues (see AGENTS.md). Testing it is opt-in via PROJECTM_TEST_CUSTOM_MILK_FIXED=1 so
 // that the default "projectM-unittest" CTest run (used by the main CI build) is not
@@ -705,6 +711,11 @@ INSTANTIATE_TEST_SUITE_P(ExtraPresetDir, PresetCompat,
 // that fail to transpile.
 INSTANTIATE_TEST_SUITE_P(PresetTests, PresetCompatPrepared,
                          ::testing::ValuesIn(CollectPresetFiles(presetTestsDir)),
+                         PresetFileTestName);
+
+// The audio textures of [pm_ext] audio_tex=1 presets are declared by the prediction too.
+INSTANTIATE_TEST_SUITE_P(PresetExtTests, PresetCompatPrepared,
+                         ::testing::ValuesIn(CollectPresetFiles(presetExtTestsDir)),
                          PresetFileTestName);
 
 INSTANTIATE_TEST_SUITE_P(CustomMilkFixed, PresetCompatPrepared,
@@ -1219,6 +1230,7 @@ TEST(PresetCompatWgsl, CorporaTranspileExceptTheLedger)
     };
     const std::vector<Corpus> corpora = {
         {"tests", presetTestsDir},
+        {"tests/ext", presetExtTestsDir},
         {"custom", customMilkFixedDir},
         {"weeks", PROJECTM_WEEKS_PRESETS_DIR},
         {"weeks/wof", weeksOnFireDir},

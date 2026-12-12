@@ -1,0 +1,9 @@
+[preset00]
+comp_1=`shader_body { ret = tex2D(sampler_pm_fft, uv).xxx + tex2D(sampler_fw_pm_wave, uv).x + tex2D(sampler_PM_HISTORY, uv).x; }
+[PM_EXT]
+pm_ext_version=1
+audio_tex=1 // on
+[preset01]
+warp=1
+  [pm_ext]  
+pm_ext_version=9

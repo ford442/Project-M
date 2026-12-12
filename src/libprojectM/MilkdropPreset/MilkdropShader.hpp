@@ -63,6 +63,7 @@ struct PreparedMilkdropShader {
 
     std::optional<std::string> transpileCacheKey; //!< PresetPrepareContext::transpileCacheKey; nullopt: read the key at compile time.
     std::optional<std::string> cachedGlsl;        //!< The cached GLSL for this shader when the load began, if any.
+    bool audioTextures{false};                    //!< The preset has [pm_ext] audio_tex=1: pm_fft & co. are the engine's audio textures.
 };
 
 /**

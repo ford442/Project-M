@@ -32,7 +32,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [fuzz_preset_parser, fuzz_hlsl_transpile, fuzz_eval_compile, fuzz_shader_passes]
+        target: [fuzz_preset_parser, fuzz_hlsl_transpile, fuzz_eval_compile, fuzz_shader_passes, fuzz_preset_ext]
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7

@@ -35,6 +35,19 @@ whose registration commit comes after it on `main`: "in the tree when that bundl
 ## Unreleased (after 039, up to 2026-11-08; the next bundle is not cut)
 
 Engine and C API
+- **Milkdrop+ presets: the `[pm_ext]` section and audio textures** (#398 phases 0 and 1; `docs/MILK_PRESET_GUIDE.md`
+  "The [pm_ext] section"). A preset can put projectM-only keys in a `[pm_ext]` section after its own keys, with
+  `pm_ext_version=1`. The parser keeps that section's keys apart, so they never shadow a preset key, and checks them:
+  an unknown key, block or newer version, or a value out of range, is a `[pm_ext]` warning in the log and never fails
+  the load. Every other section header behaves as before. `audio_tex=1` gives the preset's shaders the audio as
+  textures: `sampler_pm_fft` (512x2 R16F: this frame's log-frequency spectrum in dB, 0..1, and a smoothed copy),
+  `sampler_pm_wave` (512x2: left and right channel) and `sampler_pm_history` (512x128: the last 128 spectra, newest
+  first). They are computed and uploaded only while a loaded shader samples one, once per frame per instance. The
+  particle (`particles_N_*`), glTF mesh (`mesh_N_*`), raymarch (`raymarch_*`) and feedback-buffer (`feedback_count`)
+  blocks are read, checked and clamped, and logged as not rendered by this build: such a preset renders as its base
+  preset, as on Milkdrop. Presets without `audio_tex=1` render bit-identically: all 2048 `scripts/render_hash_corpus.sh`
+  renders are unchanged. `presets/tests/ext/` has a minimal preset for each texture and block, and
+  `docs/schemas/pm_ext.schema.json` describes the keys for editors.
 - **Host integrations: the host kit, frame readback and a host transport lock** (ADR 0003, `docs/HOST_KIT.md`).
   `frame_readback.h` reads rendered frames into a per-instance ring of pixel-pack buffers behind fences
   (`projectm_readback_submit/acquire()`, 3 slots by default, FIFO, a full ring drops instead of waiting).
@@ -364,6 +377,12 @@ Browser host and hosting
 - Host layer: one owner per piece of state (#343). SDK build finds URL assets instead of listing them.
 
 Build, CI and docs
+- **main builds again.** `FrameReadback` (#405) still called the buffer functions D0 (#406) removed (`BindBuffer()`,
+  `UploadBoundBuffer()`, `ReadBoundBuffer()`), so after both merged no platform compiled and `check_gl_shape.sh` failed.
+  It creates, resizes and reads its pixel-pack buffers by handle now; pixels and timing are unchanged.
+- **`fuzz_preset_ext`**, a fifth fuzz target (`fuzz_smoke.yml`, `fuzz_nightly.yml`): the `[pm_ext]` section through
+  `PresetExtensions::Read()`, aborting on any result outside the clamps `docs/FUZZING.md` lists. Seeds:
+  `presets/tests/ext/` and `tests/fuzz/seeds/fuzz_preset_ext/`.
 - **`scripts/check_gl_shape.sh`** (run by `cpp_format_gate.yml`): fails a call to a device function D0 removed
   (`BindTexture`, `SetActiveTextureUnit`, `BindBuffer`, `BindVertexArray`, `SetScissor`, `SetLineWidth`,
   `SetUniformInt`, ...) or a `Capability::` outside `Renderer/Device/Gl/` and `Renderer/Platform/`, so GL's binding

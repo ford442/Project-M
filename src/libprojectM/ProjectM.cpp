@@ -31,6 +31,7 @@
 #include "TimeKeeper.hpp"
 #include "Utils.hpp"
 
+#include <MilkdropPreset/AudioTextures.hpp>
 #include <MilkdropPreset/HostVariables.hpp>
 
 #include <Audio/PCM.hpp>
@@ -364,6 +365,12 @@ void ProjectM::RenderFrame(uint32_t targetFramebufferObject /*= 0*/)
         m_audioStorage.UpdateRhythmAnalysis(m_timeKeeper->SecondsSinceLastFrame());
     }
     audioData = m_audioStorage.GetFrameAudioData();
+    {
+        // Only the audio textures a loaded preset shader samples (#398): none, for every preset
+        // without [pm_ext] audio_tex=1.
+        PROJECTM_PERF_SCOPE(AudioAnalysis);
+        m_audioTextures->Update(audioData, m_timeKeeper->SecondsSinceLastFrame());
+    }
     m_rhythmInfo = audioData.rhythm;
     m_bandLoudness = {audioData.bass, audioData.bassAtt, audioData.mid, audioData.midAtt, audioData.treb, audioData.trebAtt};
 
@@ -578,6 +585,7 @@ void ProjectM::Initialize()
                                                 m_easterEgg);
 
     m_textureManager = std::make_unique<Renderer::TextureManager>(m_textureSearchPaths);
+    m_audioTextures = std::make_unique<MilkdropPreset::AudioTextures>();
     m_shaderCache = std::make_unique<Renderer::ShaderCache>();
     m_uniformRing = std::make_unique<Renderer::UniformRingBuffer>(*m_engineContext->RenderDevice());
     m_engineContext->SetUniformRing(m_uniformRing.get());
@@ -1313,6 +1321,7 @@ auto ProjectM::GetRenderContext() -> Renderer::RenderContext
 
     ctx.textureManager = m_textureManager.get();
     ctx.shaderCache = m_shaderCache.get();
+    ctx.audioTextures = m_audioTextures.get();
     ctx.hostVariables = &m_hostVariables;
 
     if (m_transition)

@@ -3,9 +3,10 @@
 
     tests/fuzz/extract_seeds.py <out-dir> [<preset-dir> ...]
 
-Writes <out-dir>/<target>/ for each of the four targets:
+Writes <out-dir>/<target>/ for each of the five targets:
 
-  fuzz_preset_parser, fuzz_shader_passes   every .milk file, copied whole
+  fuzz_preset_parser, fuzz_shader_passes,  every .milk file, copied whole
+  fuzz_preset_ext
   fuzz_hlsl_transpile                      each warp_N / comp_N / *_passN_ shader, joined the
                                            way PresetFileParser::GetCode() joins it
   fuzz_eval_compile                        each per_frame_ / per_frame_init_ / per_pixel_ /
@@ -13,7 +14,7 @@ Writes <out-dir>/<target>/ for each of the four targets:
 
 plus the checked-in tests/fuzz/seeds/<target>/ files. Preset dirs default to presets/tests
 and the parser/compat fixtures under tests/libprojectM/data. Only the standard library is
-used, so CI needs nothing but python3.
+used, so CI needs nothing but python3. presets/tests/ext holds the [pm_ext] fixtures.
 """
 
 import hashlib
@@ -25,10 +26,11 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[2]
 DEFAULT_PRESET_DIRS = [
     REPO / "presets" / "tests",
+    REPO / "presets" / "tests" / "ext",
     REPO / "tests" / "libprojectM" / "data" / "PresetFileParser",
     REPO / "tests" / "libprojectM" / "data" / "PresetCompat",
 ]
-TARGETS = ["fuzz_preset_parser", "fuzz_shader_passes", "fuzz_hlsl_transpile", "fuzz_eval_compile"]
+TARGETS = ["fuzz_preset_parser", "fuzz_shader_passes", "fuzz_preset_ext", "fuzz_hlsl_transpile", "fuzz_eval_compile"]
 
 # A code key is <prefix><index>; GetCode() walks index = 1, 2, ... until one is missing.
 CODE_KEY = re.compile(r"^(?P<prefix>.*?)(?P<index>\d+)$")
@@ -96,7 +98,7 @@ def main(argv):
     for preset_dir in preset_dirs:
         for preset in sorted(preset_dir.glob("*.milk")):
             raw = preset.read_bytes()
-            for target in ("fuzz_preset_parser", "fuzz_shader_passes"):
+            for target in ("fuzz_preset_parser", "fuzz_shader_passes", "fuzz_preset_ext"):
                 shutil.copyfile(preset, out / target / preset.name)
                 counts[target] += 1
             values = parse_preset(raw.decode("latin-1"))

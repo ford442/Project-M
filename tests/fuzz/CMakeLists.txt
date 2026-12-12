@@ -1,6 +1,6 @@
 # Fuzz targets for the untrusted-input surface (docs/FUZZING.md).
 #
-# Two builds of the same four LLVMFuzzerTestOneInput() harnesses:
+# Two builds of the same five LLVMFuzzerTestOneInput() harnesses:
 #  - ENABLE_FUZZING=ON (clang): libFuzzer binaries, everything instrumented with ASan + UBSan
 #    (cmake/FuzzingFlags.cmake). fuzz_smoke.yml / fuzz_nightly.yml run these.
 #  - BUILD_TESTING=ON without ENABLE_FUZZING (any compiler, MSVC included): the harnesses
@@ -15,6 +15,7 @@ set(PROJECTM_FUZZ_TARGETS
         fuzz_hlsl_transpile
         fuzz_eval_compile
         fuzz_shader_passes
+        fuzz_preset_ext
         )
 
 if(NOT ENABLE_FUZZING)
@@ -79,6 +80,10 @@ set(_fuzz_milk_seeds
         )
 set(FUZZ_SEEDS_fuzz_preset_parser ${_fuzz_milk_seeds})
 set(FUZZ_SEEDS_fuzz_shader_passes ${_fuzz_milk_seeds})
+set(FUZZ_SEEDS_fuzz_preset_ext
+        "${PROJECTM_SOURCE_DIR}/presets/tests/ext"
+        "${CMAKE_CURRENT_SOURCE_DIR}/seeds/fuzz_preset_ext"
+        )
 set(FUZZ_SEEDS_fuzz_hlsl_transpile "${CMAKE_CURRENT_SOURCE_DIR}/seeds/fuzz_hlsl_transpile")
 set(FUZZ_SEEDS_fuzz_eval_compile "${CMAKE_CURRENT_SOURCE_DIR}/seeds/fuzz_eval_compile")
 

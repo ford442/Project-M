@@ -75,24 +75,24 @@ auto FrameReadback::Submit(uint32_t framebuffer, int width, int height, uint64_t
 
     const size_t bytes = static_cast<size_t>(width) * static_cast<size_t>(height) * 4;
     auto& commands = m_device->Commands();
+    const Device::BufferDesc packDesc{BufferKind::PixelPack, bytes, Device::BufferUsage::StreamRead};
     if (!free->buffer.Valid())
     {
-        free->buffer = m_device->CreateBuffer();
+        free->buffer = m_device->CreateBuffer(packDesc, nullptr);
+        free->capacity = bytes;
+    }
+    else if (free->capacity != bytes)
+    {
+        m_device->UpdateBuffer(free->buffer, packDesc, nullptr);
+        free->capacity = bytes;
     }
 
     const auto previousRead = commands.BoundRenderTarget(TargetBinding::Read);
     commands.BindRenderTarget(TargetBinding::Read, Device::RenderTargetHandle{framebuffer});
     commands.SetReadBuffer(framebuffer == 0 ? Device::AttachmentPoint::Back : Device::AttachmentPoint::Color0);
 
-    commands.BindBuffer(BufferKind::PixelPack, free->buffer);
-    if (free->capacity != bytes)
-    {
-        commands.UploadBoundBuffer(BufferKind::PixelPack, nullptr, bytes, Device::BufferUsage::StreamRead, true);
-        free->capacity = bytes;
-    }
-    // With a pack buffer bound the destination is an offset into it: the copy is queued, not waited for.
-    commands.ReadPixels(Device::Rect{0, 0, width, height}, nullptr);
-    commands.BindBuffer(BufferKind::PixelPack, {});
+    // Into the pack buffer: the copy is queued, not waited for.
+    commands.ReadPixelsToBuffer(Device::Rect{0, 0, width, height}, free->buffer, 0);
     commands.BindRenderTarget(TargetBinding::Read, previousRead);
 
     free->fence = m_device->CreateFence();
@@ -158,12 +158,10 @@ auto FrameReadback::Acquire(void* destination, size_t bytes, bool topRowFirst, b
         return false;
     }
 
-    auto& commands = m_device->Commands();
-    commands.BindBuffer(BufferKind::PixelPack, slot->buffer);
     if (topRowFirst)
     {
         m_flipScratch.resize(frameBytes);
-        m_device->ReadBoundBuffer(BufferKind::PixelPack, frameBytes, m_flipScratch.data());
+        m_device->ReadBuffer(slot->buffer, 0, frameBytes, m_flipScratch.data());
         auto* out = static_cast<uint8_t*>(destination);
         for (int row = 0; row < slot->height; row++)
         {
@@ -173,9 +171,8 @@ auto FrameReadback::Acquire(void* destination, size_t bytes, bool topRowFirst, b
     }
     else
     {
-        m_device->ReadBoundBuffer(BufferKind::PixelPack, frameBytes, destination);
+        m_device->ReadBuffer(slot->buffer, 0, frameBytes, destination);
     }
-    commands.BindBuffer(BufferKind::PixelPack, {});
 
     if (slot->fence.Valid())
     {

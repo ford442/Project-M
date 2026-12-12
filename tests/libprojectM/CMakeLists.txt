@@ -34,6 +34,7 @@ test_api_headers(TestMainAPIHeaders
 
 add_executable(projectM-unittest
         CApiNullArgumentTest.cpp
+        AudioTexturesTest.cpp
         ColorOutputTest.cpp
         EngineContextTest.cpp
         OfflineRenderTest.cpp
@@ -55,6 +56,7 @@ add_executable(projectM-unittest
         PresetSwitchSchedulerTest.cpp
         PresetCompatTest.cpp
         PCMTest.cpp
+        PresetExtensionsTest.cpp
         PresetFileParserTest.cpp
         PresetTransitionMultiPassTest.cpp
         PresetTransitionStressTest.cpp

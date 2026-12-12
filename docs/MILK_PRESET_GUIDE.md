@@ -15,6 +15,7 @@ This guide provides everything needed to programmatically generate, understand, 
 9. [Code Generation Patterns](#code-generation-patterns)
 10. [Example Presets](#example-presets)
 11. [Musical Time (`pm_*` variables)](#musical-time-pm_-variables)
+12. [The `[pm_ext]` section (Milkdrop+ extensions)](#the-pm_ext-section-milkdrop-extensions)
 
 ---
 
@@ -27,7 +28,8 @@ The .milk file format is a simple INI-like structure:
 - **Line splitting:** Lines are split on the first space or `=` character
 - **Key normalization:** Keys are lowercased; values retain their case
 - **Duplicate handling:** Only the first occurrence of a key is kept; duplicates are silently ignored
-- **Comments:** Lines with no delimiter (space or `=`) and `[section]` headers are ignored
+- **Comments:** Lines with no delimiter (space or `=`) and `[section]` headers are ignored, except
+  `[pm_ext]`: its keys go to a map of their own (see [The `[pm_ext]` section](#the-pm_ext-section-milkdrop-extensions))
 - **File size limit:** Maximum 1 MB (0x100000 bytes)
 - **Null byte handling:** A null byte (`\0`) causes entire parse to fail
 - **Code line markers:** Lines beginning with backtick (`` ` ``) have the backtick stripped (used for shader lines)
@@ -1026,3 +1028,137 @@ per_frame_1=q8 = pm_section % 4;
 
 `q8` then selects one of four looks in the shaders; it changes exactly when the music does.
 
+---
+
+## The `[pm_ext]` section (Milkdrop+ extensions)
+
+A projectM extension (#398). Everything Milkdrop cannot do goes into one section at the end of
+the file, after the preset's own keys:
+
+```
+[preset00]
+...the preset as Milkdrop reads it...
+
+[pm_ext]
+pm_ext_version=1
+audio_tex=1
+```
+
+**Why a section.** Milkdrop and the other players read every `key=value` line of the file into
+one map, whatever section it is in. A key that only means something in projectM would collide with
+a future Milkdrop key, and a typo in it would be silently ignored. projectM reads the lines after a
+`[pm_ext]` header into a map of its own, so they never shadow a preset key, and checks them. Any
+other header (`[preset00]` too) goes back to the preset's keys, as before.
+
+**Degrading.** A preset with a `[pm_ext]` section must still be a complete preset without it:
+that is what Milkdrop, older projectM builds and the blocks this build does not render show.
+Write the base preset first, then add the extension on top.
+
+### Rules
+
+- **Version.** `pm_ext_version=1` is required. Without it, or with a value that is not a number
+  from 1 on, the whole section is ignored (with a warning). A *newer* version than this build
+  reads still uses the keys it knows: versions only add keys, they never change what a key means.
+- **Never a load failure.** An unknown key or block, an index out of range, a value out of range
+  or a misspelled option is a `[pm_ext]` warning in the log (at most 32 per preset, then one
+  "... and N more" line), and the preset loads without that part.
+- **Keys outside the section** (`audio_tex=1` among the preset's own keys) are not read; the
+  log says so.
+- **Comments.** Lines starting with `//` or `;` are comments. A value may be followed by a comment
+  (`particles_0_emitter=ring // the default is point`): options are read up to the first blank.
+- **Indices** are written as plain numbers: `particles_0_`, not `particles_00_` (which is an
+  unknown key).
+- **Code** uses the usual numbered lines (`..._1`, `..._2`, ... up to the first gap). Shader lines
+  start with a backtick, equation lines do not need one.
+- **Clamps.** Every count and size is clamped when the preset is read (table below), so a
+  renderer can size buffers and loops from them. `tests/fuzz/fuzz_preset_ext` checks that they
+  hold for any input ([`FUZZING.md`](FUZZING.md)).
+
+| Key | Values | Rendered by this build |
+|-----|--------|------------------------|
+| `pm_ext_version` | `1` | - |
+| `audio_tex` | `0`/`1`: `sampler_pm_fft`, `sampler_pm_wave`, `sampler_pm_history` | **yes** (phase 1) |
+| `feedback_count` | 1-4 (clamped): feedback buffers, Milkdrop's own included | no (phase 5) |
+| `particles_N_count` | N = 0-3; 1-1048576 (clamped) sprites; required for the block | no (phase 2) |
+| `particles_N_emitter` | `point` (default), `ring`, `screen` | no |
+| `particles_N_life` | seconds, 0.01-60 (clamped), default 2 | no |
+| `particles_N_blend` | `additive` (default), `alpha` | no |
+| `particles_N_layer` | `feedback` (default: drawn into the feedback image like waves, so it leaves trails), `overlay` (over the composite output) | no |
+| `particles_N_texture` | a texture name, 1-64 of `A-Z a-z 0-9 _` | no |
+| `particles_N_init_1..` | equations, run when a particle is born | no |
+| `particles_N_per_particle_1..` | equations, run every frame per particle | no |
+| `mesh_N_file` | N = 0-3; a `.glb`/`.gltf` base name (no directory, no `..`, 1-128 of `A-Z a-z 0-9 _ - .`, not starting with `.`), looked up in the texture and preset directories; required for the block | no (phase 3) |
+| `mesh_N_material` | `flat` (default), `shader` (needs `mesh_N_shader_1..`; flat without it) | no |
+| `mesh_N_per_frame_1..` | equations: `rx`, `ry`, `rz`, `tx`, `ty`, `tz`, `scale` | no |
+| `mesh_N_shader_1..` | HLSL pixel shader | no |
+| `raymarch_shader_1..` | HLSL: a full-screen raymarch/SDF pass; required for the block | no (phase 4) |
+| `raymarch_layer` | `warp` (default: blended in before the warp, so it feeds back), `composite` | no |
+| `raymarch_steps` | 1-256 (clamped), default 64: the loop bound the shader is compiled with | no |
+
+A block this build reads but does not render is logged at load as "`particles_0` is not rendered
+by this build: the preset renders without it." Its keys are still checked, so a preset written
+today keeps working when the block is rendered. `docs/schemas/pm_ext.schema.json` describes the
+same keys as a JSON object (key -> value as text), for editors such as Preset Studio.
+
+### Audio textures (`audio_tex=1`)
+
+The spectrum and the waveform as textures, for shaders that want more than
+`bass`/`mid`/`treb`: spectrum bars, oscilloscopes, spectrograms, per-frequency displacement.
+
+| Sampler | Size | Rows | Values |
+|---------|------|------|--------|
+| `sampler_pm_fft` | 512 x 2 | row 0 (v = 0.25): this frame's spectrum; row 1 (v = 0.75): the same, smoothed | 0..1 |
+| `sampler_pm_wave` | 512 x 2 | row 0 (v = 0.25): the left channel; row 1 (v = 0.75): the right | about -1..1 |
+| `sampler_pm_history` | 512 x 128 | row 0 (v = 0.5/128): this frame's spectrum; row N: the one N frames ago | 0..1 |
+
+- **Spectrum level.** 0 is 80 dB below a full-scale sine or quieter, 1 is 10 dB below it or louder,
+  linear in decibels in between (a sine at -45 dB reads 0.5). The DC offset is removed first.
+- **Frequency axis (u).** Logarithmic: texel `x` (0-511) covers the FFT bins from `512^(x/512)` to
+  `512^((x+1)/512)`, where bin `k` is `k/1024` of the sample rate. At 44.1 kHz u = 0 is 43 Hz,
+  u = 0.5 about 1 kHz and u = 1 the Nyquist frequency (22 kHz). A frequency `f` is at
+  `u = log(f * 1024 / samplerate) / log(512)`. Each texel holds the loudest bin it covers, so
+  narrow peaks do not vanish between texels.
+- **Smoothing (row 1 of `pm_fft`).** Exponential, by time rather than by frame: 0.8 of the old value
+  per 1/60 s, so it looks the same at any frame rate.
+- **History.** Newest first: one row per rendered frame, about 2 s at 60 fps.
+- **Waveform.** The latest 480 samples of each channel, stretched over 512 texels.
+- **Sampling.** `R16F`: read `.x`. Unprefixed names (`sampler_pm_fft`) filter bilinearly and clamp at
+  the edges; a Milkdrop filter/wrap prefix picks other modes, as for any texture (`sampler_pw_pm_fft`:
+  point filtering, wrapped). `texsize_pm_fft`, `texsize_pm_wave` and `texsize_pm_history` hold
+  `(width, height, 1/width, 1/height)`.
+- **Cost.** The textures belong to the engine, not the preset: they are computed and uploaded only
+  while a loaded shader samples one, once per frame however many presets (a transition) use them.
+  A texture that comes back after a frame without it starts over (empty history, smoothing restarted).
+- **Without `audio_tex=1`** nothing changes: `sampler_pm_fft` is the texture `fft` with the
+  Milkdrop prefix `pm`, as it always was, so existing presets render bit-identically. A player
+  without the extension sees an unknown texture, which Milkdrop and projectM sample as black.
+
+### Example: spectrum bars
+
+```
+comp_1=`shader_body
+comp_2=`{
+comp_3=`    float level = tex2D(sampler_pm_fft, float2(uv.x, 0.75)).x;
+comp_4=`    ret = tex2D(sampler_main, uv).xyz * 0.9 + step(1 - uv.y, level) * float3(0.2, 0.8, 1.0);
+comp_5=`}
+
+[pm_ext]
+pm_ext_version=1
+audio_tex=1
+```
+
+### Example: kick-driven ripple from the bass end of the history
+
+With the same `[pm_ext]` section:
+
+```
+warp_1=`shader_body
+warp_2=`{
+warp_3=`    float r = length(uv - 0.5);
+warp_4=`    float kick = tex2D(sampler_pm_history, float2(0.05, r)).x;
+warp_5=`    ret = tex2D(sampler_main, uv + (uv - 0.5) * kick * 0.02).xyz * 0.98;
+warp_6=`}
+```
+
+Each ring of the ripple is an older frame's bass, so beats travel outwards. `presets/tests/ext/`
+holds a minimal preset for each texture and for each block.

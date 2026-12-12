@@ -262,6 +262,14 @@ const SETUPS = {
             assert.equal(env.worker.terminated, true, 'dispose() ends with the worker terminated');
         },
     },
+    setupRemoteListener: {
+        module: 'projectm-remote-listener.js',
+        call: async () => {
+            const { setupRemoteListener } = await import('../../html/projectm-remote-listener.js');
+            // Node's own BroadcastChannel: dispose() closes it, or the test process would hang.
+            return setupRemoteListener({ actions: {}, getState: () => ({}) });
+        },
+    },
     setupShaderTranspileCacheHooks: {
         module: 'projectm-shader-cache.js',
         call: async () => {

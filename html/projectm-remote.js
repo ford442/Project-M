@@ -16,21 +16,30 @@ const header = document.getElementById('header');
 let lastSeen = 0;
 let connected = false;
 
+/**
+ * @param {string} text
+ * @param {boolean} ok
+ */
 function setStatus(text, ok) {
   if (!statusEl) return;
   statusEl.textContent = text;
   statusEl.className = ok ? 'connected' : 'disconnected';
 }
 
+/**
+ * @param {string} type
+ * @param {unknown} [payload]
+ */
 function send(type, payload) {
   channel.postMessage({ type, payload, from: 'remote' });
 }
 
 // Dragging
+/** @type {{ x: number, y: number } | null} */
 let drag = null;
 if (header && remote) {
   header.addEventListener('pointerdown', (e) => {
-    if (e.target.closest('button')) return;
+    if (e.target instanceof Element && e.target.closest('button')) return;
     const rect = remote.getBoundingClientRect();
     drag = {
       x: e.clientX - rect.left,
@@ -52,6 +61,7 @@ if (header && remote) {
 
 // Buttons
 document.querySelectorAll('[data-action]').forEach((btn) => {
+  if (!(btn instanceof HTMLElement)) return;
   btn.addEventListener('click', () => {
     const action = btn.dataset.action;
     if (action) send('CMD', { action });
@@ -59,6 +69,7 @@ document.querySelectorAll('[data-action]').forEach((btn) => {
 });
 
 // Listen for state from main
+/** @param {MessageEvent} ev */
 channel.onmessage = (ev) => {
   const msg = ev.data;
   if (!msg || msg.from === 'remote') return;

@@ -358,13 +358,15 @@ export function boot(documentRef, options = {}) {
     if (state.transparent) ui.setTransparency(true);
 
     // ---- floating remote listener
-    owned.add(setupRemoteListener({
-        actions,
-        getState: () => ({
-            locked: state.locked,
-            presetName: (documentRef.getElementById('preset-name')?.textContent || '').replace(/^Preset:\s*/, ''),
-        }),
-    }));
+    owned.add(
+        setupRemoteListener({
+            actions,
+            getState: () => ({
+                locked: state.locked,
+                presetName: (documentRef.getElementById('preset-name')?.textContent || '').replace(/^Preset:\s*/, ''),
+            }),
+        })
+    );
 
     if (profile.wasmPicker) {
         const rerender = ui.setupWasmPicker({

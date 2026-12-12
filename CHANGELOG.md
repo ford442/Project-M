@@ -377,6 +377,20 @@ Browser host and hosting
 - Host layer: one owner per piece of state (#343). SDK build finds URL assets instead of listing them.
 
 Build, CI and docs
+- **Workflows drop the runner image's Microsoft apt source before `apt-get update`.** `packages.microsoft.com` answered 403
+  intermittently ("repository ... is no longer signed", exit 100), which failed the OpenMP and hazard-inventory jobs on #411
+  before any build ran and would take the nightlies down the same way. No workflow installs anything from it.
+- **The Intel macOS boost legs get a 180-minute job limit.** Homebrew builds from source on `macos-15-intel` (no bottles):
+  the package installs took 51 and 53 minutes on a slow runner and 75 minutes in total on a fast one, so both `FS Lib: boost`
+  legs were cancelled at 45 minutes on `main`, and one at 120 on #411. The other macOS legs keep 45 minutes.
+- **The web lint and host-layer gates pass again after the floating remote (#408).** Prettier on `projectm-app-shell.js`,
+  strict typing of `projectm-remote.js`, `projectm-remote-listener.js` logging through `createLogger()` (not `console`)
+  and returning `{ dispose }` like every other `setup*()`, an entry for it in `setup-dispose.test.mjs`, and a ledger line
+  for the remote's page script. No behaviour change.
+- **Installed `ProjectM.hpp` no longer includes `Renderer/FrameReadback.hpp`.** With `ENABLE_CXX_INTERFACE=ON` the header
+  pulled in an uninstalled file, so every Linux `Test C++ Interface` leg failed on `main` after the frame-readback ring
+  landed. `FrameInfo` is now `Renderer::FrameReadbackInfo` in a dependency-free, installed `FrameReadbackInfo.hpp`
+  (`FrameReadback::FrameInfo` is an alias), and `ProjectM.hpp` forward-declares `FrameReadback`.
 - **main builds again.** `FrameReadback` (#405) still called the buffer functions D0 (#406) removed (`BindBuffer()`,
   `UploadBoundBuffer()`, `ReadBoundBuffer()`), so after both merged no platform compiled and `check_gl_shape.sh` failed.
   It creates, resizes and reads its pixel-pack buffers by handle now; pixels and timing are unchanged.

@@ -21,3 +21,8 @@
 html/flac-player/preboot.js
 html/projectm-redirect-stub.js
 
+
+# The floating remote's own page script (projectm-remote.html): it wires the page's elements and a
+# BroadcastChannel at import time, with no exports to call, so a test would have to boot a page.
+# The main page's half, projectm-remote-listener.js, is covered by setup-dispose.test.mjs.
+html/projectm-remote.js

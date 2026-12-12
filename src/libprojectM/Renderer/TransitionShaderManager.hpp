@@ -2,6 +2,7 @@
 
 #include "Renderer/Shader.hpp"
 
+#include <array>
 #include <cstddef>
 #include <optional>
 #include <random>
@@ -16,6 +17,23 @@ namespace Renderer {
 class TransitionShaderManager
 {
 public:
+    /**
+     * @brief The noise textures every transition shader declares (sampler_<name>), from texture
+     *        unit 2 on, in this order.
+     */
+    static constexpr std::array<const char*, 10> NoiseTextureNames{"noise_lq", "pw_noise_lq", "noise_mq", "pw_noise_mq",
+                                                                   "noise_hq", "pw_noise_hq", "noisevol_lq", "pw_noisevol_lq",
+                                                                   "noisevol_hq", "pw_noisevol_hq"};
+    static constexpr int FirstNoiseUnit = 2;
+    static constexpr int MaskUnit = FirstNoiseUnit + static_cast<int>(NoiseTextureNames.size()); //!< iMask.
+    static constexpr int LastPassUnit = MaskUnit + 1;                                             //!< iLastPassTex.
+
+    /**
+     * @brief The unit each transition shader sampler reads: iChannel0 (old preset) 0, iChannel1
+     *        (new preset) 1, the noise textures, iMask and iLastPassTex.
+     */
+    static auto TextureLayout() -> Device::BindGroupLayoutDesc;
+
     TransitionShaderManager();
 
     /**

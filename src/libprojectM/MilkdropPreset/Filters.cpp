@@ -51,7 +51,6 @@ void Filters::Draw()
         Invert();
     }
 
-    Renderer::Mesh::Unbind();
     m_shader = nullptr;
 }
 

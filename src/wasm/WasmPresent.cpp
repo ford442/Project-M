@@ -63,10 +63,7 @@ void ResolvePendingCapture(FrameCaptureState& capture)
 {
     const size_t bytes = static_cast<size_t>(capture.width) * static_cast<size_t>(capture.height) * 4;
     std::vector<uint8_t> bottomUp(bytes);
-    auto& device = RenderDevice::Current();
-    device.Commands().BindBuffer(RenderDevice::BufferKind::PixelPack, capture.pixelPackBuffer);
-    device.ReadBoundBuffer(RenderDevice::BufferKind::PixelPack, bytes, bottomUp.data());
-    device.Commands().BindBuffer(RenderDevice::BufferKind::PixelPack, {});
+    RenderDevice::Current().ReadBuffer(capture.pixelPackBuffer, 0, bytes, bottomUp.data());
     DeleteFence(capture);
     StoreFlipped(capture, bottomUp.data());
     capture.status = FrameCaptureStatus::Ready;
@@ -133,19 +130,18 @@ void TakeRequestedFrameCapture(WasmHost& host)
     const size_t bytes = static_cast<size_t>(width) * static_cast<size_t>(height) * 4;
     if (manualPresent)
     {
+        const RenderDevice::BufferDesc packDesc{BufferKind::PixelPack, bytes, RenderDevice::BufferUsage::StreamRead};
         if (!capture.pixelPackBuffer.Valid())
         {
-            capture.pixelPackBuffer = device.CreateBuffer();
-        }
-        commands.BindBuffer(BufferKind::PixelPack, capture.pixelPackBuffer);
-        if (capture.pixelPackBufferBytes != bytes)
-        {
-            commands.UploadBoundBuffer(BufferKind::PixelPack, nullptr, bytes, RenderDevice::BufferUsage::StreamRead, true);
+            capture.pixelPackBuffer = device.CreateBuffer(packDesc, nullptr);
             capture.pixelPackBufferBytes = bytes;
         }
-        // With a pack buffer bound the destination is an offset into it.
-        commands.ReadPixels(area, nullptr);
-        commands.BindBuffer(BufferKind::PixelPack, {});
+        else if (capture.pixelPackBufferBytes != bytes)
+        {
+            device.UpdateBuffer(capture.pixelPackBuffer, packDesc, nullptr);
+            capture.pixelPackBufferBytes = bytes;
+        }
+        commands.ReadPixelsToBuffer(area, capture.pixelPackBuffer, 0);
         DeleteFence(capture);
         capture.fence = device.CreateFence();
         capture.status = FrameCaptureStatus::Pending;

@@ -83,11 +83,13 @@ public:
      * @param targets The two targets the passes alternate between (framebuffer index 0 of each,
      *                viewport-sized), e.g. transients of the frame graph; nullptr entries: the
      *                chain's own.
+     * @param unit0 What texture unit 0 holds for every pass (MilkdropShader::LoadVariables()).
      * @return The last pass's output, for the stage's own shader's sampler_lastpass;
      *         nullptr if there are no passes.
      */
     auto Render(const PresetState& presetState, const PerFrameContext& perFrameContext,
-                const DrawFunction& draw, const std::array<Renderer::Framebuffer*, 2>& targets = {}) -> std::shared_ptr<Renderer::Texture>;
+                const DrawFunction& draw, const std::array<Renderer::Framebuffer*, 2>& targets = {},
+                const std::optional<Renderer::Device::TextureBinding>& unit0 = std::nullopt) -> std::shared_ptr<Renderer::Texture>;
 
 private:
     MilkdropShader::ShaderType m_type;                     //!< Warp or composite.

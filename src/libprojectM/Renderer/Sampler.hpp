@@ -20,6 +20,8 @@ namespace Renderer {
  *
  * Currently, each texture has its own sampler instances. It also uses the same filter mode
  * for min and max. As projectM doesn't use mipmaps yet it makes no real difference.
+ *
+ * Immutable, like a WebGPU sampler: a draw that needs other modes uses another sampler.
  */
 class Sampler
 {
@@ -43,18 +45,6 @@ public:
     ~Sampler();
 
     /**
-     * @brief Binds the sampler to the given texture unit.
-     * @param unit The texture unit to bind the current sampler to.
-     */
-    void Bind(int unit) const;
-
-    /**
-     * @brief Unbinds a previously bound sampler from the given texture unit.
-     * @param unit The texture unit to unbind the sampler from.
-     */
-    static void Unbind(int unit);
-
-    /**
      * @brief Returns the sampler wrap mode.
      * @return The sampler texture wrap mode.
      */
@@ -68,24 +58,11 @@ public:
         return m_sampler;
     }
 
-
-    /**
-     * @brief Sets a new wrap mode for this sampler.
-     * @param wrapMode the new wrap mode.
-     */
-    void WrapMode(Device::WrapMode wrapMode);
-
     /**
      * @brief Returns the sampler filter mode.
      * @return The sampler filter mode.
      */
     auto FilterMode() const -> Device::FilterMode;
-
-    /**
-     * @brief Sets a new filter mode for this sampler.
-     * @param filterMode the new filter mode.
-     */
-    void FilterMode(Device::FilterMode filterMode);
 
 private:
     Device::IRenderDevice* m_device{&Device::Current()}; //!< The device that owns the sampler.

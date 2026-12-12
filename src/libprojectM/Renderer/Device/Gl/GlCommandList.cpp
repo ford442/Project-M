@@ -32,6 +32,7 @@ void GlCommandList::BeginRenderPass(const RenderPassDesc& pass)
     }
     glBindFramebuffer(ToGl(pass.binding), pass.target.id);
     m_tracker.OnBindRenderTarget(pass.binding, pass.target);
+    ApplyPassState(pass);
     m_pass = pass;
     m_tracker.OnBeginRenderPass(pass);
     if (pass.viewport)
@@ -51,6 +52,9 @@ void GlCommandList::EndRenderPass()
     {
         m_tracker.OnPassViolation("EndRenderPass() without an open pass");
     }
+    // A vertex array stays bound for the pass's draws only: nothing outside a pass, the host
+    // included, binds an index buffer into one of projectM's.
+    UnbindVertexArray();
     m_pass.reset();
     m_tracker.OnEndRenderPass();
     ReportGlErrors("EndRenderPass");
@@ -59,6 +63,51 @@ void GlCommandList::EndRenderPass()
 auto GlCommandList::CurrentRenderPass() const -> const RenderPassDesc*
 {
     return m_pass ? &*m_pass : nullptr;
+}
+
+void GlCommandList::ApplyPassState(const RenderPassDesc& pass)
+{
+    SetScissorTest(pass.scissor.has_value());
+    if (pass.scissor)
+    {
+        glScissor(pass.scissor->x, pass.scissor->y, pass.scissor->width, pass.scissor->height);
+    }
+    SetDither(pass.dither);
+
+#if defined(PROJECTM_SRGB_FRAMEBUFFER) && !defined(USE_GLES)
+    // The render targets have sRGB colour attachments (Framebuffer); the default framebuffer
+    // is the host's, written as it is.
+    pass.target.Valid() ? glEnable(GL_FRAMEBUFFER_SRGB) : glDisable(GL_FRAMEBUFFER_SRGB);
+#endif
+}
+
+void GlCommandList::ForgetPassSwitchesIfInvalidated()
+{
+    // exchange() first, like Apply(): an InvalidateState() meanwhile leaves the flag cleared.
+    if (!m_passSwitchesKnown.exchange(true))
+    {
+        m_passSwitches = {};
+    }
+}
+
+void GlCommandList::SetScissorTest(bool enabled)
+{
+    ForgetPassSwitchesIfInvalidated();
+    if (m_passSwitches.scissor != enabled)
+    {
+        enabled ? glEnable(GL_SCISSOR_TEST) : glDisable(GL_SCISSOR_TEST);
+        m_passSwitches.scissor = enabled;
+    }
+}
+
+void GlCommandList::SetDither(bool enabled)
+{
+    ForgetPassSwitchesIfInvalidated();
+    if (m_passSwitches.dither != enabled)
+    {
+        enabled ? glEnable(GL_DITHER) : glDisable(GL_DITHER);
+        m_passSwitches.dither = enabled;
+    }
 }
 
 void GlCommandList::ReportGlErrors(const char* operation)
@@ -136,39 +185,6 @@ auto GlCommandList::Viewport() -> Rect
     GLint viewport[4]{};
     glGetIntegerv(GL_VIEWPORT, viewport);
     return {viewport[0], viewport[1], viewport[2], viewport[3]};
-}
-
-void GlCommandList::SetScissor(const Rect& box)
-{
-    glScissor(box.x, box.y, box.width, box.height);
-}
-
-void GlCommandList::SetEnabled(Capability capability, bool enabled)
-{
-    const GLenum glCapability = ToGl(capability);
-    if (glCapability == GL_NONE)
-    {
-        return;
-    }
-    if (enabled)
-    {
-        glEnable(glCapability);
-    }
-    else
-    {
-        glDisable(glCapability);
-    }
-}
-
-auto GlCommandList::IsEnabled(Capability capability) -> bool
-{
-    const GLenum glCapability = ToGl(capability);
-    return glCapability != GL_NONE && glIsEnabled(glCapability) == GL_TRUE;
-}
-
-void GlCommandList::SetLineWidth(float width)
-{
-    glLineWidth(width);
 }
 
 void GlCommandList::SetNicestQualityHints()
@@ -264,6 +280,12 @@ void GlCommandList::Apply(const PipelineDesc& desc)
     const bool known = m_stateKnown.exchange(true);
 
     ApplyProgram(desc.shader, known);
+    if (!known)
+    {
+        // Every line projectM draws is one pixel wide (Milkdrop's thick lines are drawn as
+        // several offset ones), and WebGPU has no other width.
+        glLineWidth(1.0F);
+    }
 
     // GL 3.3 / GLES 3.0 blend all draw buffers alike; projectM never blends them differently.
     const auto& blend = desc.targets[0].blend;
@@ -354,6 +376,7 @@ void GlCommandList::SetPipeline(PipelineHandle pipeline)
     }
     Apply(*desc);
     m_topology = desc->topology;
+    m_vertexLayout = desc->vertexLayout;
     m_hasPipeline = true;
 }
 
@@ -373,6 +396,7 @@ void GlCommandList::InvalidateState()
 {
     m_stateKnown.store(false);
     m_unitsKnown.store(false);
+    m_passSwitchesKnown.store(false);
 }
 
 void GlCommandList::ForgetUnitBindingsIfInvalidated()
@@ -381,6 +405,38 @@ void GlCommandList::ForgetUnitBindingsIfInvalidated()
     {
         m_units = {};
         m_activeUnit = -1;
+        m_boundVertexArray.reset();
+    }
+}
+
+void GlCommandList::OnVertexArrayUnbound()
+{
+    ForgetUnitBindingsIfInvalidated();
+    m_boundVertexArray = 0;
+}
+
+void GlCommandList::OnVertexInputDestroyed(VertexInputHandle input)
+{
+    ForgetUnitBindingsIfInvalidated();
+    const auto* record = m_device.FindVertexInput(input);
+    if (record != nullptr && m_boundVertexArray == record->vertexArray)
+    {
+        // GL unbinds a deleted vertex array; the name may be reused.
+        m_boundVertexArray = 0;
+    }
+    if (m_vertexInput == input)
+    {
+        m_vertexInput = {};
+    }
+}
+
+void GlCommandList::UnbindVertexArray()
+{
+    ForgetUnitBindingsIfInvalidated();
+    if (m_boundVertexArray != 0U)
+    {
+        glBindVertexArray(0);
+        m_boundVertexArray = 0;
     }
 }
 
@@ -424,6 +480,39 @@ void GlCommandList::OnSamplerDeleted(SamplerHandle deleted)
     }
 }
 
+void GlCommandList::ActivateUnit(int unit)
+{
+    if (m_activeUnit != unit)
+    {
+        glActiveTexture(GL_TEXTURE0 + unit);
+        m_activeUnit = unit;
+    }
+}
+
+void GlCommandList::BindUnit(const TextureBinding& binding)
+{
+    if (binding.unit < 0 || binding.unit >= TrackedUnits)
+    {
+        return;
+    }
+    auto& unit = m_units.at(binding.unit);
+    auto& bound = binding.target == TextureTarget::Texture3D ? unit.texture3D : unit.texture2D;
+    if (bound != binding.texture)
+    {
+        ActivateUnit(binding.unit);
+        glBindTexture(ToGl(binding.target), binding.texture.id);
+        bound = binding.texture;
+    }
+    m_tracker.OnBindTexture(binding.unit, binding.target, binding.texture);
+    // An invalid sampler unbinds the unit's sampler object: the texture's own parameters apply.
+    if (unit.sampler != binding.sampler)
+    {
+        glBindSampler(static_cast<GLuint>(binding.unit), binding.sampler.id);
+        unit.sampler = binding.sampler;
+    }
+    m_usedUnits |= 1U << static_cast<uint32_t>(binding.unit);
+}
+
 void GlCommandList::SetBindGroup(BindGroupHandle group, std::span<const uint32_t> dynamicOffsets)
 {
     const auto* desc = m_device.BindGroup(group);
@@ -431,49 +520,21 @@ void GlCommandList::SetBindGroup(BindGroupHandle group, std::span<const uint32_t
     {
         return;
     }
-    ForgetUnitBindingsIfInvalidated();
+    SetBindGroup(*desc, dynamicOffsets);
+}
 
-    for (uint8_t i = 0; i < desc->textureCount; i++)
+void GlCommandList::SetBindGroup(const BindGroupDesc& group, std::span<const uint32_t> dynamicOffsets)
+{
+    ForgetUnitBindingsIfInvalidated();
+    for (uint8_t i = 0; i < group.textureCount; i++)
     {
-        const auto& binding = desc->textures.at(i);
-        if (binding.unit < 0 || binding.unit >= TrackedUnits)
-        {
-            BindTexture(binding.unit, binding.target, binding.texture);
-            if (binding.sampler.Valid())
-            {
-                BindSampler(binding.unit, binding.sampler);
-            }
-            continue;
-        }
-        auto& unit = m_units.at(binding.unit);
-        auto& bound = binding.target == TextureTarget::Texture3D ? unit.texture3D : unit.texture2D;
-        if (bound != binding.texture)
-        {
-            BindTexture(binding.unit, binding.target, binding.texture);
-        }
-        else
-        {
-            m_tracker.OnBindTexture(binding.unit, binding.target, binding.texture);
-        }
-        if (binding.sampler.Valid() && unit.sampler != binding.sampler)
-        {
-            BindSampler(binding.unit, binding.sampler);
-        }
-    }
-    // Binding the textures one by one left the last one's unit active.
-    if (desc->textureCount > 0)
-    {
-        const int last = desc->textures.at(desc->textureCount - 1).unit;
-        if (m_activeUnit != last)
-        {
-            SetActiveTextureUnit(last);
-        }
+        BindUnit(group.textures.at(i));
     }
 
     size_t dynamic = 0;
-    for (uint8_t i = 0; i < desc->uniformBufferCount; i++)
+    for (uint8_t i = 0; i < group.uniformBufferCount; i++)
     {
-        const auto& binding = desc->uniformBuffers.at(i);
+        const auto& binding = group.uniformBuffers.at(i);
         size_t offset = binding.offset;
         if (binding.dynamicOffset)
         {
@@ -493,6 +554,42 @@ void GlCommandList::ResetPipelineState()
     }
     Apply(PipelineDesc{});
     m_hasPipeline = false;
+    m_vertexLayout = {};
+    m_vertexInput = {};
+    UnbindVertexArray();
+
+    // The units bind groups used get their texture and sampler unbound, unit 0 is made
+    // active, so the host finds the texture state it would find if projectM drew nothing.
+    ForgetUnitBindingsIfInvalidated();
+    for (int unit = 0; m_usedUnits != 0; unit++)
+    {
+        const uint32_t bit = 1U << static_cast<uint32_t>(unit);
+        if ((m_usedUnits & bit) == 0)
+        {
+            continue;
+        }
+        m_usedUnits &= ~bit;
+        auto& bound = m_units.at(unit);
+        if (bound.texture2D != TextureHandle{})
+        {
+            ActivateUnit(unit);
+            glBindTexture(GL_TEXTURE_2D, 0);
+            bound.texture2D = TextureHandle{};
+        }
+        if (bound.texture3D != TextureHandle{})
+        {
+            ActivateUnit(unit);
+            glBindTexture(GL_TEXTURE_3D, 0);
+            bound.texture3D = TextureHandle{};
+        }
+        if (bound.sampler != SamplerHandle{})
+        {
+            glBindSampler(static_cast<GLuint>(unit), 0);
+            bound.sampler = SamplerHandle{};
+        }
+    }
+    ActivateUnit(0);
+
     for (int slot = 0; m_boundUniformSlots != 0; slot++)
     {
         if ((m_boundUniformSlots & (1u << slot)) != 0)
@@ -576,129 +673,94 @@ void GlCommandList::SetUniform(int location, UniformType type, int count, const 
     }
 }
 
-void GlCommandList::BindTexture(int unit, TextureTarget target, TextureHandle texture)
+void GlCommandList::SetVertexInput(VertexInputHandle input)
 {
-    glActiveTexture(GL_TEXTURE0 + unit);
-    glBindTexture(ToGl(target), texture.id);
-    m_tracker.OnBindTexture(unit, target, texture);
+    m_vertexInput = input;
+}
+
+auto GlCommandList::PrepareVertexInput() -> bool
+{
     ForgetUnitBindingsIfInvalidated();
-    m_activeUnit = unit;
-    if (unit >= 0 && unit < TrackedUnits)
+    auto* record = m_device.FindVertexInput(m_vertexInput);
+    if (record == nullptr)
     {
-        (target == TextureTarget::Texture3D ? m_units.at(unit).texture3D : m_units.at(unit).texture2D) = texture;
+        if (!m_reportedMissingVertexInput)
+        {
+            m_reportedMissingVertexInput = true;
+            LOG_WARN("[RenderDevice] Draw without a vertex input; skipped.");
+        }
+        return false;
     }
-}
-
-auto GlCommandList::BoundTexture2D() -> TextureHandle
-{
-    GLint texture{};
-    glGetIntegerv(GL_TEXTURE_BINDING_2D, &texture);
-    return {static_cast<uint32_t>(texture)};
-}
-
-void GlCommandList::BindSampler(int unit, SamplerHandle sampler)
-{
-    glBindSampler(unit, sampler.id);
-    ForgetUnitBindingsIfInvalidated();
-    if (unit >= 0 && unit < TrackedUnits)
+    if (m_boundVertexArray != record->vertexArray)
     {
-        m_units.at(unit).sampler = sampler;
+        glBindVertexArray(record->vertexArray);
+        m_boundVertexArray = record->vertexArray;
     }
-}
-
-void GlCommandList::SetActiveTextureUnit(int unit)
-{
-    glActiveTexture(GL_TEXTURE0 + unit);
-    ForgetUnitBindingsIfInvalidated();
-    m_activeUnit = unit;
-}
-
-auto GlCommandList::ActiveTextureUnit() -> int
-{
-    GLint activeTexture{GL_TEXTURE0};
-    glGetIntegerv(GL_ACTIVE_TEXTURE, &activeTexture);
-    return activeTexture - GL_TEXTURE0;
-}
-
-void GlCommandList::SetBoundTextureFilter(int unit, TextureTarget target, FilterMode filter)
-{
-    glActiveTexture(GL_TEXTURE0 + unit);
-    ForgetUnitBindingsIfInvalidated();
-    m_activeUnit = unit;
-    glTexParameteri(ToGl(target), GL_TEXTURE_MIN_FILTER, ToGl(filter));
-    glTexParameteri(ToGl(target), GL_TEXTURE_MAG_FILTER, ToGl(filter));
-}
-
-void GlCommandList::SetBoundTextureWrap(int unit, TextureTarget target, WrapMode wrap)
-{
-    glActiveTexture(GL_TEXTURE0 + unit);
-    ForgetUnitBindingsIfInvalidated();
-    m_activeUnit = unit;
-    glTexParameteri(ToGl(target), GL_TEXTURE_WRAP_S, ToGl(wrap));
-    glTexParameteri(ToGl(target), GL_TEXTURE_WRAP_T, ToGl(wrap));
-}
-
-void GlCommandList::SetBoundTextureMaxAnisotropy(int unit, TextureTarget target, float maxAnisotropy)
-{
-#ifdef GL_EXT_texture_filter_anisotropic
-    glActiveTexture(GL_TEXTURE0 + unit);
-    ForgetUnitBindingsIfInvalidated();
-    m_activeUnit = unit;
-    glTexParameterf(ToGl(target), GL_TEXTURE_MAX_ANISOTROPY_EXT, maxAnisotropy);
-#else
-    (void) unit;
-    (void) target;
-    (void) maxAnisotropy;
-#endif
-}
-
-void GlCommandList::CopyToBoundTexture(int unit, int width, int height)
-{
-    glActiveTexture(GL_TEXTURE0 + unit);
-    ForgetUnitBindingsIfInvalidated();
-    m_activeUnit = unit;
-    glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 0, 0, width, height);
-    m_tracker.OnCopyToTexture(unit);
-}
-
-void GlCommandList::BindVertexArray(VertexArrayHandle vertexArray)
-{
-    glBindVertexArray(vertexArray.id);
-}
-
-void GlCommandList::BindBuffer(BufferKind kind, BufferHandle buffer)
-{
-    glBindBuffer(ToGl(kind), buffer.id);
-}
-
-void GlCommandList::UploadBoundBuffer(BufferKind kind, const void* data, size_t bytes, BufferUsage usage, bool reallocate)
-{
-    if (reallocate)
+    if (record->appliedLayout == m_vertexLayout)
     {
-        glBufferData(ToGl(kind), static_cast<GLsizeiptr>(bytes), data, ToGl(usage));
+        return true;
     }
-    else
+
+    // Points each of the layout's attributes at its slot's buffer; a location the layout does
+    // not feed from a buffer reads its constant value (SetConstantVertexAttribute()).
+    uint32_t enabled{};
+    GLuint arrayBuffer{};
+    for (int i = 0; i < m_vertexLayout.attributeCount; i++)
     {
-        glBufferSubData(ToGl(kind), 0, static_cast<GLsizeiptr>(bytes), data);
+        const auto& attribute = m_vertexLayout.attributes.at(i);
+        if (attribute.location >= 32 || attribute.buffer >= VertexLayout::MaxBuffers)
+        {
+            continue;
+        }
+        const auto buffer = record->desc.vertexBuffers.at(attribute.buffer);
+        if (!buffer.Valid())
+        {
+            continue;
+        }
+        if (arrayBuffer != buffer.id)
+        {
+            glBindBuffer(GL_ARRAY_BUFFER, buffer.id);
+            arrayBuffer = buffer.id;
+        }
+        glVertexAttribPointer(attribute.location, attribute.components, GL_FLOAT, GL_FALSE, m_vertexLayout.strides.at(attribute.buffer),
+                              reinterpret_cast<const void*>(attribute.offset)); // NOLINT(performance-no-int-to-ptr): GL takes buffer offsets as pointers.
+        enabled |= 1U << static_cast<uint32_t>(attribute.location);
     }
+    if (arrayBuffer != 0)
+    {
+        glBindBuffer(GL_ARRAY_BUFFER, 0);
+    }
+    for (int location = 0; location < 32; location++)
+    {
+        const uint32_t bit = 1U << static_cast<uint32_t>(location);
+        const bool wanted = (enabled & bit) != 0;
+        const bool was = (record->enabledLocations & bit) != 0;
+        if (wanted && !was)
+        {
+            glEnableVertexAttribArray(location);
+        }
+        else if (!wanted && was)
+        {
+            glDisableVertexAttribArray(location);
+        }
+    }
+    record->enabledLocations = enabled;
+    record->appliedLayout = m_vertexLayout;
+    return true;
 }
 
-void GlCommandList::SetVertexAttributeLayout(int index, const VertexAttributeLayout& layout)
+auto GlCommandList::CheckPipeline(const char* draw) -> bool
 {
-    glVertexAttribPointer(index, layout.components, GL_FLOAT, GL_FALSE, layout.stride,
-                          reinterpret_cast<const void*>(layout.offset)); // NOLINT(performance-no-int-to-ptr): GL takes buffer offsets as pointers.
-}
-
-void GlCommandList::SetVertexAttributeEnabled(int index, bool enabled)
-{
-    if (enabled)
+    if (m_hasPipeline)
     {
-        glEnableVertexAttribArray(index);
+        return true;
     }
-    else
+    if (!m_reportedMissingPipeline)
     {
-        glDisableVertexAttribArray(index);
+        m_reportedMissingPipeline = true;
+        LOG_WARN(std::string("[RenderDevice] ") + draw + "() without a pipeline; skipped.");
     }
+    return false;
 }
 
 void GlCommandList::SetConstantVertexAttribute(int index, const std::array<float, 4>& value)
@@ -708,13 +770,8 @@ void GlCommandList::SetConstantVertexAttribute(int index, const std::array<float
 
 void GlCommandList::Draw(int first, int count)
 {
-    if (!m_hasPipeline)
+    if (!CheckPipeline("Draw") || !PrepareVertexInput())
     {
-        if (!m_reportedMissingPipeline)
-        {
-            m_reportedMissingPipeline = true;
-            LOG_WARN("[RenderDevice] Draw() without a pipeline; skipped.");
-        }
         return;
     }
     glDrawArrays(ToGl(m_topology), first, count);
@@ -724,13 +781,8 @@ void GlCommandList::Draw(int first, int count)
 
 void GlCommandList::DrawIndexed(int count)
 {
-    if (!m_hasPipeline)
+    if (!CheckPipeline("DrawIndexed") || !PrepareVertexInput())
     {
-        if (!m_reportedMissingPipeline)
-        {
-            m_reportedMissingPipeline = true;
-            LOG_WARN("[RenderDevice] DrawIndexed() without a pipeline; skipped.");
-        }
         return;
     }
     glDrawElements(ToGl(m_topology), count, GL_UNSIGNED_INT, nullptr);
@@ -738,13 +790,50 @@ void GlCommandList::DrawIndexed(int count)
     ReportGlErrors("DrawIndexed");
 }
 
-void GlCommandList::Blit(const Rect& source, const Rect& destination, FilterMode filter)
+void GlCommandList::Blit(RenderTargetHandle source, AttachmentPoint sourceAttachment, const Rect& sourceRect,
+                         RenderTargetHandle destination, const Rect& destinationRect, FilterMode filter)
 {
-    glBlitFramebuffer(source.x, source.y, source.x + source.width, source.y + source.height,
-                      destination.x, destination.y, destination.x + destination.width, destination.y + destination.height,
+    BindRenderTarget(TargetBinding::Read, source);
+    glReadBuffer(ToGl(sourceAttachment));
+    BindRenderTarget(TargetBinding::Draw, destination);
+    // A copy: the whole destination rectangle, as on backends with no scissor outside a pass.
+    SetScissorTest(false);
+#if defined(PROJECTM_SRGB_FRAMEBUFFER) && !defined(USE_GLES)
+    // As in passes: sRGB encoding into the render targets, none into the host's framebuffer.
+    destination.Valid() ? glEnable(GL_FRAMEBUFFER_SRGB) : glDisable(GL_FRAMEBUFFER_SRGB);
+#endif
+#ifdef USE_GLES
+    if (!destination.Valid())
+    {
+        // ES only takes GL_BACK (or GL_NONE) for the default framebuffer, and a host may have
+        // left it at GL_NONE.
+        const GLenum back = GL_BACK;
+        glDrawBuffers(1, &back);
+    }
+#endif
+    glBlitFramebuffer(sourceRect.x, sourceRect.y, sourceRect.x + sourceRect.width, sourceRect.y + sourceRect.height,
+                      destinationRect.x, destinationRect.y, destinationRect.x + destinationRect.width, destinationRect.y + destinationRect.height,
                       GL_COLOR_BUFFER_BIT, static_cast<GLenum>(ToGl(filter)));
     m_tracker.OnBlit();
     ReportGlErrors("Blit");
+}
+
+void GlCommandList::CopyRenderTargetToTexture(RenderTargetHandle source, AttachmentPoint sourceAttachment, const Rect& area,
+                                              TextureHandle destination)
+{
+    BindRenderTarget(TargetBinding::Read, source);
+    glReadBuffer(ToGl(sourceAttachment));
+    ForgetUnitBindingsIfInvalidated();
+    if (m_activeUnit < 0)
+    {
+        ActivateUnit(0);
+    }
+    glBindTexture(GL_TEXTURE_2D, destination.id);
+    glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, area.x, area.y, area.width, area.height);
+    glBindTexture(GL_TEXTURE_2D, 0);
+    OnTextureBindingDisturbed(TextureTarget::Texture2D);
+    m_tracker.OnCopyToTexture(destination);
+    ReportGlErrors("CopyRenderTargetToTexture");
 }
 
 void GlCommandList::ReadPixels(const Rect& area, void* destination)
@@ -753,6 +842,17 @@ void GlCommandList::ReadPixels(const Rect& area, void* destination)
     glPixelStorei(GL_PACK_ALIGNMENT, 1);
     glReadPixels(area.x, area.y, area.width, area.height, GL_RGBA, GL_UNSIGNED_BYTE, destination);
     glPixelStorei(GL_PACK_ALIGNMENT, 4);
+}
+
+void GlCommandList::ReadPixelsToBuffer(const Rect& area, BufferHandle buffer, size_t offset)
+{
+    m_tracker.OnReadPixels();
+    glBindBuffer(GL_PIXEL_PACK_BUFFER, buffer.id);
+    glPixelStorei(GL_PACK_ALIGNMENT, 1);
+    glReadPixels(area.x, area.y, area.width, area.height, GL_RGBA, GL_UNSIGNED_BYTE,
+                 reinterpret_cast<void*>(offset)); // NOLINT(performance-no-int-to-ptr): GL takes buffer offsets as pointers.
+    glPixelStorei(GL_PACK_ALIGNMENT, 4);
+    glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
 }
 
 auto GlCommandList::CaptureState() -> StateSnapshot
@@ -777,9 +877,13 @@ auto GlCommandList::CaptureState() -> StateSnapshot
     GLint scissorBox[4]{};
     glGetIntegerv(GL_SCISSOR_BOX, scissorBox);
     state.scissorBox = {scissorBox[0], scissorBox[1], scissorBox[2], scissorBox[3]};
-    state.activeTextureUnit = ActiveTextureUnit();
+    GLint activeTexture{GL_TEXTURE0};
+    glGetIntegerv(GL_ACTIVE_TEXTURE, &activeTexture);
+    state.activeTextureUnit = activeTexture - GL_TEXTURE0;
     glActiveTexture(GL_TEXTURE0);
-    state.unit0Texture2D = BoundTexture2D();
+    GLint unit0Texture{};
+    glGetIntegerv(GL_TEXTURE_BINDING_2D, &unit0Texture);
+    state.unit0Texture2D = {static_cast<uint32_t>(unit0Texture)};
     glActiveTexture(GL_TEXTURE0 + state.activeTextureUnit);
     state.drawTarget = BoundRenderTarget(TargetBinding::ReadDraw);
     return state;
@@ -796,8 +900,8 @@ void GlCommandList::RestoreState(const StateSnapshot& state)
     InvalidateState();
     m_hasPipeline = false;
     SetViewport(state.viewport);
-    SetEnabled(Capability::ScissorTest, state.scissorEnabled);
-    SetScissor(state.scissorBox);
+    state.scissorEnabled ? glEnable(GL_SCISSOR_TEST) : glDisable(GL_SCISSOR_TEST);
+    glScissor(state.scissorBox.x, state.scissorBox.y, state.scissorBox.width, state.scissorBox.height);
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, state.unit0Texture2D.id);
     m_tracker.OnBindTexture(0, TextureTarget::Texture2D, state.unit0Texture2D);

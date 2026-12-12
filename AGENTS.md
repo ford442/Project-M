@@ -345,6 +345,15 @@ Third-party code that is compiled as part of the project:
   `scripts/check_gl_seam.sh` enforces it over its `PATHS` list (`src/libprojectM`,
   `src/wasm`), and `cpp_format_gate.yml` runs it. Comments are ignored, but string
   literals are not.
+- No GL shape in the interface either (WebGPU Phase D0, #396): textures reach a draw only
+  through bind groups, a program's sampler units and block slots come from its
+  `ShaderModuleDesc`'s `BindGroupLayoutDesc`, buffers are written and read by handle,
+  vertex buffers through a vertex input with the layout in `PipelineDesc`, copies and
+  blits take handles, and scissor/dither are `RenderPassDesc` state. Never add a call
+  that binds something "current" for a later call. `scripts/check_gl_shape.sh` (also in
+  `cpp_format_gate.yml`) fails the removed names (`BindTexture(`, `SetActiveTextureUnit(`,
+  `BindBuffer(`, `SetScissor(`, `SetUniformInt(`, `Capability::`, ...) outside
+  `Renderer/Device/Gl/` and `Renderer/Platform/`. See `docs/RENDER_DEVICE.md` "No GL shape".
 - Handles are values whose id is the GL name on the GL backend, and
   `RenderTargetHandle{0}` is the default framebuffer. Resource wrappers capture
   `Device::Current()` when they are constructed.

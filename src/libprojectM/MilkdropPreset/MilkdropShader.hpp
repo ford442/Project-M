@@ -194,12 +194,22 @@ public:
     void FinishCompile(PresetState& presetState);
 
     /**
-     * @brief Loads all required shader variables into the uniforms.
-     * Binds the underlying shader program.
+     * @brief Loads all required shader variables into the uniforms, and sets the bind group of
+     *        this shader's textures and frame block. Binds the underlying shader program.
      * @param presetState The preset state to pull the values from.
      * @param perFrameContext The per-frame context with dynamically calculated values.
+     * @param unit0 What texture unit 0 holds instead of the shader's own first texture: the warp
+     *              mesh draws the main texture there with its per-pixel sampler (PerPixelMesh).
      */
-    void LoadVariables(const PresetState& presetState, const PerFrameContext& perFrameContext);
+    void LoadVariables(const PresetState& presetState, const PerFrameContext& perFrameContext,
+                       const std::optional<Renderer::Device::TextureBinding>& unit0 = std::nullopt);
+
+    /**
+     * @brief The unit each of the shader's samplers reads (its program's layout): the main
+     *        texture's samplers, sampler_lastpass, sampler_blur1 to the shader's blur level, then
+     *        the preset's own textures, one unit each, in that order.
+     */
+    [[nodiscard]] auto TextureLayout() const -> Renderer::Device::BindGroupLayoutDesc;
 
     /**
      * @brief Number of shaders compiled from a prepared shader's speculative GLSL (diagnostics/tests).
@@ -322,8 +332,7 @@ private:
      * @brief The group for this draw's bindings, created (and its uniforms set) on first use.
      */
     auto FindOrCreateBindGroup(const Renderer::Device::BindGroupDesc& desc,
-                               const std::array<std::array<int, 2>, Renderer::Device::BindGroupDesc::MaxTextures>& sizes,
-                               const PresetState& presetState) -> Renderer::Device::BindGroupHandle;
+                               const std::array<std::array<int, 2>, Renderer::Device::BindGroupDesc::MaxTextures>& sizes) -> Renderer::Device::BindGroupHandle;
     void DestroyBindGroups();
 
     //! Groups by the textures they hold: the main texture alternates between two, so a few cover a
@@ -335,6 +344,7 @@ private:
     Renderer::Device::IRenderDevice* m_device{&Renderer::Device::Current()};
 
     MilkdropFrameUniforms m_frameUniforms{}; //!< Filled by LoadVariables(), then copied to the ring.
+    std::vector<int> m_emptyUnits;           //!< LoadVariables()'s units without a texture; kept to not allocate.
 
     Renderer::Shader m_shader;
 };

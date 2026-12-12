@@ -20,10 +20,11 @@
 
 #include <Renderer/Device/RenderDevice.hpp>
 #include <Renderer/Point.hpp>
+#include <Renderer/Sampler.hpp>
 #include <Renderer/Shader.hpp>
 #include <Renderer/UniformBlocks.hpp>
-#include <Renderer/VertexArray.hpp>
 #include <Renderer/VertexBuffer.hpp>
+#include <Renderer/VertexInput.hpp>
 
 #include <array>
 #include <memory>
@@ -649,25 +650,16 @@ inline void SetBaselineViewportAndScissor(RenderDevice::StateSnapshot& baseline,
  *
  * Resets:
  *   - Pipeline state to GL's defaults (blending off with One, Zero; depth writes on; no culling)
- *   - Texture units 0-7 unbound (2D)
+ *   - The texture units and samplers projectM's draws used, unbound (ICommandList::ResetPipelineState())
  *   - FBO unbound (default framebuffer)
  */
 inline void reset_render_state_between_pipelines()
 {
-    // Covers all texture units accessed by projectM shaders (warp, composite, blur, etc.).
-    static constexpr int kMaxProjectMTextureUnits = 8;
-
     auto& commands = RenderDevice::Commands();
 
-    // Blending off (one, zero), depth writes on, nothing culled.
+    // Blending off (one, zero), depth writes on, nothing culled, and the texture units and
+    // samplers the last draws bound left empty.
     commands.ResetPipelineState();
-
-    // Unbind textures on the first kMaxProjectMTextureUnits units.
-    for (int unit = 0; unit < kMaxProjectMTextureUnits; ++unit)
-    {
-        commands.BindTexture(unit, RenderDevice::TextureTarget::Texture2D, {});
-    }
-    commands.SetActiveTextureUnit(0); // Leave active unit at 0 as a clean default.
 
     // Unbind any FBO (render to default framebuffer).
     commands.BindRenderTarget(RenderDevice::TargetBinding::ReadDraw, {});
@@ -682,14 +674,14 @@ inline void reset_render_state_between_pipelines()
 //
 // Usage:
 //   g_compositorShader.Init();                                   // once, after GL context is ready
-//   g_compositorShader.Draw(texA, texB, blend, width, height);   // every frame
+//   g_compositorShader.Draw(texA, texB, filter, blend, width, height);   // every frame
 // =============================================================================
 
 /**
  * @brief Fullscreen compositing shader that blends two preset FBO textures.
  *
  * Compiles a GLSL ES 3.00 vertex + fragment shader pair, manages a fullscreen
- * triangle-strip VAO/VBO, and blits the result to FBO 0 (the browser canvas).
+ * triangle-strip vertex buffer, and draws the result to FBO 0 (the browser canvas).
  *
  * blend == 0.0 → 100% Preset A (plain blit)
  * blend == 1.0 → 100% Preset B
@@ -714,7 +706,7 @@ public:
      * @brief Compiles shaders, links program, and uploads the fullscreen quad geometry.
      *
      * Safe to call again (start_render() runs once per render start): the
-     * previous program, VAO and VBO are released first rather than leaked.
+     * previous program, vertex input, buffer and samplers are released first rather than leaked.
      *
      * @return true on success; false if compiling or linking failed (program stays uninitialised).
      */
@@ -726,7 +718,8 @@ public:
         auto program = std::make_unique<libprojectM::Renderer::Shader>();
         try
         {
-            program->CompileProgram(kCompositorVertexShader, kCompositorFragmentShader);
+            program->CompileProgram(kCompositorVertexShader, kCompositorFragmentShader,
+                                    RenderDevice::BindGroupLayoutDesc{}.AddTexture("uTexA", kTexAUnit).AddTexture("uTexB", kTexBUnit));
         }
         catch (const libprojectM::Renderer::ShaderException& ex)
         {
@@ -737,22 +730,18 @@ public:
 
         // Fullscreen triangle-strip quad in NDC (CCW winding):
         //   (-1,-1)  (1,-1)  (-1,1)  (1,1)
-        m_vao = std::make_unique<libprojectM::Renderer::VertexArray>();
         m_vbo = std::make_unique<libprojectM::Renderer::VertexBuffer<libprojectM::Renderer::Point>>(
             libprojectM::Renderer::VertexBufferUsage::StaticDraw);
         m_vbo->Set({{-1.0f, -1.0f}, {1.0f, -1.0f}, {-1.0f, 1.0f}, {1.0f, 1.0f}});
-
-        const int positionLocation = m_program->AttributeLocation("aPosition");
-        m_positionLocation = positionLocation;
-        m_vao->Bind();
         m_vbo->Update();
-        if (positionLocation >= 0)
-        {
-            libprojectM::Renderer::VertexBuffer<libprojectM::Renderer::Point>::SetEnableAttributeArray(positionLocation, true);
-            m_vbo->InitializeAttributePointer(positionLocation);
-        }
-        libprojectM::Renderer::VertexArray::Unbind();
-        libprojectM::Renderer::VertexBuffer<libprojectM::Renderer::Point>::Unbind();
+        RenderDevice::VertexInputDesc input;
+        input.vertexBuffers[kPositionLocation] = m_vbo->Handle();
+        m_vertexInput = std::make_unique<libprojectM::Renderer::VertexInput>();
+        m_vertexInput->Set(input);
+
+        // The dual-FBO textures clamp; their filter depends on the format (DualFboManager::GetFilter()).
+        m_linearSampler = std::make_unique<libprojectM::Renderer::Sampler>(RenderDevice::WrapMode::ClampToEdge, RenderDevice::FilterMode::Linear);
+        m_nearestSampler = std::make_unique<libprojectM::Renderer::Sampler>(RenderDevice::WrapMode::ClampToEdge, RenderDevice::FilterMode::Nearest);
 
         m_initialized = true;
         WASM_LOG_INFO("CompositingBlendShader: initialized successfully.");
@@ -764,6 +753,7 @@ public:
      *
      * @param texA   Preset A Read texture.
      * @param texB   Preset B Read texture; pass an invalid handle when no transition is active.
+     * @param filter How both are sampled (DualFboManager::GetFilter()); they clamp.
      * @param blend  Mix factor: 0.0 = full A, 1.0 = full B.
      * @param width  Viewport width in pixels.
      * @param height Viewport height in pixels.
@@ -771,52 +761,45 @@ public:
      *               (use when the source textures are GL_RGBA8, see
      *               FboFloatFormat::RGBA8).
      */
-    void Draw(RenderDevice::TextureHandle texA, RenderDevice::TextureHandle texB, float blend, int width, int height, bool dither = false,
-              bool transparencyMode = false, float transparencyThreshold = 0.01f)
+    void Draw(RenderDevice::TextureHandle texA, RenderDevice::TextureHandle texB, RenderDevice::FilterMode filter, float blend, int width, int height,
+              bool dither = false, bool transparencyMode = false, float transparencyThreshold = 0.01f)
     {
         if (!m_initialized || !m_program)
         {
             return;
         }
 
-        using RenderDevice::Capability;
-        constexpr auto texture2D = RenderDevice::TextureTarget::Texture2D;
         auto& commands = RenderDevice::Commands();
 
-        // Render to the default framebuffer (browser canvas).
-        commands.BeginRenderPass({{}, RenderDevice::TargetBinding::ReadDraw, RenderDevice::Rect{0, 0, width, height}, RenderDevice::LoadOp::Load, {}, RenderDevice::StoreOp::Store, "compositor"});
-        commands.SetEnabled(Capability::ScissorTest, false);
+        // Render to the default framebuffer (browser canvas). GL_DITHER follows the shader's dither:
+        // only the RGBA8 fallback's output gains from it.
+        RenderDevice::RenderPassDesc pass{{}, RenderDevice::TargetBinding::ReadDraw, RenderDevice::Rect{0, 0, width, height}};
+        pass.dither = dither;
+        pass.label = "compositor";
+        commands.BeginRenderPass(pass);
 
         // No blending, no depth test or writes: the quad replaces the canvas.
         RenderDevice::PipelineDesc pipeline;
         pipeline.shader = m_program->Handle();
         pipeline.topology = RenderDevice::PrimitiveType::TriangleStrip;
-        if (m_positionLocation >= 0)
-        {
-            pipeline.vertexLayout.AddBuffer(static_cast<uint8_t>(m_positionLocation), 2, sizeof(libprojectM::Renderer::Point));
-        }
+        pipeline.vertexLayout.AddBuffer(kPositionLocation, 2, sizeof(libprojectM::Renderer::Point));
         pipeline.depthStencil.depthWrite = false;
         RenderDevice::SetPipeline(pipeline);
 
-        commands.BindTexture(0, texture2D, texA);
-        m_program->SetUniformInt("uTexA", 0);
-
         // Fall back to texA when texB is invalid (no-transition blit).
-        commands.BindTexture(1, texture2D, texB.Valid() ? texB : texA);
-        m_program->SetUniformInt("uTexB", 1);
+        const auto sampler = (filter == RenderDevice::FilterMode::Nearest ? m_nearestSampler : m_linearSampler)->Handle();
+        RenderDevice::BindGroupDesc textures;
+        textures.AddTexture({kTexAUnit, RenderDevice::TextureTarget::Texture2D, texA, sampler});
+        textures.AddTexture({kTexBUnit, RenderDevice::TextureTarget::Texture2D, texB.Valid() ? texB : texA, sampler});
+        commands.SetBindGroup(textures, {});
 
         m_uniforms.Write(libprojectM::Renderer::CompositorUniforms{blend, dither ? 1.0f : 0.0f,
                                                                    transparencyMode ? 1 : 0,
                                                                    transparencyThreshold});
 
-        m_vao->Bind();
+        commands.SetVertexInput(m_vertexInput->Handle());
         commands.Draw(0, 4);
-        libprojectM::Renderer::VertexArray::Unbind();
         commands.EndRenderPass();
-
-        // Clean up texture bindings.
-        commands.BindTexture(1, texture2D, {});
-        commands.BindTexture(0, texture2D, {});
     }
 
     bool IsInitialized() const
@@ -825,7 +808,7 @@ public:
     }
 
     /**
-     * @brief Deletes the program, VAO, VBO and uniform ring and returns to the uninitialised state.
+     * @brief Deletes the program, vertex input, buffer, samplers and uniform ring and returns to the uninitialised state.
      *
      * Must run while the context that created them is current: GL object ids
      * are global to the Emscripten GL layer, so deleting a stale id under
@@ -834,8 +817,10 @@ public:
     void Release()
     {
         m_program.reset();
+        m_vertexInput.reset();
         m_vbo.reset();
-        m_vao.reset();
+        m_linearSampler.reset();
+        m_nearestSampler.reset();
         m_uniforms = {};
         m_initialized = false;
     }
@@ -843,9 +828,13 @@ public:
 private:
     bool m_initialized = false;
     std::unique_ptr<libprojectM::Renderer::Shader> m_program;
-    std::unique_ptr<libprojectM::Renderer::VertexArray> m_vao;
-    int m_positionLocation{-1}; //!< Where aPosition was linked; -1 if the linker dropped it.
+    static constexpr uint8_t kPositionLocation = 0; //!< aPosition's layout(location).
+    static constexpr int kTexAUnit = 0;
+    static constexpr int kTexBUnit = 1;
     std::unique_ptr<libprojectM::Renderer::VertexBuffer<libprojectM::Renderer::Point>> m_vbo;
+    std::unique_ptr<libprojectM::Renderer::VertexInput> m_vertexInput; //!< Reads m_vbo: declared after it, released before it.
+    std::unique_ptr<libprojectM::Renderer::Sampler> m_linearSampler;
+    std::unique_ptr<libprojectM::Renderer::Sampler> m_nearestSampler;
     //! The _pm_compositor block's ring: its own, as it draws outside the engine on this host's context.
     libprojectM::Renderer::UniformBlockWriter m_uniforms;
 };

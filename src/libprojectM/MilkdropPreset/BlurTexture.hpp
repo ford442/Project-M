@@ -14,6 +14,7 @@
 
 #include <array>
 #include <memory>
+#include <vector>
 
 namespace libprojectM {
 namespace MilkdropPreset {
@@ -120,16 +121,13 @@ public:
                    Renderer::RenderGraph::Resource source, Renderer::RenderGraph::Resource blurTextures);
 
     /**
-     * @brief Adds the user-readable blur textures to a bind group, from @a unit on, and advances
-     *        @a unit past them. Returns @a unit unchanged if no blur textures are used.
+     * @brief Adds the user-readable blur textures of @a levels levels (sampler_blur1 and up) to a
+     *        bind group, from @a unit on, and advances @a unit past them.
+     *
+     * A level above the one the preset renders (a capped level, see SetLevelCap()) has no
+     * texture: its unit goes to @a emptyUnits instead.
      */
-    void AddBindings(int& unit, Renderer::Device::BindGroupDesc& group) const;
-
-    /**
-     * @brief Sets the sampler_blurN uniforms for the textures AddBindings() added from @a unit on,
-     *        and advances @a unit past them. The shader must already be bound.
-     */
-    void SetUniforms(int& unit, const Renderer::Shader& shader) const;
+    void AddBindings(int& unit, BlurLevel levels, Renderer::Device::BindGroupDesc& group, std::vector<int>& emptyUnits) const;
 
     /**
      * @brief Returns properly scaled and clamped vlur values from the given context.

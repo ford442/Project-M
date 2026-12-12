@@ -32,14 +32,15 @@ public:
     virtual ~VertexIndexArray();
 
     /**
-     * Binds the stored index buffer.
+     * @brief The device buffer, for a vertex input (Device::VertexInputDesc::indexBuffer).
      */
-    void Bind() const;
+    [[nodiscard]] auto Handle() const -> Device::BufferHandle
+    {
+        return m_veabID;
+    }
 
-    /**
-     * Binds the default index buffer with ID 0.
-     */
-    static void Unbind();
+    VertexIndexArray(const VertexIndexArray&) = delete;
+    auto operator=(const VertexIndexArray&) -> VertexIndexArray& = delete;
 
     /**
      * Return a reference to the internal vector storing the buffer's elements.

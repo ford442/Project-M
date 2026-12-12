@@ -5,6 +5,7 @@
 #include "ShapePerFrameContext.hpp"
 
 #include <Renderer/Mesh.hpp>
+#include <Renderer/Sampler.hpp>
 #include <Renderer/UniformBlocks.hpp>
 
 #include <projectm-eval.h>
@@ -49,6 +50,10 @@ private:
     Renderer::UniformBlockWriter m_uniforms; //!< Writes this object's uniform blocks (UniformBlocks.hpp).
     Renderer::Mesh m_outlineMesh;            //!< The shape's border/outline mesh.
     Renderer::Mesh m_fillMesh;               //!< The shape's color/texture mesh.
+
+    //! Samples the main texture on a textured shape: linear filtering, repeat addressing (Milkdrop's
+    //! textured shapes wrap). An "image" texture uses the sampler its name selects instead.
+    Renderer::Sampler m_mainTextureSampler{Renderer::Device::WrapMode::Repeat, Renderer::Device::FilterMode::Linear};
 
     std::string m_image; //!< Texture filename to be rendered on this shape.
 

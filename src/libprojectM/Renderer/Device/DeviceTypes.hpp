@@ -7,11 +7,14 @@
  */
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace libprojectM {
 namespace Renderer {
@@ -47,7 +50,7 @@ struct Handle {
 using TextureHandle = Handle<struct TextureTag>;
 using SamplerHandle = Handle<struct SamplerTag>;
 using BufferHandle = Handle<struct BufferTag>;
-using VertexArrayHandle = Handle<struct VertexArrayTag>;
+using VertexInputHandle = Handle<struct VertexInputTag>; //!< See IRenderDevice::CreateVertexInput().
 using RenderTargetHandle = Handle<struct RenderTargetTag>; //!< id 0: the default framebuffer.
 using ProgramHandle = Handle<struct ProgramTag>;
 using PipelineHandle = Handle<struct PipelineTag>; //!< See IRenderDevice::CreatePipeline().
@@ -164,23 +167,24 @@ enum class BufferUsage : uint8_t
 };
 
 /**
- * @brief What a buffer binding point holds.
+ * @brief What a buffer holds. Fixed when the buffer is created (WebGPU's usage flags; on WebGL 2
+ *        an index buffer can never hold anything else).
  */
 enum class BufferKind : uint8_t
 {
-    Vertex,   //!< Vertex attribute data.
-    Index,    //!< 32-bit vertex indices.
-    PixelPack, //!< Destination of ReadPixels() for asynchronous readback.
+    Vertex,    //!< Vertex attribute data, see VertexInputDesc.
+    Index,     //!< 32-bit vertex indices, see VertexInputDesc.
+    PixelPack, //!< Destination of ICommandList::ReadPixelsToBuffer() for asynchronous readback.
     Uniform    //!< A uniform block's storage (std140), see ICommandList::BindUniformBuffer().
 };
 
 /**
- * @brief Layout of one float vertex attribute in the bound vertex buffer.
+ * @brief Everything needed to allocate (or re-specify) a buffer.
  */
-struct VertexAttributeLayout {
-    int components{};  //!< 1 to 4 floats.
-    int stride{};      //!< Bytes between consecutive vertices.
-    size_t offset{};   //!< Byte offset of the first component.
+struct BufferDesc {
+    BufferKind kind{BufferKind::Vertex};
+    size_t bytes{}; //!< 0: no storage yet (IRenderDevice::UpdateBuffer() gives it some).
+    BufferUsage usage{BufferUsage::StaticDraw};
 };
 
 /**
@@ -236,19 +240,6 @@ struct BlendFunction {
 };
 
 /**
- * @brief Fixed-function switches that are not pipeline state. Backends without one ignore it.
- *
- * Blending, face culling, depth testing, colour write masks and line smoothing belong to a
- * pipeline (PipelineDesc) and are set with ICommandList::SetPipeline().
- */
-enum class Capability : uint8_t
-{
-    ScissorTest,
-    Dither,          //!< GL only.
-    FramebufferSrgb, //!< Desktop GL only; ignored on GLES/WebGL.
-};
-
-/**
  * @brief Winding that counts as front-facing.
  */
 enum class FrontFace : uint8_t
@@ -258,7 +249,7 @@ enum class FrontFace : uint8_t
 };
 
 /**
- * @brief Faces removed when Capability::CullFace is enabled.
+ * @brief Faces removed when RasterState::cullEnabled is set.
  */
 enum class CullFace : uint8_t
 {
@@ -272,7 +263,7 @@ enum class CullFace : uint8_t
 enum class TargetBinding : uint8_t
 {
     ReadDraw, //!< Both (binding sets both; a query reports the draw binding).
-    Read,     //!< Source of ReadPixels(), Blit() and CopyToBoundTexture().
+    Read,     //!< Source of ReadPixels() (Blit() and CopyRenderTargetToTexture() bind it themselves).
     Draw      //!< Destination of draws, clears and Blit().
 };
 
@@ -365,14 +356,23 @@ struct Rect {
  * The colour targets are the attachments of @a target (a render target is an attachment set,
  * which a WebGPU backend turns into the pass's colorAttachments). They are fixed for the
  * pass: attaching to or re-binding the draw target while it is open is a pass violation.
+ *
+ * Scissor and dither are pass state here, as on WebGPU. sRGB encoding is not state at all: it
+ * follows the attachment's format (WebGPU's view format). The GL backend turns
+ * GL_FRAMEBUFFER_SRGB on for passes onto render targets in ENABLE_SRGB_FRAMEBUFFER builds, whose
+ * Framebuffer attachments are sRGB, and off for passes onto the default framebuffer.
  */
 struct RenderPassDesc {
     RenderTargetHandle target;                  //!< id 0: the default framebuffer.
     TargetBinding binding{TargetBinding::Draw}; //!< ReadDraw also makes it the read source (GL).
     std::optional<Rect> viewport;               //!< Left unchanged if not set.
+    std::optional<Rect> scissor{};              //!< Draws and clears outside it are discarded; none if not set.
     LoadOp load{LoadOp::Load};
     std::array<float, 4> clearColor{}; //!< Used with LoadOp::Clear.
     StoreOp store{StoreOp::Store};
+    //! GL only: dither colour written to low-precision attachments (GL_DITHER, on by default in GL).
+    //! WebGPU never dithers, and neither do browsers for RGBA8 or float attachments.
+    bool dither{true};
     const char* label{nullptr}; //!< For validation messages and the render graph; static storage.
 
     /// The same pass, resumed after an interruption: same target and viewport, contents kept.
@@ -420,12 +420,129 @@ enum class UniformType : uint8_t
     Mat4x4
 };
 
+// ---- Shader modules -----------------------------------------------------------------------
+
 /**
- * @brief Shader stage objects of a program compile that has been started.
+ * @brief A shading language a backend compiles. Each backend takes one (IRenderDevice::ShadingLanguage()).
+ */
+enum class ShaderLanguage : uint8_t
+{
+    Glsl330,   //!< GLSL 3.30 (desktop OpenGL 3.3 core).
+    GlslEs300, //!< GLSL ES 3.00 (OpenGL ES 3, WebGL 2).
+    Wgsl       //!< WGSL (WebGPU).
+};
+
+/**
+ * @brief The language a device compiles and the version its driver reports.
+ */
+struct ShaderLanguageVersion {
+    ShaderLanguage language{ShaderLanguage::Glsl330};
+    int major{}; //!< 0: the driver reported none (no context).
+    int minor{};
+};
+
+/**
+ * @brief One program's vertex and fragment stages in one language.
+ */
+struct ShaderSource {
+    ShaderLanguage language{ShaderLanguage::Glsl330};
+    std::string vertex;
+    std::string fragment;
+};
+
+/**
+ * @brief A texture the program samples and the unit (binding) it reads it from.
+ */
+struct TextureLayoutEntry {
+    std::string name; //!< The sampler's name in the source (GLSL: its uniform).
+    int unit{};       //!< TextureBinding::unit of the bind groups drawn with the program.
+    TextureTarget target{TextureTarget::Texture2D};
+
+    friend auto operator==(const TextureLayoutEntry&, const TextureLayoutEntry&) -> bool = default;
+};
+
+/**
+ * @brief A uniform block the program declares and the slot it reads it from.
+ */
+struct UniformBlockLayoutEntry {
+    std::string name; //!< The block's name in the source.
+    int slot{};       //!< UniformBufferBinding::slot / ICommandList::BindUniformBuffer().
+
+    friend auto operator==(const UniformBlockLayoutEntry&, const UniformBlockLayoutEntry&) -> bool = default;
+};
+
+/**
+ * @brief Which unit each of a program's textures and which slot each of its blocks binds to:
+ *        the program side of a bind group (WebGPU's GPUBindGroupLayout).
+ *
+ * The GL backend applies it once, after each link (glUniform1i per sampler, glUniformBlockBinding
+ * per block): nothing sets a sampler unit per draw. Names the program does not use are ignored.
+ */
+struct BindGroupLayoutDesc {
+    std::vector<TextureLayoutEntry> textures;
+    std::vector<UniformBlockLayoutEntry> uniformBlocks;
+
+    friend auto operator==(const BindGroupLayoutDesc&, const BindGroupLayoutDesc&) -> bool = default;
+
+    auto AddTexture(std::string name, int unit, TextureTarget target = TextureTarget::Texture2D) -> BindGroupLayoutDesc&
+    {
+        textures.push_back({std::move(name), unit, target});
+        return *this;
+    }
+
+    auto AddUniformBlock(std::string name, int slot) -> BindGroupLayoutDesc&
+    {
+        uniformBlocks.push_back({std::move(name), slot});
+        return *this;
+    }
+
+    /// The unit of the texture called @a name, or -1.
+    [[nodiscard]] auto UnitOf(const std::string& name) const -> int
+    {
+        for (const auto& texture : textures)
+        {
+            if (texture.name == name)
+            {
+                return texture.unit;
+            }
+        }
+        return -1;
+    }
+};
+
+/**
+ * @brief A program: its stages in each language it is written in, and its binding layout.
+ *
+ * A backend compiles the source in its own language (IRenderDevice::ShadingLanguage()); a module without
+ * one fails to link with a log that says so.
+ */
+struct ShaderModuleDesc {
+    std::vector<ShaderSource> sources;
+    BindGroupLayoutDesc layout;
+    const char* label{nullptr}; //!< For logs; static storage.
+
+    /// The source in @a language, or nullptr.
+    [[nodiscard]] auto Source(ShaderLanguage language) const -> const ShaderSource*
+    {
+        for (const auto& source : sources)
+        {
+            if (source.language == language)
+            {
+                return &source;
+            }
+        }
+        return nullptr;
+    }
+};
+
+/**
+ * @brief A program compile that has been started (IRenderDevice::BeginCompileProgram()).
  */
 struct PendingProgram {
-    uint32_t vertexStage{};
+    uint32_t vertexStage{};   //!< Backend stage objects (GL shader names).
     uint32_t fragmentStage{};
+    std::shared_ptr<const BindGroupLayoutDesc> layout; //!< Applied when the link succeeds.
+    std::string missingSource; //!< Set when the module had no source for the backend: the language's name.
 };
 
 /**
@@ -508,18 +625,19 @@ struct DepthStencilState {
 struct VertexAttribute {
     uint8_t location{};   //!< Shader input location.
     uint8_t components{}; //!< 1 to 4 floats.
-    uint8_t buffer{};     //!< Index into VertexLayout::strides (the vertex buffer slot).
+    uint8_t buffer{};     //!< The vertex buffer slot (VertexInputDesc::vertexBuffers) and its stride.
     uint32_t offset{};    //!< Byte offset in a vertex.
 
     friend auto operator==(const VertexAttribute&, const VertexAttribute&) -> bool = default;
 };
 
 /**
- * @brief The vertex inputs of a pipeline.
+ * @brief The vertex inputs of a pipeline (WebGPU's vertex buffer layouts).
  *
- * On GL the vertex array object holds the same layout (it is set up when a Mesh is created),
- * so the GL backend only keys its cache on it; a WebGPU backend builds its vertex buffer
- * layouts from it.
+ * Every attribute projectM draws with has a buffer of its own, in the slot numbered like its
+ * location. The GL backend sets the vertex array's attribute pointers and enabled arrays from
+ * it at draw time; a location the layout does not list is disabled and reads its constant value
+ * (ICommandList::SetConstantVertexAttribute()).
  */
 struct VertexLayout {
     static constexpr int MaxAttributes = 8;
@@ -528,17 +646,35 @@ struct VertexLayout {
     std::array<VertexAttribute, MaxAttributes> attributes{};
     uint8_t attributeCount{};
     std::array<uint32_t, MaxBuffers> strides{}; //!< Bytes between vertices, per buffer slot.
-    uint8_t bufferCount{};
+    uint8_t bufferCount{};                      //!< One past the highest slot used.
 
     friend auto operator==(const VertexLayout&, const VertexLayout&) -> bool = default;
 
-    /// Appends an attribute that reads @a components floats from its own buffer slot.
+    /// Appends an attribute that reads @a components floats from the buffer in slot @a location.
     constexpr auto AddBuffer(uint8_t location, uint8_t components, uint32_t stride, uint32_t offset = 0) -> VertexLayout&
     {
-        attributes[attributeCount++] = {location, components, bufferCount, offset};
-        strides[bufferCount++] = stride;
+        if (attributeCount >= MaxAttributes || location >= MaxBuffers)
+        {
+            return *this;
+        }
+        attributes[attributeCount++] = {location, components, location, offset};
+        strides[location] = stride;
+        bufferCount = std::max<uint8_t>(bufferCount, static_cast<uint8_t>(location + 1));
         return *this;
     }
+};
+
+/**
+ * @brief The buffers a draw reads its vertices and indices from (WebGPU's setVertexBuffer() and
+ *        setIndexBuffer()); the pipeline's VertexLayout says how.
+ *
+ * On GL a vertex input is a vertex array object, so it belongs to the context it was created in.
+ */
+struct VertexInputDesc {
+    std::array<BufferHandle, VertexLayout::MaxBuffers> vertexBuffers{}; //!< By slot (= attribute location).
+    BufferHandle indexBuffer;                                           //!< 32-bit indices for DrawIndexed().
+
+    friend auto operator==(const VertexInputDesc&, const VertexInputDesc&) -> bool = default;
 };
 
 /**
@@ -603,7 +739,7 @@ struct TextureBinding {
     int unit{};
     TextureTarget target{TextureTarget::Texture2D};
     TextureHandle texture;
-    SamplerHandle sampler; //!< Invalid: the unit's sampler binding is left as it is (GL only).
+    SamplerHandle sampler; //!< How the draw samples it. Invalid: the texture's own parameters (GL only).
 
     friend auto operator==(const TextureBinding&, const TextureBinding&) -> bool = default;
 };

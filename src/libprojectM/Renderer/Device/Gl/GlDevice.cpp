@@ -110,6 +110,15 @@ void TexSubImage(GLenum target, const TextureDesc& desc, const void* data)
     }
 }
 
+auto ShadingLanguageOfBuild() -> ShaderLanguage
+{
+#ifdef USE_GLES
+    return ShaderLanguage::GlslEs300;
+#else
+    return ShaderLanguage::Glsl330;
+#endif
+}
+
 } // anonymous namespace
 
 // ==== GlDevice ========================================================================
@@ -133,10 +142,35 @@ auto GlDevice::Validation() -> ResourceStateTracker&
     return m_tracker;
 }
 
-auto GlDevice::ShadingLanguageVersionString() -> std::string
+auto GlDevice::ShadingLanguage() -> ShaderLanguageVersion
 {
-    const auto* version = reinterpret_cast<const char*>(glGetString(GL_SHADING_LANGUAGE_VERSION));
-    return version == nullptr ? std::string() : std::string(version);
+    ShaderLanguageVersion result;
+    result.language = ShadingLanguageOfBuild();
+
+    const auto* reported = reinterpret_cast<const char*>(glGetString(GL_SHADING_LANGUAGE_VERSION));
+    std::string version = reported == nullptr ? std::string() : std::string(reported);
+
+    // Some implementations put text in front, e.g. WebGL's "OpenGL ES GLSL ES 3.00 ...":
+    // start at the first digit, and cut off the vendor-specific information after it.
+    const auto firstDigit = version.find_first_of("0123456789");
+    if (firstDigit == std::string::npos)
+    {
+        return result;
+    }
+    version = version.substr(firstDigit);
+    const auto space = version.find(' ');
+    if (space != std::string::npos)
+    {
+        version.resize(space);
+    }
+    const auto dot = version.find('.');
+    if (dot == std::string::npos || dot == 0 || dot + 1 >= version.size())
+    {
+        return result;
+    }
+    result.major = std::atoi(version.substr(0, dot).c_str());
+    result.minor = std::atoi(version.substr(dot + 1).c_str());
+    return result;
 }
 
 auto GlDevice::SupportsParallelShaderCompile() -> bool
@@ -238,18 +272,6 @@ auto GlDevice::CreateSampler(const TextureSampling& sampling) -> SamplerHandle
     return {sampler};
 }
 
-void GlDevice::SetSamplerFilter(SamplerHandle sampler, FilterMode filter)
-{
-    glSamplerParameteri(sampler.id, GL_TEXTURE_MIN_FILTER, ToGl(filter));
-    glSamplerParameteri(sampler.id, GL_TEXTURE_MAG_FILTER, ToGl(filter));
-}
-
-void GlDevice::SetSamplerWrap(SamplerHandle sampler, WrapMode wrap)
-{
-    glSamplerParameteri(sampler.id, GL_TEXTURE_WRAP_S, ToGl(wrap));
-    glSamplerParameteri(sampler.id, GL_TEXTURE_WRAP_T, ToGl(wrap));
-}
-
 void GlDevice::DestroySampler(SamplerHandle sampler)
 {
     if (sampler.Valid())
@@ -259,11 +281,44 @@ void GlDevice::DestroySampler(SamplerHandle sampler)
     }
 }
 
-auto GlDevice::CreateBuffer() -> BufferHandle
+auto GlDevice::CreateBuffer(const BufferDesc& desc, const void* data) -> BufferHandle
 {
     GLuint buffer{};
     glGenBuffers(1, &buffer);
+    if (desc.kind == BufferKind::Index)
+    {
+        // WebGL 2 types a buffer on its first binding, and an index buffer can only ever be
+        // bound as one (or to the copy targets). It is bound as one first, inside a vertex array
+        // of its own, so no binding the renderer or the host uses changes.
+        GLuint scratch{};
+        glGenVertexArrays(1, &scratch);
+        glBindVertexArray(scratch);
+        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, buffer);
+        glBufferData(GL_ELEMENT_ARRAY_BUFFER, static_cast<GLsizeiptr>(desc.bytes), data, ToGl(desc.usage));
+        glBindVertexArray(0);
+        glDeleteVertexArrays(1, &scratch);
+        m_commands.OnVertexArrayUnbound();
+        return {buffer};
+    }
+    if (desc.bytes > 0 || data != nullptr)
+    {
+        UpdateBuffer({buffer}, desc, data);
+    }
     return {buffer};
+}
+
+void GlDevice::UpdateBuffer(BufferHandle buffer, const BufferDesc& desc, const void* data)
+{
+    if (!buffer.Valid())
+    {
+        return;
+    }
+    // The copy-write binding point, so no binding the renderer or the host uses changes. It
+    // takes any buffer, an index buffer included (and types a new one as "other data" on WebGL 2,
+    // which is what every kind but Index is).
+    glBindBuffer(GL_COPY_WRITE_BUFFER, buffer.id);
+    glBufferData(GL_COPY_WRITE_BUFFER, static_cast<GLsizeiptr>(desc.bytes), data, ToGl(desc.usage));
+    glBindBuffer(GL_COPY_WRITE_BUFFER, 0);
 }
 
 void GlDevice::DestroyBuffer(BufferHandle buffer)
@@ -272,17 +327,6 @@ void GlDevice::DestroyBuffer(BufferHandle buffer)
     {
         glDeleteBuffers(1, &buffer.id);
     }
-}
-
-auto GlDevice::CreateUniformBuffer(size_t bytes) -> BufferHandle
-{
-    GLuint buffer{};
-    glGenBuffers(1, &buffer);
-    // The copy-write binding point, so no binding the renderer or the host uses changes.
-    glBindBuffer(GL_COPY_WRITE_BUFFER, buffer);
-    glBufferData(GL_COPY_WRITE_BUFFER, static_cast<GLsizeiptr>(bytes), nullptr, GL_DYNAMIC_DRAW);
-    glBindBuffer(GL_COPY_WRITE_BUFFER, 0);
-    return {buffer};
 }
 
 void GlDevice::WriteBuffer(BufferHandle buffer, size_t offset, const void* data, size_t bytes)
@@ -296,35 +340,61 @@ void GlDevice::WriteBuffer(BufferHandle buffer, size_t offset, const void* data,
     glBindBuffer(GL_COPY_WRITE_BUFFER, 0);
 }
 
-void GlDevice::ReadBoundBuffer(BufferKind kind, size_t bytes, void* destination)
+void GlDevice::ReadBuffer(BufferHandle buffer, size_t offset, size_t bytes, void* destination)
 {
+    if (!buffer.Valid() || bytes == 0 || destination == nullptr)
+    {
+        return;
+    }
+    glBindBuffer(GL_COPY_READ_BUFFER, buffer.id);
 #if defined(__EMSCRIPTEN__)
-    emscripten_glGetBufferSubData(ToGl(kind), 0, static_cast<GLsizeiptr>(bytes), destination);
+    emscripten_glGetBufferSubData(GL_COPY_READ_BUFFER, static_cast<GLintptr>(offset), static_cast<GLsizeiptr>(bytes), destination);
 #elif defined(USE_GLES)
-    const void* mapped = glMapBufferRange(ToGl(kind), 0, static_cast<GLsizeiptr>(bytes), GL_MAP_READ_BIT);
+    const void* mapped = glMapBufferRange(GL_COPY_READ_BUFFER, static_cast<GLintptr>(offset), static_cast<GLsizeiptr>(bytes), GL_MAP_READ_BIT);
     if (mapped != nullptr)
     {
         std::memcpy(destination, mapped, bytes);
-        glUnmapBuffer(ToGl(kind));
+        glUnmapBuffer(GL_COPY_READ_BUFFER);
     }
 #else
-    glGetBufferSubData(ToGl(kind), 0, static_cast<GLsizeiptr>(bytes), destination);
+    glGetBufferSubData(GL_COPY_READ_BUFFER, static_cast<GLintptr>(offset), static_cast<GLsizeiptr>(bytes), destination);
 #endif
+    glBindBuffer(GL_COPY_READ_BUFFER, 0);
 }
 
-auto GlDevice::CreateVertexArray() -> VertexArrayHandle
+auto GlDevice::CreateVertexInput(const VertexInputDesc& desc) -> VertexInputHandle
 {
-    GLuint vertexArray{};
-    glGenVertexArrays(1, &vertexArray);
-    return {vertexArray};
+    VertexInputRecord record;
+    record.desc = desc;
+    glGenVertexArrays(1, &record.vertexArray);
+    // The index buffer is vertex array state. The attribute pointers are set at draw time, from
+    // the pipeline's layout (GlCommandList::PrepareVertexInput()).
+    glBindVertexArray(record.vertexArray);
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, desc.indexBuffer.id);
+    glBindVertexArray(0);
+    m_commands.OnVertexArrayUnbound();
+
+    const uint32_t id = m_nextVertexInputId++;
+    m_vertexInputs.emplace(id, record);
+    return {id};
 }
 
-void GlDevice::DestroyVertexArray(VertexArrayHandle vertexArray)
+void GlDevice::DestroyVertexInput(VertexInputHandle input)
 {
-    if (vertexArray.Valid())
+    const auto found = m_vertexInputs.find(input.id);
+    if (found == m_vertexInputs.end())
     {
-        glDeleteVertexArrays(1, &vertexArray.id);
+        return;
     }
+    m_commands.OnVertexInputDestroyed(input);
+    glDeleteVertexArrays(1, &found->second.vertexArray);
+    m_vertexInputs.erase(found);
+}
+
+auto GlDevice::FindVertexInput(VertexInputHandle input) -> VertexInputRecord*
+{
+    const auto found = m_vertexInputs.find(input.id);
+    return found == m_vertexInputs.end() ? nullptr : &found->second;
 }
 
 auto GlDevice::CreateRenderTarget() -> RenderTargetHandle
@@ -437,16 +507,24 @@ auto GlDevice::BindGroupCount() const -> size_t
     return m_bindGroups.size();
 }
 
-auto GlDevice::BeginCompileProgram(ProgramHandle program,
-                                   const std::string& vertexSource,
-                                   const std::string& fragmentSource) -> PendingProgram
+auto GlDevice::BeginCompileProgram(ProgramHandle program, const ShaderModuleDesc& module) -> PendingProgram
 {
+    PendingProgram pending;
+    pending.layout = std::make_shared<const BindGroupLayoutDesc>(module.layout);
+
+    const auto language = ShadingLanguageOfBuild();
+    const auto* source = module.Source(language);
+    if (source == nullptr)
+    {
+        pending.missingSource = language == ShaderLanguage::GlslEs300 ? "GLSL ES 3.00" : "GLSL 3.30";
+        return pending;
+    }
+
     // Issue everything without reading any status back: reading the compile or link
     // status is what makes the driver finish the work. With KHR_parallel_shader_compile
     // it then runs on driver threads, and IsProgramCompileComplete() can poll for it.
-    PendingProgram pending;
-    pending.vertexStage = CreateStage(GL_VERTEX_SHADER, vertexSource);
-    pending.fragmentStage = CreateStage(GL_FRAGMENT_SHADER, fragmentSource);
+    pending.vertexStage = CreateStage(GL_VERTEX_SHADER, source->vertex);
+    pending.fragmentStage = CreateStage(GL_FRAGMENT_SHADER, source->fragment);
 
     glAttachShader(program.id, pending.vertexStage);
     glAttachShader(program.id, pending.fragmentStage);
@@ -457,6 +535,10 @@ auto GlDevice::BeginCompileProgram(ProgramHandle program,
 
 auto GlDevice::IsProgramCompileComplete(ProgramHandle program) -> bool
 {
+    if (!program.Valid())
+    {
+        return true;
+    }
     GLint completed{GL_TRUE};
     glGetProgramiv(program.id, GL_COMPLETION_STATUS_KHR, &completed);
     return completed == GL_TRUE;
@@ -465,6 +547,13 @@ auto GlDevice::IsProgramCompileComplete(ProgramHandle program) -> bool
 auto GlDevice::FinishCompileProgram(ProgramHandle program, const PendingProgram& pending) -> ProgramCompileResult
 {
     ProgramCompileResult result;
+
+    if (!pending.missingSource.empty())
+    {
+        result.status = ProgramCompileResult::Status::LinkFailed;
+        result.log = "the shader module has no " + pending.missingSource + " source";
+        return result;
+    }
 
     // Vertex stage first, as compiling synchronously reported it.
     if (StageCompileError(pending.vertexStage, result.log))
@@ -491,6 +580,10 @@ auto GlDevice::FinishCompileProgram(ProgramHandle program, const PendingProgram&
         {
             RegisterSamplerUniforms(program);
         }
+        if (pending.layout)
+        {
+            ApplyBindGroupLayout(program, *pending.layout);
+        }
         return result;
     }
 
@@ -505,6 +598,10 @@ auto GlDevice::FinishCompileProgram(ProgramHandle program, const PendingProgram&
 
 void GlDevice::AbandonCompileProgram(ProgramHandle program, const PendingProgram& pending)
 {
+    if (pending.vertexStage == 0 && pending.fragmentStage == 0)
+    {
+        return;
+    }
     glDetachShader(program.id, pending.vertexStage);
     glDetachShader(program.id, pending.fragmentStage);
     glDeleteShader(pending.vertexStage);
@@ -578,6 +675,37 @@ void GlDevice::DestroyFence(FenceHandle fence)
     {
         glDeleteSync(reinterpret_cast<GLsync>(fence.id)); // NOLINT(performance-no-int-to-ptr): the handle stores the GLsync.
     }
+}
+
+void GlDevice::ApplyBindGroupLayout(ProgramHandle program, const BindGroupLayoutDesc& layout)
+{
+    for (const auto& block : layout.uniformBlocks)
+    {
+        BindUniformBlock(program, block.name.c_str(), block.slot);
+    }
+    if (layout.textures.empty())
+    {
+        return;
+    }
+
+    // GL 3.3 and WebGL 2 have no glProgramUniform*(): the program is made current for the
+    // sampler uniforms and the previous one put back, so the command list's record still holds.
+    GLint previous{};
+    glGetIntegerv(GL_CURRENT_PROGRAM, &previous);
+    glUseProgram(program.id);
+    m_tracker.OnSetProgram(program);
+    for (const auto& texture : layout.textures)
+    {
+        const GLint location = glGetUniformLocation(program.id, texture.name.c_str());
+        if (location < 0)
+        {
+            continue;
+        }
+        glUniform1i(location, texture.unit);
+        m_tracker.OnSetUniformInt(location, 1, &texture.unit);
+    }
+    glUseProgram(static_cast<GLuint>(previous));
+    m_tracker.OnSetProgram({static_cast<uint32_t>(previous)});
 }
 
 void GlDevice::RegisterSamplerUniforms(ProgramHandle program)

@@ -58,14 +58,6 @@ class Shader
 {
 public:
     /**
-     * GLSL version structure
-     */
-    struct GlslVersion {
-        int major{}; //!< Major OpenGL shading language version
-        int minor{}; //!< Minor OpenGL shading language version
-    };
-
-    /**
      * Creates a new shader.
      */
     Shader();
@@ -76,13 +68,23 @@ public:
     ~Shader();
 
     /**
-     * @brief Compiles a vertex and fragment shader into a program.
+     * @brief Compiles a shader module into the program.
      * @throws ShaderException Thrown if compilation of a shader or program linking failed.
+     * @param module The program's sources and binding layout. The built-in uniform blocks
+     *               (BuiltInUniformBlocks) and those of SetUniformBlockBinding() are added to
+     *               its layout.
+     */
+    void CompileProgram(Device::ShaderModuleDesc module);
+
+    /**
+     * @brief Compiles GLSL in the language this build's device takes (kShaderLanguage).
      * @param vertexShaderSource The vertex shader source.
      * @param fragmentShaderSource The fragment shader source.
+     * @param layout The unit each sampler reads, and any uniform block slots.
      */
     void CompileProgram(const std::string& vertexShaderSource,
-                        const std::string& fragmentShaderSource);
+                        const std::string& fragmentShaderSource,
+                        Device::BindGroupLayoutDesc layout = {});
 
     /**
      * @brief Starts compiling and linking a program without waiting for the result.
@@ -91,11 +93,24 @@ public:
      * IsCompileComplete() and then call FinishCompileProgram() before using the program.
      * Without the extension, FinishCompileProgram() simply waits, as CompileProgram() does.
      * CompileProgram() is BeginCompileProgram() followed by FinishCompileProgram().
-     * @param vertexShaderSource The vertex shader source.
-     * @param fragmentShaderSource The fragment shader source.
+     * @param module The program's sources and binding layout, as for CompileProgram().
+     */
+    void BeginCompileProgram(Device::ShaderModuleDesc module);
+
+    /**
+     * @brief BeginCompileProgram() for GLSL in the language this build's device takes.
      */
     void BeginCompileProgram(const std::string& vertexShaderSource,
-                             const std::string& fragmentShaderSource);
+                             const std::string& fragmentShaderSource,
+                             Device::BindGroupLayoutDesc layout = {});
+
+    /**
+     * @brief The module of the last compile: sources and layout, built-in blocks included.
+     */
+    [[nodiscard]] auto Module() const -> const Device::ShaderModuleDesc&
+    {
+        return m_module;
+    }
 
     /**
      * @brief Whether a compile started with BeginCompileProgram() has not been finished yet.
@@ -182,14 +197,6 @@ public:
     void SetUniformFloat(const char* uniform, float value) const;
 
     /**
-     * @brief Sets a single integer uniform.
-     * The program must be bound before calling this method!
-     * @param uniform The uniform name
-     * @param value The value to set.
-     */
-    void SetUniformInt(const char* uniform, int value) const;
-
-    /**
      * @brief Sets a float vec2 uniform.
      * The program must be bound before calling this method!
      * @param uniform The uniform name
@@ -264,14 +271,6 @@ public:
     void SetUniformMat4x4(const char* uniform, const glm::mat4x4& values) const;
 
     /**
-     * @brief Parses the shading language version string the current device reports.
-     * If this function does not return a good version (e.g. "major" not >0), then OpenGL is probably
-     * not properly initialized or the context not made current.
-     * @return The parsed version, or {0,0} if the version could not be parsed.
-     */
-    [[nodiscard]] static auto GetShaderLanguageVersion() -> GlslVersion;
-
-    /**
      * @brief Makes the program's uniform block @a blockName read from uniform buffer slot @a slot
      *        (ICommandList::BindUniformBuffer()), now if linked and again after every link.
      *
@@ -294,15 +293,18 @@ private:
      * @brief Shader objects of a compile started with BeginCompileProgram().
      */
     struct PendingCompile {
-        Device::PendingProgram stages;    //!< Shader stage objects.
-        std::string vertexShaderSource;   //!< For error reports.
-        std::string fragmentShaderSource; //!< For error reports.
+        Device::PendingProgram stages; //!< Shader stage objects.
     };
 
     /**
      * @brief Abandons a pending compile, if any.
      */
     void ReleasePendingCompile();
+
+    /**
+     * @brief The module's vertex or fragment source in the device's language, for error logs; empty if none.
+     */
+    [[nodiscard]] auto StageSourceForLog(bool vertex) const -> std::string;
 
     /**
      * @brief Returns a uniform's location, asking the device only the first time a name is used.
@@ -323,6 +325,7 @@ private:
     //! Uniform locations looked up since the last link, by name. Cleared on relink.
     mutable std::map<std::string, int, std::less<>> m_uniformLocations;
 
+    Device::ShaderModuleDesc m_module;                               //!< The last compile's.
     std::vector<std::pair<std::string, int>> m_uniformBlockBindings; //!< Applied after each link.
     bool m_linked{false};                                            //!< The last link succeeded.
     uint64_t m_linkCount{};                                          //!< Successful links.

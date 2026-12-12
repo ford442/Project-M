@@ -147,16 +147,14 @@ TEST(ResourceStateTrackerTest, BlitAndCopyThatReadWhatTheyWrite)
     tracker.OnBlit();
     EXPECT_EQ(tracker.HazardCount(), 1u);
 
-    // Copy from target 7 into texture 3, bound on unit 2.
+    // Copy from target 7 into texture 3.
     tracker.ResetHazards();
-    tracker.OnBindTexture(2, Device::TextureTarget::Texture2D, {3});
-    tracker.OnCopyToTexture(2);
+    tracker.OnCopyToTexture({3});
     EXPECT_EQ(tracker.HazardCount(), 1u);
 
     // Copying into a different texture is fine.
     tracker.ResetHazards();
-    tracker.OnBindTexture(2, Device::TextureTarget::Texture2D, {5});
-    tracker.OnCopyToTexture(2);
+    tracker.OnCopyToTexture({5});
     EXPECT_EQ(tracker.HazardCount(), 0u);
     EXPECT_EQ(tracker.StateOf({3}), Device::ResourceState::CopySource);
     EXPECT_EQ(tracker.StateOf({5}), Device::ResourceState::CopyDestination);
@@ -204,7 +202,7 @@ TEST(ResourceStateTrackerTest, PassViolations)
 
     // Copies, blits and readbacks do not; nor does changing the target or its attachments.
     tracker.OnBlit();
-    tracker.OnCopyToTexture(0);
+    tracker.OnCopyToTexture({3});
     tracker.OnReadPixels();
     tracker.OnAttach(Device::TargetBinding::Draw, Device::AttachmentPoint::Color1, {3});
     tracker.OnBindRenderTarget(Device::TargetBinding::Draw, other);
@@ -353,6 +351,17 @@ protected:
         return target;
     }
 
+    /** @brief A pass over all of @a target that clears it to @a color. */
+    static auto ClearPass(Device::RenderTargetHandle target, const std::array<float, 4>& color) -> Device::RenderPassDesc
+    {
+        Device::RenderPassDesc pass;
+        pass.target = target;
+        pass.viewport = Device::Rect{0, 0, kWidth, kHeight};
+        pass.load = Device::LoadOp::Clear;
+        pass.clearColor = color;
+        return pass;
+    }
+
     auto ReadTarget(Device::RenderTargetHandle target) -> std::vector<uint8_t>
     {
         auto& commands = m_device->Commands();
@@ -389,7 +398,6 @@ TEST_F(GlDeviceTest, ClearPassReadsBack)
     pass.viewport = Device::Rect{0, 0, kWidth, kHeight};
     pass.load = Device::LoadOp::Clear;
     pass.clearColor = {1.0f, 0.0f, 1.0f, 1.0f};
-    commands.SetEnabled(Device::Capability::ScissorTest, false);
     commands.BeginRenderPass(pass);
     commands.EndRenderPass();
 
@@ -484,7 +492,7 @@ TEST_F(GlDeviceTest, PipelineAppliesItsStateOnce)
     EXPECT_EQ(glGetError(), static_cast<GLenum>(GL_NO_ERROR));
 }
 
-TEST_F(GlDeviceTest, DrawNeedsAPipeline)
+TEST_F(GlDeviceTest, DrawNeedsAPipelineAndAVertexInput)
 {
     libprojectM::Renderer::Shader shader;
     shader.CompileProgram(std::string(kShaderHeader) + kVertexBody, std::string(kShaderHeader) + kFragmentBody);
@@ -499,6 +507,8 @@ TEST_F(GlDeviceTest, DrawNeedsAPipeline)
     };
 
     commands.ResetPipelineState();
+    const auto vertexInput = m_device->CreateVertexInput({}); // No buffers: gl_VertexID only.
+    commands.SetVertexInput(vertexInput);
     EXPECT_FALSE(drawReachesGl());
     EXPECT_FALSE(drawReachesGl());
 
@@ -518,6 +528,14 @@ TEST_F(GlDeviceTest, DrawNeedsAPipeline)
     commands.SetPipeline(Device::PipelineHandle{12345});
     EXPECT_FALSE(drawReachesGl());
 
+    // A pipeline and no vertex input: skipped too (core GL has no draws without a vertex array).
+    Device::SetPipeline(*m_device, desc);
+    commands.SetVertexInput({});
+    EXPECT_FALSE(drawReachesGl());
+    EXPECT_FALSE(drawReachesGl());
+    commands.SetVertexInput(vertexInput);
+    EXPECT_TRUE(drawReachesGl());
+
     projectm_set_log_callback(nullptr, true, nullptr);
     projectm_set_log_level(PROJECTM_LOG_LEVEL_NOTSET, true);
     // Each mistake is logged once.
@@ -529,7 +547,12 @@ TEST_F(GlDeviceTest, DrawNeedsAPipeline)
                   return message.find("unknown or destroyed pipeline") != std::string::npos;
               }),
               1);
+    EXPECT_EQ(std::count_if(logged.begin(), logged.end(), [](const std::string& message) {
+                  return message.find("without a vertex input") != std::string::npos;
+              }),
+              1);
     commands.ResetPipelineState();
+    m_device->DestroyVertexInput(vertexInput);
     EXPECT_EQ(glGetError(), static_cast<GLenum>(GL_NO_ERROR));
 }
 
@@ -540,7 +563,6 @@ TEST_F(GlDeviceTest, ClearsIgnoreAndKeepThePipelineMasks)
     auto& commands = m_device->Commands();
     const auto texture = CreateColorTexture();
     const auto target = CreateTarget(texture);
-    commands.SetEnabled(Device::Capability::ScissorTest, false);
     commands.SetViewport({0, 0, kWidth, kHeight});
 
     // A pipeline that writes no alpha.
@@ -590,10 +612,13 @@ TEST_F(GlDeviceTest, CaptureRestoreRoundTrip)
     blended.depthStencil.depthWrite = false;
     Device::SetPipeline(*m_device, blended);
     commands.SetViewport({1, 2, 3, 4});
-    commands.SetEnabled(Device::Capability::ScissorTest, true);
-    commands.SetScissor({2, 1, 5, 6});
-    commands.BindTexture(0, Device::TextureTarget::Texture2D, texture);
-    commands.SetActiveTextureUnit(3);
+    // Host state the device has no setter for: the host sets it and says so.
+    glEnable(GL_SCISSOR_TEST);
+    glScissor(2, 1, 5, 6);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, texture.id);
+    glActiveTexture(GL_TEXTURE3);
+    commands.InvalidateState();
     const auto saved = commands.CaptureState();
 
     EXPECT_TRUE(saved.blendEnabled);
@@ -613,9 +638,11 @@ TEST_F(GlDeviceTest, CaptureRestoreRoundTrip)
     replace.WithBlend(Device::BlendState::Factors(Device::BlendFactor::One, Device::BlendFactor::Zero));
     Device::SetPipeline(*m_device, replace);
     commands.SetViewport({0, 0, kWidth, kHeight});
-    commands.SetEnabled(Device::Capability::ScissorTest, false);
-    commands.SetScissor({0, 0, kWidth, kHeight});
-    commands.BindTexture(0, Device::TextureTarget::Texture2D, {});
+    glDisable(GL_SCISSOR_TEST);
+    glScissor(0, 0, kWidth, kHeight);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, 0);
+    commands.InvalidateState();
     commands.BindRenderTarget(Device::TargetBinding::ReadDraw, {});
     commands.RestoreState(saved);
 
@@ -636,8 +663,10 @@ TEST_F(GlDeviceTest, CaptureRestoreRoundTrip)
     // Leave the shared context as other tests expect it.
     Device::SetPipeline(*m_device, replace);
     commands.ResetPipelineState();
-    commands.SetEnabled(Device::Capability::ScissorTest, false);
-    commands.BindTexture(0, Device::TextureTarget::Texture2D, {});
+    glDisable(GL_SCISSOR_TEST);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, 0);
+    commands.InvalidateState();
     commands.BindRenderTarget(Device::TargetBinding::ReadDraw, {});
     m_device->DestroyRenderTarget(target);
     m_device->DestroyTexture(texture);
@@ -653,30 +682,33 @@ TEST_F(GlDeviceTest, ValidationReportsARealFeedbackDraw)
     projectm_set_log_level(PROJECTM_LOG_LEVEL_WARN, true);
 
     libprojectM::Renderer::Shader shader;
-    shader.CompileProgram(std::string(kShaderHeader) + kVertexBody, std::string(kShaderHeader) + kFragmentBody);
+    shader.CompileProgram(std::string(kShaderHeader) + kVertexBody, std::string(kShaderHeader) + kFragmentBody,
+                          Device::BindGroupLayoutDesc{}.AddTexture("source", 0));
 
     auto& commands = m_device->Commands();
     const auto feedback = CreateColorTexture();
     const auto other = CreateColorTexture();
     const auto target = CreateTarget(feedback);
-    const auto vertexArray = m_device->CreateVertexArray();
+    const auto vertexInput = m_device->CreateVertexInput({});
 
-    commands.SetEnabled(Device::Capability::ScissorTest, false);
     commands.BeginRenderPass({target, Device::TargetBinding::Draw, Device::Rect{0, 0, kWidth, kHeight}});
     Device::PipelineDesc pipeline;
     pipeline.shader = shader.Handle();
     Device::SetPipeline(*m_device, pipeline);
-    shader.SetUniformInt("source", 0);
-    commands.BindVertexArray(vertexArray);
+    commands.SetVertexInput(vertexInput);
 
     // Unit 0 holds another texture; the target's own texture on unit 1 is never sampled.
-    commands.BindTexture(0, Device::TextureTarget::Texture2D, other);
-    commands.BindTexture(1, Device::TextureTarget::Texture2D, feedback);
+    Device::BindGroupDesc safe;
+    safe.AddTexture({0, Device::TextureTarget::Texture2D, other, {}});
+    safe.AddTexture({1, Device::TextureTarget::Texture2D, feedback, {}});
+    commands.SetBindGroup(safe, {});
     commands.Draw(0, 3);
     EXPECT_EQ(m_device->Validation().HazardCount(), 0u);
 
     // Now the program samples the texture it renders to.
-    commands.BindTexture(0, Device::TextureTarget::Texture2D, feedback);
+    Device::BindGroupDesc sampled;
+    sampled.AddTexture({0, Device::TextureTarget::Texture2D, feedback, {}});
+    commands.SetBindGroup(sampled, {});
     commands.Draw(0, 3);
     EXPECT_EQ(m_device->Validation().HazardCount(), 1u);
     commands.EndRenderPass();
@@ -689,12 +721,9 @@ TEST_F(GlDeviceTest, ValidationReportsARealFeedbackDraw)
               }),
               1);
 
-    commands.BindVertexArray({});
-    commands.BindTexture(1, Device::TextureTarget::Texture2D, {});
-    commands.BindTexture(0, Device::TextureTarget::Texture2D, {});
-    commands.ResetPipelineState();
+    commands.ResetPipelineState(); // Also unbinds units 0 and 1.
     commands.BindRenderTarget(Device::TargetBinding::ReadDraw, {});
-    m_device->DestroyVertexArray(vertexArray);
+    m_device->DestroyVertexInput(vertexInput);
     m_device->DestroyRenderTarget(target);
     m_device->DestroyTexture(other);
     m_device->DestroyTexture(feedback);
@@ -719,6 +748,8 @@ TEST_F(GlDeviceTest, ValidationReportsGlErrorsOncePerOperation)
     Device::PipelineDesc pipeline;
     pipeline.shader = shader.Handle();
     Device::SetPipeline(*m_device, pipeline);
+    const auto vertexInput = m_device->CreateVertexInput({});
+    commands.SetVertexInput(vertexInput);
 
     // Off: the device leaves the error for whoever polls next.
     commands.Draw(0, -1); // GL_INVALID_VALUE
@@ -731,6 +762,7 @@ TEST_F(GlDeviceTest, ValidationReportsGlErrorsOncePerOperation)
     commands.Draw(0, -1);
     m_device->Validation().SetEnabled(false);
     commands.ResetPipelineState();
+    m_device->DestroyVertexInput(vertexInput);
 
     projectm_set_log_callback(nullptr, true, nullptr);
     projectm_set_log_level(PROJECTM_LOG_LEVEL_NOTSET, true);
@@ -771,8 +803,7 @@ TEST_F(GlDeviceTest, DrawsReadTheirUniformBufferRange)
     auto& commands = m_device->Commands();
     const auto texture = CreateColorTexture();
     const auto target = CreateTarget(texture);
-    const auto vertexArray = m_device->CreateVertexArray();
-    commands.SetEnabled(Device::Capability::ScissorTest, false);
+    const auto vertexInput = m_device->CreateVertexInput({});
 
     libprojectM::Renderer::UniformRingBuffer ring(1024);
     ring.BeginFrame();
@@ -786,7 +817,7 @@ TEST_F(GlDeviceTest, DrawsReadTheirUniformBufferRange)
     {
         commands.BeginRenderPass({target, Device::TargetBinding::Draw, Device::Rect{0, 0, kWidth, kHeight}});
         Device::SetPipeline(*m_device, pipeline);
-        commands.BindVertexArray(vertexArray);
+        commands.SetVertexInput(vertexInput);
         TestBlockData data;
         data.color = colors[i];
         ranges[i] = ring.WriteAndBind(2, &data, sizeof(data));
@@ -803,14 +834,13 @@ TEST_F(GlDeviceTest, DrawsReadTheirUniformBufferRange)
     EXPECT_GE(ranges[1].offset, ranges[0].offset + sizeof(TestBlockData));
     EXPECT_EQ(ranges[0].buffer, ranges[1].buffer);
 
-    commands.BindVertexArray({});
     commands.ResetPipelineState(); // Also unbinds slot 2.
     GLint bound{-1};
     glGetIntegeri_v(GL_UNIFORM_BUFFER_BINDING, 2, &bound);
     EXPECT_EQ(bound, 0);
 
     commands.BindRenderTarget(Device::TargetBinding::ReadDraw, {});
-    m_device->DestroyVertexArray(vertexArray);
+    m_device->DestroyVertexInput(vertexInput);
     m_device->DestroyRenderTarget(target);
     m_device->DestroyTexture(texture);
     EXPECT_EQ(glGetError(), static_cast<GLenum>(GL_NO_ERROR));
@@ -960,7 +990,6 @@ TEST_F(GlDeviceTest, RenderPassesAreTrackedAndInterruptible)
     outer.load = Device::LoadOp::Clear;
     outer.clearColor = {1.0f, 0.0f, 0.0f, 1.0f};
     outer.label = "outer";
-    commands.SetEnabled(Device::Capability::ScissorTest, false);
     commands.BeginRenderPass(outer);
     ASSERT_NE(commands.CurrentRenderPass(), nullptr);
     EXPECT_EQ(commands.CurrentRenderPass()->target, target);
@@ -1030,18 +1059,16 @@ TEST_F(GlDeviceTest, BindGroupsBindTexturesSamplersAndDynamicRanges)
 {
     libprojectM::Renderer::Shader shader;
     shader.SetUniformBlockBinding("TestBlock", 1);
-    shader.CompileProgram(std::string(kShaderHeader) + kVertexBody, std::string(kShaderHeader) + kBindGroupFragmentBody);
-    shader.Bind();
-    shader.SetUniformInt("source", 0);
+    shader.CompileProgram(std::string(kShaderHeader) + kVertexBody, std::string(kShaderHeader) + kBindGroupFragmentBody,
+                          Device::BindGroupLayoutDesc{}.AddTexture("source", 0));
 
     auto& commands = m_device->Commands();
-    commands.SetEnabled(Device::Capability::ScissorTest, false);
     const auto white = CreateColorTexture();
     const auto target = CreateTarget(CreateColorTexture());
     {
         // Fill the source with white.
         const auto source = CreateTarget(white);
-        commands.BeginRenderPass({source, Device::TargetBinding::Draw, Device::Rect{0, 0, kWidth, kHeight}, Device::LoadOp::Clear, {1.0f, 1.0f, 1.0f, 1.0f}});
+        commands.BeginRenderPass(ClearPass(source, {1.0f, 1.0f, 1.0f, 1.0f}));
         commands.EndRenderPass();
         m_device->DestroyRenderTarget(source);
     }
@@ -1063,13 +1090,13 @@ TEST_F(GlDeviceTest, BindGroupsBindTexturesSamplersAndDynamicRanges)
     ASSERT_NE(m_device->BindGroup(group), nullptr);
     EXPECT_TRUE(*m_device->BindGroup(group) == desc);
 
-    const auto vertexArray = m_device->CreateVertexArray();
+    const auto vertexInput = m_device->CreateVertexInput({});
     Device::PipelineDesc pipeline;
     pipeline.shader = shader.Handle();
     const auto drawWith = [&](const libprojectM::Renderer::UniformRingBuffer::Range& range) {
         commands.BeginRenderPass({target, Device::TargetBinding::Draw, Device::Rect{0, 0, kWidth, kHeight}});
         Device::SetPipeline(*m_device, pipeline);
-        commands.BindVertexArray(vertexArray);
+        commands.SetVertexInput(vertexInput);
         const std::array<uint32_t, 1> offsets{static_cast<uint32_t>(range.offset)};
         commands.SetBindGroup(group, offsets);
         commands.Draw(0, 3);
@@ -1084,7 +1111,6 @@ TEST_F(GlDeviceTest, BindGroupsBindTexturesSamplersAndDynamicRanges)
     pixels = drawWith(green);
     EXPECT_EQ(pixels[0], 0);
     EXPECT_EQ(pixels[1], 255);
-    EXPECT_EQ(commands.ActiveTextureUnit(), 0);
 
     // A host unbinds unit 0 behind the device and says so: the group binds it again.
     glActiveTexture(GL_TEXTURE0);
@@ -1104,12 +1130,17 @@ TEST_F(GlDeviceTest, BindGroupsBindTexturesSamplersAndDynamicRanges)
     EXPECT_EQ(m_device->BindGroup(group), nullptr);
     commands.SetBindGroup(group, {}); // Destroyed: ignored.
 
-    commands.BindVertexArray({});
-    commands.BindTexture(0, Device::TextureTarget::Texture2D, {});
-    commands.BindSampler(0, {});
+    // The end of a frame leaves no texture or sampler on the units bind groups used.
     commands.ResetPipelineState();
+    GLint boundTexture{-1};
+    GLint boundSampler{-1};
+    glActiveTexture(GL_TEXTURE0);
+    glGetIntegerv(GL_TEXTURE_BINDING_2D, &boundTexture);
+    glGetIntegerv(GL_SAMPLER_BINDING, &boundSampler);
+    EXPECT_EQ(boundTexture, 0);
+    EXPECT_EQ(boundSampler, 0);
     commands.BindRenderTarget(Device::TargetBinding::ReadDraw, {});
-    m_device->DestroyVertexArray(vertexArray);
+    m_device->DestroyVertexInput(vertexInput);
     m_device->DestroySampler(sampler);
     m_device->DestroyRenderTarget(target);
     m_device->DestroyTexture(white);
@@ -1141,9 +1172,242 @@ TEST_F(GlDeviceTest, BindGroupCacheForgetsDeletedTextures)
     glGetIntegerv(GL_TEXTURE_BINDING_2D, &bound);
     EXPECT_EQ(static_cast<uint32_t>(bound), second.id);
 
-    commands.BindTexture(0, Device::TextureTarget::Texture2D, {});
+    commands.ResetPipelineState();
     m_device->DestroyBindGroup(secondGroup);
     m_device->DestroyBindGroup(group);
     m_device->DestroyTexture(second);
+    EXPECT_EQ(glGetError(), static_cast<GLenum>(GL_NO_ERROR));
+}
+
+namespace {
+
+// Two samplers, for the layout test.
+constexpr const char* kTwoSamplerFragmentBody = R"(
+uniform sampler2D first;
+uniform sampler2D second;
+out vec4 color;
+void main()
+{
+    color = texture(first, vec2(0.5)) + texture(second, vec2(0.5));
+}
+)";
+
+// Positions from slot 0 and a colour from location 1: a buffer or a constant.
+constexpr const char* kPositionVertexBody = R"(
+layout(location = 0) in vec2 position;
+layout(location = 1) in vec4 vertexColor;
+out vec4 fragmentColor;
+void main()
+{
+    fragmentColor = vertexColor;
+    gl_Position = vec4(position, 0.0, 1.0);
+}
+)";
+
+constexpr const char* kColorFragmentBody = R"(
+in vec4 fragmentColor;
+out vec4 color;
+void main()
+{
+    color = fragmentColor;
+}
+)";
+
+} // namespace
+
+TEST_F(GlDeviceTest, ShaderModulesCarryTheirLanguageAndLayout)
+{
+    const auto language = m_device->ShadingLanguage();
+#ifdef USE_GLES
+    EXPECT_EQ(language.language, Device::ShaderLanguage::GlslEs300);
+    EXPECT_GE(language.major, 3);
+#else
+    EXPECT_EQ(language.language, Device::ShaderLanguage::Glsl330);
+    EXPECT_GE(language.major * 100 + language.minor, 330);
+#endif
+
+    // The layout sets each sampler's unit at link time; names the program lacks are ignored.
+    libprojectM::Renderer::Shader shader;
+    shader.CompileProgram(std::string(kShaderHeader) + kVertexBody, std::string(kShaderHeader) + kTwoSamplerFragmentBody,
+                          Device::BindGroupLayoutDesc{}.AddTexture("first", 3).AddTexture("second", 5).AddTexture("unused", 7));
+    const GLuint program = shader.Handle().id;
+    GLint unit{-1};
+    glGetUniformiv(program, glGetUniformLocation(program, "first"), &unit);
+    EXPECT_EQ(unit, 3);
+    glGetUniformiv(program, glGetUniformLocation(program, "second"), &unit);
+    EXPECT_EQ(unit, 5);
+    EXPECT_EQ(shader.Module().layout.UnitOf("second"), 5);
+    EXPECT_EQ(shader.Module().layout.UnitOf("missing"), -1);
+
+    // A module with no source in the device's language fails to link, and says why.
+    Device::ShaderModuleDesc wgslOnly;
+    wgslOnly.sources.push_back({Device::ShaderLanguage::Wgsl, "@vertex fn main() {}", "@fragment fn main() {}"});
+    libprojectM::Renderer::Shader noSource;
+    try
+    {
+        noSource.CompileProgram(wgslOnly);
+        ADD_FAILURE() << "a WGSL-only module linked on GL";
+    }
+    catch (const libprojectM::Renderer::ShaderException& exception)
+    {
+        EXPECT_NE(exception.message().find("has no"), std::string::npos) << exception.message();
+    }
+    EXPECT_EQ(glGetError(), static_cast<GLenum>(GL_NO_ERROR));
+}
+
+TEST_F(GlDeviceTest, ScissorIsPassStateAndCopiesIgnoreIt)
+{
+    auto& commands = m_device->Commands();
+    const auto sourceTexture = CreateColorTexture();
+    const auto source = CreateTarget(sourceTexture);
+    const auto destinationTexture = CreateColorTexture();
+    const auto destination = CreateTarget(destinationTexture);
+    commands.BindRenderTarget(Device::TargetBinding::ReadDraw, {});
+    const auto at = [](const std::vector<uint8_t>& pixels, int x, int y) {
+        const size_t index = (static_cast<size_t>(y) * kWidth + static_cast<size_t>(x)) * 4;
+        return std::array<uint8_t, 4>{pixels[index], pixels[index + 1], pixels[index + 2], pixels[index + 3]};
+    };
+    constexpr std::array<uint8_t, 4> red{255, 0, 0, 255};
+    constexpr std::array<uint8_t, 4> green{0, 255, 0, 255};
+    constexpr std::array<uint8_t, 4> blue{0, 0, 255, 255};
+
+    // The destination red; the source blue, then green inside a one-pixel scissor.
+    commands.BeginRenderPass(ClearPass(destination, {1.0f, 0.0f, 0.0f, 1.0f}));
+    commands.EndRenderPass();
+    commands.BeginRenderPass(ClearPass(source, {0.0f, 0.0f, 1.0f, 1.0f}));
+    commands.EndRenderPass();
+    auto corner = ClearPass(source, {0.0f, 1.0f, 0.0f, 1.0f});
+    corner.scissor = Device::Rect{0, 0, 1, 1};
+    commands.BeginRenderPass(corner);
+    commands.EndRenderPass();
+    const auto sourcePixels = ReadTarget(source);
+    EXPECT_EQ(at(sourcePixels, 0, 0), green);
+    EXPECT_EQ(at(sourcePixels, 1, 0), blue);
+    EXPECT_EQ(at(sourcePixels, kWidth - 1, kHeight - 1), blue);
+
+    // The scissored pass left the scissor test on; a blit right after copies all of its rectangle.
+    const Device::Rect all{0, 0, kWidth, kHeight};
+    commands.Blit(source, Device::AttachmentPoint::Color0, all, destination, all, Device::FilterMode::Nearest);
+    EXPECT_EQ(ReadTarget(destination), sourcePixels);
+
+    // A copy into a texture, by handle, from where the area starts.
+    commands.BeginRenderPass(ClearPass(destination, {1.0f, 0.0f, 0.0f, 1.0f}));
+    commands.EndRenderPass();
+    commands.CopyRenderTargetToTexture(source, Device::AttachmentPoint::Color0, {0, 0, kWidth - 1, kHeight}, destinationTexture);
+    auto pixels = ReadTarget(destination);
+    EXPECT_EQ(at(pixels, 0, 0), green);
+    EXPECT_EQ(at(pixels, kWidth - 2, 0), blue);
+    EXPECT_EQ(at(pixels, kWidth - 1, 0), red) << "outside the copied area";
+
+    // Readback into a buffer at an offset, read later.
+    const size_t bytes = static_cast<size_t>(kWidth) * kHeight * 4;
+    constexpr size_t offset = 16;
+    const auto pack = m_device->CreateBuffer({Device::BufferKind::PixelPack, bytes + offset, Device::BufferUsage::StreamRead}, nullptr);
+    commands.BindRenderTarget(Device::TargetBinding::Read, source);
+    commands.SetReadBuffer(Device::AttachmentPoint::Color0);
+    commands.ReadPixelsToBuffer(all, pack, offset);
+    std::vector<uint8_t> packed(bytes);
+    m_device->ReadBuffer(pack, offset, bytes, packed.data());
+    EXPECT_EQ(packed, sourcePixels);
+
+    // A pass without a scissor turns the test off again.
+    auto whole = ClearPass(source, {1.0f, 0.0f, 0.0f, 1.0f});
+    commands.BeginRenderPass(whole);
+    commands.EndRenderPass();
+    EXPECT_EQ(glIsEnabled(GL_SCISSOR_TEST), GL_FALSE);
+    pixels = ReadTarget(source);
+    EXPECT_EQ(at(pixels, kWidth - 1, kHeight - 1), red);
+
+    commands.BindRenderTarget(Device::TargetBinding::ReadDraw, {});
+    m_device->DestroyBuffer(pack);
+    m_device->DestroyRenderTarget(destination);
+    m_device->DestroyRenderTarget(source);
+    m_device->DestroyTexture(destinationTexture);
+    m_device->DestroyTexture(sourceTexture);
+    EXPECT_EQ(glGetError(), static_cast<GLenum>(GL_NO_ERROR));
+}
+
+TEST_F(GlDeviceTest, BuffersAreWrittenAndReadByHandle)
+{
+    const std::array<float, 4> initial{1.0f, 2.0f, 3.0f, 4.0f};
+    const auto buffer = m_device->CreateBuffer({Device::BufferKind::Vertex, sizeof(initial), Device::BufferUsage::StaticDraw}, initial.data());
+    ASSERT_TRUE(buffer.Valid());
+    const float changed = 9.0f;
+    m_device->WriteBuffer(buffer, 2 * sizeof(float), &changed, sizeof(changed));
+    std::array<float, 4> read{};
+    m_device->ReadBuffer(buffer, 0, sizeof(read), read.data());
+    EXPECT_EQ(read, (std::array<float, 4>{1.0f, 2.0f, 9.0f, 4.0f}));
+
+    // A new size replaces the contents.
+    const std::array<float, 2> smaller{5.0f, 6.0f};
+    m_device->UpdateBuffer(buffer, {Device::BufferKind::Vertex, sizeof(smaller), Device::BufferUsage::DynamicDraw}, smaller.data());
+    std::array<float, 2> readSmaller{};
+    m_device->ReadBuffer(buffer, 0, sizeof(readSmaller), readSmaller.data());
+    EXPECT_EQ(readSmaller, smaller);
+
+    m_device->DestroyBuffer(buffer);
+    EXPECT_EQ(glGetError(), static_cast<GLenum>(GL_NO_ERROR));
+}
+
+TEST_F(GlDeviceTest, VertexInputsFeedThePipelinesLayout)
+{
+    libprojectM::Renderer::Shader shader;
+    shader.CompileProgram(std::string(kShaderHeader) + kPositionVertexBody, std::string(kShaderHeader) + kColorFragmentBody);
+    auto& commands = m_device->Commands();
+    const auto texture = CreateColorTexture();
+    const auto target = CreateTarget(texture);
+    commands.BindRenderTarget(Device::TargetBinding::ReadDraw, {});
+
+    // A quad as two indexed triangles; red from the colour buffer.
+    const std::array<float, 8> positions{-1.0f, -1.0f, 1.0f, -1.0f, -1.0f, 1.0f, 1.0f, 1.0f};
+    std::array<float, 16> colors{};
+    for (size_t vertex = 0; vertex < 4; vertex++)
+    {
+        colors.at(vertex * 4) = 1.0f;
+        colors.at(vertex * 4 + 3) = 1.0f;
+    }
+    const std::array<uint32_t, 6> indices{0, 1, 2, 2, 1, 3};
+    Device::VertexInputDesc inputDesc;
+    inputDesc.vertexBuffers[0] = m_device->CreateBuffer({Device::BufferKind::Vertex, sizeof(positions), Device::BufferUsage::StaticDraw}, positions.data());
+    inputDesc.vertexBuffers[1] = m_device->CreateBuffer({Device::BufferKind::Vertex, sizeof(colors), Device::BufferUsage::StaticDraw}, colors.data());
+    inputDesc.indexBuffer = m_device->CreateBuffer({Device::BufferKind::Index, sizeof(indices), Device::BufferUsage::StaticDraw}, indices.data());
+    const auto input = m_device->CreateVertexInput(inputDesc);
+    ASSERT_TRUE(input.Valid());
+
+    // Location 1 reads the buffer in one pipeline and the constant in the other.
+    Device::PipelineDesc constantColor;
+    constantColor.shader = shader.Handle();
+    constantColor.vertexLayout.AddBuffer(0, 2, 2 * sizeof(float));
+    auto bufferColor = constantColor;
+    bufferColor.vertexLayout.AddBuffer(1, 4, 4 * sizeof(float));
+
+    const auto drawWith = [&](const Device::PipelineDesc& pipeline) {
+        commands.BeginRenderPass(ClearPass(target, {0.0f, 0.0f, 0.0f, 0.0f}));
+        Device::SetPipeline(*m_device, pipeline);
+        commands.SetVertexInput(input);
+        commands.SetConstantVertexAttribute(1, {0.0f, 1.0f, 0.0f, 1.0f});
+        commands.DrawIndexed(static_cast<int>(indices.size()));
+        commands.EndRenderPass();
+        return ReadTarget(target);
+    };
+    const auto expectEverywhere = [](const std::vector<uint8_t>& pixels, uint8_t red, uint8_t green) {
+        for (size_t i = 0; i < pixels.size(); i += 4)
+        {
+            ASSERT_EQ(pixels[i], red) << "pixel " << i / 4;
+            ASSERT_EQ(pixels[i + 1], green) << "pixel " << i / 4;
+        }
+    };
+    expectEverywhere(drawWith(bufferColor), 255, 0);
+    expectEverywhere(drawWith(constantColor), 0, 255);
+    expectEverywhere(drawWith(bufferColor), 255, 0);
+
+    commands.ResetPipelineState();
+    commands.BindRenderTarget(Device::TargetBinding::ReadDraw, {});
+    m_device->DestroyVertexInput(input);
+    m_device->DestroyBuffer(inputDesc.indexBuffer);
+    m_device->DestroyBuffer(inputDesc.vertexBuffers[1]);
+    m_device->DestroyBuffer(inputDesc.vertexBuffers[0]);
+    m_device->DestroyRenderTarget(target);
+    m_device->DestroyTexture(texture);
     EXPECT_EQ(glGetError(), static_cast<GLenum>(GL_NO_ERROR));
 }

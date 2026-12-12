@@ -143,12 +143,17 @@ private:
      */
     void UpdateTextureSize(int width, int height);
 
-    void Copy(ShaderCache& shaderCache,
+    void Copy(ShaderCache& shaderCache, Device::TextureHandle source,
               bool flipVertical, bool flipHorizontal,
               bool transparencyMode, float transparencyThreshold);
 
-    void Copy(ShaderCache& shaderCache,
+    void Copy(ShaderCache& shaderCache, Device::TextureHandle source,
               int left, int top, int width, int height);
+
+    /**
+     * @brief Binds @a source on texture_sampler's unit with the copy's sampler.
+     */
+    void BindSource(Device::TextureHandle source);
 
     /**
      * @brief Attempts to resolve the copy with a framebuffer blit instead of a fullscreen quad.

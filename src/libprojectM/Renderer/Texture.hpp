@@ -86,18 +86,11 @@ public:
     ~Texture();
 
     /**
-     * @brief Binds the texture to the given texture unit.
-     * Also resets the last used counter to zero.
-     * @param slot The texture unit to bind the texture to.
-     * @param sampler An optional sampler to bind in the same slot.
+     * @brief The bind group entry that puts this texture on @a unit, read with @a sampler.
+     * @param unit The texture unit (the unit the program's layout gives the sampler).
+     * @param sampler The sampler; nullptr reads the texture's own parameters (GL only).
      */
-    void Bind(int slot, const Sampler::Ptr& sampler = nullptr) const;
-
-    /**
-     * Unbinds the texture to the given texture unit.
-     * @param slot The texture unit to unbind the texture from.
-     */
-    void Unbind(int slot) const;
+    [[nodiscard]] auto Binding(int unit, const Sampler* sampler) const -> Device::TextureBinding;
 
     /**
      * @brief Returns the device texture.

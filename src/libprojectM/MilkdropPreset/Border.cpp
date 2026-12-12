@@ -36,8 +36,6 @@ void Border::Draw(const PerFrameContext& presetPerFrameContext)
     Renderer::Device::SetPipeline(m_borderMesh.Pipeline(*shader, Renderer::Device::BlendState::Alpha()));
     m_uniforms.Write(Renderer::TransformUniforms{PresetState::orthogonalProjection, 1.0f});
 
-    m_borderMesh.Bind();
-
     for (int border = 0; border < 2; border++)
     {
         float r = (border == 0) ? static_cast<float>(*presetPerFrameContext.ob_r) : static_cast<float>(*presetPerFrameContext.ib_r);
@@ -65,8 +63,6 @@ void Border::Draw(const PerFrameContext& presetPerFrameContext)
             m_borderMesh.Draw();
         }
     }
-
-    Renderer::Mesh::Unbind();
 }
 
 } // namespace MilkdropPreset

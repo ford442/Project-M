@@ -2,9 +2,9 @@
  * @file GlDevice.hpp
  * @brief The OpenGL 3.3 / GLES 3 / WebGL 2 render device.
  *
- * Every method issues the GL calls the renderer issued before the device seam existed, in
- * the same order, so output is bit-identical. Queries go to the context; nothing is cached,
- * because projectM shares its context with the host application.
+ * The renderer draws the pixels it drew before the device seam existed (docs/RENDER_DEVICE.md
+ * "Equivalence"). Queries go to the context, and context state the command list skips setting
+ * again is forgotten on InvalidateState(), because projectM shares its context with the host.
  */
 #pragma once
 
@@ -45,10 +45,6 @@ public:
 
     void SetViewport(const Rect& viewport) override;
     auto Viewport() -> Rect override;
-    void SetScissor(const Rect& box) override;
-    void SetEnabled(Capability capability, bool enabled) override;
-    auto IsEnabled(Capability capability) -> bool override;
-    void SetLineWidth(float width) override;
     void SetNicestQualityHints() override;
     void SetClearColor(const std::array<float, 4>& color) override;
     void Clear(uint8_t clearMask) override;
@@ -59,28 +55,19 @@ public:
     void SetUniform(int location, UniformType type, int count, const void* data) override;
     void BindUniformBuffer(int slot, BufferHandle buffer, size_t offset, size_t size) override;
     void SetBindGroup(BindGroupHandle group, std::span<const uint32_t> dynamicOffsets) override;
+    void SetBindGroup(const BindGroupDesc& group, std::span<const uint32_t> dynamicOffsets) override;
 
-    void BindTexture(int unit, TextureTarget target, TextureHandle texture) override;
-    auto BoundTexture2D() -> TextureHandle override;
-    void BindSampler(int unit, SamplerHandle sampler) override;
-    void SetActiveTextureUnit(int unit) override;
-    auto ActiveTextureUnit() -> int override;
-    void SetBoundTextureFilter(int unit, TextureTarget target, FilterMode filter) override;
-    void SetBoundTextureWrap(int unit, TextureTarget target, WrapMode wrap) override;
-    void SetBoundTextureMaxAnisotropy(int unit, TextureTarget target, float maxAnisotropy) override;
-    void CopyToBoundTexture(int unit, int width, int height) override;
-
-    void BindVertexArray(VertexArrayHandle vertexArray) override;
-    void BindBuffer(BufferKind kind, BufferHandle buffer) override;
-    void UploadBoundBuffer(BufferKind kind, const void* data, size_t bytes, BufferUsage usage, bool reallocate) override;
-    void SetVertexAttributeLayout(int index, const VertexAttributeLayout& layout) override;
-    void SetVertexAttributeEnabled(int index, bool enabled) override;
+    void SetVertexInput(VertexInputHandle input) override;
     void SetConstantVertexAttribute(int index, const std::array<float, 4>& value) override;
     void Draw(int first, int count) override;
     void DrawIndexed(int count) override;
 
-    void Blit(const Rect& source, const Rect& destination, FilterMode filter) override;
+    void Blit(RenderTargetHandle source, AttachmentPoint sourceAttachment, const Rect& sourceRect,
+              RenderTargetHandle destination, const Rect& destinationRect, FilterMode filter) override;
+    void CopyRenderTargetToTexture(RenderTargetHandle source, AttachmentPoint sourceAttachment, const Rect& area,
+                                   TextureHandle destination) override;
     void ReadPixels(const Rect& area, void* destination) override;
+    void ReadPixelsToBuffer(const Rect& area, BufferHandle buffer, size_t offset) override;
 
     auto CaptureState() -> StateSnapshot override;
     void RestoreState(const StateSnapshot& state) override;
@@ -99,6 +86,13 @@ public:
     void OnTextureBindingDisturbed(TextureTarget target);
     void OnTextureDeleted(TextureHandle deleted);
     void OnSamplerDeleted(SamplerHandle deleted);
+
+    /**
+     * @brief The device bound vertex array 0 (creating a vertex input or an index buffer), or
+     *        destroyed @a input.
+     */
+    void OnVertexArrayUnbound();
+    void OnVertexInputDestroyed(VertexInputHandle input);
 
 private:
     /**
@@ -121,6 +115,32 @@ private:
     void ApplyDepthWrite(bool enabled, bool known);
 
     /**
+     * @brief A render pass's scissor, dither and (ENABLE_SRGB_FRAMEBUFFER) sRGB encode switches.
+     */
+    void ApplyPassState(const RenderPassDesc& pass);
+    void ForgetPassSwitchesIfInvalidated();
+    void SetScissorTest(bool enabled);
+    void SetDither(bool enabled);
+
+    /**
+     * @brief Binds a texture and its sampler on a unit, skipping what the unit already has.
+     */
+    void BindUnit(const TextureBinding& binding);
+    void ActivateUnit(int unit);
+
+    /**
+     * @brief Binds the current vertex input's vertex array and points its attributes at its
+     *        buffers as the current pipeline's layout says. False without a vertex input.
+     */
+    auto PrepareVertexInput() -> bool;
+    void UnbindVertexArray();
+
+    /**
+     * @brief Draws need a pipeline: logs once and returns false without one.
+     */
+    auto CheckPipeline(const char* draw) -> bool;
+
+    /**
      * @brief With validation on, drains glGetError() and logs each distinct error once,
      *        as "[RenderDevice] GL error ... after <operation>". A no-op otherwise, so
      *        release paths never pay for the round trip (a sync point under WebGL).
@@ -135,7 +155,9 @@ private:
     std::atomic<bool> m_stateKnown{false};  //!< Cleared from any thread by InvalidateState().
     bool m_hasPipeline{false};              //!< A draw has a pipeline (topology) to use.
     PrimitiveType m_topology{PrimitiveType::Triangles};
+    VertexLayout m_vertexLayout; //!< The current pipeline's.
     bool m_reportedMissingPipeline{false};
+    bool m_reportedMissingVertexInput{false};
     bool m_reportedUnknownPipeline{false};
     uint32_t m_boundUniformSlots{}; //!< Bit n: slot n had a buffer bound since the last reset.
 
@@ -149,15 +171,33 @@ private:
         std::optional<SamplerHandle> sampler;
     };
     static constexpr int TrackedUnits = 32;
+    /**
+     * @brief After InvalidateState(): forgets the units' bindings, the active unit and the bound
+     *        vertex array.
+     */
     void ForgetUnitBindingsIfInvalidated();
     std::array<UnitBinding, TrackedUnits> m_units{};
     int m_activeUnit{-1};                  //!< -1: unknown.
     std::atomic<bool> m_unitsKnown{false}; //!< Cleared from any thread by InvalidateState().
+    uint32_t m_usedUnits{};                //!< Bit n: a bind group used unit n since the last reset.
     std::optional<RenderPassDesc> m_pass; //!< The open render pass.
+
+    VertexInputHandle m_vertexInput; //!< SetVertexInput().
+    //! The vertex array bound on the context (0 or a vertex input's); unknown after InvalidateState().
+    std::optional<uint32_t> m_boundVertexArray;
+
+    //! The scissor test and dither switches on the context; each unknown until set, and after InvalidateState().
+    struct PassSwitches {
+        std::optional<bool> scissor;
+        std::optional<bool> dither;
+    };
+    PassSwitches m_passSwitches;
+    std::atomic<bool> m_passSwitchesKnown{false}; //!< Cleared from any thread by InvalidateState().
 };
 
 /**
- * @brief The GL render device. Stateless apart from the (optional) validation tracker.
+ * @brief The GL render device. Holds records of the objects GL has no counterpart for (pipelines,
+ *        bind groups, vertex inputs' layouts) and the (optional) validation tracker.
  */
 class GlDevice final : public IRenderDevice
 {
@@ -170,7 +210,7 @@ public:
     auto Commands() -> ICommandList& override;
     auto Validation() -> ResourceStateTracker& override;
 
-    auto ShadingLanguageVersionString() -> std::string override;
+    auto ShadingLanguage() -> ShaderLanguageVersion override;
     auto SupportsParallelShaderCompile() -> bool override;
     auto MaxTextureAnisotropy() -> float override;
     auto UniformBufferOffsetAlignment() -> size_t override;
@@ -181,27 +221,23 @@ public:
     void DestroyTexture(TextureHandle texture) override;
 
     auto CreateSampler(const TextureSampling& sampling) -> SamplerHandle override;
-    void SetSamplerFilter(SamplerHandle sampler, FilterMode filter) override;
-    void SetSamplerWrap(SamplerHandle sampler, WrapMode wrap) override;
     void DestroySampler(SamplerHandle sampler) override;
 
-    auto CreateBuffer() -> BufferHandle override;
+    auto CreateBuffer(const BufferDesc& desc, const void* data) -> BufferHandle override;
+    void UpdateBuffer(BufferHandle buffer, const BufferDesc& desc, const void* data) override;
     void DestroyBuffer(BufferHandle buffer) override;
-    auto CreateUniformBuffer(size_t bytes) -> BufferHandle override;
     void WriteBuffer(BufferHandle buffer, size_t offset, const void* data, size_t bytes) override;
-    void ReadBoundBuffer(BufferKind kind, size_t bytes, void* destination) override;
+    void ReadBuffer(BufferHandle buffer, size_t offset, size_t bytes, void* destination) override;
 
-    auto CreateVertexArray() -> VertexArrayHandle override;
-    void DestroyVertexArray(VertexArrayHandle vertexArray) override;
+    auto CreateVertexInput(const VertexInputDesc& desc) -> VertexInputHandle override;
+    void DestroyVertexInput(VertexInputHandle input) override;
 
     auto CreateRenderTarget() -> RenderTargetHandle override;
     void DestroyRenderTarget(RenderTargetHandle target) override;
 
     auto CreateProgram() -> ProgramHandle override;
     void DestroyProgram(ProgramHandle program) override;
-    auto BeginCompileProgram(ProgramHandle program,
-                             const std::string& vertexSource,
-                             const std::string& fragmentSource) -> PendingProgram override;
+    auto BeginCompileProgram(ProgramHandle program, const ShaderModuleDesc& module) -> PendingProgram override;
     auto IsProgramCompileComplete(ProgramHandle program) -> bool override;
     auto FinishCompileProgram(ProgramHandle program, const PendingProgram& pending) -> ProgramCompileResult override;
     void AbandonCompileProgram(ProgramHandle program, const PendingProgram& pending) override;
@@ -223,11 +259,32 @@ public:
     auto PollFence(FenceHandle fence) -> FenceStatus override;
     void DestroyFence(FenceHandle fence) override;
 
+    /**
+     * @brief A vertex input: its vertex array and buffers, and the layout its attribute pointers
+     *        were last set from (by GlCommandList at draw time).
+     */
+    struct VertexInputRecord {
+        uint32_t vertexArray{};
+        VertexInputDesc desc;
+        std::optional<VertexLayout> appliedLayout;
+        uint32_t enabledLocations{}; //!< Bit n: attribute array n is enabled.
+    };
+
+    /**
+     * @brief The record of a vertex input, or nullptr for an unknown handle.
+     */
+    auto FindVertexInput(VertexInputHandle input) -> VertexInputRecord*;
+
 private:
     /**
      * @brief Tells the tracker which uniform locations of a linked program are samplers.
      */
     void RegisterSamplerUniforms(ProgramHandle program);
+
+    /**
+     * @brief Points a linked program's samplers at their units and its blocks at their slots.
+     */
+    void ApplyBindGroupLayout(ProgramHandle program, const BindGroupLayoutDesc& layout);
 
     ResourceStateTracker m_tracker;
     GlCommandList m_commands{*this, m_tracker};
@@ -240,6 +297,11 @@ private:
 
     std::unordered_map<uint32_t, BindGroupDesc> m_bindGroups; //!< By id; ids are never reused.
     uint32_t m_nextBindGroupId{1};
+
+    //! Vertex inputs by id; ids are never reused. A vertex array belongs to the context it was
+    //! created in, like every other GL object projectM creates, so the record holds no context.
+    std::unordered_map<uint32_t, VertexInputRecord> m_vertexInputs;
+    uint32_t m_nextVertexInputId{1};
 };
 
 } // namespace Gl

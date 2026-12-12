@@ -10,7 +10,8 @@
  * backend can implement it later. See docs/RENDER_DEVICE.md.
  *
  * scripts/check_gl_seam.sh fails the build if a gl* call appears outside
- * Renderer/Device/Gl/ and Renderer/Platform/.
+ * Renderer/Device/Gl/ and Renderer/Platform/. scripts/check_gl_shape.sh fails it if code outside
+ * Renderer/Device/Gl/ calls one of the GL-shaped methods phase D0 (#396) removed from here.
  */
 #pragma once
 
@@ -32,7 +33,7 @@ class ResourceStateTracker;
  * @brief State changes, passes, draws, copies and readback.
  *
  * Commands execute in order. On the GL backend they execute immediately, so a query
- * (IsEnabled(), BoundRenderTarget(), Viewport(), ...) answers from the context and sees
+ * (BoundRenderTarget(), Viewport(), ...) answers from the context and sees
  * changes a host made outside projectM.
  */
 class ICommandList
@@ -86,7 +87,7 @@ public:
     virtual void SetDrawBuffers(std::span<const AttachmentPoint> points) = 0;
 
     /**
-     * @brief Selects the attachment read by ReadPixels(), Blit() and CopyToBoundTexture().
+     * @brief Selects the attachment of the bound read target that ReadPixels() reads.
      */
     virtual void SetReadBuffer(AttachmentPoint point) = 0;
 
@@ -99,15 +100,6 @@ public:
 
     virtual void SetViewport(const Rect& viewport) = 0;
     [[nodiscard]] virtual auto Viewport() -> Rect = 0;
-    virtual void SetScissor(const Rect& box) = 0;
-
-    virtual void SetEnabled(Capability capability, bool enabled) = 0;
-    [[nodiscard]] virtual auto IsEnabled(Capability capability) -> bool = 0;
-
-    /**
-     * @brief GL only: the width of line primitives. Ignored elsewhere (WebGPU lines are 1 px).
-     */
-    virtual void SetLineWidth(float width) = 0;
 
     /**
      * @brief Asks for the highest-quality derivatives and mipmap generation (GL hints).
@@ -175,105 +167,85 @@ public:
      * @param dynamicOffsets One byte offset per uniform buffer binding with dynamicOffset, in
      *                       order; each a multiple of IRenderDevice::UniformBufferOffsetAlignment().
      *
-     * Leaves the active texture unit at the group's last texture unit, as binding the textures
-     * one by one did. An invalid or destroyed handle is ignored.
+     * An invalid or destroyed handle is ignored.
      */
     virtual void SetBindGroup(BindGroupHandle group, std::span<const uint32_t> dynamicOffsets) = 0;
 
-    // ---- Textures and samplers --------------------------------------------------------
-
     /**
-     * @brief Binds a texture to a unit; an invalid handle unbinds the unit's @a target.
+     * @brief SetBindGroup() with a group that is not kept: for draws whose textures change from
+     *        frame to frame (ping-pong targets, the transition's two presets). A WebGPU backend
+     *        creates (and caches) the group.
+     *
+     * Every texture a draw samples comes from a bind group: there is no other way to bind one.
+     * The unit of each binding is the unit the program's BindGroupLayoutDesc gives the sampler.
      */
-    virtual void BindTexture(int unit, TextureTarget target, TextureHandle texture) = 0;
-
-    /**
-     * @brief The 2D texture bound on the active unit.
-     */
-    [[nodiscard]] virtual auto BoundTexture2D() -> TextureHandle = 0;
-
-    /**
-     * @brief Binds a sampler object to a unit; an invalid handle leaves the texture's own sampling.
-     */
-    virtual void BindSampler(int unit, SamplerHandle sampler) = 0;
-
-    /**
-     * @brief The unit that texture-parameter and copy calls apply to on GL. Ignored elsewhere.
-     */
-    virtual void SetActiveTextureUnit(int unit) = 0;
-    [[nodiscard]] virtual auto ActiveTextureUnit() -> int = 0;
-
-    /**
-     * @brief Changes the stored filtering of the texture bound to @a unit.
-     */
-    virtual void SetBoundTextureFilter(int unit, TextureTarget target, FilterMode filter) = 0;
-
-    /**
-     * @brief Changes the stored wrapping of the texture bound to @a unit.
-     */
-    virtual void SetBoundTextureWrap(int unit, TextureTarget target, WrapMode wrap) = 0;
-
-    /**
-     * @brief Sets the anisotropic filtering limit of the texture bound to @a unit.
-     */
-    virtual void SetBoundTextureMaxAnisotropy(int unit, TextureTarget target, float maxAnisotropy) = 0;
-
-    /**
-     * @brief Copies the bottom-left @a width x @a height pixels of the read target into the
-     *        2D texture bound to @a unit, at its origin.
-     */
-    virtual void CopyToBoundTexture(int unit, int width, int height) = 0;
+    virtual void SetBindGroup(const BindGroupDesc& group, std::span<const uint32_t> dynamicOffsets) = 0;
 
     // ---- Geometry and draws -----------------------------------------------------------
 
-    virtual void BindVertexArray(VertexArrayHandle vertexArray) = 0;
-    virtual void BindBuffer(BufferKind kind, BufferHandle buffer) = 0;
-
     /**
-     * @brief Uploads data to the buffer bound for @a kind.
-     * @param reallocate true to (re)allocate the storage at @a bytes, false to overwrite
-     *                   the start of the existing storage.
+     * @brief Makes a vertex input's buffers the source of the following draws; the current
+     *        pipeline's VertexLayout says how they are read.
+     *
+     * Every draw needs one: a draw without a valid vertex input is skipped (and logged once). A
+     * draw that reads no vertex buffers (gl_VertexID / vertex_index only) uses an input created
+     * from an empty VertexInputDesc.
      */
-    virtual void UploadBoundBuffer(BufferKind kind, const void* data, size_t bytes, BufferUsage usage, bool reallocate) = 0;
+    virtual void SetVertexInput(VertexInputHandle input) = 0;
 
     /**
-     * @brief Describes attribute @a index of the bound vertex array as floats in the bound vertex buffer.
-     */
-    virtual void SetVertexAttributeLayout(int index, const VertexAttributeLayout& layout) = 0;
-    virtual void SetVertexAttributeEnabled(int index, bool enabled) = 0;
-
-    /**
-     * @brief The value a disabled attribute array reads (e.g. a whole draw's color).
+     * @brief The value an attribute location the pipeline's layout does not list reads (e.g. a
+     *        whole draw's color). A WebGPU backend feeds it from a buffer with stride 0.
      */
     virtual void SetConstantVertexAttribute(int index, const std::array<float, 4>& value) = 0;
 
     /**
-     * @brief Draws @a count vertices of the bound vertex array, in order, as the current
-     *        pipeline's topology. Does nothing without a current pipeline.
+     * @brief Draws @a count vertices of the current vertex input, in order, as the current
+     *        pipeline's topology. Does nothing without a current pipeline and vertex input.
      */
     virtual void Draw(int first, int count) = 0;
 
     /**
-     * @brief Draws @a count 32-bit indices from the bound vertex array's index buffer, as the
-     *        current pipeline's topology. Does nothing without a current pipeline.
+     * @brief Draws @a count 32-bit indices from the current vertex input's index buffer, as the
+     *        current pipeline's topology. Does nothing without a current pipeline and vertex input.
      */
     virtual void DrawIndexed(int count) = 0;
 
     // ---- Copies and readback ----------------------------------------------------------
 
     /**
-     * @brief Copies color from the read target to the draw target, scaling and flipping as
-     *        the rectangles say (a negative-width rectangle mirrors). Ignores blending.
+     * @brief Copies @a source's @a sourceRect, from attachment @a sourceAttachment, into
+     *        @a destination's @a destinationRect, scaling and flipping as the rectangles say (a
+     *        negative-width or negative-height rectangle mirrors). Ignores blending and scissors.
+     *
+     * Outside passes. Afterwards @a source is the bound read target and @a destination the bound
+     * draw target (GL), as code that blits on GL expects. Attachment Back of the default
+     * framebuffer (handle 0) is the host's back buffer.
      */
-    virtual void Blit(const Rect& source, const Rect& destination, FilterMode filter) = 0;
+    virtual void Blit(RenderTargetHandle source, AttachmentPoint sourceAttachment, const Rect& sourceRect,
+                      RenderTargetHandle destination, const Rect& destinationRect, FilterMode filter) = 0;
 
     /**
-     * @brief Reads RGBA8 pixels from the read target, rows tightly packed, bottom row first.
+     * @brief Copies @a area of @a source's attachment @a sourceAttachment into @a destination
+     *        (a 2D texture) at its origin, unscaled (WebGPU's copyTextureToTexture). Outside passes.
      *
-     * With a PixelPack buffer bound, @a destination is a byte offset into it (nullptr = 0)
-     * and the read completes asynchronously; see IRenderDevice::CreateFence().
+     * Afterwards @a source is the bound read target (GL).
+     */
+    virtual void CopyRenderTargetToTexture(RenderTargetHandle source, AttachmentPoint sourceAttachment, const Rect& area,
+                                           TextureHandle destination) = 0;
+
+    /**
+     * @brief Reads RGBA8 pixels from the read target into @a destination, rows tightly packed,
+     *        bottom row first. Waits for the GPU.
      */
     virtual void ReadPixels(const Rect& area, void* destination) = 0;
+
+    /**
+     * @brief Reads RGBA8 pixels from the read target into a PixelPack buffer at @a offset, rows
+     *        tightly packed, bottom row first, without waiting: fence it (IRenderDevice::CreateFence())
+     *        and read the buffer back (IRenderDevice::ReadBuffer()) once it has signalled.
+     */
+    virtual void ReadPixelsToBuffer(const Rect& area, BufferHandle buffer, size_t offset) = 0;
 
     // ---- Host state ------------------------------------------------------------------
 
@@ -292,7 +264,8 @@ public:
 
     /**
      * @brief Puts pipeline state back to its defaults: no program, blending, culling and depth
-     *        testing off, depth writes and every colour channel on, no line smoothing.
+     *        testing off, depth writes and every colour channel on, no line smoothing, no vertex
+     *        input, and no texture or sampler on the units bind groups used since the last reset.
      *
      * The state the renderer left a host's context in before pipelines existed. Called at the
      * end of each frame; a backend without global state (WebGPU) does nothing.
@@ -324,9 +297,10 @@ public:
     // ---- Capabilities ----------------------------------------------------------------
 
     /**
-     * @brief The shading language version string the context reports, empty if none.
+     * @brief The shading language programs are compiled from (the ShaderSource of a
+     *        ShaderModuleDesc this device uses) and the version the driver reports.
      */
-    [[nodiscard]] virtual auto ShadingLanguageVersionString() -> std::string = 0;
+    [[nodiscard]] virtual auto ShadingLanguage() -> ShaderLanguageVersion = 0;
 
     /**
      * @brief Whether programs can link on driver threads (KHR_parallel_shader_compile).
@@ -367,21 +341,27 @@ public:
 
     virtual void DestroyTexture(TextureHandle texture) = 0;
 
+    /**
+     * @brief Creates an immutable sampler object (WebGPU samplers cannot change either).
+     */
     [[nodiscard]] virtual auto CreateSampler(const TextureSampling& sampling) -> SamplerHandle = 0;
-    virtual void SetSamplerFilter(SamplerHandle sampler, FilterMode filter) = 0;
-    virtual void SetSamplerWrap(SamplerHandle sampler, WrapMode wrap) = 0;
     virtual void DestroySampler(SamplerHandle sampler) = 0;
 
-    // ---- Buffers and vertex arrays ---------------------------------------------------
-
-    [[nodiscard]] virtual auto CreateBuffer() -> BufferHandle = 0;
-    virtual void DestroyBuffer(BufferHandle buffer) = 0;
+    // ---- Buffers and vertex inputs ---------------------------------------------------
 
     /**
-     * @brief Creates a buffer with @a bytes of uniform storage (contents undefined), written with
-     *        WriteBuffer() and bound with ICommandList::BindUniformBuffer().
+     * @brief Creates a buffer of @a desc.bytes for one kind of contents, filled from @a data
+     *        (contents undefined if nullptr).
      */
-    [[nodiscard]] virtual auto CreateUniformBuffer(size_t bytes) -> BufferHandle = 0;
+    [[nodiscard]] virtual auto CreateBuffer(const BufferDesc& desc, const void* data) -> BufferHandle = 0;
+
+    /**
+     * @brief Re-specifies a buffer's storage from @a desc (same kind) and fills it from @a data.
+     *        The handle stays valid, and vertex inputs that hold it read the new storage.
+     */
+    virtual void UpdateBuffer(BufferHandle buffer, const BufferDesc& desc, const void* data) = 0;
+
+    virtual void DestroyBuffer(BufferHandle buffer) = 0;
 
     /**
      * @brief Copies @a bytes of @a data into a buffer at @a offset, ordered before the commands
@@ -390,12 +370,18 @@ public:
     virtual void WriteBuffer(BufferHandle buffer, size_t offset, const void* data, size_t bytes) = 0;
 
     /**
-     * @brief Reads back the start of a buffer bound for @a kind, e.g. a finished PixelPack read.
+     * @brief Copies @a bytes of a buffer, from @a offset, to @a destination: a finished
+     *        ICommandList::ReadPixelsToBuffer(), for one.
      */
-    virtual void ReadBoundBuffer(BufferKind kind, size_t bytes, void* destination) = 0;
+    virtual void ReadBuffer(BufferHandle buffer, size_t offset, size_t bytes, void* destination) = 0;
 
-    [[nodiscard]] virtual auto CreateVertexArray() -> VertexArrayHandle = 0;
-    virtual void DestroyVertexArray(VertexArrayHandle vertexArray) = 0;
+    /**
+     * @brief Creates a vertex input: the vertex and index buffers draws read (ICommandList::SetVertexInput()).
+     *
+     * On GL it is a vertex array object, which belongs to the context it is created in.
+     */
+    [[nodiscard]] virtual auto CreateVertexInput(const VertexInputDesc& desc) -> VertexInputHandle = 0;
+    virtual void DestroyVertexInput(VertexInputHandle input) = 0;
 
     // ---- Render targets -------------------------------------------------------------
 
@@ -412,14 +398,13 @@ public:
     virtual void DestroyProgram(ProgramHandle program) = 0;
 
     /**
-     * @brief Starts compiling and linking a program without waiting for the result.
+     * @brief Starts compiling and linking a program from the module's source in this device's
+     *        language (ShadingLanguage()) without waiting for the result.
      *
      * Nothing is read back, so with KHR_parallel_shader_compile the driver does the work on
      * its own threads. Call FinishCompileProgram() (or AbandonCompileProgram()) with the result.
      */
-    [[nodiscard]] virtual auto BeginCompileProgram(ProgramHandle program,
-                                                   const std::string& vertexSource,
-                                                   const std::string& fragmentSource) -> PendingProgram = 0;
+    [[nodiscard]] virtual auto BeginCompileProgram(ProgramHandle program, const ShaderModuleDesc& module) -> PendingProgram = 0;
 
     /**
      * @brief Whether the driver has finished a started compile and link. Does not block.
@@ -429,7 +414,8 @@ public:
 
     /**
      * @brief Waits for a started compile, checks vertex stage, fragment stage and link in
-     *        that order, and releases the stage objects.
+     *        that order, and releases the stage objects. After a successful link, applies the
+     *        module's BindGroupLayoutDesc to the program.
      */
     [[nodiscard]] virtual auto FinishCompileProgram(ProgramHandle program, const PendingProgram& pending) -> ProgramCompileResult = 0;
 
@@ -454,7 +440,8 @@ public:
     [[nodiscard]] virtual auto AttributeLocation(ProgramHandle program, const char* name) -> int = 0;
 
     /**
-     * @brief Makes a linked program's uniform block @a name read from uniform buffer slot @a slot.
+     * @brief Makes a linked program's uniform block @a name read from uniform buffer slot @a slot,
+     *        after the link (a block of the module's layout is bound by the link itself).
      * @return false if the program has no active block of that name (nothing to bind).
      *
      * GLSL 3.30 / ESSL 3.00 cannot say layout(binding = n), so the GL backend does this after

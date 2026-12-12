@@ -57,6 +57,7 @@ import {
 import { setupShellDevPanels } from './app-shell/dev-tools.js';
 import { buildContextOptions, wireLiveTexture, wireStartedContext } from './app-shell/engine.js';
 import { createShellPresets } from './app-shell/presets.js';
+import { setupRemoteListener } from './projectm-remote-listener.js';
 import { createLogger } from './projectm-log.js';
 
 const logger = createLogger('app-shell');
@@ -323,6 +324,10 @@ export function boot(documentRef, options = {}) {
         openModPlayer: () => audioPlayer.openModPlayer?.(),
         hidePanel: () => ui.hidePanel(),
         showPanel: () => ui.showPanel(),
+        openRemote() {
+            const url = new URL('./projectm-remote.html', windowRef.location.href).href;
+            windowRef.open(url, 'projectm-remote', 'width=360,height=520,resizable=yes,scrollbars=no');
+        },
     };
     if (profile.transparency) {
         actions.toggleTransparencyMode = () => applyTransparency(!state.transparent);
@@ -351,6 +356,15 @@ export function boot(documentRef, options = {}) {
     if (customMilk && presetPicker) customMilk.title = 'Random custom preset — right-click to browse by name';
     ui.setLocked(state.locked);
     if (state.transparent) ui.setTransparency(true);
+
+    // ---- floating remote listener
+    owned.add(setupRemoteListener({
+        actions,
+        getState: () => ({
+            locked: state.locked,
+            presetName: (documentRef.getElementById('preset-name')?.textContent || '').replace(/^Preset:\s*/, ''),
+        }),
+    }));
 
     if (profile.wasmPicker) {
         const rerender = ui.setupWasmPicker({

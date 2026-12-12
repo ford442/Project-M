@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Project-M Remote</title>
+<style>
+  body {
+    margin: 0;
+    background: #0a0a0a;
+    color: #e0e0e0;
+    font-family: system-ui, -apple-system, sans-serif;
+    overflow: hidden;
+  }
+  #remote {
+    position: fixed;
+    top: 20px;
+    left: 20px;
+    width: 320px;
+    background: rgba(20, 20, 25, 0.92);
+    border: 1px solid #333;
+    border-radius: 12px;
+    box-shadow: 0 10px 40px rgba(0,0,0,0.6);
+    backdrop-filter: blur(10px);
+    user-select: none;
+    z-index: 1000;
+  }
+  #header {
+    padding: 12px 16px;
+    background: #1a1a22;
+    border-radius: 12px 12px 0 0;
+    cursor: move;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 1px solid #333;
+  }
+  #header h2 {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+  }
+  #status {
+    font-size: 11px;
+    color: #888;
+  }
+  #status.connected { color: #4ade80; }
+  #status.disconnected { color: #f87171; }
+  #controls {
+    padding: 16px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  button {
+    background: #1e293b;
+    color: #e2e8f0;
+    border: 1px solid #334155;
+    border-radius: 6px;
+    padding: 10px 8px;
+    font-size: 12px;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  button:hover { background: #334155; }
+  button:active { transform: scale(0.97); }
+  button.primary { background: #1d4ed8; border-color: #2563eb; }
+  button.primary:hover { background: #2563eb; }
+  .full { grid-column: 1 / -1; }
+  #preset {
+    padding: 8px 16px 16px;
+    font-size: 12px;
+    color: #94a3b8;
+    font-family: monospace;
+    border-top: 1px solid #222;
+  }
+</style>
+</head>
+<body>
+<div id="remote">
+  <div id="header">
+    <h2>Project-M Remote</h2>
+    <div id="status" class="disconnected">Connecting…</div>
+  </div>
+  <div id="controls">
+    <button data-action="randomPreset" class="primary">Random Preset</button>
+    <button data-action="randomCustom">Random Custom</button>
+    <button data-action="lockPreset">Lock / Unlock</button>
+    <button data-action="cycleAudioPlayer">Cycle Audio</button>
+    <button data-action="fullWindow">Toggle Bezel</button>
+    <button data-action="toggleFullscreen">Fullscreen</button>
+    <button data-action="toggleTransparencyMode">Glass Layer</button>
+    <button data-action="startChangeSong">Change Song</button>
+    <button data-action="hidePanel" class="full">Hide Main Panel</button>
+    <button data-action="showPanel" class="full">Show Main Panel</button>
+  </div>
+  <div id="preset">Preset: --</div>
+</div>
+<script type="module" src="./projectm-remote.js"></script>
+</body>
+</html>

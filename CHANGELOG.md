@@ -377,6 +377,10 @@ Browser host and hosting
 - Host layer: one owner per piece of state (#343). SDK build finds URL assets instead of listing them.
 
 Build, CI and docs
+- **Installed `ProjectM.hpp` no longer includes `Renderer/FrameReadback.hpp`.** With `ENABLE_CXX_INTERFACE=ON` the header
+  pulled in an uninstalled file, so every Linux `Test C++ Interface` leg failed on `main` after the frame-readback ring
+  landed. `FrameInfo` is now `Renderer::FrameReadbackInfo` in a dependency-free, installed `FrameReadbackInfo.hpp`
+  (`FrameReadback::FrameInfo` is an alias), and `ProjectM.hpp` forward-declares `FrameReadback`.
 - **main builds again.** `FrameReadback` (#405) still called the buffer functions D0 (#406) removed (`BindBuffer()`,
   `UploadBoundBuffer()`, `ReadBoundBuffer()`), so after both merged no platform compiled and `check_gl_shape.sh` failed.
   It creates, resizes and reads its pixel-pack buffers by handle now; pixels and timing are unchanged.

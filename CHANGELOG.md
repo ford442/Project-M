@@ -377,6 +377,9 @@ Browser host and hosting
 - Host layer: one owner per piece of state (#343). SDK build finds URL assets instead of listing them.
 
 Build, CI and docs
+- **The Intel macOS boost legs get a 120-minute job limit.** `brew install boost` builds Boost from source on `macos-15-intel`
+  (no bottle) and outlasted the 45-minute limit, so both `FS Lib: boost` legs were cancelled in that step on `main`. The
+  other macOS legs keep 45 minutes.
 - **The web lint and host-layer gates pass again after the floating remote (#408).** Prettier on `projectm-app-shell.js`,
   strict typing of `projectm-remote.js`, `projectm-remote-listener.js` logging through `createLogger()` (not `console`)
   and returning `{ dispose }` like every other `setup*()`, an entry for it in `setup-dispose.test.mjs`, and a ledger line

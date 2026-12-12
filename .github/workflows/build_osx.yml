@@ -24,7 +24,9 @@ jobs:
   build-shared:
     name: "Libs: ${{ matrix.libs }}, FS Lib: ${{ matrix.fslib }}, Arch: ${{ matrix.arch }}, Build OS: ${{ matrix.runs-on }}"
     runs-on: ${{ matrix.runs-on }}
-    timeout-minutes: 45
+    # The Intel boost legs build Boost from source: Homebrew has no macos-15-intel bottle for it, and
+    # `brew install boost` alone outlasted 45 minutes (both legs were cancelled in that step on main and #411).
+    timeout-minutes: ${{ matrix.fslib == 'boost' && 120 || 45 }}
     strategy:
       fail-fast: false
       matrix:

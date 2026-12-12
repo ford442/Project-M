@@ -63,14 +63,16 @@ public:
     [[nodiscard]] virtual auto FramebufferPass() const -> std::optional<Renderer::Device::RenderPassDesc> = 0;
 
     /**
-     * @brief Binds the preset's output framebuffer as the current OpenGL read framebuffer.
+     * @brief The render target whose colour attachment 0 is OutputTexture(), for a blit of the
+     *        output (ICommandList::Blit()) instead of a fullscreen shader quad.
      *
-     * This allows callers to use glBlitFramebuffer for a fast hardware copy of the rendered
-     * output without the overhead of a fullscreen shader quad.  The default no-op is sufficient
-     * for presets that do not own a dedicated FBO.  After the call the read FBO is the preset's
-     * internal output buffer; the draw FBO is unchanged.
+     * The default, none, is for presets that do not own a dedicated render target: the caller
+     * draws OutputTexture() instead.
      */
-    virtual void BindOutputForRead() {}
+    [[nodiscard]] virtual auto OutputRenderTarget() const -> std::optional<Renderer::Device::RenderTargetHandle>
+    {
+        return std::nullopt;
+    }
 
     /**
      * @brief Whether Initialize() left shader programs linking in the background.

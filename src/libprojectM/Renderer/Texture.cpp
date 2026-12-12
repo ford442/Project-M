@@ -64,19 +64,9 @@ Texture::~Texture()
     }
 }
 
-void Texture::Bind(int slot, const Sampler::Ptr& sampler) const
+auto Texture::Binding(int unit, const Sampler* sampler) const -> Device::TextureBinding
 {
-    m_device->Commands().BindTexture(slot, m_desc.target, m_texture);
-
-    if (sampler)
-    {
-        sampler->Bind(slot);
-    }
-}
-
-void Texture::Unbind(int slot) const
-{
-    m_device->Commands().BindTexture(slot, m_desc.target, {});
+    return {unit, m_desc.target, m_texture, sampler != nullptr ? sampler->Handle() : Device::SamplerHandle{}};
 }
 
 auto Texture::Handle() const noexcept -> Device::TextureHandle

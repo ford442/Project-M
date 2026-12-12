@@ -86,48 +86,40 @@ auto Mesh::Pipeline(const Shader& shader, const Device::BlendState& blend) const
     Device::PipelineDesc desc;
     desc.shader = shader.Handle();
     desc.topology = m_primitiveType;
-    desc.vertexLayout.AddBuffer(0, 2, sizeof(Point));
+    VertexBuffer<Point>::AddToLayout(desc.vertexLayout, 0);
     if (m_useColorAttributes)
     {
-        desc.vertexLayout.AddBuffer(1, 4, sizeof(class Color));
+        VertexBuffer<class Color>::AddToLayout(desc.vertexLayout, 1);
     }
     if (m_useUVAttributes)
     {
-        desc.vertexLayout.AddBuffer(2, 2, sizeof(TextureUV));
+        VertexBuffer<TextureUV>::AddToLayout(desc.vertexLayout, 2);
     }
     desc.WithBlend(blend);
     return desc;
 }
 
-void Mesh::Bind() const
+void Mesh::SetVertexBuffer(uint8_t location, Device::BufferHandle buffer)
 {
-    m_vertexArray.Bind();
-}
-
-void Mesh::Unbind()
-{
-    VertexArray::Unbind();
-    VertexBuffer<Point>::Unbind();
-    VertexIndexArray::Unbind();
+    if (location >= Device::VertexLayout::MaxBuffers)
+    {
+        return;
+    }
+    auto desc = m_vertexInput.Desc();
+    desc.vertexBuffers.at(location) = buffer;
+    m_vertexInput.Set(desc);
 }
 
 void Mesh::Update()
 {
-    m_vertexArray.Bind();
     m_vertices.Update();
     m_colors.Update();
     m_textureUVs.Update();
-
-    VertexBuffer<class Color>::SetEnableAttributeArray(1, m_useColorAttributes);
-    VertexBuffer<TextureUV>::SetEnableAttributeArray(2, m_useUVAttributes);
-
     m_indices.Update();
 }
 
 void Mesh::Draw()
 {
-    m_vertexArray.Bind();
-
     // Assume each vertex is drawn once, in order.
     if (m_indices.Empty())
     {
@@ -139,26 +131,19 @@ void Mesh::Draw()
         m_indices.Update();
     }
 
-    Device::Commands().DrawIndexed(static_cast<int>(m_indices.Size()));
-
-    VertexArray::Unbind();
+    auto& commands = Device::Commands();
+    commands.SetVertexInput(m_vertexInput.Handle());
+    commands.DrawIndexed(static_cast<int>(m_indices.Size()));
 }
 
 void Mesh::Initialize()
 {
-    m_vertexArray.Bind();
-
-    // Set up the attribute pointers for use in shaders
-    m_vertices.InitializeAttributePointer(0);
-    m_colors.InitializeAttributePointer(1);
-    m_textureUVs.InitializeAttributePointer(2);
-
-    VertexBuffer<Point>::SetEnableAttributeArray(0, true);
-
-    m_indices.Bind();
-
-    VertexArray::Unbind();
-    VertexBuffer<Point>::Unbind();
+    Device::VertexInputDesc desc;
+    desc.vertexBuffers.at(0) = m_vertices.Handle();
+    desc.vertexBuffers.at(1) = m_colors.Handle();
+    desc.vertexBuffers.at(2) = m_textureUVs.Handle();
+    desc.indexBuffer = m_indices.Handle();
+    m_vertexInput.Set(desc);
 }
 
 } // namespace Renderer

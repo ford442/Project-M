@@ -231,7 +231,8 @@ void PresetState::LoadShaders()
     {
         texturedShaderShared = std::make_shared<Renderer::Shader>();
         texturedShaderShared->CompileProgram(staticShaders->GetTexturedDrawVertexShader(),
-                                             staticShaders->GetTexturedDrawFragmentShader());
+                                             staticShaders->GetTexturedDrawFragmentShader(),
+                                             Renderer::Device::BindGroupLayoutDesc{}.AddTexture("texture_sampler", 0));
         renderContext.shaderCache->Insert("milkdrop_generic_textured", texturedShaderShared);
     }
     texturedShader = texturedShaderShared;

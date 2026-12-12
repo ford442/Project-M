@@ -2,8 +2,9 @@
 
 - **Status:** accepted. Phase C (this ADR's decision) is implemented: the generator, the
   `PresetCompatWgsl` corpus mode, naga validation and the Tint/WebGL parity harness, all in CI
-  (`wgsl_corpus.yml`). Phases D–F (`WgpuDevice`, compute per-pixel, the host switch) are not
-  built; their constraints from this phase are at the end.
+  (`wgsl_corpus.yml`). Phase D0 (the device interface without GL's shape) is in. Phases D–F
+  (`WgpuDevice`, compute per-pixel, the host switch) are not built; their constraints from this
+  phase are at the end, and [Phases](#phases) lists what landed where.
 - **Date:** 2026-11-26
 - **Scope:** `vendor/hlslparser/src/WGSLGenerator.{h,cpp}`, `ShaderTranspiler::TranspileToWgsl()`,
   the `ENABLE_WGSL_EMIT` option, `tests/libprojectM/WgslGeneratorTest.cpp`,
@@ -173,6 +174,25 @@ The three checks share `tests/libprojectM/data/PresetCompat/wgsl_known_failures.
   every shader that transpiles to GLSL through the WGSL generator as well.
 - The WebGL 2 bundle does not change. A WebGPU flavor would carry the generator (about 110 KB
   before compression); the spike's budget for that flavor is 30% over today's bundle.
+
+## Phases
+
+The WebGPU backend's phases, tracked in #396 (which supersedes #370, #373 and #386, closed
+without anything built). A phase is done when its pull request is merged.
+
+| Phase | What | Pull request |
+|---|---|---|
+| A | Every GL call behind `Renderer/Device` (`IRenderDevice`/`ICommandList`, `GlDevice`), the seam gate | #308 |
+| B0 | The feedback-hazard inventory over the preset corpora | #344 |
+| B1.1, B1.2 | No per-frame allocations; pipelines (`PipelineDesc`, cached by hash) | #364 |
+| B1.3–B2 | Uniform buffers, bind groups, render passes, the render graph | #374 |
+| C | HLSL to WGSL (`WGSLGenerator`), this ADR, the corpus and parity checks | #377 |
+| C | The built-in shaders' uniforms as std140 blocks | #378 |
+| C | Float literals printed with the author's digits in both generators | #392 |
+| D0 | The interface without GL's shape: `ShaderModuleDesc` + `BindGroupLayoutDesc`, textures only through bind groups, buffers by handle, vertex inputs and the layout in `PipelineDesc`, copies on handles, scissor/dither as pass state, no line width; `check_gl_shape.sh` ([`RENDER_DEVICE.md`](../RENDER_DEVICE.md) "No GL shape") | D0_PR |
+| D | `WgpuDevice` on Dawn / emdawnwebgpu | not started |
+| E | Compute per-pixel | not started |
+| F | The `?gpu=` host switch | not started |
 
 ### Follow-ups
 

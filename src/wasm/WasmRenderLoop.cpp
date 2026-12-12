@@ -109,7 +109,6 @@ void start_render(WasmHost& H, int width, int height)
         WASM_LOG_WARN("start_render: no engine on this host; call init() first.");
         return;
     }
-    using RenderDevice::Capability;
     auto& commands = RenderDevice::Commands();
     RenderDevice::RenderPassDesc canvasClear; // The canvas (default framebuffer).
     canvasClear.label = "start_render clear";
@@ -117,16 +116,11 @@ void start_render(WasmHost& H, int width, int height)
     commands.Clear(RenderDevice::ClearColor | RenderDevice::ClearDepth | RenderDevice::ClearStencil);
     commands.EndRenderPass();
     WASM_LOG_INFO("Setting window size: %i x %i", width, height);
-    commands.SetViewport({0, 0, width, height}); //  viewport/scissor after UsePrg runs at full resolution
-    commands.SetEnabled(Capability::ScissorTest, true);
-    commands.SetScissor({0, 0, width, height});
+    commands.SetViewport({0, 0, width, height}); //  viewport after UsePrg runs at full resolution
     commands.SetNicestQualityHints();
-    // GL_DITHER only affects fixed-function/blit paths on most GLES drivers and
-    // is a no-op for the shader-based render passes used here, but in the
-    // degraded RGBA8 dual-FBO fallback (DetectFormat() already ran in init())
-    // every bit of extra entropy on the final blit helps hide 8-bit banding, so
-    // leave it enabled in that case instead of unconditionally disabling it.
-    commands.SetEnabled(Capability::Dither, g_dualFbo.GetFormat() == FboFloatFormat::RGBA8);
+    // Scissor and GL_DITHER are render-pass state now (RenderPassDesc::scissor, ::dither): every
+    // projectM pass leaves the scissor test off, and the compositor dithers only the degraded
+    // RGBA8 dual-FBO fallback, where every bit of entropy on the final draw hides 8-bit banding.
     // Face culling is pipeline state now, and no projectM pipeline culls; the front face
     // this used to set never took effect.
     // app_data.loading is left alone: it means "a preset preparation is in
@@ -217,7 +211,7 @@ static bool ShouldUseDualFboCompositor(WasmHost& H)
 // coverage itself; the dual-FBO compositor sets its own alpha.)
 //
 // Run inside render_frame()'s RenderStateGuard, which restores the framebuffer
-// binding and scissor this changes.
+// binding this changes.
 static void FillAlphaOfOpaqueFrame(const WasmHost& H, projectm_handle pm)
 {
     if (!WasmWebGLCanvasHasAlpha(H) || projectm_get_transparency_mode(pm))
@@ -227,8 +221,7 @@ static void FillAlphaOfOpaqueFrame(const WasmHost& H, projectm_handle pm)
     auto& commands = RenderDevice::Commands();
     RenderDevice::RenderPassDesc canvas; // The canvas (default framebuffer), contents kept.
     canvas.label = "opaque alpha fill";
-    commands.BeginRenderPass(canvas);
-    commands.SetEnabled(RenderDevice::Capability::ScissorTest, false);
+    commands.BeginRenderPass(canvas); // No scissor: the whole canvas.
     // Alpha only: the colour is the frame.
     commands.ClearColorAttachment(0, {0.0f, 0.0f, 0.0f, 1.0f}, {false, false, false, true});
     commands.EndRenderPass();
@@ -379,7 +372,7 @@ void render_frame(WasmHost& H)
     // Timed as the Present stage, like libprojectM's own output blit: with the
     // perf HUD on, this is the soft-cut cost gpuPresentMs carries.
     const projectm_perf_gpu_stage previousStage = projectm_perf_enter_gpu_stage(PROJECTM_PERF_GPU_STAGE_PRESENT);
-    g_compositorShader.Draw(g_dualFbo.GetAReadTex(), g_dualFbo.GetBReadTex(),
+    g_compositorShader.Draw(g_dualFbo.GetAReadTex(), g_dualFbo.GetBReadTex(), g_dualFbo.GetFilter(),
                             g_transitionBlend, w, h, ditherOutput,
                             transparencyMode, transparencyThreshold);
     projectm_perf_enter_gpu_stage(previousStage);
@@ -430,7 +423,6 @@ void set_window_size(WasmHost& H, int width, int height)
     WasmWebGLResizeCanvases(H, width, height);
     auto& commands = RenderDevice::Commands();
     commands.SetViewport({0, 0, width, height});
-    commands.SetScissor({0, 0, width, height});
     if (H.glBaseline)
     {
         SetBaselineViewportAndScissor(*H.glBaseline, width, height);

@@ -96,10 +96,6 @@ void Framebuffer::Bind(int framebufferIndex)
 
     m_device->Commands().BindRenderTarget(TargetBinding::ReadDraw, m_framebufferIds.at(framebufferIndex));
 
-#ifdef PROJECTM_SRGB_FRAMEBUFFER
-    m_device->Commands().SetEnabled(Device::Capability::FramebufferSrgb, true);
-#endif
-
     m_readFramebuffer = m_drawFramebuffer = framebufferIndex;
 }
 
@@ -153,9 +149,6 @@ void Framebuffer::BeginRenderPass(int framebufferIndex, const char* label, Targe
 
     if (binding != TargetBinding::Draw)
     {
-#ifdef PROJECTM_SRGB_FRAMEBUFFER
-        m_device->Commands().SetEnabled(Device::Capability::FramebufferSrgb, true);
-#endif
         m_readFramebuffer = framebufferIndex;
     }
     m_drawFramebuffer = framebufferIndex;
@@ -168,11 +161,7 @@ void Framebuffer::EndRenderPass()
 
 void Framebuffer::Unbind()
 {
-    auto& commands = Device::Commands();
-#ifdef PROJECTM_SRGB_FRAMEBUFFER
-    commands.SetEnabled(Device::Capability::FramebufferSrgb, false);
-#endif
-    commands.BindRenderTarget(TargetBinding::Draw, {});
+    Device::Commands().BindRenderTarget(TargetBinding::Draw, {});
 }
 
 bool Framebuffer::SetSize(int width, int height)

@@ -1681,6 +1681,10 @@ glBlitFramebuffer(0, 0, w, h,
 `MilkdropPreset::BindOutputForRead()` delegates to
 `Framebuffer::BindRead(m_currentFrameBuffer)`.
 
+Since the render device's Phase D0 (`docs/RENDER_DEVICE.md` "No GL shape") the blit takes
+handles: `Preset::OutputRenderTarget()` returns the output target (none: the `CopyTexture`
+quad) and `ICommandList::Blit(source, Color0, frame, target, frame, Nearest)` copies it.
+
 When **transparency mode** is active the `CopyTexture` shader path is retained
 because `glBlitFramebuffer` cannot perform the near-black → fully-transparent
 alpha conversion required by that mode.

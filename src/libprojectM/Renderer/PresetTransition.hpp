@@ -187,16 +187,6 @@ public:
 
 private:
     UniformBlockWriter m_uniforms; //!< Writes this object's uniform blocks (UniformBlocks.hpp).
-    std::vector<std::string> m_noiseTextureNames{"noise_lq",
-                                                 "pw_noise_lq",
-                                                 "noise_mq",
-                                                 "pw_noise_mq",
-                                                 "noise_hq",
-                                                 "pw_noise_hq",
-                                                 "noisevol_lq",
-                                                 "pw_noisevol_lq",
-                                                 "noisevol_hq",
-                                                 "pw_noisevol_hq"}; //!< Names of noise textures to retrieve from TextureManager.
     std::vector<TextureSamplerDescriptor> m_noiseDescriptors; //!< One per noise texture, resolved on the first Draw().
 
     Mesh m_mesh;                                                                                      //!< The mesh used to draw the transition effect.

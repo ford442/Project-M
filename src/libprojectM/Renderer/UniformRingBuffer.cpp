@@ -42,7 +42,7 @@ void UniformRingBuffer::Allocate(size_t capacity)
 {
     m_device->DestroyBuffer(m_buffer);
     m_capacity = capacity;
-    m_buffer = m_device->CreateUniformBuffer(m_capacity);
+    m_buffer = m_device->CreateBuffer({Device::BufferKind::Uniform, m_capacity, Device::BufferUsage::DynamicDraw}, nullptr);
     m_head = 0;
     m_allocations++;
     m_lastRange = {};

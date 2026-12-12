@@ -34,26 +34,12 @@ PerPixelMesh::PerPixelMesh()
 {
     m_warpMesh.SetRenderPrimitiveType(Renderer::Mesh::PrimitiveType::Triangles);
 
-    m_warpMesh.Bind();
-    m_radiusAngleBuffer.Bind();
-    m_zoomRotWarpBuffer.Bind();
-    m_centerBuffer.Bind();
-    m_distanceBuffer.Bind();
-    m_stretchBuffer.Bind();
-
-    m_radiusAngleBuffer.InitializeAttributePointer(3);
-    m_zoomRotWarpBuffer.InitializeAttributePointer(4);
-    m_centerBuffer.InitializeAttributePointer(5);
-    m_distanceBuffer.InitializeAttributePointer(6);
-    m_stretchBuffer.InitializeAttributePointer(7);
-
-    Renderer::VertexBuffer<Renderer::Point>::SetEnableAttributeArray(3, true);
-    Renderer::VertexBuffer<Renderer::Point>::SetEnableAttributeArray(4, true);
-    Renderer::VertexBuffer<Renderer::Point>::SetEnableAttributeArray(5, true);
-    Renderer::VertexBuffer<Renderer::Point>::SetEnableAttributeArray(6, true);
-    Renderer::VertexBuffer<Renderer::Point>::SetEnableAttributeArray(7, true);
-
-    Renderer::Mesh::Unbind();
+    // The per-vertex values the CPU path uploads, at attribute locations 3-7 (WarpPipeline()).
+    m_warpMesh.SetVertexBuffer(3, m_radiusAngleBuffer.Handle());
+    m_warpMesh.SetVertexBuffer(4, m_zoomRotWarpBuffer.Handle());
+    m_warpMesh.SetVertexBuffer(5, m_centerBuffer.Handle());
+    m_warpMesh.SetVertexBuffer(6, m_distanceBuffer.Handle());
+    m_warpMesh.SetVertexBuffer(7, m_stretchBuffer.Handle());
 }
 
 void PerPixelMesh::LoadWarpShader(const PresetState& presetState)
@@ -586,7 +572,6 @@ void PerPixelMesh::WarpedBlit(const PresetState& presetState,
         auto perPixelMeshShader = GetDefaultWarpShader(presetState);
         warpProgram = perPixelMeshShader.get();
         perPixelMeshShader->Bind();
-        perPixelMeshShader->SetUniformInt("texture_sampler", 0);
         // The default warp path skips the pre-warp CopyTexture flip, so the
         // main texture is supplied un-flipped.  Signal the fragment shader to
         // fold the V-flip into the sample coordinate instead.
@@ -604,50 +589,48 @@ void PerPixelMesh::WarpedBlit(const PresetState& presetState,
         };
 
         // Extra passes (warp_nPasses) draw the same mesh into their own targets first.
+        const auto mainTexture = MainTextureBinding(presetState, perFrameContext);
         m_warpShader->SetLastPassTexture(m_warpPasses.Render(presetState, perFrameContext, [&](MilkdropShader& pass) {
             writeWarpUniforms(pass);
-            DrawWarpMesh(presetState, perFrameContext, pass.Shader()); }, presetState.warpPassTargets));
+            DrawWarpMesh(presetState, perFrameContext, pass.Shader()); }, presetState.warpPassTargets, mainTexture));
 
-        m_warpShader->LoadVariables(presetState, perFrameContext);
+        m_warpShader->LoadVariables(presetState, perFrameContext, mainTexture);
         auto& shader = m_warpShader->Shader();
         warpProgram = &shader;
         writeWarpUniforms(*m_warpShader);
     }
 
     DrawWarpMesh(presetState, perFrameContext, *warpProgram);
-
-    Renderer::Mesh::Unbind();
-    Renderer::Sampler::Unbind(0);
 }
 
 auto PerPixelMesh::WarpPipeline(const Renderer::Shader& shader) const -> Renderer::Device::PipelineDesc
 {
     auto desc = m_warpMesh.Pipeline(shader, Renderer::Device::BlendState::Replace());
     // The per-vertex values the CPU path uploads (attribute locations 3-7, see the constructor).
-    desc.vertexLayout.AddBuffer(3, 2, sizeof(RadiusAngle));
-    desc.vertexLayout.AddBuffer(4, 4, sizeof(ZoomRotWarp));
-    desc.vertexLayout.AddBuffer(5, 2, sizeof(Renderer::Point));
-    desc.vertexLayout.AddBuffer(6, 2, sizeof(Renderer::Point));
-    desc.vertexLayout.AddBuffer(7, 2, sizeof(Renderer::Point));
+    Renderer::VertexBuffer<RadiusAngle>::AddToLayout(desc.vertexLayout, 3);
+    Renderer::VertexBuffer<ZoomRotWarp>::AddToLayout(desc.vertexLayout, 4);
+    Renderer::VertexBuffer<Renderer::Point>::AddToLayout(desc.vertexLayout, 5);
+    Renderer::VertexBuffer<Renderer::Point>::AddToLayout(desc.vertexLayout, 6);
+    Renderer::VertexBuffer<Renderer::Point>::AddToLayout(desc.vertexLayout, 7);
     return desc;
+}
+
+auto PerPixelMesh::MainTextureBinding(const PresetState& presetState, const PerFrameContext& perFrameContext) const -> Renderer::Device::TextureBinding
+{
+    assert(!presetState.mainTexture.expired());
+    // The wrap mode follows the preset's "wrap" variable; linear filtering gets interpolation right.
+    const auto& sampler = *perFrameContext.wrap > 0.0001f ? m_perPixelSamplerRepeat : m_perPixelSamplerClamp;
+    return presetState.mainTexture.lock()->Binding(0, &sampler);
 }
 
 void PerPixelMesh::DrawWarpMesh(const PresetState& presetState, const PerFrameContext& perFrameContext,
                                 const Renderer::Shader& program)
 {
-    assert(!presetState.mainTexture.expired());
-    presetState.mainTexture.lock()->Bind(0);
-
-    // Set wrap mode and bind the sampler to get interpolation right.
-    if (*perFrameContext.wrap > 0.0001f)
-    {
-        m_perPixelSampler.WrapMode(Renderer::Device::WrapMode::Repeat);
-    }
-    else
-    {
-        m_perPixelSampler.WrapMode(Renderer::Device::WrapMode::ClampToEdge);
-    }
-    m_perPixelSampler.Bind(0);
+    // The default warp shader's texture_sampler; a custom warp shader's bind group (LoadVariables())
+    // has it on unit 0 already.
+    Renderer::Device::BindGroupDesc group;
+    group.AddTexture(MainTextureBinding(presetState, perFrameContext));
+    Renderer::Device::Commands().SetBindGroup(group, {});
 
     Renderer::Device::SetPipeline(WarpPipeline(program));
     m_warpMesh.Draw();
@@ -698,7 +681,8 @@ auto PerPixelMesh::GetDefaultWarpShader(const PresetState& presetState) -> std::
         perPixelMeshShader = std::make_shared<Renderer::Shader>();
         perPixelMeshShader->CompileProgram(
             PerPixelGlslLowering::ComposeWarpVertexShader(presetState.perPixelGpuGlsl),
-            staticShaders->GetPresetWarpFragmentShader());
+            staticShaders->GetPresetWarpFragmentShader(),
+            Renderer::Device::BindGroupLayoutDesc{}.AddTexture("texture_sampler", 0));
 
         if (UsesGpuPerPixel(presetState))
         {

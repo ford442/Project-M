@@ -504,13 +504,20 @@ void ProjectM::RenderFrame(uint32_t targetFramebufferObject /*= 0*/)
         }
         else if (!m_transparencyMode)
         {
-            // Fast hardware blit: bind the preset's output FBO as the read framebuffer
-            // and blit instead of drawing a fullscreen shader quad.  This
-            // path is taken in the common (non-transparency) case and avoids shader
-            // program binding and vertex processing overhead entirely.
-            m_activePreset->BindOutputForRead();
+            // Fast hardware blit from the preset's output target instead of drawing a
+            // fullscreen shader quad. This path is taken in the common (non-transparency)
+            // case and avoids shader program binding and vertex processing overhead entirely.
             const Renderer::Device::Rect frame{0, 0, renderContext.viewportSizeX, renderContext.viewportSizeY};
-            commands.Blit(frame, frame, Renderer::Device::FilterMode::Nearest);
+            if (const auto outputTarget = m_activePreset->OutputRenderTarget())
+            {
+                commands.Blit(*outputTarget, Renderer::Device::AttachmentPoint::Color0, frame, presentPass.target, frame, Renderer::Device::FilterMode::Nearest);
+            }
+            else
+            {
+                commands.BeginRenderPass(presentPass);
+                m_textureCopier->Draw(*renderContext.shaderCache, m_activePreset->OutputTexture(), false, false, false, m_transparencyThreshold);
+                commands.EndRenderPass();
+            }
         }
         else
         {
@@ -586,7 +593,7 @@ void ProjectM::Initialize()
 
 void ProjectM::CheckGLSLVersion()
 {
-    auto glslVersion = Renderer::Shader::GetShaderLanguageVersion();
+    const auto glslVersion = Renderer::Device::Current().ShadingLanguage();
 
     if (glslVersion.major == 0)
     {

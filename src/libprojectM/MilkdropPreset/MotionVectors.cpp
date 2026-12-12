@@ -74,16 +74,14 @@ void MotionVectors::Draw(const PerFrameContext& presetPerFrameContext, const std
                                                     static_cast<float>(*presetPerFrameContext.mv_l),
                                                     minimumLength});
 
-    shader->SetUniformInt("warp_coordinates", 0);
-
-    motionTexture->Bind(0, m_sampler);
+    Renderer::Device::BindGroupDesc group;
+    group.AddTexture(motionTexture->Binding(0, m_sampler.get()));
+    Renderer::Device::Commands().SetBindGroup(group, {});
 
     Renderer::Device::Commands().SetConstantVertexAttribute(1, {static_cast<float>(*presetPerFrameContext.mv_r),
                                                                 static_cast<float>(*presetPerFrameContext.mv_g),
                                                                 static_cast<float>(*presetPerFrameContext.mv_b),
                                                                 static_cast<float>(*presetPerFrameContext.mv_a)});
-
-    Renderer::Device::Commands().SetLineWidth(1.0f);
 
     auto& lineVertices = m_motionVectorMesh.Vertices();
 
@@ -111,8 +109,6 @@ void MotionVectors::Draw(const PerFrameContext& presetPerFrameContext, const std
             m_motionVectorMesh.Draw();
         }
     }
-
-    Renderer::Mesh::Unbind();
 }
 
 std::shared_ptr<Renderer::Shader> MotionVectors::GetShader()
@@ -129,7 +125,8 @@ std::shared_ptr<Renderer::Shader> MotionVectors::GetShader()
 
         shader = std::make_shared<Renderer::Shader>();
         shader->CompileProgram(staticShaders->GetPresetMotionVectorsVertexShader(),
-                               staticShaders->GetUntexturedDrawFragmentShader());
+                               staticShaders->GetUntexturedDrawFragmentShader(),
+                               Renderer::Device::BindGroupLayoutDesc{}.AddTexture("warp_coordinates", 0));
 
         m_presetState.renderContext.shaderCache->Insert("milkdrop_motion_vectors", shader);
     }

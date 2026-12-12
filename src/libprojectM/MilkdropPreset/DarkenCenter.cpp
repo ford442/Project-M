@@ -43,8 +43,6 @@ void DarkenCenter::Draw()
     m_uniforms.Write(Renderer::TransformUniforms{PresetState::orthogonalProjection, 1.0f});
 
     m_mesh.Draw();
-
-    Renderer::Mesh::Unbind();
 }
 
 } // namespace MilkdropPreset

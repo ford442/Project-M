@@ -148,6 +148,11 @@ private:
     auto WarpPipeline(const Renderer::Shader& shader) const -> Renderer::Device::PipelineDesc;
 
     /**
+     * @brief The main texture on unit 0 with the sampler of the preset's wrap mode.
+     */
+    auto MainTextureBinding(const PresetState& presetState, const PerFrameContext& perFrameContext) const -> Renderer::Device::TextureBinding;
+
+    /**
      * @brief Binds the main texture with the preset's wrap mode and draws the mesh with @a program,
      *        whose uniforms are set.
      */
@@ -247,11 +252,12 @@ private:
     Renderer::VertexBuffer<Renderer::Point> m_distanceBuffer{Renderer::VertexBufferUsage::StreamDraw}; //!< Vertex attribute buffer for distance values.
     Renderer::VertexBuffer<Renderer::Point> m_stretchBuffer{Renderer::VertexBufferUsage::StreamDraw};  //!< Vertex attribute buffer for stretch values.
 
-    std::shared_ptr<Renderer::Shader> m_perPixelMeshShader;                                                             //!< Special shader which calculates the per-pixel UV coordinates.
-    std::string m_perPixelMeshShaderKey;                                                                                //!< Cache key the above was built for, so a preset switch cannot reuse the wrong program.
-    std::unique_ptr<MilkdropShader> m_warpShader;                                                                       //!< The warp shader. Either preset-defined or a default shader.
-    ShaderPassChain m_warpPasses{MilkdropShader::ShaderType::WarpShader};                                               //!< Extra passes before m_warpShader (warp_nPasses).
-    Renderer::Sampler m_perPixelSampler{Renderer::Device::WrapMode::ClampToEdge, Renderer::Device::FilterMode::Linear}; //!< The main texture sampler.
+    std::shared_ptr<Renderer::Shader> m_perPixelMeshShader;                                                                  //!< Special shader which calculates the per-pixel UV coordinates.
+    std::string m_perPixelMeshShaderKey;                                                                                     //!< Cache key the above was built for, so a preset switch cannot reuse the wrong program.
+    std::unique_ptr<MilkdropShader> m_warpShader;                                                                            //!< The warp shader. Either preset-defined or a default shader.
+    ShaderPassChain m_warpPasses{MilkdropShader::ShaderType::WarpShader};                                                    //!< Extra passes before m_warpShader (warp_nPasses).
+    Renderer::Sampler m_perPixelSamplerClamp{Renderer::Device::WrapMode::ClampToEdge, Renderer::Device::FilterMode::Linear}; //!< The main texture sampler without "wrap".
+    Renderer::Sampler m_perPixelSamplerRepeat{Renderer::Device::WrapMode::Repeat, Renderer::Device::FilterMode::Linear};     //!< The main texture sampler with "wrap".
 };
 
 } // namespace MilkdropPreset

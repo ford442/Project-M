@@ -33,8 +33,6 @@ void Waveform::Draw(const PerFrameContext& presetPerFrameContext)
         }
     }
 
-    Renderer::Device::Commands().SetLineWidth(1.0f);
-
     auto shader = m_presetState.untexturedShader.lock();
     shader->Bind();
     m_uniforms.Write(Renderer::TransformUniforms{PresetState::orthogonalProjectionFlipped, 1.0f});
@@ -108,8 +106,6 @@ void Waveform::Draw(const PerFrameContext& presetPerFrameContext)
             m_waveMesh.Draw();
         }
     }
-
-    Renderer::Mesh::Unbind();
 }
 
 void Waveform::ModulateOpacityByVolume(const PerFrameContext& presetPerFrameContext)

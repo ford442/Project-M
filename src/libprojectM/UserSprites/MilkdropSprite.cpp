@@ -63,7 +63,8 @@ void MilkdropSprite::Init(const std::string& spriteData, const Renderer::RenderC
     {
         spriteShader = std::make_shared<Renderer::Shader>();
         spriteShader->CompileProgram(std::string(Renderer::kShaderPrelude) + kMilkdropSpriteVertexGlsl330,
-                                     std::string(Renderer::kShaderPrelude) + kMilkdropSpriteFragmentGlsl330);
+                                     std::string(Renderer::kShaderPrelude) + kMilkdropSpriteFragmentGlsl330,
+                                     Renderer::Device::BindGroupLayoutDesc{}.AddTexture("texture_sampler", 0));
         renderContext.shaderCache->Insert("milkdrop_user_sprite", spriteShader);
     }
 
@@ -234,10 +235,10 @@ void MilkdropSprite::Draw(const Audio::FrameAudioData& audioData,
     spriteShader->Bind();
 
     m_uniforms.Write(Renderer::SpriteUniforms{blendMode});
-    spriteShader->SetUniformInt("texture_sampler", 0);
 
-    m_texture->Bind(0);
-    m_sampler.Bind(0);
+    Renderer::Device::BindGroupDesc group;
+    group.AddTexture(m_texture->Binding(0, &m_sampler));
+    Renderer::Device::Commands().SetBindGroup(group, {});
 
     m_mesh.Update();
 
@@ -298,9 +299,6 @@ void MilkdropSprite::Draw(const Audio::FrameAudioData& audioData,
         // Reset to original FBO
         commands.BindRenderTarget(Renderer::Device::TargetBinding::Draw, output.target);
     }
-
-    m_texture->Unbind(0);
-    Renderer::Mesh::Unbind();
 }
 
 auto MilkdropSprite::Done() const -> bool

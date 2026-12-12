@@ -19,6 +19,7 @@
 ^libprojectM::MilkdropPreset::defaultCompositeShader$       # const std::string
 ^libprojectM::MilkdropPreset::PresetState::orthogonalProjection(Flipped)?$  # static const glm::mat4
 ^libprojectM::MilkdropPreset::RhythmVariables::Names$       # constant name table
+^libprojectM::Renderer::TransitionShaderManager::NoiseTextureNames$  # constexpr name table (pointers: relocated, so not rodata)
 ^libprojectM::MilkdropPreset::floatRand$                    # stateless lambda object; draws from EngineContext
 ^libprojectM::Audio::RhythmAnalyzer::PushEnvelopeSample\(float\)::(meanRate|autocorrelationRate)$  # static const, computed once
 ::ReadOnlyBuiltins\(\)::builtins$                           # constant set, built on first use

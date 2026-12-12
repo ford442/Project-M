@@ -7,6 +7,7 @@
 #include <projectM-4/rhythm.h>
 
 #include <algorithm>
+#include <cstddef>
 #include <cstring>
 
 using namespace libprojectM::CApi;
@@ -89,6 +90,37 @@ float projectm_get_rhythm_hint(projectm_handle instance)
     return CApiGuard(__func__, 0.0f, [&]() -> float {
         auto* projectMInstance = &Instance(instance);
         return projectMInstance->RhythmHint();
+    });
+}
+bool projectm_set_rhythm_transport(projectm_handle instance, const projectm_rhythm_transport* transport)
+{
+    return CApiGuard(__func__, false, [&]() -> bool {
+        auto* projectMInstance = &Instance(instance);
+        if (transport == nullptr)
+        {
+            projectMInstance->ClearRhythmTransport();
+            return true;
+        }
+        if (transport->struct_size < offsetof(projectm_rhythm_transport, playing) + sizeof(transport->playing))
+        {
+            return false;
+        }
+        libprojectM::Audio::RhythmAnalyzer::Transport value;
+        value.bpm = transport->bpm;
+        value.beatPosition = transport->beat_position;
+        value.barStart = transport->bar_start;
+        value.beatsPerBar = transport->beats_per_bar == 0 ? libprojectM::Audio::RhythmAnalyzer::BeatsPerBar
+                                                          : static_cast<int>(std::min<uint32_t>(transport->beats_per_bar, 1024U));
+        value.playing = transport->playing != 0;
+        projectMInstance->SetRhythmTransport(value);
+        return true;
+    });
+}
+bool projectm_has_rhythm_transport(projectm_handle instance)
+{
+    return CApiGuard(__func__, false, [&]() -> bool {
+        auto* projectMInstance = &Instance(instance);
+        return projectMInstance->HasRhythmTransport();
     });
 }
 void projectm_set_preset_switch_policy(projectm_handle instance, projectm_preset_switch_policy policy, uint32_t bars)

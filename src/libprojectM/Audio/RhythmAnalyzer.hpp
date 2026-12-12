@@ -45,6 +45,7 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <mutex>
 #include <vector>
 
 namespace libprojectM {
@@ -117,6 +118,40 @@ public:
     auto OutputLatency() const -> double;
 
     /**
+     * @brief A host's musical transport (a DAW's play head, a MIDI clock with song position).
+     */
+    struct Transport {
+        double bpm{120.0};            //!< Tempo in beats per minute, clamped to 1..1000.
+        double beatPosition{0.0};     //!< Song position in beats at the frame the next Update() analyzes.
+        double barStart{0.0};         //!< Song position in beats of a downbeat (the current bar's start).
+        int beatsPerBar{BeatsPerBar}; //!< Bar length in beats, 1..32.
+        bool playing{true};           //!< False: the clock holds at beatPosition and no beats are reported.
+    };
+
+    /**
+     * @brief Locks the beat clock to a host transport instead of the audio.
+     *
+     * Applied by the next Update(): the clock jumps to @c beatPosition and then runs at
+     * @c bpm (while @c playing) until the next call; beat index and phase are the transport's,
+     * bars start at @c barStart, and confidence reads 1. Call it every frame with the host's
+     * position and the clock follows the host exactly, including when the user scrubs: a jump
+     * backwards, or more than a beat forwards, moves the clock without reporting a beat.
+     * Onsets, levels and sections are still analyzed from the audio. A tempo hint is ignored
+     * while a transport is set. May be called from any thread.
+     */
+    void SetTransport(const Transport& transport);
+
+    /**
+     * @brief Goes back to the audio-locked clock (or the tempo hint) from where the transport left it.
+     */
+    void ClearTransport();
+
+    /**
+     * @brief True while a transport is set (from SetTransport() to ClearTransport()).
+     */
+    auto HasTransport() const -> bool;
+
+    /**
      * @brief Returns the values computed by the last Update() call.
      */
     auto Info() const -> const RhythmInfo&;
@@ -144,6 +179,8 @@ private:
     void EvaluateSectionNovelty();
     void SetTempoPeriod(double period);
     void ReportClock(double dt);
+    void ApplyPendingTransport();
+    void AdvanceTransportClock(double dt);
     auto WindowRms() const -> float;
 
     // Short-time spectrum of the incoming audio.
@@ -201,6 +238,20 @@ private:
     double m_nextPhaseUpdate{0.0};
     std::uint64_t m_beatIndex{0};
     bool m_clockBeatConfident{false}; //!< The analysis clock wrapped this frame while confident.
+
+    // Host transport. The pending slot is written by SetTransport()/ClearTransport() from any
+    // thread and consumed by Update(); everything else is render-thread state.
+    mutable std::mutex m_transportMutex;
+    Transport m_pendingTransport;         //!< Guarded by m_transportMutex.
+    bool m_transportPending{false};       //!< A SetTransport() not yet applied. Guarded by m_transportMutex.
+    bool m_transportSet{false};           //!< Between SetTransport() and ClearTransport(). Guarded by m_transportMutex.
+    bool m_transportActive{false};        //!< The clock follows m_transport.
+    bool m_transportFresh{false};         //!< m_transport.beatPosition is this frame's position.
+    bool m_transportStarted{false};       //!< m_transportClock holds a position.
+    Transport m_transport;                //!< The transport the clock follows.
+    double m_transportClock{0.0};         //!< Transport beat position of the current frame.
+    std::int64_t m_transportLastBeat{-1}; //!< Last integer beat reported from the transport.
+    int m_barLength{BeatsPerBar};         //!< Beats per bar: BeatsPerBar, or the transport's.
 
     // Reported (latency-delayed) beat clock.
     std::atomic<double> m_outputLatency{0.0};

@@ -659,7 +659,9 @@ auto GlDevice::CreateFence() -> FenceHandle
 
 auto GlDevice::PollFence(FenceHandle fence) -> FenceStatus
 {
-    const GLenum result = glClientWaitSync(reinterpret_cast<GLsync>(fence.id), 0, 0); // NOLINT(performance-no-int-to-ptr): the handle stores the GLsync.
+    // The flush bit sends the fence to the GPU if nothing else has yet; without it a host that
+    // issues no more commands between polls (a readback loop) could wait on it forever.
+    const GLenum result = glClientWaitSync(reinterpret_cast<GLsync>(fence.id), GL_SYNC_FLUSH_COMMANDS_BIT, 0); // NOLINT(performance-no-int-to-ptr): the handle stores the GLsync.
     if (result == GL_ALREADY_SIGNALED || result == GL_CONDITION_SATISFIED)
     {
         return FenceStatus::Signaled;

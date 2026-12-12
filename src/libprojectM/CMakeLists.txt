@@ -20,6 +20,7 @@ add_subdirectory(UserSprites)
 set(PROJECTM_C_API_SOURCES
         ProjectMCWrapper.cpp
         CApiAudio.cpp
+        CApiFrameReadback.cpp
         CApiLiveInput.cpp
         CApiOfflineRender.cpp
         CApiParameters.cpp

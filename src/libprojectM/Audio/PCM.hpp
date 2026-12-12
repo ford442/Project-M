@@ -93,6 +93,18 @@ public:
     auto RhythmHint() const -> float;
 
     /**
+     * @brief Locks the beat clock to a host transport. See RhythmAnalyzer::SetTransport().
+     */
+    void SetRhythmTransport(const RhythmAnalyzer::Transport& transport);
+
+    /**
+     * @brief Goes back to the audio-locked beat clock. See RhythmAnalyzer::ClearTransport().
+     */
+    void ClearRhythmTransport();
+
+    auto HasRhythmTransport() const -> bool;
+
+    /**
      * @brief Delays the reported beat clock by the output latency. See RhythmAnalyzer::SetOutputLatency().
      */
     void SetRhythmLatency(double seconds);

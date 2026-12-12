@@ -2,14 +2,18 @@
 // Tiny listener the main shell can import to accept commands from the remote.
 // Kept separate so the shell stays clean and this can be optional.
 
+import { createLogger } from './projectm-log.js';
+
+const logger = createLogger('remote-listener');
+
 const CHANNEL = 'projectm-remote-channel';
 
 /**
  * @param {{ actions: Record<string, () => void>, getState?: () => { locked?: boolean, presetName?: string } }} opts
- * @returns {() => void} dispose
+ * @returns {{ dispose: () => void }} Closes the channel and stops the state push.
  */
 export function setupRemoteListener({ actions, getState }) {
-  if (typeof BroadcastChannel === 'undefined') return () => {};
+  if (typeof BroadcastChannel === 'undefined') return { dispose: () => {} };
   const channel = new BroadcastChannel(CHANNEL);
 
   const sendState = () => {
@@ -32,7 +36,7 @@ export function setupRemoteListener({ actions, getState }) {
     if (msg.type === 'CMD' && msg.payload?.action) {
       const fn = actions[msg.payload.action];
       if (typeof fn === 'function') {
-        try { fn(); } catch (e) { console.warn('[remote] action failed', e); }
+        try { fn(); } catch (e) { logger.warn('action failed', e); }
       }
       // Echo state after command
       setTimeout(sendState, 50);
@@ -42,8 +46,10 @@ export function setupRemoteListener({ actions, getState }) {
   // Periodic state push so remote stays in sync even without commands
   const iv = setInterval(sendState, 3000);
 
-  return () => {
-    clearInterval(iv);
-    channel.close();
+  return {
+    dispose: () => {
+      clearInterval(iv);
+      channel.close();
+    },
   };
 }

@@ -377,6 +377,10 @@ Browser host and hosting
 - Host layer: one owner per piece of state (#343). SDK build finds URL assets instead of listing them.
 
 Build, CI and docs
+- **The web lint and host-layer gates pass again after the floating remote (#408).** Prettier on `projectm-app-shell.js`,
+  strict typing of `projectm-remote.js`, `projectm-remote-listener.js` logging through `createLogger()` (not `console`)
+  and returning `{ dispose }` like every other `setup*()`, an entry for it in `setup-dispose.test.mjs`, and a ledger line
+  for the remote's page script. No behaviour change.
 - **Installed `ProjectM.hpp` no longer includes `Renderer/FrameReadback.hpp`.** With `ENABLE_CXX_INTERFACE=ON` the header
   pulled in an uninstalled file, so every Linux `Test C++ Interface` leg failed on `main` after the frame-readback ring
   landed. `FrameInfo` is now `Renderer::FrameReadbackInfo` in a dependency-free, installed `FrameReadbackInfo.hpp`

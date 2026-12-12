@@ -33,11 +33,6 @@ auto ToGl(TargetBinding binding) -> GLenum;
 auto ToGl(AttachmentPoint point) -> GLenum;
 
 /**
- * @brief The GL capability, or GL_NONE where this GL flavor has no such switch.
- */
-auto ToGl(Capability capability) -> GLenum;
-
-/**
  * @brief The query that reports the target bound at @a binding.
  */
 auto BindingQuery(TargetBinding binding) -> GLenum;

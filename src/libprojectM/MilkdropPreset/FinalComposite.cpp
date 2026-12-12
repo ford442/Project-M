@@ -23,19 +23,21 @@ FinalComposite::FinalComposite()
 {
     m_compositeMesh.SetRenderPrimitiveType(Renderer::Mesh::PrimitiveType::Triangles);
 
-    // Add attribute array for radius and angle information to the mesh.
-    m_compositeMesh.Bind();
-    m_radiusAngle.Bind();
+    // Add attribute array for radius and angle information to the mesh (CompositePipeline()).
+    m_compositeMesh.SetVertexBuffer(3, m_radiusAngle.Handle());
     m_radiusAngle.Resize(vertexCount);
-    m_radiusAngle.InitializeAttributePointer(3);
-    Renderer::VertexBuffer<Renderer::Point>::SetEnableAttributeArray(3, true);
 
     // Pre-allocate vertex and index buffers
     m_compositeMesh.SetVertexCount(vertexCount);
     m_compositeMesh.Indices().Resize(indexCount);
     m_compositeMesh.Update();
+}
 
-    Renderer::Mesh::Unbind();
+auto FinalComposite::CompositePipeline(const Renderer::Shader& shader) const -> Renderer::Device::PipelineDesc
+{
+    auto desc = m_compositeMesh.Pipeline(shader, Renderer::Device::BlendState::Replace());
+    Renderer::VertexBuffer<Renderer::Point>::AddToLayout(desc.vertexLayout, 3);
+    return desc;
 }
 
 void FinalComposite::LoadCompositeShader(const PresetState& presetState)
@@ -196,15 +198,14 @@ void FinalComposite::Draw(const PresetState& presetState, const PerFrameContext&
 
         // Extra passes (comp_nPasses) draw the same mesh into their own targets first.
         m_compositeShader->SetLastPassTexture(m_compositePasses.Render(presetState, perFrameContext, [this](MilkdropShader& pass) {
-            Renderer::Device::SetPipeline(m_compositeMesh.Pipeline(pass.Shader(), Renderer::Device::BlendState::Replace()));
+            Renderer::Device::SetPipeline(CompositePipeline(pass.Shader()));
             m_compositeMesh.Draw(); }, presetState.compositePassTargets));
 
         // Render the grid, no blending.
         m_compositeShader->LoadVariables(presetState, perFrameContext);
 
-        Renderer::Device::SetPipeline(m_compositeMesh.Pipeline(m_compositeShader->Shader(), Renderer::Device::BlendState::Replace()));
+        Renderer::Device::SetPipeline(CompositePipeline(m_compositeShader->Shader()));
         m_compositeMesh.Draw();
-        Renderer::Mesh::Unbind();
     }
     else
     {
@@ -485,7 +486,6 @@ void FinalComposite::ApplyHueShaderColors(const PresetState& presetState)
     }
 
     // Only update color buffer.
-    m_compositeMesh.Bind();
     m_compositeMesh.Colors().Update();
 }
 

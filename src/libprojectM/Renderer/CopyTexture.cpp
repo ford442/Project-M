@@ -116,9 +116,8 @@ void CopyTexture::Draw(ShaderCache& shaderCache,
         return;
     }
 
-    // Just bind the texture and draw it to the currently bound buffer.
-    originalTexture->Bind(0);
-    Copy(shaderCache, flipVertical, flipHorizontal, transparencyMode, transparencyThreshold);
+    // Draw the texture to the current render pass's target.
+    Copy(shaderCache, originalTexture->Handle(), flipVertical, flipHorizontal, transparencyMode, transparencyThreshold);
 }
 
 void CopyTexture::Draw(ShaderCache& shaderCache,
@@ -160,17 +159,15 @@ void CopyTexture::Draw(ShaderCache& shaderCache,
 
     std::shared_ptr<class Texture> internalTexture;
 
-    // Draw from unflipped texture
-    originalTexture->Bind(0);
-
     if (targetTexture)
     {
         internalTexture = m_framebuffer.GetColorAttachmentTexture(0, 0);
         m_framebuffer.GetAttachment(0, TextureAttachment::AttachmentType::Color, 0)->Texture(targetTexture);
     }
 
+    // Draw from unflipped texture
     m_framebuffer.BeginRenderPass(0, "copy");
-    Copy(shaderCache, flipVertical, flipHorizontal, false, 0.01f);
+    Copy(shaderCache, originalTexture->Handle(), flipVertical, flipHorizontal, false, 0.01f);
     Framebuffer::EndRenderPass();
 
     // Rebind our internal texture.
@@ -207,10 +204,8 @@ void CopyTexture::Draw(ShaderCache& shaderCache,
     if (!TryBlit(originalTexture, flipVertical, flipHorizontal))
     {
         // Draw from unflipped texture
-        originalTexture->Bind(0);
-
         m_framebuffer.BeginRenderPass(0, "copy");
-        Copy(shaderCache, flipVertical, flipHorizontal, false, 0.01f);
+        Copy(shaderCache, originalTexture->Handle(), flipVertical, flipHorizontal, false, 0.01f);
         Framebuffer::EndRenderPass();
     }
 
@@ -225,8 +220,8 @@ void CopyTexture::Draw(ShaderCache& shaderCache,
 }
 
 void CopyTexture::Draw(ShaderCache& shaderCache,
-                       const std::shared_ptr<struct Texture>& originalTexture,
-                       const std::shared_ptr<struct Texture>& targetTexture,
+                       const std::shared_ptr<class Texture>& originalTexture,
+                       const std::shared_ptr<class Texture>& targetTexture,
                        int left, int top, int width, int height)
 {
     if (originalTexture == nullptr ||
@@ -250,12 +245,11 @@ void CopyTexture::Draw(ShaderCache& shaderCache,
     m_framebuffer.Bind(0);
 
     // Draw from original texture
-    originalTexture->Bind(0);
     internalTexture = m_framebuffer.GetColorAttachmentTexture(0, 0);
     m_framebuffer.GetAttachment(0, TextureAttachment::AttachmentType::Color, 0)->Texture(targetTexture);
 
     m_framebuffer.BeginRenderPass(0, "copy");
-    Copy(shaderCache, left, top, width, height);
+    Copy(shaderCache, originalTexture->Handle(), left, top, width, height);
     Framebuffer::EndRenderPass();
 
     // Rebind our internal texture.
@@ -286,8 +280,7 @@ void CopyTexture::Draw(ShaderCache& shaderCache,
     m_height = viewportHeight;
 
     // Draw from original texture
-    m_device->Commands().BindTexture(0, Device::TextureTarget::Texture2D, originalTexture);
-    Copy(shaderCache, left, top, width, height);
+    Copy(shaderCache, originalTexture, left, top, width, height);
 
     m_width = oldWidth;
     m_height = oldHeight;
@@ -371,8 +364,8 @@ auto CopyTexture::TryBlit(const std::shared_ptr<class Texture>& originalTexture,
     const int destinationBottom = flipVertical ? m_height : 0;
     const int destinationTop = flipVertical ? 0 : m_height;
 
-    commands.Blit({0, 0, sourceWidth, sourceHeight},
-                  {destinationLeft, destinationBottom, destinationRight - destinationLeft, destinationTop - destinationBottom},
+    commands.Blit(m_blitReadFramebuffer, AttachmentPoint::Color0, {0, 0, sourceWidth, sourceHeight},
+                  m_framebuffer.Target(0), {destinationLeft, destinationBottom, destinationRight - destinationLeft, destinationTop - destinationBottom},
                   Device::FilterMode::Nearest);
 
     // Don't keep the source texture attached; it is owned by another framebuffer and may be
@@ -383,7 +376,7 @@ auto CopyTexture::TryBlit(const std::shared_ptr<class Texture>& originalTexture,
     return true;
 }
 
-void CopyTexture::Copy(ShaderCache& shaderCache,
+void CopyTexture::Copy(ShaderCache& shaderCache, Device::TextureHandle source,
                        bool flipVertical, bool flipHorizontal,
                        bool transparencyMode, float transparencyThreshold)
 {
@@ -392,21 +385,14 @@ void CopyTexture::Copy(ShaderCache& shaderCache,
     flipMatrix[0][0] = flipHorizontal ? -1.0 : 1.0;
     flipMatrix[1][1] = flipVertical ? -1.0 : 1.0;
 
-    std::shared_ptr<Shader> shader = BindShader(shaderCache);
-
-    shader->SetUniformInt("texture_sampler", 0);
+    BindShader(shaderCache);
     m_uniforms.Write(CopyUniforms{flipMatrix, transparencyMode ? 1 : 0, transparencyThreshold});
-
-    m_sampler.Bind(0);
+    BindSource(source);
 
     m_mesh.Draw();
-
-    m_device->Commands().BindTexture(0, Device::TextureTarget::Texture2D, {});
-    Mesh::Unbind();
-    Sampler::Unbind(0);
 }
 
-void CopyTexture::Copy(ShaderCache& shaderCache,
+void CopyTexture::Copy(ShaderCache& shaderCache, Device::TextureHandle source,
                        int left, int top, int width, int height)
 {
     glm::mat4x4 translationMatrix(1.0);
@@ -416,17 +402,19 @@ void CopyTexture::Copy(ShaderCache& shaderCache,
     translationMatrix[3][0] = static_cast<float>(left) / static_cast<float>(m_width);
     translationMatrix[3][1] = static_cast<float>(top) / static_cast<float>(m_height);
 
-    std::shared_ptr<Shader> shader = BindShader(shaderCache);
-
-    shader->SetUniformInt("texture_sampler", 0);
+    BindShader(shaderCache);
     m_uniforms.Write(CopyUniforms{translationMatrix, 0, 0.01f});
-
-    m_sampler.Bind(0);
+    BindSource(source);
 
     m_mesh.Draw();
+}
 
-    Mesh::Unbind();
-    Sampler::Unbind(0);
+void CopyTexture::BindSource(Device::TextureHandle source)
+{
+    // texture_sampler (unit 0) reads the source with the copy's own sampler.
+    Device::BindGroupDesc group;
+    group.AddTexture({0, Device::TextureTarget::Texture2D, source, m_sampler.Handle()});
+    m_device->Commands().SetBindGroup(group, {});
 }
 
 std::shared_ptr<Shader> CopyTexture::BindShader(ShaderCache& shaderCache)
@@ -446,7 +434,7 @@ std::shared_ptr<Shader> CopyTexture::BindShader(ShaderCache& shaderCache)
         fragmentShader.append(CopyTextureFragmentShader);
 
         shader = std::make_shared<Shader>();
-        shader->CompileProgram(vertexShader, fragmentShader);
+        shader->CompileProgram(vertexShader, fragmentShader, Device::BindGroupLayoutDesc{}.AddTexture("texture_sampler", 0));
 
         m_shader = shader;
         shaderCache.Insert("copy_texture", shader);

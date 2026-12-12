@@ -77,7 +77,8 @@ void ShaderPassChain::FinishCompile(PresetState& presetState)
 }
 
 auto ShaderPassChain::Render(const PresetState& presetState, const PerFrameContext& perFrameContext,
-                             const DrawFunction& draw, const std::array<Renderer::Framebuffer*, 2>& targets) -> std::shared_ptr<Renderer::Texture>
+                             const DrawFunction& draw, const std::array<Renderer::Framebuffer*, 2>& targets,
+                             const std::optional<Renderer::Device::TextureBinding>& unit0) -> std::shared_ptr<Renderer::Texture>
 {
     if (m_passes.empty())
     {
@@ -120,7 +121,7 @@ auto ShaderPassChain::Render(const PresetState& presetState, const PerFrameConte
 
         auto& pass = *m_passes.at(index);
         pass.SetLastPassTexture(lastPass);
-        pass.LoadVariables(presetState, perFrameContext);
+        pass.LoadVariables(presetState, perFrameContext, unit0);
         draw(pass);
         Renderer::Framebuffer::EndRenderPass();
 

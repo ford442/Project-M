@@ -35,6 +35,25 @@ whose registration commit comes after it on `main`: "in the tree when that bundl
 ## Unreleased (after 039, up to 2026-11-08; the next bundle is not cut)
 
 Engine and C API
+- **Textured custom shapes sample the main texture with a sampler of their own: linear filtering, repeat
+  addressing** (part of #396, phase D0). They had none: the first textured shape of a frame read with whatever sampler
+  the pass before it left on texture unit 0 (the blur's linear/clamp after a blur, the warp's otherwise), the later
+  ones with the main texture's own parameters (nearest, or linear once a soft transition had changed them), and the
+  shape code's request for repeat addressing changed the main texture's parameters for everyone after it. Presets with
+  textured shapes render differently: 635 of the 2048 `scripts/render_hash_corpus.sh` renders, every one of them a
+  preset with a textured shape (or a transition from or to one). Shapes with an `image` texture keep the sampler its
+  name selects. No WASM golden preset has a textured shape.
+- **The render device no longer has GL's shape** (part of #396, phase D0; `docs/RENDER_DEVICE.md` "No GL shape").
+  Programs are `ShaderModuleDesc`s (source per language plus a `BindGroupLayoutDesc` that sets sampler units and
+  block slots at link), textures reach draws only through bind groups, buffers are created, written and read by
+  handle, vertex buffers come from vertex inputs with the attribute layout in `PipelineDesc`, copies and blits take
+  handles, scissor and dither are `RenderPassDesc` state, and `SetLineWidth()` is gone. Rendering is unchanged: all
+  2048 `scripts/render_hash_corpus.sh` renders are identical. What a host can notice: every projectM pass turns the
+  scissor test off (it no longer inherits the host's), a blit ignores the scissor, the end of a frame
+  (`ResetPipelineState()`) also unbinds the textures and samplers projectM bound and its vertex array, and in the
+  opt-in sRGB build `GL_FRAMEBUFFER_SRGB` follows the pass target (on for projectM's framebuffers, off for the
+  host's). The WASM host no longer enables the scissor test in `start_render()`, and the compositor's pass dithers
+  only with the RGBA8 fallback, as before.
 - **`projectm_get_rhythm_info_v2()`: a size-versioned rhythm getter.** `projectm_rhythm_info` has no size field, so
   adding the values the analyzer already computes would have broken the ABI. `projectm_rhythm_info_v2` starts with
   `uint32_t struct_size`; the getter writes `min(size, sizeof)` bytes and returns how many, so later releases can append
@@ -335,6 +354,11 @@ Browser host and hosting
 - Host layer: one owner per piece of state (#343). SDK build finds URL assets instead of listing them.
 
 Build, CI and docs
+- **`scripts/check_gl_shape.sh`** (run by `cpp_format_gate.yml`): fails a call to a device function D0 removed
+  (`BindTexture`, `SetActiveTextureUnit`, `BindBuffer`, `BindVertexArray`, `SetScissor`, `SetLineWidth`,
+  `SetUniformInt`, ...) or a `Capability::` outside `Renderer/Device/Gl/` and `Renderer/Platform/`, so GL's binding
+  model cannot come back into the code a WebGPU backend has to serve. ADR 0002 has a table of the WebGPU phases and
+  their pull requests.
 - **hlslparser: no `<cctype>` call on a negative `char`** (`vendor/hlslparser/src/CharClass.h`: `IsSpaceChar`,
   `IsDigitChar`). The tokenizer, parser and GLSL generator passed plain `char` to `isspace()`/`isdigit()`, which is
   undefined for bytes >= 0x80. The MSVC debug CRT asserts on it, and with no UI that blocks the job: every Windows leg

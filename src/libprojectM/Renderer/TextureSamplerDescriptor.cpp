@@ -23,21 +23,15 @@ TextureSamplerDescriptor::TextureSamplerDescriptor(const std::shared_ptr<class T
     {
         m_shortSizeUniform = "texsize_" + m_sizeName.substr(0, 6);
     }
+    if (m_samplerName.compare(0, 4, "rand") == 0 && m_samplerName.length() > 7 && m_samplerName.at(6) == '_')
+    {
+        m_shortSamplerUniform = "sampler_" + m_samplerName.substr(0, 6);
+    }
 }
 
 auto TextureSamplerDescriptor::Empty() const -> bool
 {
     return !m_texture || m_texture->Empty();
-}
-
-void TextureSamplerDescriptor::Bind(int unit, const Shader& shader) const
-{
-
-    if (m_texture && m_sampler)
-    {
-        m_texture->Bind(unit, m_sampler);
-        SetUniforms(unit, shader);
-    }
 }
 
 auto TextureSamplerDescriptor::Binding(int unit) const -> std::optional<Device::TextureBinding>
@@ -49,11 +43,10 @@ auto TextureSamplerDescriptor::Binding(int unit) const -> std::optional<Device::
     return Device::TextureBinding{unit, m_texture->Type(), m_texture->Handle(), m_sampler->Handle()};
 }
 
-void TextureSamplerDescriptor::SetUniforms(int unit, const Shader& shader) const
+void TextureSamplerDescriptor::SetSizeUniforms(const Shader& shader) const
 {
     if (m_texture && m_sampler)
     {
-        shader.SetUniformInt(m_samplerUniform.c_str(), unit);
         const glm::vec4 textureSize{m_texture->Width(),
                                     m_texture->Height(),
                                     1.0f / static_cast<float>(m_texture->Width()),
@@ -66,15 +59,6 @@ void TextureSamplerDescriptor::SetUniforms(int unit, const Shader& shader) const
             shader.SetUniformFloat4(m_shortSizeUniform.c_str(), textureSize);
         }
     }
-}
-
-void TextureSamplerDescriptor::Unbind(int unit)
-{
-    if (m_texture)
-    {
-        m_texture->Unbind(unit);
-    }
-    Sampler::Unbind(unit);
 }
 
 auto TextureSamplerDescriptor::Texture() const -> std::shared_ptr<class Texture>

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Renderer/Device/DeviceTypes.hpp"
+
 namespace libprojectM {
 namespace Renderer {
 
@@ -12,12 +14,15 @@ constexpr char kShaderPreludeGles[] = "#version 300 es\n\nprecision highp float;
 constexpr char kShaderPreludeCore[] = "#version 330\n\n";
 
 /**
- * The prelude for the API this build targets (USE_GLES).
+ * The prelude for the API this build targets (USE_GLES), and the language of the GLSL the
+ * built-in shaders are written in (ShaderSource::language).
  */
 #ifdef USE_GLES
 constexpr const char* kShaderPrelude = kShaderPreludeGles;
+constexpr Device::ShaderLanguage kShaderLanguage = Device::ShaderLanguage::GlslEs300;
 #else
 constexpr const char* kShaderPrelude = kShaderPreludeCore;
+constexpr Device::ShaderLanguage kShaderLanguage = Device::ShaderLanguage::Glsl330;
 #endif
 
 } // namespace Renderer

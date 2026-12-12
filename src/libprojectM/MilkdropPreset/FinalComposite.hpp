@@ -140,6 +140,12 @@ private:
      */
     void InitializeMesh(const PresetState& presetState);
 
+    /**
+     * @brief The composite draw's pipeline: @a shader, no blending, the mesh and the radius/angle
+     *        buffer at attribute location 3.
+     */
+    auto CompositePipeline(const Renderer::Shader& shader) const -> Renderer::Device::PipelineDesc;
+
     static float SquishToCenter(float x, float exponent);
 
     static void UvToMathSpace(float aspectX, float aspectY,

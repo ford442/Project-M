@@ -100,7 +100,7 @@ add_library(Renderer OBJECT
         UniformRingBuffer.hpp
         TransitionShaderManager.cpp
         TransitionShaderManager.hpp
-        VertexArray.hpp
+        VertexInput.hpp
         VertexBuffer.hpp
         VertexBufferUsage.hpp
         VertexIndexArray.cpp

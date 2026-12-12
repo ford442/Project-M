@@ -25,6 +25,7 @@
 
 #include <array>
 #include <cstdint>
+#include <initializer_list>
 #include <memory>
 
 namespace libprojectM {
@@ -153,7 +154,7 @@ private:
 
     auto CreateTarget(int width, int height) -> Target;
     void DeleteTarget(Target& target);
-    void BindTexture(int unit, Device::TextureHandle texture) const;
+    void BindTextures(std::initializer_list<Device::TextureHandle> textures) const;
 
     Device::IRenderDevice* m_device{&Device::Current()}; //!< The device that owns the targets.
 
@@ -172,7 +173,7 @@ private:
     int m_current{0};              //!< Index of the m_held / m_state written last.
     bool m_presented{false};       //!< m_held[m_current] holds a presented frame.
 
-    Device::VertexArrayHandle m_vertexArray; //!< Empty VAO for attribute-less fullscreen triangles.
+    Device::VertexInputHandle m_vertexInput; //!< No buffers: attribute-less fullscreen triangles.
 
     std::unique_ptr<Shader> m_downsampleShader;
     std::unique_ptr<Shader> m_stateShader;

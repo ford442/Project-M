@@ -15,8 +15,11 @@ Phase B moves the interface to WebGPU's shape on GL, one step at a time:
 the old order (state already applied is skipped), so equivalence means identical pixels,
 not identical call traces; see [Equivalence](#equivalence) for what each step was checked
 against. Phase C, the shader path (HLSL to WGSL, with reflection from the tree), is in:
-[ADR 0002](adr/0002-wgsl-shader-path.md). Phase D (`WgpuDevice`) is next; the ADR lists what it
-inherits (bind group layouts from the reflection, clip-space y negated).
+[ADR 0002](adr/0002-wgsl-shader-path.md). Phase D0 took GL's binding model out of the interface
+([No GL shape](#no-gl-shape), #396): textures only through bind groups, sampler units from each
+program's layout, buffers by handle, vertex inputs, scissor and dither on the pass. Phase D
+(`WgpuDevice`) implements the interface as it now is; the ADR lists what it inherits (bind group
+layouts from the reflection, clip-space y negated).
 
 ## Layout
 
@@ -52,15 +55,16 @@ through `tests/libprojectM/TestGl.hpp`.
   ends it. `BindRenderTarget()` is for what happens outside passes: attachment
   changes, the read side of copies and blits. See [Render passes](#render-passes).
 - **Immediate on GL.** Commands execute as they are issued, and queries
-  (`IsEnabled()`, `Viewport()`, `BoundRenderTarget()`, `CaptureState()`) ask the
+  (`Viewport()`, `BoundRenderTarget()`, `CaptureState()`) ask the
   context. The one cache is the pipeline state the command list applied (see
   [Pipelines](#pipelines)), and it is dropped whenever a host could have changed GL.
 - **Milkdrop-shaped, not a general RHI.** The interface covers fullscreen quads,
   the warp mesh, waveform lines and points, the blur chain, sprites, readback and
-  the host compositor. Some calls are GL-isms kept for bit-identity and marked as
-  such: `SetActiveTextureUnit()` and the `SetBoundTexture*()` parameter calls, the
-  `Dither`/`FramebufferSrgb` capabilities, `RasterState::lineSmooth`, `SetLineWidth()`,
-  `PixelOrder::Bgra`. A backend without them ignores them.
+  the host compositor. A few GL-isms are kept for bit-identity and marked as such:
+  `RenderPassDesc::dither`, `RasterState::lineSmooth`, `PixelOrder::Bgra`, an invalid
+  `TextureBinding::sampler` (the texture's own parameters). A backend without them
+  ignores them. Since D0 the interface has no texture units to activate, no bind points,
+  no vertex array objects and no capability switches ([No GL shape](#no-gl-shape)).
 
 ### Which device
 
@@ -89,12 +93,12 @@ Calls need the right context current, as before.
 |--------|-----|
 | `Framebuffer`, `TextureAttachment` | `RenderTargetHandle`s; attachments are `TextureDesc` + `CreateTexture()`. `TextureAttachment` takes a `Device::TextureFormat`. |
 | `Texture`, `Sampler`, `TextureManager`, `MilkdropNoise` | `TextureHandle`/`SamplerHandle`, `Device::TextureFormat`, `FilterMode`, `WrapMode`, `PixelOrder`. |
-| `Shader` | `ProgramHandle`; `BeginCompileProgram()`/`FinishCompileProgram()` keep the deferred (KHR_parallel_shader_compile) link. `AttributeLocation()` is new. |
-| `VertexBuffer`, `VertexArray`, `VertexIndexArray`, `Mesh` | `BufferHandle`/`VertexArrayHandle`; vertex types no longer carry GL attribute-pointer code. |
+| `Shader` | `ProgramHandle`; `BeginCompileProgram()`/`FinishCompileProgram()` keep the deferred (KHR_parallel_shader_compile) link. Since D0 a program is a `ShaderModuleDesc`: its source per language plus its `BindGroupLayoutDesc`. |
+| `VertexBuffer`, `VertexArray`, `VertexIndexArray`, `Mesh` | `BufferHandle`s written by handle; since D0 `VertexArray` is `VertexInput` (a `VertexInputHandle`: the buffers a draw reads), and the attribute layout is the pipeline's `VertexLayout`. |
 | `BlendMode` | Removed: blending is part of each draw's `PipelineDesc` (`Device::BlendState`). |
 | `CopyTexture`, `BlurTexture`, `FlashLimiter`, `PresetTransition` | Commands on the device, each draw through a pipeline. |
 | Preset drawables (`Border`, `CustomShape`, `CustomWaveform`, `Waveform`, `Filters`, `MotionVectors`), `MilkdropSprite`, `ProjectM.cpp` | Commands on the device. |
-| `src/wasm/WasmGraphics.hpp` | `DualPingPongFramebuffer` on device handles; `GLStateSnapshot`/`GLStateGuard` became `Device::StateSnapshot` + `RenderStateGuard`; `gl_reset_state_between_pipelines()` became `reset_render_state_between_pipelines()`; the compositor is a `Renderer::Shader` + `VertexArray` + `VertexBuffer<Point>` instead of its own compile/link code. |
+| `src/wasm/WasmGraphics.hpp` | `DualPingPongFramebuffer` on device handles; `GLStateSnapshot`/`GLStateGuard` became `Device::StateSnapshot` + `RenderStateGuard`; `gl_reset_state_between_pipelines()` became `reset_render_state_between_pipelines()`; the compositor is a `Renderer::Shader` + `VertexInput` + `VertexBuffer<Point>` and two samplers instead of its own compile/link code. |
 | `WasmRenderLoop.cpp`, `WasmPresent.cpp` | `start_render()` state, the opaque-alpha fill and the frame capture (pixel-pack buffer + fence) on the device. |
 
 ## Pipelines
@@ -137,11 +141,12 @@ m_mesh.Draw();                                                  // DrawIndexed()
   `ScopedPipelineReset`, so the host finds GL's defaults afterwards: blending off with
   (one, zero), depth writes on, no culling or line smoothing, program 0. Before
   pipelines, projectM left blending off but left the last blend function and program bound.
-- Not pipeline state: scissor, viewport, dither and sRGB encode (`Capability`), line
-  width, and bound resources (textures, samplers, vertex arrays, uniforms). The vertex
-  layout is in the description and its key, but on GL the `VertexArray` objects still
-  hold the attribute pointers; the layout is there for a backend that builds vertex
-  state from it.
+- Not pipeline state: the viewport, the scissor and dither (`RenderPassDesc`), and what a
+  draw reads (bind groups, the vertex input, uniform buffer ranges). There is no line
+  width: every line is one pixel wide, as WebGPU draws them. The vertex layout is in the
+  description and its key, and on GL it is applied from there: `GlCommandList` points each
+  vertex input's VAO at its buffers the first time it is drawn with a layout, and again only
+  when the layout changes.
 
 ## Uniform buffers
 
@@ -165,10 +170,11 @@ name of `float4 a, b;`.
   4 KiB ring of its own, created on first use and released with the object, like its programs. The
   process device cannot hold a ring: it is not tied to one GL context (each WASM host has its own,
   and GPU tests make one per test). A ring nobody starts frames on wraps instead of growing.
-- Device: `BufferKind::Uniform`, `CreateUniformBuffer()`, `WriteBuffer()` (queue-ordered, like
+- Device: `CreateBuffer({BufferKind::Uniform, bytes, usage}, data)`, `WriteBuffer()` (queue-ordered, like
   `queue.writeBuffer()`), `ICommandList::BindUniformBuffer(slot, buffer, offset, size)`, and
   `BindUniformBlock(program, name, slot)`. GLSL 3.30 and ESSL 3.00 cannot say `layout(binding = n)`,
-  so `Shader::SetUniformBlockBinding()` re-applies the slot after every link.
+  so the program's `BindGroupLayoutDesc` lists its blocks and `GlDevice` binds them after every link
+  (`Shader::SetUniformBlockBinding()` adds one to the layout).
   `ResetPipelineState()` unbinds the slots it bound.
 - An assignment to a block member (`q25 = ...;` in shader code) needs a local copy, because block
   members are read-only in GLSL; hlslparser makes the same copy it makes for a plain uniform.
@@ -222,13 +228,16 @@ with a dynamic offset. `IRenderDevice::CreateBindGroup()` makes an immutable gro
   the blur levels, the preset's own textures, in the unit order they always had, and the frame block at
   its ring offset. It keeps up to four groups keyed by the textures and their sizes; the main texture
   alternates between two, so a preset creates its groups in its first frames and reuses them after. The
-  sampler-unit and texsize uniforms are set when a group is created, not on every draw. A relink drops
-  the groups (it resets the uniforms).
-- On GL, `SetBindGroup()` skips a texture or sampler a unit already holds, and leaves the active unit on
-  the group's last unit, as binding one by one did. The command list follows unit bindings and forgets
-  them on `InvalidateState()`, on texture uploads (which rebind the active unit), and when a texture or
-  sampler is deleted (GL unbinds it, and may give its name to the next texture).
-- The other draws (blur, copies, transitions, the flash limiter, sprites) still bind textures one by one.
+  texsize uniforms are set when a group is created, not on every draw; sampler units come from the
+  program's layout ([No GL shape](#no-gl-shape)). A relink drops the groups.
+- Every other draw (blur, copies, transitions, the flash limiter, shapes, sprites, motion vectors,
+  video echo, the WASM compositor) sets a transient group: `SetBindGroup(BindGroupDesc, offsets)`, for
+  textures that change from frame to frame. `Texture::Binding(unit, sampler)` makes an entry.
+- On GL, `SetBindGroup()` skips a texture or sampler a unit already holds. The command list follows unit
+  bindings and forgets them on `InvalidateState()`, on texture uploads (which rebind the active unit), and
+  when a texture or sampler is deleted (GL unbinds it, and may give its name to the next texture).
+  `ResetPipelineState()`, at the end of every frame, unbinds the textures and samplers of every unit a
+  group used since the last reset.
 
 ## Render passes
 
@@ -251,6 +260,61 @@ they are encoder commands on WebGPU.
   frame that ends inside one (`PassViolationCount()`, `PassViolationMessages()`, `PassCount()`). The
   `RenderPassValidation` ctest renders `presets/tests` with transitions on both render paths and fails on
   any; the whole corpus has none.
+
+## No GL shape
+
+Phase D0 (#396) took the parts of the interface that only made sense on GL out of it. They were
+what a `WgpuDevice` could not implement as they stood: WebGPU has no active texture unit, no bind
+points, no vertex array objects and no capability switches. Each is now said the way WebGPU says
+it, and `GlDevice` turns that back into GL.
+
+| GL shape (removed) | Now |
+|---|---|
+| `BeginCompileProgram(vs, fs)`, `ShadingLanguageVersionString()` | `BeginCompileProgram(program, ShaderModuleDesc)`: one `ShaderSource` per language (`Glsl330`, `GlslEs300`, `Wgsl`) plus a `BindGroupLayoutDesc`. The device compiles the source in its own language (`IRenderDevice::ShadingLanguage()`); a module without one fails to link, saying so. `Shader::CompileProgram(vs, fs, layout)` builds a module from GLSL. |
+| `SetUniformInt(sampler, unit)` after each link (17 sites) | The layout's `AddTexture(name, unit, target)`: `GlDevice` sets each sampler's unit once, after the link. WebGPU reads it as the group layout's binding. |
+| `SetActiveTextureUnit()`, `BindTexture()`, `BindSampler()`, `Texture::Bind()`, `Sampler::Bind()`, `TextureSamplerDescriptor::Bind()` | Bind groups only (`SetBindGroup()`); `Texture::Binding()`, `TextureSamplerDescriptor::Binding()`. `Sampler` is immutable. |
+| `SetBoundTextureFilter()` / `Wrap()` / `MaxAnisotropy()`, `SetSamplerFilter()` / `Wrap()` | A sampler per mode (`CreateSampler(SamplerDesc)`), chosen when the group is built. |
+| `CreateBuffer()` + `BindBuffer()` + `UploadBoundBuffer()`, `CreateUniformBuffer()`, `ReadBoundBuffer()` | `CreateBuffer(BufferDesc, data)`, `UpdateBuffer()` (new size), `WriteBuffer()`, `ReadBuffer(buffer, offset, bytes, out)`. On GL they use the copy-write and copy-read bind points, so no binding the renderer or a host uses changes; an index buffer is created inside a scratch VAO, because WebGL 2 types a buffer on its first bind. |
+| `ReadPixels()` into a bound pack buffer | `ReadPixelsToBuffer(area, buffer, offset)`. |
+| `CreateVertexArray()`, `BindVertexArray()`, `SetVertexAttributeLayout()`, `SetVertexAttributeEnabled()` | `CreateVertexInput(VertexInputDesc)` (vertex buffers by slot, an index buffer) and `SetVertexInput()`; the attributes are `PipelineDesc::vertexLayout` (`VertexLayout::AddBuffer(location, components, stride, offset)`, slot = location). A draw needs a vertex input; one with no buffers serves `gl_VertexID` draws. |
+| `CopyToBoundTexture()`, `Blit()` between bound targets | `CopyRenderTargetToTexture(source, attachment, area, texture)` and `Blit(source, attachment, rect, destination, rect, filter)`, on handles. A blit ignores the scissor, as a WebGPU copy has none. `Preset::OutputRenderTarget()` replaced `BindOutputForRead()`. |
+| `SetEnabled(ScissorTest)`, `SetScissor()`, `SetEnabled(Dither)`, `SetEnabled(FramebufferSrgb)` | `RenderPassDesc::scissor` (none: the test is off) and `RenderPassDesc::dither`. In the opt-in sRGB build, sRGB encoding follows the pass target: on for projectM's targets, off for the default framebuffer. |
+| `SetLineWidth()` | Removed. Every call set 1, GL's default, which `Apply()` restores when the state is unknown. |
+
+`CaptureState()` / `RestoreState()` still read and write the host's scissor, active unit and unit 0's
+texture directly: that is the host's state, which projectM puts back, not something it draws with.
+
+### What a module's layout reproduces
+
+Units used to be set by hand at every site, and some sites never set theirs. A sampler uniform nobody
+set reads unit 0, so the layouts keep those quirks where pixels depend on them:
+
+- `MilkdropShader` lays out the main samplers, `sampler_lastpass`, `sampler_blur1`..`K` (K: the
+  shader's own `maxBlurLevelRequired`) and the user textures in the order the units were handed out.
+  A unit whose texture or sampler did not resolve, or a blur level above the preset's cap, was never
+  set: its group entry repeats unit 0's binding. A short random alias (`sampler_randNN`) was never set
+  either, and is laid out on unit 0.
+- The warp passes sample unit 0 as the main texture with the per-pixel sampler (clamp or repeat after
+  the preset's `wrap`), whatever the shader's own main sampler says: `PerPixelMesh` overrode unit 0
+  after the shader bound it, and passes that binding as the group's unit 0.
+
+### The shape gate
+
+`scripts/check_gl_shape.sh` (run by `cpp_format_gate.yml`, next to the seam gate) fails when a file
+under `src/libprojectM` or `src/wasm`, outside `Renderer/Device/Gl/` and `Renderer/Platform/`, calls one
+of the removed names (`GL_SHAPE_NAMES` in the script: `BindTexture(`, `SetActiveTextureUnit(`,
+`BindBuffer(`, `BindVertexArray(`, `SetScissor(`, `SetLineWidth(`, `SetUniformInt(`, ...) or names
+`Capability::`. Comments are ignored. Adding a name back to the interface would compile; the gate is
+what stops it.
+
+### Checked
+
+D0 is bit-identical: `scripts/render_hash_corpus.sh` on both builds gives the same 2048 hashes (the
+corpora in four variants: default paths, copy paths, CPU per-pixel, soft cuts), the WASM goldens match
+(30 frames, maximum channel delta 0), and the hazard inventory over 512 presets finds no feedback hazard,
+no pass violation and no GL error. On the WASM side the
+host's own scissor and dither are gone: the canvas passes set theirs, and the compositor dithers only
+with the RGBA8 fallback, as `start_render()` did.
 
 ## Render graph
 
@@ -364,7 +428,7 @@ the WebGPU port does not discover them one preset at a time.
 - It follows draw-target attachments, 2D/3D texture bindings per unit and each
   program's sampler-uniform-to-unit assignment. On every draw it checks whether a
   unit the current program samples holds a texture attached to the draw target.
-  It also flags blits and `CopyToBoundTexture()` that read the texture they write.
+  It also flags blits and `CopyRenderTargetToTexture()` that read the texture they write.
   A texture bound on a unit nothing samples is not a hazard.
 - `scripts/hazard_inventory.sh <projectm-render> <out-dir> [preset-dir...]` renders every
   preset in `presets/tests`, `presets/custom` and `presets/weeks` with validation on and
@@ -402,7 +466,10 @@ owns its own context) and the tests are deliberately outside it.
 - If the call reads or writes a texture through a render target or a unit, give
   `ResourceStateTracker` a hook for it.
 - Before adding a GL-only switch, ask what WebGPU would do with it. If the answer
-  is "nothing", document that the backend ignores it, as `Dither` is.
+  is "nothing", document that the backend ignores it, as `RenderPassDesc::dither` is.
+  Never add a call that binds something "current" for a later call to use: say what
+  is used where it is used (a handle, a bind group, a pass). `check_gl_shape.sh` lists
+  the names D0 removed.
 - New fixed-function state belongs in `PipelineDesc`, not in a `Set*()` call.
   Add it to `Device::Hash()` and to `GlCommandList::Apply()`, which applies only what
   changed.
@@ -410,5 +477,8 @@ owns its own context) and the tests are deliberately outside it.
   violations) and pipeline hashing without GL, and `GlDevice` on a headless context: clear
   and readback, the pipeline cache, applied and filtered state, draws without a pipeline,
   clears against pipeline masks, capture and restore, a real feedback draw, uniform buffer
-  ranges and the ring, bind groups and their binding cache, and pass interruption.
+  ranges and the ring, bind groups and their binding cache, pass interruption, and D0's
+  surface: shader modules (language, sampler units from the layout, a module with no
+  source for the device), the pass scissor and copies that ignore it, buffers and
+  readback by handle, and vertex inputs read through the pipeline's layout.
   `RenderGraphTest.cpp` covers the graph's validation, order and transient aliasing.

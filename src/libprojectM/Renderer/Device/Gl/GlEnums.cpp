@@ -255,24 +255,6 @@ auto ToGl(AttachmentPoint point) -> GLenum
     }
 }
 
-auto ToGl(Capability capability) -> GLenum
-{
-    switch (capability)
-    {
-        case Capability::ScissorTest:
-        default:
-            return GL_SCISSOR_TEST;
-        case Capability::Dither:
-            return GL_DITHER;
-        case Capability::FramebufferSrgb:
-#ifdef USE_GLES
-            return GL_NONE;
-#else
-            return GL_FRAMEBUFFER_SRGB;
-#endif
-    }
-}
-
 } // namespace Gl
 } // namespace Device
 } // namespace Renderer

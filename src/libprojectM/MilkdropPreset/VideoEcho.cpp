@@ -65,13 +65,13 @@ void VideoEcho::Draw()
     m_shader = shader.get();
     shader->Bind();
     m_uniforms.Write(Renderer::TransformUniforms{PresetState::orthogonalProjection, 1.0f});
-    shader->SetUniformInt("texture_sampler", 0);
 
     auto mainTexture = m_presetState.mainTexture.lock();
     if (mainTexture)
     {
-        mainTexture->Bind(0);
-        m_sampler.Bind(0);
+        Renderer::Device::BindGroupDesc group;
+        group.AddTexture(mainTexture->Binding(0, &m_sampler));
+        Renderer::Device::Commands().SetBindGroup(group, {});
     }
 
     if (m_presetState.videoEchoAlpha > 0.001f)
@@ -83,14 +83,7 @@ void VideoEcho::Draw()
         DrawGammaAdjustment();
     }
 
-    Renderer::Mesh::Unbind();
     m_shader = nullptr;
-
-    if (mainTexture)
-    {
-        mainTexture->Unbind(0);
-        Renderer::Sampler::Unbind(0);
-    }
 }
 
 void VideoEcho::SetBlend(const Renderer::Device::BlendState& blend)

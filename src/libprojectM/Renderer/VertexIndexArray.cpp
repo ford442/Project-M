@@ -10,12 +10,12 @@ namespace libprojectM {
 namespace Renderer {
 
 VertexIndexArray::VertexIndexArray()
-    : m_veabID(m_device->CreateBuffer())
+    : m_veabID(m_device->CreateBuffer({Device::BufferKind::Index, 0, VertexBufferUsage::StaticDraw}, nullptr))
 {
 }
 
 VertexIndexArray::VertexIndexArray(VertexBufferUsage usage)
-    : m_veabID(m_device->CreateBuffer())
+    : m_veabID(m_device->CreateBuffer({Device::BufferKind::Index, 0, usage}, nullptr))
     , m_vboUsage(usage)
 {
 }
@@ -23,16 +23,6 @@ VertexIndexArray::VertexIndexArray(VertexBufferUsage usage)
 VertexIndexArray::~VertexIndexArray()
 {
     m_device->DestroyBuffer(m_veabID);
-}
-
-void VertexIndexArray::Bind() const
-{
-    m_device->Commands().BindBuffer(Device::BufferKind::Index, m_veabID);
-}
-
-void VertexIndexArray::Unbind()
-{
-    Device::Commands().BindBuffer(Device::BufferKind::Index, {});
 }
 
 auto VertexIndexArray::Get() -> std::vector<uint32_t>&
@@ -98,15 +88,20 @@ void VertexIndexArray::MakeContinuous()
 
 void VertexIndexArray::Update()
 {
-    Bind();
-
     if (m_indices.empty())
     {
         return;
     }
 
-    const bool reallocate = m_veabSize != m_indices.size();
-    m_device->Commands().UploadBoundBuffer(Device::BufferKind::Index, m_indices.data(), sizeof(uint32_t) * m_indices.size(), m_vboUsage, reallocate);
+    const size_t bytes = sizeof(uint32_t) * m_indices.size();
+    if (m_veabSize != m_indices.size())
+    {
+        m_device->UpdateBuffer(m_veabID, {Device::BufferKind::Index, bytes, m_vboUsage}, m_indices.data());
+    }
+    else
+    {
+        m_device->WriteBuffer(m_veabID, 0, m_indices.data(), bytes);
+    }
     m_veabSize = m_indices.size();
 }
 

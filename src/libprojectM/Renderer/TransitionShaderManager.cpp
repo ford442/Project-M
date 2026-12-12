@@ -141,6 +141,21 @@ auto TransitionShaderManager::GetPassCount(const std::shared_ptr<Shader>& shader
     return m_fallbackPassCount;
 }
 
+auto TransitionShaderManager::TextureLayout() -> Device::BindGroupLayoutDesc
+{
+    Device::BindGroupLayoutDesc layout;
+    layout.AddTexture("iChannel0", 0).AddTexture("iChannel1", 1);
+    int unit = FirstNoiseUnit;
+    for (const char* name : NoiseTextureNames)
+    {
+        const bool volume = std::string(name).find("noisevol") != std::string::npos;
+        layout.AddTexture(std::string("sampler_") + name, unit, volume ? Device::TextureTarget::Texture3D : Device::TextureTarget::Texture2D);
+        unit++;
+    }
+    layout.AddTexture("iMask", MaskUnit).AddTexture("iLastPassTex", LastPassUnit);
+    return layout;
+}
+
 auto TransitionShaderManager::CompileTransitionShader(const std::string& shaderBodyCode) -> std::shared_ptr<Shader>
 {
 
@@ -154,7 +169,7 @@ auto TransitionShaderManager::CompileTransitionShader(const std::string& shaderB
     try
     {
         auto transitionShader = std::make_shared<Shader>();
-        transitionShader->CompileProgram(std::string(kShaderPrelude) + kTransitionVertexShaderGlsl330, fragmentShaderSource);
+        transitionShader->CompileProgram(std::string(kShaderPrelude) + kTransitionVertexShaderGlsl330, fragmentShaderSource, TextureLayout());
         return transitionShader;
     }
     catch (const ShaderException&)

@@ -63,6 +63,7 @@ foreach(_target IN LISTS PROJECTM_FUZZ_TARGETS)
 
     if(ENABLE_FUZZING)
         target_link_options(${_target} PRIVATE -fsanitize=fuzzer)
+        target_compile_definitions(${_target} PRIVATE PROJECTM_FUZZ_LIBFUZZER=1)
     else()
         target_sources(${_target} PRIVATE $<TARGET_OBJECTS:projectM_fuzz_replay_main>)
     endif()

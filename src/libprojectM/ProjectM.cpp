@@ -38,6 +38,7 @@
 
 #include <Renderer/CopyTexture.hpp>
 #include <Renderer/FlashLimiter.hpp>
+#include <Renderer/FrameReadback.hpp>
 #include <Renderer/PresetTransition.hpp>
 #include <Renderer/Shader.hpp>
 #include <Renderer/ShaderCache.hpp>

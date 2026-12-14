@@ -210,6 +210,7 @@ if(BUILD_SHARED_LIBS)
                     "${CMAKE_CURRENT_SOURCE_DIR}/Audio/RhythmAnalyzer.hpp"
                     "${CMAKE_CURRENT_SOURCE_DIR}/Audio/RhythmInfo.hpp"
                     "${CMAKE_CURRENT_SOURCE_DIR}/Audio/WaveformAligner.hpp"
+                    "${CMAKE_CURRENT_SOURCE_DIR}/Renderer/FrameReadbackInfo.hpp"
                     "${CMAKE_CURRENT_SOURCE_DIR}/Renderer/RenderContext.hpp"
                     "${CMAKE_CURRENT_SOURCE_DIR}/Renderer/TextureTypes.hpp"
                     "${CMAKE_CURRENT_SOURCE_DIR}/Logging.hpp"
@@ -283,6 +284,7 @@ if(ENABLE_INSTALL)
                     )
 
             install(FILES
+                    Renderer/FrameReadbackInfo.hpp
                     Renderer/RenderContext.hpp
                     Renderer/TextureTypes.hpp
                     DESTINATION "${PROJECTM_INCLUDE_DIR}/projectM-4/Renderer"

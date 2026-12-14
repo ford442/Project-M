@@ -58,7 +58,7 @@ bool projectm_readback_acquire(projectm_handle instance, void* destination, size
         {
             return false;
         }
-        libprojectM::Renderer::FrameReadback::FrameInfo frame;
+        libprojectM::Renderer::FrameReadbackInfo frame;
         if (!Instance(instance).AcquireReadback(destination, destination_size,
                                                 (flags & PROJECTM_READBACK_TOP_ROW_FIRST) != 0,
                                                 (flags & PROJECTM_READBACK_WAIT) != 0, frame))

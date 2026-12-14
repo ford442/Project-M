@@ -22,7 +22,7 @@
 
 #include <projectM-4/projectM_cxx_export.h>
 
-#include <Renderer/FrameReadback.hpp>
+#include <Renderer/FrameReadbackInfo.hpp>
 #include <Renderer/RenderContext.hpp>
 #include <Renderer/TextureTypes.hpp>
 
@@ -41,6 +41,7 @@ namespace libprojectM {
 namespace Renderer {
 class CopyTexture;
 class FlashLimiter;
+class FrameReadback;
 class PresetTransition;
 class Renderer;
 class TextureManager;
@@ -382,7 +383,7 @@ public:
     auto PendingReadbacks() -> uint32_t;
     auto NextReadbackBytes() -> size_t;
     auto AcquireReadback(void* destination, size_t bytes, bool topRowFirst, bool wait,
-                         Renderer::FrameReadback::FrameInfo& info) -> bool;
+                         Renderer::FrameReadbackInfo& info) -> bool;
 
     /**
      * @brief Locks the beat clock to a host transport. See projectm_set_rhythm_transport().

@@ -264,6 +264,7 @@ if [ -n "$PROJECTM_FRAMEWORK" ] && [ -d "$PROJECTM_FRAMEWORK" ]; then
             "Audio/RhythmAnalyzer.hpp"
             "Audio/RhythmInfo.hpp"
             "Audio/WaveformAligner.hpp"
+            "Renderer/FrameReadbackInfo.hpp"
             "Renderer/RenderContext.hpp"
             "Renderer/TextureTypes.hpp"
         )

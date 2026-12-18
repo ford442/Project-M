@@ -103,6 +103,7 @@ DEPLOY_HTML_GLOBS: list = [
     "html/projectm-core.html",
     "html/embed-demo.html",
     "html/audio-capture.html",  # tab/system audio capture popup (projectm-display-capture.js)
+    "html/projectm-remote.html",  # floating remote (the shell's openRemote action; tests/web/deploy-pages.test.mjs)
     "html/.htaccess",  # encoding, types, caching, legacy-glue redirect (docs/adr/0001-wasm-and-media-hosting.md)
     # External PCM feeders co-deployed with the host (same-origin ./flac-player/).
     # Use **/* — a trailing ** matches only directories on Python 3.12+

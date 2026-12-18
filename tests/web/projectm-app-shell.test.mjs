@@ -603,3 +603,132 @@ test('panel2: the WASM picker reloads with ?wasm=, and the other shortcuts', asy
         assert.equal(env.document.getElementById('panel-container').style.display, 'none', 'H hides the panel');
     });
 });
+
+// ---- the floating remote ----------------------------------------------------------
+
+/** The remote's CMD for `command`, as the remote page posts it. */
+const remoteMessage = (target, type, extra = {}) => ({ v: 1, target, type, from: 'remote', ...extra });
+
+test('core: Open Remote opens the remote page paired to this page, and only this page answers it', async () => {
+    const opened = [];
+    await withShell(
+        { profile: 'core', beforeBoot: (env) => (env.window.location.href = 'https://projectm.test/projectm-core.html?mode=x') },
+        async ({ env, shell }) => {
+            env.window.open = (...args) => opened.push(args);
+            shell.actions.openRemote();
+            assert.equal(opened.length, 1);
+            const url = new URL(opened[0][0]);
+            assert.equal(url.pathname, '/projectm-remote.html');
+            assert.equal(url.search.startsWith('?target='), true, 'the remote is opened for this instance');
+            const target = url.searchParams.get('target');
+
+            const channel = env.openChannels().find((c) => c.name === 'projectm-remote-channel');
+            assert.ok(channel, 'the shell listens for its remote');
+            assert.equal(channel.posted.length, 0, 'and says nothing until one speaks');
+
+            // A remote for another tab changes nothing here.
+            channel.onmessage({ data: remoteMessage('some-other-tab', 'CMD', { id: 1, command: 'lockPreset' }) });
+            assert.equal(env.document.body.classList.contains('has-lock'), false);
+            assert.equal(channel.posted.length, 0);
+
+            channel.onmessage({ data: remoteMessage(target, 'HELLO') });
+            assert.deepEqual(channel.posted.map((m) => m.type), ['WELCOME']);
+            assert.ok(channel.posted[0].commands.some((c) => c.id === 'lockPreset'));
+            assert.ok(!channel.posted[0].commands.some((c) => c.id === 'openRemote'), 'the allowlist, not every action');
+
+            // The lock from the remote, and from the page's own button, reaches the remote as STATE.
+            channel.onmessage({ data: remoteMessage(target, 'CMD', { id: 2, command: 'lockPreset' }) });
+            await tick();
+            assert.equal(env.document.body.classList.contains('has-lock'), true);
+            assert.deepEqual(channel.posted.slice(1).map((m) => [m.type, m.status ?? m.state?.locked]), [['STATE', true], ['ACK', 'done']]);
+            shell.actions.lockPreset();
+            assert.deepEqual(channel.posted.at(-1).state.locked, false, 'the panel\'s own lock is pushed too');
+        }
+    );
+});
+
+test('core: a preset loading reaches an attached remote from pm:preset-loaded, not from the page text', async () => {
+    await withShell({ profile: 'core' }, async ({ env, shell }) => {
+        const opened = [];
+        env.window.open = (...args) => opened.push(args);
+        shell.actions.openRemote();
+        const target = new URL(opened[0][0]).searchParams.get('target');
+        const channel = env.openChannels().find((c) => c.name === 'projectm-remote-channel');
+        channel.onmessage({ data: remoteMessage(target, 'HELLO') });
+        env.document.getElementById('preset-name').textContent = 'Preset: from-the-dom.milk';
+        env.window.dispatch('pm:preset-loaded', { detail: { name: 'from-event.milk', path: '/p/from-event.milk' } });
+        const state = channel.posted.at(-1);
+        assert.equal(state.type, 'STATE');
+        assert.deepEqual(state.state.preset, { name: 'from-event.milk', path: '/p/from-event.milk' });
+    });
+});
+
+test('core: the remote is offered the live-control commands, and they run on the engine', async () => {
+    const opened = [];
+    await withShell({ profile: 'core' }, async ({ env, shell, module }) => {
+        env.window.open = (...args) => opened.push(args);
+        shell.actions.openRemote();
+        const target = new URL(opened[0][0]).searchParams.get('target');
+        const channel = env.openChannels().find((c) => c.name === 'projectm-remote-channel');
+        channel.onmessage({ data: remoteMessage(target, 'HELLO') });
+        const offered = channel.posted[0].commands.map((c) => c.id);
+        for (const id of ['randomPreset', 'flashLimit', 'switchOnBars', 'q1', 'q8', 'releaseQ']) {
+            assert.ok(offered.includes(id), `${id} is offered`);
+        }
+        assert.ok(!offered.includes('closeAudioPlayer') && !offered.includes('openRemote'));
+
+        channel.onmessage({ data: remoteMessage(target, 'CMD', { id: 1, command: 'flashLimit' }) });
+        await tick();
+        const state = channel.posted.findLast((m) => m.type === 'STATE').state;
+        assert.equal(state.flashLimit, true, 'the toggle is in the pushed state');
+        assert.equal(channel.posted.findLast((m) => m.type === 'ACK').status, 'done');
+
+        // A slider value is checked against its range before the engine sees it, and what the
+        // engine takes is what the remote's state reports back.
+        const evalSets = [];
+        const ccall = module.ccall;
+        module.ccall = (name, returnType, argTypes, args) => {
+            if (name !== 'eval_set') return ccall.call(module, name, returnType, argTypes, args);
+            evalSets.push(args);
+            return 1;
+        };
+        channel.onmessage({ data: remoteMessage(target, 'CMD', { id: 2, command: 'q2', arg: 4 }) });
+        await tick();
+        assert.deepEqual(evalSets, [['q2', 1]], 'the engine saw the clamped value');
+        assert.equal(channel.posted.findLast((m) => m.type === 'ACK').status, 'done');
+        assert.deepEqual(channel.posted.findLast((m) => m.type === 'STATE').state.values, { q2: 1 });
+
+        module.ccall = (name, returnType, argTypes, args) => (name === 'eval_set' ? 0 : ccall.call(module, name, returnType, argTypes, args));
+        channel.onmessage({ data: remoteMessage(target, 'CMD', { id: 3, command: 'q3', arg: 0.5 }) });
+        await tick();
+        const refused = channel.posted.findLast((m) => m.type === 'ACK');
+        assert.deepEqual([refused.id, refused.status, refused.message], [3, 'rejected', 'The engine did not accept q3.']);
+        assert.deepEqual(channel.posted.findLast((m) => m.type === 'STATE').state.values, { q2: 1 }, 'a refused value is not recorded');
+    });
+});
+
+test('panel2: a page without the preset library does not offer next, previous or find, but does the live controls', async () => {
+    await withShell({ profile: 'panel2' }, async ({ env, shell }) => {
+        const opened = [];
+        env.window.open = (...args) => opened.push(args);
+        shell.actions.openRemote();
+        const target = new URL(opened[0][0]).searchParams.get('target');
+        const channel = env.openChannels().find((c) => c.name === 'projectm-remote-channel');
+        channel.onmessage({ data: remoteMessage(target, 'HELLO') });
+        const offered = channel.posted[0].commands.map((c) => c.id);
+        assert.ok(offered.includes('randomPreset') && offered.includes('q1'));
+        for (const id of ['nextPreset', 'previousPreset', 'findPreset']) assert.ok(!offered.includes(id), `${id} needs the library`);
+        assert.equal(shell.commands.has('nextPreset'), false);
+    });
+});
+
+test('panel2: the keyboard and the panel run through the same registry as the remote', async () => {
+    await withShell({ profile: 'panel2' }, async ({ env, shell, buttons }) => {
+        const ran = [];
+        shell.commands.onRan((id) => ran.push(id));
+        env.document.dispatch('keydown', { key: 'l', preventDefault() {} });
+        click(env, buttons.random);
+        await tick();
+        assert.deepEqual(ran, ['lockPreset', 'randomPreset']);
+    });
+});

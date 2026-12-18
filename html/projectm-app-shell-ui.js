@@ -35,8 +35,10 @@ const logger = createLogger('app-shell-ui');
  * @typedef {object} ShellUiOptions
  * @property {Window & typeof globalThis} [windowRef]
  * @property {ShellActions} actions What `data-pm-action` buttons and shortcuts call.
+ * @property {(key: string) => string | undefined} [shortcuts] The action a keyboard key runs (lowercase
+ *   `KeyboardEvent.key`); the command registry's table (projectm-commands.ts).
  * @property {string[]} [chromeIds] Elements faded out with the panel.
- * @property {boolean} [keyboard] Space / L / H / A / Escape shortcuts.
+ * @property {boolean} [keyboard] Run `shortcuts` on keydown.
  * @property {number} [splashMs] When the splash images come down without an engine.
  * @property {() => boolean} [isBezelMode]
  * @property {() => void} [onBezelLayout] Called after a bezel-mode layout (the bezel redraw).
@@ -83,6 +85,7 @@ export function setupShellUi(documentRef, options) {
     const {
         windowRef = /** @type {Window & typeof globalThis} */ (documentRef.defaultView ?? window),
         actions,
+        shortcuts,
         chromeIds = [],
         keyboard = false,
         splashMs = 5200,
@@ -328,18 +331,10 @@ export function setupShellUi(documentRef, options) {
         owned.listen(documentRef, 'keydown', (event) => {
             const e = /** @type {KeyboardEvent} */ (event);
             const key = (e.key ?? '').toLowerCase();
-            if (key === ' ') {
-                e.preventDefault();
-                actions.randomPreset?.();
-            } else if (key === 'l') {
-                actions.lockPreset?.();
-            } else if (key === 'h') {
-                hidePanel();
-            } else if (key === 'a') {
-                actions.cycleAudioPlayer?.();
-            } else if (key === 'escape') {
-                actions.closeAudioPlayer?.();
-            }
+            const id = shortcuts?.(key);
+            if (!id) return;
+            if (key === ' ') e.preventDefault();
+            actions[id]?.();
         });
     }
 

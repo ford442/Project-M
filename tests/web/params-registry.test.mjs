@@ -279,6 +279,15 @@ test('?meshQuality=auto means the same in both topologies, on few and many cores
 /** Pages' classic scripts that rewrite or pre-read the URL and cannot import the registry. */
 const CLASSIC_QUERY_READERS = new Set(['html/projectm-redirect-stub.js', 'html/flac-player/preboot.js']);
 
+/**
+ * Query keys that belong to another page than the visualizer, so they are not
+ * settings in PARAM_DEFS: the floating remote is opened as
+ * `projectm-remote.html?target=<visualizer instance id>` (docs/HOST_LAYER.md
+ * "Remote control protocol"). Per module, so a second reader of `target`
+ * still has to declare it.
+ */
+const OTHER_PAGE_QUERY_KEYS = new Map([['html/projectm-remote-protocol', ['target']]]);
+
 /** @returns {string[]} html/ sources (posix paths relative to the repo) that the host layer ships. */
 function hostSources() {
     const out = [];
@@ -325,6 +334,7 @@ test('every key a module asks a query for is declared in the registry', () => {
     for (const file of hostSources()) {
         const source = code(readFileSync(join(ROOT, file), 'utf8'));
         for (const match of source.matchAll(/\b(?:params|searchParams|query|search)\??\.(?:get|has)\(\s*['"]([^'"]+)['"]/g)) {
+            if (OTHER_PAGE_QUERY_KEYS.get(file.replace(/\.(js|ts)$/, ''))?.includes(match[1])) continue;
             if (!declared.has(match[1])) undeclared.push(`${file}: ${match[1]}`);
         }
     }

@@ -243,7 +243,13 @@ class FakeBroadcastChannel extends FakeEventTarget {
         this.name = name;
         this.closed = false;
         this.onmessage = null;
+        /** What this page posted, in order (the fake has no other pages to deliver it to). */
+        this.posted = [];
         FakeBroadcastChannel.instances.push(this);
+    }
+    postMessage(message) {
+        if (this.closed) throw new Error('InvalidStateError: channel is closed');
+        this.posted.push(message);
     }
     close() {
         this.closed = true;

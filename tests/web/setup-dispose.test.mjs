@@ -264,10 +264,15 @@ const SETUPS = {
     },
     setupRemoteListener: {
         module: 'projectm-remote-listener.js',
-        call: async () => {
+        call: async (env) => {
             const { setupRemoteListener } = await import('../../html/projectm-remote-listener.js');
             // Node's own BroadcastChannel: dispose() closes it, or the test process would hang.
-            return setupRemoteListener({ actions: {}, getState: () => ({}) });
+            return setupRemoteListener({
+                instanceId: 'dispose-test',
+                commands: { list: () => [], run: () => false },
+                getLocked: () => false,
+                windowRef: env.window,
+            });
         },
     },
     setupShaderTranspileCacheHooks: {

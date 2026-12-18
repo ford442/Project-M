@@ -147,13 +147,10 @@ void CopyTexture::Draw(ShaderCache& shaderCache,
         return;
     }
 
-    m_framebuffer.Bind(0);
-
     // Plain copy into our own attachment: a hardware blit does the same work (including the
-    // flip) without a shader quad. Only valid while the internal texture is the bound target.
+    // flip) without a shader quad. Only valid when the internal texture is the destination.
     if (targetTexture == nullptr && TryBlit(originalTexture, flipVertical, flipHorizontal))
     {
-        Framebuffer::Unbind();
         return;
     }
 
@@ -175,8 +172,6 @@ void CopyTexture::Draw(ShaderCache& shaderCache,
     {
         m_framebuffer.GetAttachment(0, TextureAttachment::AttachmentType::Color, 0)->Texture(internalTexture);
     }
-
-    Framebuffer::Unbind();
 }
 
 void CopyTexture::Draw(ShaderCache& shaderCache,
@@ -199,8 +194,6 @@ void CopyTexture::Draw(ShaderCache& shaderCache,
         return;
     }
 
-    m_framebuffer.Bind(0);
-
     if (!TryBlit(originalTexture, flipVertical, flipHorizontal))
     {
         // Draw from unflipped texture
@@ -215,8 +208,6 @@ void CopyTexture::Draw(ShaderCache& shaderCache,
     framebuffer.SetAttachment(framebufferIndex, 0, m_framebuffer.GetAttachment(0, TextureAttachment::AttachmentType::Color, 0));
     m_framebuffer.RemoveColorAttachment(0, 0);
     m_framebuffer.SetAttachment(0, 0, tempAttachment);
-
-    Framebuffer::Unbind();
 }
 
 void CopyTexture::Draw(ShaderCache& shaderCache,
@@ -242,8 +233,6 @@ void CopyTexture::Draw(ShaderCache& shaderCache,
 
     std::shared_ptr<class Texture> internalTexture;
 
-    m_framebuffer.Bind(0);
-
     // Draw from original texture
     internalTexture = m_framebuffer.GetColorAttachmentTexture(0, 0);
     m_framebuffer.GetAttachment(0, TextureAttachment::AttachmentType::Color, 0)->Texture(targetTexture);
@@ -254,8 +243,6 @@ void CopyTexture::Draw(ShaderCache& shaderCache,
 
     // Rebind our internal texture.
     m_framebuffer.GetAttachment(0, TextureAttachment::AttachmentType::Color, 0)->Texture(internalTexture);
-
-    Framebuffer::Unbind();
 }
 
 void CopyTexture::Draw(ShaderCache& shaderCache,
@@ -327,30 +314,29 @@ auto CopyTexture::TryBlit(const std::shared_ptr<class Texture>& originalTexture,
         return false;
     }
 
+    // The source texture's own render target, for the blit to read from.
+    const auto source = Device::RenderTargetDesc::Color(originalTexture->Handle(), "copy blit source");
     if (!m_blitReadFramebuffer.Valid())
     {
-        m_blitReadFramebuffer = m_device->CreateRenderTarget();
+        m_blitReadFramebuffer = m_device->CreateRenderTarget(source);
 
         if (!m_blitReadFramebuffer.Valid())
         {
             return false;
         }
     }
+    else
+    {
+        m_device->UpdateRenderTarget(m_blitReadFramebuffer, source);
+    }
 
     using Device::AttachmentPoint;
-    using Device::TargetBinding;
-
-    commands.BindRenderTarget(TargetBinding::Read, m_blitReadFramebuffer);
-    commands.AttachTexture(TargetBinding::Read, AttachmentPoint::Color0, originalTexture->Handle());
-    commands.SetReadBuffer(AttachmentPoint::Color0);
 
     // Not every color format a preset texture can carry is color-renderable, and only
     // color-renderable formats can be blitted from. Fall back if the driver disagrees.
-    if (!commands.CheckRenderTarget(TargetBinding::Read).complete)
+    if (!m_device->ValidateRenderTarget(m_blitReadFramebuffer).complete)
     {
-        commands.AttachTexture(TargetBinding::Read, AttachmentPoint::Color0, {});
-        // Restore the read binding the caller had (Bind() sets read and draw to the same FBO).
-        m_framebuffer.Bind(0);
+        m_device->UpdateRenderTarget(m_blitReadFramebuffer, {});
         return false;
     }
 
@@ -370,8 +356,7 @@ auto CopyTexture::TryBlit(const std::shared_ptr<class Texture>& originalTexture,
 
     // Don't keep the source texture attached; it is owned by another framebuffer and may be
     // resized or deleted while this instance is idle.
-    commands.AttachTexture(TargetBinding::Read, AttachmentPoint::Color0, {});
-    m_framebuffer.Bind(0);
+    m_device->UpdateRenderTarget(m_blitReadFramebuffer, {});
 
     return true;
 }

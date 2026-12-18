@@ -71,7 +71,7 @@ Supported platforms: Windows, Linux, macOS (including iOS/tvOS), BSD, Android, a
 │   ├── WasmRenderPathOverrides.cpp # ?blurPath / ?copyPath / ?perPixelEval switches
 │   ├── WasmGraphics.hpp        # Dual-FBO manager, GL state guard, compositing shader
 │   ├── WasmWebGLContext.cpp    # WebGL context create/destroy + canvas selectors
-│   ├── WasmDualFbo.cpp         # dual_fbo_* / transition_* exports
+│   ├── WasmDualFbo.cpp         # dual_fbo_* / transition_* exports + WasmGraphics.hpp bodies
 │   ├── WasmAudioBridge.cpp     # Audio worklet + stream analyser + PCM feed
 │   ├── WasmPerfGovernor.cpp    # Perf HUD + adaptive quality governor + OpenMP info
 │   ├── WasmRhythm.cpp          # Tempo/beat readouts, musical preset scheduling, beat events
@@ -349,11 +349,18 @@ Third-party code that is compiled as part of the project:
   through bind groups, a program's sampler units and block slots come from its
   `ShaderModuleDesc`'s `BindGroupLayoutDesc`, buffers are written and read by handle,
   vertex buffers through a vertex input with the layout in `PipelineDesc`, copies and
-  blits take handles, and scissor/dither are `RenderPassDesc` state. Never add a call
-  that binds something "current" for a later call. `scripts/check_gl_shape.sh` (also in
-  `cpp_format_gate.yml`) fails the removed names (`BindTexture(`, `SetActiveTextureUnit(`,
-  `BindBuffer(`, `SetScissor(`, `SetUniformInt(`, `Capability::`, ...) outside
-  `Renderer/Device/Gl/` and `Renderer/Platform/`. See `docs/RENDER_DEVICE.md` "No GL shape".
+  blits take handles, and scissor/dither are `RenderPassDesc` state. Since D0.5 there is
+  no bound state at all: a pass names its render target (an attachment set), reads name
+  their source attachment, values reach shaders only through uniform blocks (no
+  `SetUniform`/`SetProgram`), a draw's constant colour is an instance-step buffer, and
+  `Clear()` takes its colour. Never add a call that binds something "current" for a later
+  call. The host GL state a shared-context host needs (capture/restore/reset, its framebuffer)
+  is on `IGlInterop` (`IRenderDevice::GlInterop()`, nullptr off GL), not `ICommandList`.
+  `scripts/check_gl_shape.sh` (also in `cpp_format_gate.yml`) fails the removed names
+  (`BindTexture(`, `SetActiveTextureUnit(`, `BindBuffer(`, `SetScissor(`, `SetUniformInt(`,
+  `AttachTexture(`, `SetUniform(`, `SetClearColor(`, `Capability::`, ...) outside
+  `Renderer/Device/Gl/` and `Renderer/Platform/`, and `IGlInterop`'s calls outside its
+  short file list. See `docs/RENDER_DEVICE.md` "No GL shape" and "No bound state".
 - Handles are values whose id is the GL name on the GL backend, and
   `RenderTargetHandle{0}` is the default framebuffer. Resource wrappers capture
   `Device::Current()` when they are constructed.

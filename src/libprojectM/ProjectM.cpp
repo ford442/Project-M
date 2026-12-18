@@ -493,19 +493,10 @@ void ProjectM::RenderFrame(uint32_t targetFramebufferObject /*= 0*/)
             presentPass.target = targetFramebuffer;
             presentPass.viewport = Renderer::Device::Rect{0, 0, renderContext.viewportSizeX, renderContext.viewportSizeY};
             presentPass.label = "present";
-            commands.BindRenderTarget(Renderer::Device::TargetBinding::Draw, targetFramebuffer);
+            // The blit path has no pass: the viewport it leaves is the frame's, as with a pass.
+            // (The GL backend sets the default framebuffer's draw buffer to GL_BACK on GLES for
+            // every pass and blit into it.)
             commands.SetViewport(*presentPass.viewport);
-
-#ifdef USE_GLES
-            // On WebGL2 / Chrome ANGLE, the default framebuffer's draw buffer must
-            // be explicitly set to GL_BACK after preset rendering, which may leave
-            // per-FBO draw buffer state that leaks into FBO 0 on some drivers.
-            if (!targetFramebuffer.Valid())
-            {
-                constexpr Renderer::Device::AttachmentPoint back[]{Renderer::Device::AttachmentPoint::Back};
-                commands.SetDrawBuffers(back);
-            }
-#endif
         }
 
         if (m_transition != nullptr && m_transitioningPreset != nullptr)
@@ -804,7 +795,8 @@ void ProjectM::BurnInTexture(uint32_t openGlTextureId, int left, int top, int wi
         burnIn(*m_transitioningPreset);
     }
 
-    Renderer::Framebuffer::Unbind();
+    // A GL host finds the default framebuffer bound afterwards, as it always has.
+    Renderer::Device::HandBackRenderTarget(Renderer::Device::Current(), {});
 }
 
 void ProjectM::SetPresetLocked(bool locked)

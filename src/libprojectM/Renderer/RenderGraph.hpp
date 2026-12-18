@@ -161,7 +161,6 @@ public:
     struct PassDesc {
         PassKind kind{PassKind::Render};
         Resource target{};                                       //!< Render passes: the colour target.
-        Device::TargetBinding binding{Device::TargetBinding::Draw}; //!< Render passes (GL: ReadDraw also binds it for reading).
         std::optional<Device::Rect> viewport{};                  //!< Render passes; unset: the target's size for transients.
         Device::LoadOp load{Device::LoadOp::Load};
         std::array<float, 4> clearColor{};
@@ -273,7 +272,6 @@ private:
         const char* name{nullptr};
         PassKind kind{PassKind::Render};
         Resource target;
-        Device::TargetBinding binding{Device::TargetBinding::Draw};
         std::optional<Device::Rect> viewport;
         Device::LoadOp load{Device::LoadOp::Load};
         std::array<float, 4> clearColor{};

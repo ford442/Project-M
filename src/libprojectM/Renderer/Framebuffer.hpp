@@ -72,40 +72,18 @@ public:
     int Count() const;
 
     /**
-     * @brief Binds the given index as the current read/write framebuffer.
-     * @param framebufferIndex The framebuffer index.
-     */
-    void Bind(int framebufferIndex);
-
-    /**
-     * @brief Binds the given index as the current read framebuffer.
-     * @param framebufferIndex The framebuffer index.
-     */
-    void BindRead(int framebufferIndex);
-
-    /**
-     * @brief Binds the given index as the current write/draw framebuffer.
-     * @param framebufferIndex The framebuffer index.
-     */
-    void BindDraw(int framebufferIndex);
-
-    /**
-     * @brief Starts a render pass on the given index: binds it like Bind() (ReadDraw) or
-     *        BindDraw() (Draw), as ICommandList::BeginRenderPass(). End it with EndRenderPass().
+     * @brief Starts a render pass on the given index, as ICommandList::BeginRenderPass(). End it
+     *        with EndRenderPass().
      * @param framebufferIndex The framebuffer index.
      * @param label A static name for validation messages and the render graph.
-     * @param binding ReadDraw to also make it the read source, as Bind() does, or Draw.
      * @param viewport The pass viewport; left unchanged if not set.
      */
-    void BeginRenderPass(int framebufferIndex, const char* label,
-                         Device::TargetBinding binding = Device::TargetBinding::ReadDraw,
-                         std::optional<Device::Rect> viewport = std::nullopt);
+    void BeginRenderPass(int framebufferIndex, const char* label, std::optional<Device::Rect> viewport = std::nullopt);
 
     /**
      * @brief The pass BeginRenderPass() would start, without starting it.
      */
     [[nodiscard]] auto RenderPass(int framebufferIndex, const char* label,
-                                  Device::TargetBinding binding = Device::TargetBinding::ReadDraw,
                                   std::optional<Device::Rect> viewport = std::nullopt) const -> Device::RenderPassDesc;
 
     /**
@@ -114,19 +92,13 @@ public:
     static void EndRenderPass();
 
     /**
-     * @brief Binds the default framebuffer for both reading and writing.
-     */
-    static void Unbind();
-
-    /**
      * @brief Sets the framebuffer texture size.
      *
-     * This will bind the framebuffers and reallocate all owned attachment textures, creating new
-     * textures with the given size. Attachments set with AttachmentStorage::External are left
+     * This will reallocate all owned attachment textures, creating new textures with the given
+     * size, and attach them to the render targets. Attachments set with AttachmentStorage::External are left
      * untouched: their texture object, size and attachment binding stay exactly as the caller
      * set them, so a caller holding that texture (e.g. as a named sampler or render target) keeps
      * a valid handle. The caller is responsible for resizing and re-attaching external textures.
-     * The default framebuffer is bound after the call is finished.
      * If either width or height is zero or both equal the the current size, the framebuffer contents
      * won't be changed.
      * @param width The width of the framebuffer.
@@ -161,8 +133,6 @@ public:
      * @brief Sets a texture attachment slot to the given object.
      * Insert-or-assign: re-attaching to an occupied slot replaces the tracked attachment, so
      * GetAttachment() / GetColorAttachmentTexture() always match what the render target has attached.
-     * Sets the read/write FBOs to the previously used ones in this instance. If a different
-     * Framebuffer instance was used to read or draw, it must be bound again explicitly after this call.
      * @note The texture is only attached while the framebuffer has a non-zero size.
      * @param framebufferIndex The framebuffer index.
      * @param attachmentIndex The index of the color attachment, at least indices 0-7 are guaranteed
@@ -193,8 +163,6 @@ public:
 
     /**
      * Removes the color attachment from the given slot, if there is any assigned.
-     * Sets the read/write FBOs to the previously used ones in this instance. If a different
-     * Framebuffer instance was used to read or draw, it must be bound again explicitly after this call.
      * @param framebufferIndex The framebuffer index.
      * @param attachmentIndex The index of the attachment to remove, at least indices 0-7 are guaranteed to be available.
      */
@@ -216,8 +184,6 @@ public:
 
     /**
      * @brief Removes the depth attachment from the given framebuffer, if there is any assigned.
-     * Sets the read/write FBOs to the previously used ones in this instance. If a different
-     * Framebuffer instance was used to read or draw, it must be bound again explicitly after this call.
      * @param framebufferIndex The framebuffer index.
      */
     void RemoveDepthAttachment(int framebufferIndex);
@@ -230,8 +196,6 @@ public:
 
     /**
      * @brief Removes the stencil attachment from the given framebuffer, if there is any assigned.
-     * Sets the read/write FBOs to the previously used ones in this instance. If a different
-     * Framebuffer instance was used to read or draw, it must be bound again explicitly after this call.
      * @param framebufferIndex The framebuffer index.
      */
     void RemoveStencilAttachment(int framebufferIndex);
@@ -244,8 +208,6 @@ public:
 
     /**
      * @brief Removes the depth stencil attachment from the given framebuffer, if there is any assigned.
-     * Sets the read/write FBOs to the previously used ones in this instance. If a different
-     * Framebuffer instance was used to read or draw, it must be bound again explicitly after this call.
      * @param framebufferIndex The framebuffer index.
      */
     void RemoveDepthStencilAttachment(int framebufferIndex);
@@ -267,16 +229,21 @@ public:
 private:
     static std::atomic<int> s_liveInstanceCount;
     /**
-     * @brief Updates the draw buffer list for the fragment shader outputs of the given framebuffer.
-     * Note that when calling this function, the framebuffer must already be bound.
+     * @brief The attachment set of the given framebuffer: every attachment, once the framebuffer
+     *        has a size.
+     */
+    [[nodiscard]] auto TargetDesc(int framebufferIndex) const -> Device::RenderTargetDesc;
+
+    /**
+     * @brief Gives the render target of the given framebuffer its current attachments.
      * @param framebufferIndex The framebuffer index.
      */
-    void UpdateDrawBuffers(int framebufferIndex);
+    void UpdateRenderTarget(int framebufferIndex);
 
     /**
      * @brief Checks the framebuffer's completeness once its attachments are allocated, and
      *        replaces owned color attachments the driver cannot render to with RGBA8 ones
-     *        (logging a warning). Leaves the framebuffer bound to ReadDraw.
+     *        (logging a warning).
      * @param framebufferIndex The framebuffer index.
      */
     void EnsureComplete(int framebufferIndex);
@@ -305,8 +272,6 @@ private:
     int m_width{}; //!< Framebuffers texture width
     int m_height{}; //!< Framebuffers texture height.
 
-    int m_readFramebuffer{}; //!< Index of the framebuffer currently being read.
-    int m_drawFramebuffer{}; //!< Index of the framebuffer currently being drawn to.
 };
 
 } // namespace Renderer

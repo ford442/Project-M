@@ -116,8 +116,7 @@ auto ShaderPassChain::Render(const PresetState& presetState, const PerFrameConte
     for (size_t index = 0; index < m_passes.size(); index++)
     {
         const auto [targetFramebuffer, target] = passTargets.at(index % 2);
-        targetFramebuffer->BeginRenderPass(target, "extra shader pass", Renderer::Device::TargetBinding::Draw,
-                                           Renderer::Device::Rect{0, 0, width, height});
+        targetFramebuffer->BeginRenderPass(target, "extra shader pass", Renderer::Device::Rect{0, 0, width, height});
 
         auto& pass = *m_passes.at(index);
         pass.SetLastPassTexture(lastPass);

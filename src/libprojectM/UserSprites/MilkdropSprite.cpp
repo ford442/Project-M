@@ -232,8 +232,6 @@ void MilkdropSprite::Draw(const Audio::FrameAudioData& audioData,
         }
     }
 
-    spriteShader->Bind();
-
     m_uniforms.Write(Renderer::SpriteUniforms{blendMode});
 
     Renderer::Device::BindGroupDesc group;
@@ -242,7 +240,7 @@ void MilkdropSprite::Draw(const Audio::FrameAudioData& audioData,
 
     m_mesh.Update();
 
-    Renderer::Device::Commands().SetConstantVertexAttribute(1, {r, g, b, a});
+    m_mesh.SetConstantColor({r, g, b, a});
 
     using Renderer::Device::BlendFactor;
     using Renderer::Device::BlendState;
@@ -296,8 +294,8 @@ void MilkdropSprite::Draw(const Audio::FrameAudioData& audioData,
             }
         }
 
-        // Reset to original FBO
-        commands.BindRenderTarget(Renderer::Device::TargetBinding::Draw, output.target);
+        // A GL host finds the output bound after the frame, as without burn-in.
+        Renderer::Device::HandBackRenderTarget(Renderer::Device::Current(), output.target);
     }
 }
 

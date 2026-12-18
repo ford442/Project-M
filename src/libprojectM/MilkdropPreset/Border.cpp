@@ -33,7 +33,6 @@ void Border::Draw(const PerFrameContext& presetPerFrameContext)
 
     auto shader = m_presetState.untexturedShader.lock();
     // No additive drawing for borders
-    Renderer::Device::SetPipeline(m_borderMesh.Pipeline(*shader, Renderer::Device::BlendState::Alpha()));
     m_uniforms.Write(Renderer::TransformUniforms{PresetState::orthogonalProjection, 1.0f});
 
     for (int border = 0; border < 2; border++)
@@ -45,7 +44,8 @@ void Border::Draw(const PerFrameContext& presetPerFrameContext)
 
         if (a > 0.001f)
         {
-            Renderer::Device::Commands().SetConstantVertexAttribute(1, {r, g, b, a});
+            m_borderMesh.SetConstantColor({r, g, b, a});
+            Renderer::Device::SetPipeline(m_borderMesh.Pipeline(*shader, Renderer::Device::BlendState::Alpha()));
 
             float innerRadius = (border == 0) ? 1.0f - outerBorderSize : 1.0f - outerBorderSize - innerBorderSize;
             float outerRadius = (border == 0) ? 1.0f : 1.0f - outerBorderSize;

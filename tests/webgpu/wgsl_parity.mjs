@@ -114,6 +114,8 @@ async function runModule({ wgsl, glsl, reflection, size, tolerance }) {
 
     const frameBinding = reflection.bindings.find((b) => b.kind === 'uniform' && b.source === '_milkdrop_frame');
     const globalsBinding = reflection.bindings.find((b) => b.kind === 'uniform' && b.source === 'pmw_globals');
+    // The texsize inputs: one std140 block, a float4 per texture (Renderer::TexSizeUniforms).
+    const texSizeBinding = reflection.bindings.find((b) => b.kind === 'uniform' && b.source === '_pm_texsize');
     const textures = reflection.bindings.filter((b) => b.kind === 'texture2d' || b.kind === 'texture3d');
 
     // The frame block: random values in [0, 1), with the members whose meaning a shader
@@ -138,15 +140,25 @@ async function runModule({ wgsl, glsl, reflection, size, tolerance }) {
         set('_c13', [0, 1, 0, 1]); // blur2/3 min, max
     }
 
+    const texSizeOf = (name) => {
+        const texture = textures.find((t) => t.source === `sampler_${name.slice('texsize_'.length)}`);
+        const n = texture && texture.kind === 'texture3d' ? textureSize3d : textureSize2d;
+        return [n, n, 1 / n, 1 / n];
+    };
+    const texSizes = new Float32Array(texSizeBinding ? texSizeBinding.size / 4 : 4);
+    if (texSizeBinding) {
+        for (const member of texSizeBinding.members) {
+            texSizes.set(texSizeOf(member.name), member.offset / 4);
+        }
+    }
+
     const globals = new Float32Array(globalsBinding ? globalsBinding.size / 4 : 4);
     const globalValues = {};
     if (globalsBinding) {
         for (const member of globalsBinding.members) {
             let values;
             if (member.name.startsWith('texsize_')) {
-                const texture = textures.find((t) => t.source === `sampler_${member.name.slice('texsize_'.length)}`);
-                const n = texture && texture.kind === 'texture3d' ? textureSize3d : textureSize2d;
-                values = [n, n, 1 / n, 1 / n];
+                values = texSizeOf(member.name);
             } else {
                 const random = prng(member.name);
                 values = Array.from({ length: member.size / 4 }, () => random());
@@ -232,7 +244,7 @@ async function runModule({ wgsl, glsl, reflection, size, tolerance }) {
             for (const binding of reflection.bindings.filter((b) => b.group === group)) {
                 if (binding.kind === 'uniform') {
                     layoutEntries.push({ binding: binding.binding, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'uniform' } });
-                    const data = binding.source === '_milkdrop_frame' ? frame : globals;
+                    const data = binding.source === '_milkdrop_frame' ? frame : binding.source === '_pm_texsize' ? texSizes : globals;
                     const buffer = device.createBuffer({ size: Math.max(16, binding.size), usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
                     device.queue.writeBuffer(buffer, 0, data.buffer, 0, Math.min(data.byteLength, binding.size));
                     entries.push({ binding: binding.binding, resource: { buffer } });
@@ -382,6 +394,14 @@ void main() {
             gl.bindBuffer(gl.UNIFORM_BUFFER, ubo);
             gl.bufferData(gl.UNIFORM_BUFFER, frame, gl.STATIC_DRAW);
             gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, ubo);
+        }
+        const texSizeIndex = gl.getUniformBlockIndex(program, '_pm_texsize');
+        if (texSizeIndex !== gl.INVALID_INDEX) {
+            gl.uniformBlockBinding(program, texSizeIndex, 3);
+            const ubo = gl.createBuffer();
+            gl.bindBuffer(gl.UNIFORM_BUFFER, ubo);
+            gl.bufferData(gl.UNIFORM_BUFFER, texSizes, gl.STATIC_DRAW);
+            gl.bindBufferBase(gl.UNIFORM_BUFFER, 3, ubo);
         }
         for (const [name, values] of Object.entries(globalValues)) {
             const location = gl.getUniformLocation(program, name);

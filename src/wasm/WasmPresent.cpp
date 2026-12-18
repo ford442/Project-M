@@ -116,15 +116,13 @@ void TakeRequestedFrameCapture(WasmHost& host)
 
     const bool manualPresent = host.contextConfig.explicitSwapControl != 0;
     using RenderDevice::BufferKind;
-    using RenderDevice::TargetBinding;
     auto& device = RenderDevice::Current();
     auto& commands = device.Commands();
-    const auto previousRead = commands.BoundRenderTarget(TargetBinding::Read);
-    commands.BindRenderTarget(TargetBinding::Read, {});
     // A manual-present context draws "FBO 0" into Emscripten's offscreen back
     // buffer, which is a real framebuffer object; the browser's own default
     // framebuffer reads from its back buffer.
-    commands.SetReadBuffer(manualPresent ? RenderDevice::AttachmentPoint::Color0 : RenderDevice::AttachmentPoint::Back);
+    const RenderDevice::RenderTargetHandle source{};
+    const auto sourceAttachment = manualPresent ? RenderDevice::AttachmentPoint::Color0 : RenderDevice::AttachmentPoint::Back;
 
     const RenderDevice::Rect area{0, 0, width, height};
     const size_t bytes = static_cast<size_t>(width) * static_cast<size_t>(height) * 4;
@@ -141,7 +139,7 @@ void TakeRequestedFrameCapture(WasmHost& host)
             device.UpdateBuffer(capture.pixelPackBuffer, packDesc, nullptr);
             capture.pixelPackBufferBytes = bytes;
         }
-        commands.ReadPixelsToBuffer(area, capture.pixelPackBuffer, 0);
+        commands.ReadPixelsToBuffer(source, sourceAttachment, area, capture.pixelPackBuffer, 0);
         DeleteFence(capture);
         capture.fence = device.CreateFence();
         capture.status = FrameCaptureStatus::Pending;
@@ -149,12 +147,10 @@ void TakeRequestedFrameCapture(WasmHost& host)
     else
     {
         std::vector<uint8_t> bottomUp(bytes);
-        commands.ReadPixels(area, bottomUp.data());
+        commands.ReadPixels(source, sourceAttachment, area, bottomUp.data());
         StoreFlipped(capture, bottomUp.data());
         capture.status = FrameCaptureStatus::Ready;
     }
-
-    commands.BindRenderTarget(TargetBinding::Read, previousRead);
 }
 
 void ReleaseFrameCapture(WasmHost& host)

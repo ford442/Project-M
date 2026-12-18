@@ -34,7 +34,6 @@ void Waveform::Draw(const PerFrameContext& presetPerFrameContext)
     }
 
     auto shader = m_presetState.untexturedShader.lock();
-    shader->Bind();
     m_uniforms.Write(Renderer::TransformUniforms{PresetState::orthogonalProjectionFlipped, 1.0f});
 
     // Additive wave drawing (vice overwrite)
@@ -228,7 +227,7 @@ void Waveform::MaximizeColors(const PerFrameContext& presetPerFrameContext)
         }
     }
 
-    Renderer::Device::Commands().SetConstantVertexAttribute(1, {waveR, waveG, waveB, m_tempAlpha});
+    m_waveMesh.SetConstantColor({waveR, waveG, waveB, m_tempAlpha});
 }
 
 } // namespace MilkdropPreset

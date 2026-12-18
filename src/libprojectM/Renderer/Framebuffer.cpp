@@ -15,7 +15,6 @@ std::atomic<int> Framebuffer::s_liveInstanceCount{0};
 namespace {
 
 using Device::AttachmentPoint;
-using Device::TargetBinding;
 
 auto AttachmentPointFor(TextureAttachment::AttachmentType type, int attachmentIndex) -> AttachmentPoint
 {
@@ -46,7 +45,7 @@ Framebuffer::Framebuffer(int framebufferCount)
     m_framebufferIds.resize(framebufferCount);
     for (int index = 0; index < framebufferCount; index++)
     {
-        m_framebufferIds[index] = m_device->CreateRenderTarget();
+        m_framebufferIds[index] = m_device->CreateRenderTarget({});
         m_attachments.emplace(index, AttachmentsPerSlot());
     }
 }
@@ -87,81 +86,31 @@ auto Framebuffer::Target(int framebufferIndex) const -> Device::RenderTargetHand
     return m_framebufferIds.at(framebufferIndex);
 }
 
-void Framebuffer::Bind(int framebufferIndex)
-{
-    if (framebufferIndex < 0 || framebufferIndex >= static_cast<int>(m_framebufferIds.size()))
-    {
-        return;
-    }
-
-    m_device->Commands().BindRenderTarget(TargetBinding::ReadDraw, m_framebufferIds.at(framebufferIndex));
-
-    m_readFramebuffer = m_drawFramebuffer = framebufferIndex;
-}
-
-void Framebuffer::BindRead(int framebufferIndex)
-{
-    if (framebufferIndex < 0 || framebufferIndex >= static_cast<int>(m_framebufferIds.size()))
-    {
-        return;
-    }
-
-    m_device->Commands().BindRenderTarget(TargetBinding::Read, m_framebufferIds.at(framebufferIndex));
-
-    m_readFramebuffer = framebufferIndex;
-}
-
-void Framebuffer::BindDraw(int framebufferIndex)
-{
-    if (framebufferIndex < 0 || framebufferIndex >= static_cast<int>(m_framebufferIds.size()))
-    {
-        return;
-    }
-
-    m_device->Commands().BindRenderTarget(TargetBinding::Draw, m_framebufferIds.at(framebufferIndex));
-
-    m_drawFramebuffer = framebufferIndex;
-}
-
-auto Framebuffer::RenderPass(int framebufferIndex, const char* label, TargetBinding binding,
-                             std::optional<Device::Rect> viewport) const -> Device::RenderPassDesc
+auto Framebuffer::RenderPass(int framebufferIndex, const char* label, std::optional<Device::Rect> viewport) const -> Device::RenderPassDesc
 {
     Device::RenderPassDesc pass;
     if (framebufferIndex >= 0 && framebufferIndex < static_cast<int>(m_framebufferIds.size()))
     {
         pass.target = m_framebufferIds.at(framebufferIndex);
     }
-    pass.binding = binding;
     pass.viewport = viewport;
     pass.label = label;
     return pass;
 }
 
-void Framebuffer::BeginRenderPass(int framebufferIndex, const char* label, TargetBinding binding,
-                                  std::optional<Device::Rect> viewport)
+void Framebuffer::BeginRenderPass(int framebufferIndex, const char* label, std::optional<Device::Rect> viewport)
 {
     if (framebufferIndex < 0 || framebufferIndex >= static_cast<int>(m_framebufferIds.size()))
     {
         return;
     }
 
-    m_device->Commands().BeginRenderPass(RenderPass(framebufferIndex, label, binding, viewport));
-
-    if (binding != TargetBinding::Draw)
-    {
-        m_readFramebuffer = framebufferIndex;
-    }
-    m_drawFramebuffer = framebufferIndex;
+    m_device->Commands().BeginRenderPass(RenderPass(framebufferIndex, label, viewport));
 }
 
 void Framebuffer::EndRenderPass()
 {
     Device::Commands().EndRenderPass();
-}
-
-void Framebuffer::Unbind()
-{
-    Device::Commands().BindRenderTarget(TargetBinding::Draw, {});
 }
 
 bool Framebuffer::SetSize(int width, int height)
@@ -175,10 +124,8 @@ bool Framebuffer::SetSize(int width, int height)
     m_width = width;
     m_height = height;
 
-    auto& commands = m_device->Commands();
     for (auto& attachments : m_attachments)
     {
-        Bind(attachments.first);
         const auto& externalSlots = m_externalAttachments[attachments.first];
         for (auto& texture : attachments.second)
         {
@@ -187,14 +134,12 @@ bool Framebuffer::SetSize(int width, int height)
                 // Caller-managed storage: never reallocate or re-point it here.
                 continue;
             }
-            // Detach old texture, resize (destroys old and creates new), reattach new.
-            commands.AttachTexture(TargetBinding::ReadDraw, texture.first, {});
+            // Destroys the old texture and creates a new one.
             texture.second->SetSize(width, height);
-            commands.AttachTexture(TargetBinding::ReadDraw, texture.first, texture.second->Texture()->Handle());
         }
+        UpdateRenderTarget(attachments.first);
         EnsureComplete(attachments.first);
     }
-    commands.BindRenderTarget(TargetBinding::ReadDraw, {});
 
     return true;
 }
@@ -254,18 +199,7 @@ void Framebuffer::SetAttachment(int framebufferIndex, int attachmentIndex, const
         m_externalAttachments[framebufferIndex].erase(textureType);
     }
 
-    auto& commands = m_device->Commands();
-    commands.BindRenderTarget(TargetBinding::ReadDraw, m_framebufferIds.at(framebufferIndex));
-
-    if (m_width > 0 && m_height > 0)
-    {
-        commands.AttachTexture(TargetBinding::ReadDraw, textureType, attachment->Texture()->Handle());
-    }
-    UpdateDrawBuffers(framebufferIndex);
-
-    // Reset to previous read/draw buffers
-    commands.BindRenderTarget(TargetBinding::Read, m_framebufferIds.at(m_readFramebuffer));
-    commands.BindRenderTarget(TargetBinding::Draw, m_framebufferIds.at(m_drawFramebuffer));
+    UpdateRenderTarget(framebufferIndex);
 }
 
 void Framebuffer::CreateColorAttachment(int framebufferIndex, int attachmentIndex)
@@ -356,19 +290,11 @@ void Framebuffer::RemoveDepthStencilAttachment(int framebufferIndex)
 
 void Framebuffer::AddOwnedAttachment(int framebufferIndex, AttachmentPoint point, std::shared_ptr<TextureAttachment> textureAttachment)
 {
-    const auto texture = textureAttachment->Texture();
     m_attachments.at(framebufferIndex).insert_or_assign(point, std::move(textureAttachment));
     m_externalAttachments[framebufferIndex].erase(point);
 
-    Bind(framebufferIndex);
-    auto& commands = m_device->Commands();
-    if (m_width > 0 && m_height > 0)
-    {
-        commands.AttachTexture(TargetBinding::ReadDraw, point, texture->Handle());
-    }
-    UpdateDrawBuffers(framebufferIndex);
+    UpdateRenderTarget(framebufferIndex);
     EnsureComplete(framebufferIndex);
-    commands.BindRenderTarget(TargetBinding::ReadDraw, {});
 }
 
 void Framebuffer::EnsureComplete(int framebufferIndex)
@@ -391,9 +317,8 @@ void Framebuffer::EnsureComplete(int framebufferIndex)
         return;
     }
 
-    auto& commands = m_device->Commands();
-    commands.BindRenderTarget(TargetBinding::ReadDraw, m_framebufferIds.at(framebufferIndex));
-    const auto status = commands.CheckRenderTarget(TargetBinding::ReadDraw);
+    const auto target = m_framebufferIds.at(framebufferIndex);
+    const auto status = m_device->ValidateRenderTarget(target);
     if (status.complete)
     {
         return;
@@ -416,8 +341,11 @@ void Framebuffer::EnsureComplete(int framebufferIndex)
             continue;
         }
         attachment = std::make_shared<TextureAttachment>(Device::TextureFormat::RGBA8, m_width, m_height);
-        commands.AttachTexture(TargetBinding::ReadDraw, point, attachment->Texture()->Handle());
         replaced = true;
+    }
+    if (replaced)
+    {
+        UpdateRenderTarget(framebufferIndex);
     }
 
     char code[16];
@@ -427,7 +355,7 @@ void Framebuffer::EnsureComplete(int framebufferIndex)
         LOG_ERROR(std::string("[Framebuffer] Render target is incomplete (status ") + code + ") and its color attachments are already RGBA8.");
         return;
     }
-    if (commands.CheckRenderTarget(TargetBinding::ReadDraw).complete)
+    if (m_device->ValidateRenderTarget(target).complete)
     {
         LOG_WARN(std::string("[Framebuffer] Render target is incomplete (status ") + code + ") with its color format; fell back to RGBA8.");
     }
@@ -437,62 +365,31 @@ void Framebuffer::EnsureComplete(int framebufferIndex)
     }
 }
 
-void Framebuffer::UpdateDrawBuffers(int framebufferIndex)
+auto Framebuffer::TargetDesc(int framebufferIndex) const -> Device::RenderTargetDesc
+{
+    Device::RenderTargetDesc desc;
+    // Textures are only attached while the framebuffer has a size (before that they have no storage).
+    if (m_width <= 0 || m_height <= 0)
+    {
+        return desc;
+    }
+    for (const auto& [point, attachment] : m_attachments.at(framebufferIndex))
+    {
+        if (attachment && attachment->Texture())
+        {
+            desc.SetAttachment(point, attachment->Texture()->Handle());
+        }
+    }
+    return desc;
+}
+
+void Framebuffer::UpdateRenderTarget(int framebufferIndex)
 {
     if (framebufferIndex < 0 || framebufferIndex >= static_cast<int>(m_framebufferIds.size()))
     {
         return;
     }
-
-    const auto& attachments = m_attachments.at(framebufferIndex);
-
-    // At most eight colour attachments plus depth, stencil and depth-stencil.
-    std::array<AttachmentPoint, 11> buffers{};
-    size_t bufferCount{0};
-    const auto push = [&buffers, &bufferCount](AttachmentPoint point) {
-        if (bufferCount < buffers.size())
-        {
-            buffers[bufferCount++] = point;
-        }
-    };
-
-    bool hasDepthAttachment = false;
-    bool hasStencilAttachment = false;
-    bool hasDepthStencilAttachment = false;
-
-    for (const auto& attachment : attachments)
-    {
-        switch (attachment.first)
-        {
-            case AttachmentPoint::Depth:
-                hasDepthAttachment = true;
-                break;
-            case AttachmentPoint::Stencil:
-                hasStencilAttachment = true;
-                break;
-            case AttachmentPoint::DepthStencil:
-                hasDepthStencilAttachment = true;
-                break;
-            default:
-                push(attachment.first);
-                break;
-        }
-    }
-
-    if (hasDepthAttachment)
-    {
-        push(AttachmentPoint::Depth);
-    }
-    if (hasStencilAttachment)
-    {
-        push(AttachmentPoint::Stencil);
-    }
-    if (hasDepthStencilAttachment)
-    {
-        push(AttachmentPoint::DepthStencil);
-    }
-
-    m_device->Commands().SetDrawBuffers(std::span<const AttachmentPoint>(buffers.data(), bufferCount));
+    m_device->UpdateRenderTarget(m_framebufferIds.at(framebufferIndex), TargetDesc(framebufferIndex));
 }
 
 void Framebuffer::RemoveAttachment(int framebufferIndex, AttachmentPoint attachmentType)
@@ -502,18 +399,10 @@ void Framebuffer::RemoveAttachment(int framebufferIndex, AttachmentPoint attachm
         return;
     }
 
-    auto& commands = m_device->Commands();
-    commands.BindRenderTarget(TargetBinding::ReadDraw, m_framebufferIds.at(framebufferIndex));
-
-    commands.AttachTexture(TargetBinding::ReadDraw, attachmentType, {});
-    UpdateDrawBuffers(framebufferIndex);
-
     m_attachments.at(framebufferIndex).erase(attachmentType);
     m_externalAttachments[framebufferIndex].erase(attachmentType);
 
-    // Reset to previous read/draw buffers
-    commands.BindRenderTarget(TargetBinding::Read, m_framebufferIds.at(m_readFramebuffer));
-    commands.BindRenderTarget(TargetBinding::Draw, m_framebufferIds.at(m_drawFramebuffer));
+    UpdateRenderTarget(framebufferIndex);
 }
 
 } // namespace Renderer

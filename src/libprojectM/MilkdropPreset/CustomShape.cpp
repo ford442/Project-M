@@ -205,16 +205,16 @@ void CustomShape::Draw()
                 points[i] = m_fillMesh.Vertex(i + 1);
             }
 
+            m_outlineMesh.SetConstantColor({static_cast<float>(*m_perFrameContext.border_r),
+                                            static_cast<float>(*m_perFrameContext.border_g),
+                                            static_cast<float>(*m_perFrameContext.border_b),
+                                            static_cast<float>(*m_perFrameContext.border_a)});
+
             auto shader = m_presetState.untexturedShader.lock();
             auto outline = m_outlineMesh.Pipeline(*shader, blend);
             outline.raster.lineSmooth = true;
             Renderer::Device::SetPipeline(outline);
             m_uniforms.Write(Renderer::TransformUniforms{PresetState::orthogonalProjection, 1.0f});
-
-            Renderer::Device::Commands().SetConstantVertexAttribute(1, {static_cast<float>(*m_perFrameContext.border_r),
-                                                                        static_cast<float>(*m_perFrameContext.border_g),
-                                                                        static_cast<float>(*m_perFrameContext.border_b),
-                                                                        static_cast<float>(*m_perFrameContext.border_a)});
 
             const auto iterations = m_thickOutline ? 4 : 1;
 

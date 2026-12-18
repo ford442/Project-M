@@ -119,6 +119,12 @@ auto ShadingLanguageOfBuild() -> ShaderLanguage
 #endif
 }
 
+/// The attachment slots a render target has, in the order they are attached.
+constexpr std::array<AttachmentPoint, RenderTargetDesc::MaxColorAttachments + 3> RenderTargetSlots{
+    AttachmentPoint::Color0, AttachmentPoint::Color1, AttachmentPoint::Color2, AttachmentPoint::Color3,
+    AttachmentPoint::Color4, AttachmentPoint::Color5, AttachmentPoint::Color6, AttachmentPoint::Color7,
+    AttachmentPoint::Depth, AttachmentPoint::Stencil, AttachmentPoint::DepthStencil};
+
 } // anonymous namespace
 
 // ==== GlDevice ========================================================================
@@ -140,6 +146,11 @@ auto GlDevice::Commands() -> ICommandList&
 auto GlDevice::Validation() -> ResourceStateTracker&
 {
     return m_tracker;
+}
+
+auto GlDevice::GlInterop() -> IGlInterop*
+{
+    return &m_commands;
 }
 
 auto GlDevice::ShadingLanguage() -> ShaderLanguageVersion
@@ -259,6 +270,16 @@ void GlDevice::DestroyTexture(TextureHandle texture)
     m_tracker.OnDestroyTexture(texture);
     glDeleteTextures(1, &texture.id);
     m_commands.OnTextureDeleted(texture);
+    for (auto& [id, record] : m_renderTargets)
+    {
+        for (size_t slot = 0; slot < RenderTargetSlots.size(); slot++)
+        {
+            if (record.desc.Attachment(RenderTargetSlots.at(slot)) == texture)
+            {
+                record.staleSlots |= 1U << slot;
+            }
+        }
+    }
 }
 
 auto GlDevice::CreateSampler(const TextureSampling& sampling) -> SamplerHandle
@@ -397,11 +418,88 @@ auto GlDevice::FindVertexInput(VertexInputHandle input) -> VertexInputRecord*
     return found == m_vertexInputs.end() ? nullptr : &found->second;
 }
 
-auto GlDevice::CreateRenderTarget() -> RenderTargetHandle
+auto GlDevice::CreateRenderTarget(const RenderTargetDesc& desc) -> RenderTargetHandle
 {
     GLuint framebuffer{};
     glGenFramebuffers(1, &framebuffer);
+    if (framebuffer == 0)
+    {
+        return {};
+    }
+    // A new framebuffer has nothing attached and draws to GL_COLOR_ATTACHMENT0.
+    auto& record = m_renderTargets[framebuffer];
+    record = {};
+    record.drawBuffers[0] = AttachmentPoint::Color0;
+    record.drawBufferCount = 1;
+    UpdateRenderTarget({framebuffer}, desc);
     return {framebuffer};
+}
+
+void GlDevice::UpdateRenderTarget(RenderTargetHandle target, const RenderTargetDesc& desc)
+{
+    const auto found = m_renderTargets.find(target.id);
+    if (!target.Valid() || found == m_renderTargets.end())
+    {
+        return;
+    }
+    auto& record = found->second;
+    m_tracker.OnSetAttachments(target, desc);
+
+    const uint32_t previous = m_commands.BoundFramebuffer(TargetBinding::Draw);
+    m_commands.BindFramebuffer(TargetBinding::Draw, target.id);
+    for (size_t slot = 0; slot < RenderTargetSlots.size(); slot++)
+    {
+        const auto point = RenderTargetSlots.at(slot);
+        const auto texture = desc.Attachment(point);
+        const uint32_t bit = 1U << slot;
+        // A slot whose texture was deleted is attached again even if a new texture got the same
+        // name: the framebuffer may still hold the deleted object.
+        if (record.desc.Attachment(point) != texture || (record.staleSlots & bit) != 0)
+        {
+            glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, ToGl(point), GL_TEXTURE_2D, texture.id, 0);
+        }
+    }
+    record.staleSlots = 0;
+
+    // Fragment output n writes the n-th colour attachment.
+    std::array<AttachmentPoint, RenderTargetDesc::MaxColorAttachments> drawBuffers{};
+    uint8_t drawBufferCount{};
+    for (int slot = 0; slot < RenderTargetDesc::MaxColorAttachments; slot++)
+    {
+        if (desc.color.at(slot).Valid())
+        {
+            drawBuffers.at(drawBufferCount++) = ColorAttachment(slot);
+        }
+    }
+    if (drawBufferCount != record.drawBufferCount ||
+        !std::equal(drawBuffers.begin(), drawBuffers.begin() + drawBufferCount, record.drawBuffers.begin()))
+    {
+        std::array<GLenum, RenderTargetDesc::MaxColorAttachments> buffers{};
+        for (uint8_t i = 0; i < drawBufferCount; i++)
+        {
+            buffers.at(i) = ToGl(drawBuffers.at(i));
+        }
+        glDrawBuffers(drawBufferCount, buffers.data());
+        record.drawBuffers = drawBuffers;
+        record.drawBufferCount = drawBufferCount;
+    }
+    record.desc = desc;
+    m_commands.BindFramebuffer(TargetBinding::Draw, previous);
+}
+
+auto GlDevice::ValidateRenderTarget(RenderTargetHandle target) -> RenderTargetStatus
+{
+    const uint32_t previous = m_commands.BoundFramebuffer(TargetBinding::Draw);
+    m_commands.BindFramebuffer(TargetBinding::Draw, target.id);
+    const GLenum status = glCheckFramebufferStatus(GL_DRAW_FRAMEBUFFER);
+    m_commands.BindFramebuffer(TargetBinding::Draw, previous);
+    return {status == GL_FRAMEBUFFER_COMPLETE, static_cast<uint32_t>(status)};
+}
+
+auto GlDevice::RenderTarget(RenderTargetHandle target) const -> const RenderTargetDesc*
+{
+    const auto found = m_renderTargets.find(target.id);
+    return found == m_renderTargets.end() ? nullptr : &found->second.desc;
 }
 
 void GlDevice::DestroyRenderTarget(RenderTargetHandle target)
@@ -412,6 +510,8 @@ void GlDevice::DestroyRenderTarget(RenderTargetHandle target)
     }
     m_tracker.OnDestroyRenderTarget(target);
     glDeleteFramebuffers(1, &target.id);
+    m_renderTargets.erase(target.id);
+    m_commands.OnFramebufferDeleted(target.id);
 }
 
 auto GlDevice::CreateProgram() -> ProgramHandle
@@ -606,35 +706,6 @@ void GlDevice::AbandonCompileProgram(ProgramHandle program, const PendingProgram
     glDetachShader(program.id, pending.fragmentStage);
     glDeleteShader(pending.vertexStage);
     glDeleteShader(pending.fragmentStage);
-}
-
-auto GlDevice::ValidateProgram(ProgramHandle program, std::string& log) -> bool
-{
-    GLint result{GL_FALSE};
-    int infoLogLength;
-
-    glValidateProgram(program.id);
-
-    glGetProgramiv(program.id, GL_VALIDATE_STATUS, &result);
-    glGetProgramiv(program.id, GL_INFO_LOG_LENGTH, &infoLogLength);
-    if (infoLogLength > 0)
-    {
-        std::vector<char> validationErrorMessage(infoLogLength + 1);
-        glGetProgramInfoLog(program.id, infoLogLength, nullptr, validationErrorMessage.data());
-        log = std::string(validationErrorMessage.data());
-    }
-
-    return result;
-}
-
-auto GlDevice::UniformLocation(ProgramHandle program, const char* name) -> int
-{
-    return glGetUniformLocation(program.id, name);
-}
-
-auto GlDevice::AttributeLocation(ProgramHandle program, const char* name) -> int
-{
-    return glGetAttribLocation(program.id, name);
 }
 
 auto GlDevice::BindUniformBlock(ProgramHandle program, const char* name, int slot) -> bool

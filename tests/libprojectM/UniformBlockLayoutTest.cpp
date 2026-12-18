@@ -138,6 +138,11 @@ auto ExpectedBlocks() -> std::map<std::string, ExpectedBlock>
         blocks[S::BlockName] = {sizeof(S), S::Slot, {{"uBlend", PM_MEMBER(S, blend)}, {"uDither", PM_MEMBER(S, dither)}, {"u_transparencyEnabled", PM_MEMBER(S, transparencyEnabled)}, {"u_transparencyThreshold", PM_MEMBER(S, transparencyThreshold)}}};
     }
     {
+        // Its members depend on the preset: checked by rule in the test (member n at 16 n).
+        using S = Renderer::TexSizeUniforms;
+        blocks[S::BlockName] = {0, S::Slot, {}};
+    }
+    {
         using S = PerPixelUniforms;
         auto& block = blocks[S::BlockName];
         block = {sizeof(S), S::Slot, {{"u_pp_seed_transforms", PM_MEMBER(S, seedTransforms)}, {"u_pp_q[0]", PM_MEMBER(S, q)}, {"u_pp_seed_center", PM_MEMBER(S, seedCenter)}, {"u_pp_seed_distance", PM_MEMBER(S, seedDistance)}, {"u_pp_seed_stretch", PM_MEMBER(S, seedStretch)}}};
@@ -306,7 +311,7 @@ protected:
         "warp_4=`}\n"
         "comp_1=`shader_body\n"
         "comp_2=`{\n"
-        "comp_3=`ret = GetPixel(uv) * 0.5 + GetBlur1(uv) * 0.25 + GetBlur3(uv) * 0.25;\n"
+        "comp_3=`ret = GetPixel(uv) * 0.5 + GetBlur1(uv) * 0.25 + GetBlur3(uv) * 0.25 + tex2D(sampler_noise_lq, uv * texsize_main.xy * texsize_noise_lq.zw).xyz * 0.01;\n"
         "comp_4=`}\n";
 };
 
@@ -348,6 +353,21 @@ TEST_F(UniformBlockLayoutTest, EveryBuiltInBlockMatchesItsStruct)
         ASSERT_NE(linked, m_linked.end()) << "no program declared the block: renamed, or no longer drawn here";
         for (const auto& block : linked->second)
         {
+            if (std::string(builtIn.name) == Renderer::TexSizeUniforms::BlockName)
+            {
+                // One float4 per texture, sorted by name (the driver's map is sorted too).
+                ASSERT_FALSE(block.offsets.empty());
+                size_t index{};
+                for (const auto& [name, offset] : block.offsets)
+                {
+                    EXPECT_EQ(name.rfind("texsize_", 0), 0u) << name;
+                    EXPECT_EQ(static_cast<size_t>(offset), index * Renderer::TexSizeUniforms::MemberSize) << name;
+                    index++;
+                }
+                EXPECT_EQ(static_cast<size_t>(block.dataSize), block.offsets.size() * Renderer::TexSizeUniforms::MemberSize);
+                EXPECT_EQ(block.binding, builtIn.slot);
+                continue;
+            }
             // std140 makes every member active, so the driver lists all of them.
             std::set<std::string> names;
             for (const auto& [name, offset] : block.offsets)

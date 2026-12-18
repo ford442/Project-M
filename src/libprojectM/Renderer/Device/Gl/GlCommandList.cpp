@@ -30,8 +30,17 @@ void GlCommandList::BeginRenderPass(const RenderPassDesc& pass)
                                   (m_pass->label ? m_pass->label : "unnamed") + " is open");
         EndRenderPass();
     }
-    glBindFramebuffer(ToGl(pass.binding), pass.target.id);
-    m_tracker.OnBindRenderTarget(pass.binding, pass.target);
+    BindFramebuffer(TargetBinding::Draw, pass.target.id);
+    m_tracker.OnBindRenderTarget(TargetBinding::Draw, pass.target);
+#ifdef USE_GLES
+    if (!pass.target.Valid())
+    {
+        // ES only takes GL_BACK (or GL_NONE) for the default framebuffer, and on WebGL 2 /
+        // ANGLE a host (or a driver leaking per-FBO draw-buffer state) may leave it at GL_NONE.
+        const GLenum back = GL_BACK;
+        glDrawBuffers(1, &back);
+    }
+#endif
     ApplyPassState(pass);
     m_pass = pass;
     m_tracker.OnBeginRenderPass(pass);
@@ -41,8 +50,7 @@ void GlCommandList::BeginRenderPass(const RenderPassDesc& pass)
     }
     if (pass.load == LoadOp::Clear)
     {
-        SetClearColor(pass.clearColor);
-        Clear(ClearColor);
+        Clear(ClearColor, pass.clearColor);
     }
 }
 
@@ -135,44 +143,52 @@ void GlCommandList::ReportGlErrors(const char* operation)
 
 void GlCommandList::BindRenderTarget(TargetBinding binding, RenderTargetHandle target)
 {
-    glBindFramebuffer(ToGl(binding), target.id);
+    BindFramebuffer(binding, target.id);
     m_tracker.OnBindRenderTarget(binding, target);
 }
 
 auto GlCommandList::BoundRenderTarget(TargetBinding binding) -> RenderTargetHandle
 {
-    GLint framebuffer{};
-    glGetIntegerv(BindingQuery(binding), &framebuffer);
-    return {static_cast<uint32_t>(framebuffer)};
+    return {BoundFramebuffer(binding)};
 }
 
-void GlCommandList::AttachTexture(TargetBinding binding, AttachmentPoint point, TextureHandle texture)
+void GlCommandList::BindFramebuffer(TargetBinding binding, uint32_t framebuffer)
 {
-    glFramebufferTexture2D(ToGl(binding), ToGl(point), GL_TEXTURE_2D, texture.id, 0);
-    m_tracker.OnAttach(binding, point, texture);
-}
-
-void GlCommandList::SetDrawBuffers(std::span<const AttachmentPoint> points)
-{
-    // Eight colour attachments plus depth, stencil and depth-stencil (see Framebuffer).
-    std::array<GLenum, 11> buffers{};
-    const size_t count = std::min(points.size(), buffers.size());
-    for (size_t i = 0; i < count; ++i)
+    ForgetUnitBindingsIfInvalidated();
+    glBindFramebuffer(ToGl(binding), framebuffer);
+    if (binding != TargetBinding::Draw)
     {
-        buffers[i] = ToGl(points[i]);
+        m_readFramebuffer = framebuffer;
     }
-    glDrawBuffers(static_cast<GLsizei>(count), buffers.data());
+    if (binding != TargetBinding::Read)
+    {
+        m_drawFramebuffer = framebuffer;
+    }
 }
 
-void GlCommandList::SetReadBuffer(AttachmentPoint point)
+auto GlCommandList::BoundFramebuffer(TargetBinding binding) -> uint32_t
 {
-    glReadBuffer(ToGl(point));
+    ForgetUnitBindingsIfInvalidated();
+    auto& known = binding == TargetBinding::Read ? m_readFramebuffer : m_drawFramebuffer;
+    if (!known)
+    {
+        GLint framebuffer{};
+        glGetIntegerv(BindingQuery(binding), &framebuffer);
+        known = static_cast<uint32_t>(framebuffer);
+    }
+    return *known;
 }
 
-auto GlCommandList::CheckRenderTarget(TargetBinding binding) -> RenderTargetStatus
+void GlCommandList::OnFramebufferDeleted(uint32_t framebuffer)
 {
-    const GLenum status = glCheckFramebufferStatus(ToGl(binding));
-    return {status == GL_FRAMEBUFFER_COMPLETE, static_cast<uint32_t>(status)};
+    ForgetUnitBindingsIfInvalidated();
+    for (auto* known : {&m_readFramebuffer, &m_drawFramebuffer})
+    {
+        if (*known == framebuffer)
+        {
+            *known = 0U;
+        }
+    }
 }
 
 void GlCommandList::SetViewport(const Rect& viewport)
@@ -201,7 +217,7 @@ void GlCommandList::SetClearColor(const std::array<float, 4>& color)
     glClearColor(color[0], color[1], color[2], color[3]);
 }
 
-void GlCommandList::Clear(uint8_t clearMask)
+void GlCommandList::Clear(uint8_t clearMask, const std::array<float, 4>& color)
 {
     // A clear writes everything, whatever the current pipeline's masks say; they are put back
     // afterwards, so the pipeline still holds for the next draw.
@@ -211,6 +227,7 @@ void GlCommandList::Clear(uint8_t clearMask)
     GLbitfield bits{};
     if ((clearMask & ClearColor) != 0)
     {
+        SetClearColor(color);
         ApplyColorMask({true, true, true, true}, known);
         bits |= GL_COLOR_BUFFER_BIT;
     }
@@ -380,18 +397,6 @@ void GlCommandList::SetPipeline(PipelineHandle pipeline)
     m_hasPipeline = true;
 }
 
-void GlCommandList::SetProgram(ProgramHandle program)
-{
-    // Rebinding the current pipeline's program (uniform uploads) keeps the pipeline. Only the
-    // program is applied here, so unknown state stays unknown until the next pipeline.
-    const bool known = m_stateKnown.load();
-    if (!known || m_applied.program != program)
-    {
-        m_hasPipeline = false;
-    }
-    ApplyProgram(program, known);
-}
-
 void GlCommandList::InvalidateState()
 {
     m_stateKnown.store(false);
@@ -406,6 +411,8 @@ void GlCommandList::ForgetUnitBindingsIfInvalidated()
         m_units = {};
         m_activeUnit = -1;
         m_boundVertexArray.reset();
+        m_readFramebuffer.reset();
+        m_drawFramebuffer.reset();
     }
 }
 
@@ -628,51 +635,6 @@ void GlCommandList::OnProgramDestroyed(ProgramHandle program)
     }
 }
 
-void GlCommandList::SetUniform(int location, UniformType type, int count, const void* data)
-{
-    if (location < 0 || count <= 0)
-    {
-        return;
-    }
-
-    const auto* floats = static_cast<const GLfloat*>(data);
-    const auto* ints = static_cast<const GLint*>(data);
-    switch (type)
-    {
-        case UniformType::Float:
-            glUniform1fv(location, count, floats);
-            break;
-        case UniformType::Float2:
-            glUniform2fv(location, count, floats);
-            break;
-        case UniformType::Float3:
-            glUniform3fv(location, count, floats);
-            break;
-        case UniformType::Float4:
-            glUniform4fv(location, count, floats);
-            break;
-        case UniformType::Int:
-            glUniform1iv(location, count, ints);
-            m_tracker.OnSetUniformInt(location, count, ints);
-            break;
-        case UniformType::Int2:
-            glUniform2iv(location, count, ints);
-            break;
-        case UniformType::Int3:
-            glUniform3iv(location, count, ints);
-            break;
-        case UniformType::Int4:
-            glUniform4iv(location, count, ints);
-            break;
-        case UniformType::Mat3x4:
-            glUniformMatrix3x4fv(location, count, GL_FALSE, floats);
-            break;
-        case UniformType::Mat4x4:
-            glUniformMatrix4fv(location, count, GL_FALSE, floats);
-            break;
-    }
-}
-
 void GlCommandList::SetVertexInput(VertexInputHandle input)
 {
     m_vertexInput = input;
@@ -701,9 +663,10 @@ auto GlCommandList::PrepareVertexInput() -> bool
         return true;
     }
 
-    // Points each of the layout's attributes at its slot's buffer; a location the layout does
-    // not feed from a buffer reads its constant value (SetConstantVertexAttribute()).
+    // Points each of the layout's attributes at its slot's buffer, with divisor 1 for an
+    // instance-step slot (a non-instanced draw is instance 0: every vertex reads element 0).
     uint32_t enabled{};
+    uint32_t instanced{};
     GLuint arrayBuffer{};
     for (int i = 0; i < m_vertexLayout.attributeCount; i++)
     {
@@ -725,6 +688,10 @@ auto GlCommandList::PrepareVertexInput() -> bool
         glVertexAttribPointer(attribute.location, attribute.components, GL_FLOAT, GL_FALSE, m_vertexLayout.strides.at(attribute.buffer),
                               reinterpret_cast<const void*>(attribute.offset)); // NOLINT(performance-no-int-to-ptr): GL takes buffer offsets as pointers.
         enabled |= 1U << static_cast<uint32_t>(attribute.location);
+        if (m_vertexLayout.stepModes.at(attribute.buffer) == VertexStepMode::Instance)
+        {
+            instanced |= 1U << static_cast<uint32_t>(attribute.location);
+        }
     }
     if (arrayBuffer != 0)
     {
@@ -743,8 +710,13 @@ auto GlCommandList::PrepareVertexInput() -> bool
         {
             glDisableVertexAttribArray(location);
         }
+        if (((instanced ^ record->instancedLocations) & bit) != 0)
+        {
+            glVertexAttribDivisor(location, (instanced & bit) != 0 ? 1 : 0);
+        }
     }
     record->enabledLocations = enabled;
+    record->instancedLocations = instanced;
     record->appliedLayout = m_vertexLayout;
     return true;
 }
@@ -761,11 +733,6 @@ auto GlCommandList::CheckPipeline(const char* draw) -> bool
         LOG_WARN(std::string("[RenderDevice] ") + draw + "() without a pipeline; skipped.");
     }
     return false;
-}
-
-void GlCommandList::SetConstantVertexAttribute(int index, const std::array<float, 4>& value)
-{
-    glVertexAttrib4f(index, value[0], value[1], value[2], value[3]);
 }
 
 void GlCommandList::Draw(int first, int count)
@@ -793,9 +760,9 @@ void GlCommandList::DrawIndexed(int count)
 void GlCommandList::Blit(RenderTargetHandle source, AttachmentPoint sourceAttachment, const Rect& sourceRect,
                          RenderTargetHandle destination, const Rect& destinationRect, FilterMode filter)
 {
-    BindRenderTarget(TargetBinding::Read, source);
+    BindFramebuffer(TargetBinding::Read, source.id);
     glReadBuffer(ToGl(sourceAttachment));
-    BindRenderTarget(TargetBinding::Draw, destination);
+    BindFramebuffer(TargetBinding::Draw, destination.id);
     // A copy: the whole destination rectangle, as on backends with no scissor outside a pass.
     SetScissorTest(false);
 #if defined(PROJECTM_SRGB_FRAMEBUFFER) && !defined(USE_GLES)
@@ -814,14 +781,14 @@ void GlCommandList::Blit(RenderTargetHandle source, AttachmentPoint sourceAttach
     glBlitFramebuffer(sourceRect.x, sourceRect.y, sourceRect.x + sourceRect.width, sourceRect.y + sourceRect.height,
                       destinationRect.x, destinationRect.y, destinationRect.x + destinationRect.width, destinationRect.y + destinationRect.height,
                       GL_COLOR_BUFFER_BIT, static_cast<GLenum>(ToGl(filter)));
-    m_tracker.OnBlit();
+    m_tracker.OnBlit(source, destination);
     ReportGlErrors("Blit");
 }
 
 void GlCommandList::CopyRenderTargetToTexture(RenderTargetHandle source, AttachmentPoint sourceAttachment, const Rect& area,
                                               TextureHandle destination)
 {
-    BindRenderTarget(TargetBinding::Read, source);
+    BindFramebuffer(TargetBinding::Read, source.id);
     glReadBuffer(ToGl(sourceAttachment));
     ForgetUnitBindingsIfInvalidated();
     if (m_activeUnit < 0)
@@ -832,27 +799,36 @@ void GlCommandList::CopyRenderTargetToTexture(RenderTargetHandle source, Attachm
     glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, area.x, area.y, area.width, area.height);
     glBindTexture(GL_TEXTURE_2D, 0);
     OnTextureBindingDisturbed(TextureTarget::Texture2D);
-    m_tracker.OnCopyToTexture(destination);
+    m_tracker.OnCopyToTexture(source, destination);
     ReportGlErrors("CopyRenderTargetToTexture");
 }
 
-void GlCommandList::ReadPixels(const Rect& area, void* destination)
+void GlCommandList::ReadPixels(RenderTargetHandle source, AttachmentPoint sourceAttachment, const Rect& area, void* destination)
 {
-    m_tracker.OnReadPixels();
+    m_tracker.OnReadPixels(source);
+    const uint32_t previous = BoundFramebuffer(TargetBinding::Read);
+    BindFramebuffer(TargetBinding::Read, source.id);
+    glReadBuffer(ToGl(sourceAttachment));
     glPixelStorei(GL_PACK_ALIGNMENT, 1);
     glReadPixels(area.x, area.y, area.width, area.height, GL_RGBA, GL_UNSIGNED_BYTE, destination);
     glPixelStorei(GL_PACK_ALIGNMENT, 4);
+    BindFramebuffer(TargetBinding::Read, previous);
 }
 
-void GlCommandList::ReadPixelsToBuffer(const Rect& area, BufferHandle buffer, size_t offset)
+void GlCommandList::ReadPixelsToBuffer(RenderTargetHandle source, AttachmentPoint sourceAttachment, const Rect& area,
+                                       BufferHandle buffer, size_t offset)
 {
-    m_tracker.OnReadPixels();
+    m_tracker.OnReadPixels(source);
+    const uint32_t previous = BoundFramebuffer(TargetBinding::Read);
+    BindFramebuffer(TargetBinding::Read, source.id);
+    glReadBuffer(ToGl(sourceAttachment));
     glBindBuffer(GL_PIXEL_PACK_BUFFER, buffer.id);
     glPixelStorei(GL_PACK_ALIGNMENT, 1);
     glReadPixels(area.x, area.y, area.width, area.height, GL_RGBA, GL_UNSIGNED_BYTE,
                  reinterpret_cast<void*>(offset)); // NOLINT(performance-no-int-to-ptr): GL takes buffer offsets as pointers.
     glPixelStorei(GL_PACK_ALIGNMENT, 4);
     glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+    BindFramebuffer(TargetBinding::Read, previous);
 }
 
 auto GlCommandList::CaptureState() -> StateSnapshot
@@ -885,7 +861,10 @@ auto GlCommandList::CaptureState() -> StateSnapshot
     glGetIntegerv(GL_TEXTURE_BINDING_2D, &unit0Texture);
     state.unit0Texture2D = {static_cast<uint32_t>(unit0Texture)};
     glActiveTexture(GL_TEXTURE0 + state.activeTextureUnit);
-    state.drawTarget = BoundRenderTarget(TargetBinding::ReadDraw);
+    // From the context, not the record: this captures what a host left bound.
+    GLint drawFramebuffer{};
+    glGetIntegerv(BindingQuery(TargetBinding::ReadDraw), &drawFramebuffer);
+    state.drawTarget = {static_cast<uint32_t>(drawFramebuffer)};
     return state;
 }
 

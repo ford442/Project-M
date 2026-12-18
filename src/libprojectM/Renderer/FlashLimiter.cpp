@@ -307,10 +307,9 @@ auto FlashLimiter::BeginFrame(int width, int height) -> bool
         }
     }
 
-    // Bound outside a pass: the frame is drawn in FramePass(), or blitted in.
-    auto& commands = m_device->Commands();
-    commands.BindRenderTarget(Device::TargetBinding::Draw, m_frame.framebuffer);
-    commands.SetViewport({0, 0, width, height});
+    // The frame is drawn in FramePass(), or blitted in; the blit path has no pass, so the
+    // viewport is set here.
+    m_device->Commands().SetViewport({0, 0, width, height});
     return true;
 }
 
@@ -415,14 +414,11 @@ auto FlashLimiter::Allocate(int width, int height) -> bool
         }
     }
 
-    using Device::TargetBinding;
     auto& commands = m_device->Commands();
-    const auto previousDraw = commands.BoundRenderTarget(TargetBinding::Draw);
     bool complete = true;
     for (const auto* target : {&m_frame, &m_held.at(0), &m_held.at(1), &m_luma, &m_state.at(0), &m_state.at(1)})
     {
-        commands.BindRenderTarget(TargetBinding::Draw, target->framebuffer);
-        complete = complete && commands.CheckRenderTarget(TargetBinding::Draw).complete;
+        complete = complete && m_device->ValidateRenderTarget(target->framebuffer).complete;
     }
     if (!keepState && complete)
     {
@@ -438,7 +434,6 @@ auto FlashLimiter::Allocate(int width, int height) -> bool
             commands.EndRenderPass();
         }
     }
-    commands.BindRenderTarget(TargetBinding::Draw, previousDraw);
 
     if (!complete)
     {
@@ -527,21 +522,15 @@ void FlashLimiter::SetPassPipeline(const Shader& shader) const
 void FlashLimiter::DrawFullscreen(const Target& target, int width, int height) const
 {
     auto& commands = m_device->Commands();
-    commands.BeginRenderPass({target.framebuffer, Device::TargetBinding::Draw, Device::Rect{0, 0, width, height}});
+    commands.BeginRenderPass({target.framebuffer, Device::Rect{0, 0, width, height}});
     commands.Draw(0, 3);
     commands.EndRenderPass();
 }
 
 auto FlashLimiter::ReadClampedFrames(const Target& state) const -> uint32_t
 {
-    using Device::TargetBinding;
-    auto& commands = m_device->Commands();
-    const auto previousRead = commands.BoundRenderTarget(TargetBinding::Read);
-    commands.BindRenderTarget(TargetBinding::Read, state.framebuffer);
-    commands.SetReadBuffer(Device::AttachmentPoint::Color0);
     std::array<uint8_t, 4> texel{};
-    commands.ReadPixels({StateWidth - 1, 0, 1, 1}, texel.data());
-    commands.BindRenderTarget(TargetBinding::Read, previousRead);
+    m_device->Commands().ReadPixels(state.framebuffer, Device::AttachmentPoint::Color0, {StateWidth - 1, 0, 1, 1}, texel.data());
     return (static_cast<uint32_t>(texel[0]) << 16U) | (static_cast<uint32_t>(texel[1]) << 8U) | texel[2];
 }
 
@@ -557,13 +546,7 @@ auto FlashLimiter::CreateTarget(int width, int height) -> Target
     desc.sampling = Device::TextureSampling{Device::FilterMode::Nearest, Device::WrapMode::ClampToEdge};
     target.texture = m_device->CreateTexture(desc, nullptr);
 
-    using Device::TargetBinding;
-    auto& commands = m_device->Commands();
-    const auto previousDraw = commands.BoundRenderTarget(TargetBinding::Draw);
-    target.framebuffer = m_device->CreateRenderTarget();
-    commands.BindRenderTarget(TargetBinding::Draw, target.framebuffer);
-    commands.AttachTexture(TargetBinding::Draw, Device::AttachmentPoint::Color0, target.texture);
-    commands.BindRenderTarget(TargetBinding::Draw, previousDraw);
+    target.framebuffer = m_device->CreateRenderTarget(Device::RenderTargetDesc::Color(target.texture, "flash limiter"));
     return target;
 }
 

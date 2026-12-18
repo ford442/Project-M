@@ -2,7 +2,8 @@
 
 - **Status:** accepted. Phase C (this ADR's decision) is implemented: the generator, the
   `PresetCompatWgsl` corpus mode, naga validation and the Tint/WebGL parity harness, all in CI
-  (`wgsl_corpus.yml`). Phase D0 (the device interface without GL's shape) is in. Phases D–F
+  (`wgsl_corpus.yml`). Phases D0 and D0.5 (the device interface without GL's shape or bound
+  state) are in. Phases D–F
   (`WgpuDevice`, compute per-pixel, the host switch) are not built; their constraints from this
   phase are at the end, and [Phases](#phases) lists what landed where.
 - **Date:** 2026-11-26
@@ -71,8 +72,10 @@ parity reference. Neither is linked into anything.
   `_milkdrop_frame` is binding 0 and has the same layout as the std140 block the GL path binds
   (`MilkdropFrameUniforms`): every member is a vec4 or a `float4x3`, which is `mat3x4f`, three
   vec4 columns, as std140's `mat3x4`. `WgslGenerator.FrameBlockLayoutMatchesMilkdropFrameUniforms`
-  checks every offset against `offsetof()`. Plain uniforms (`texsize_*`, a preset's own
-  `uniform float4 foo;`) are members of one more block, `pmw_globals`, at the next binding.
+  checks every offset against `offsetof()`. The `texsize_*` inputs are their own cbuffer,
+  `_pm_texsize` (written by the transpiler since D0.5, one `float4` per texture, sorted by name; the GL
+  path binds the same block on slot 3). A preset's own plain uniforms (`uniform float4 foo;`) are
+  members of one more block, `pmw_globals`, at the next binding.
   Layouts follow WGSL's uniform-address-space rules (vec3 aligns to 16, a matrix is C columns of
   vecR); arrays and bools in uniform buffers are refused.
 - **Bind group 1, textures.** Each HLSL `sampler2D`/`sampler3D` becomes a texture and a
@@ -190,6 +193,7 @@ without anything built). A phase is done when its pull request is merged.
 | C | The built-in shaders' uniforms as std140 blocks | #378 |
 | C | Float literals printed with the author's digits in both generators | #392 |
 | D0 | The interface without GL's shape: `ShaderModuleDesc` + `BindGroupLayoutDesc`, textures only through bind groups, buffers by handle, vertex inputs and the layout in `PipelineDesc`, copies on handles, scissor/dither as pass state, no line width; `check_gl_shape.sh` ([`RENDER_DEVICE.md`](../RENDER_DEVICE.md) "No GL shape") | #406 |
+| D0.5 | No bound state: render targets as attachment sets named by the pass, reads that name their source; uniforms only through std140 blocks (`texsize_*` as `_pm_texsize`); a draw's constant colour as an instance-step buffer; clear colour as an argument; host GL state on `IGlInterop`; `check_gl_shape.sh` extended ([`RENDER_DEVICE.md`](../RENDER_DEVICE.md) "No bound state") | #418 |
 | D | `WgpuDevice` on Dawn / emdawnwebgpu | not started |
 | E | Compute per-pixel | not started |
 | F | The `?gpu=` host switch | not started |

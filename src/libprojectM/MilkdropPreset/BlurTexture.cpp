@@ -201,16 +201,8 @@ void BlurTexture::BeginPasses(bool copyPath)
     {
         return;
     }
-    // Remember previously bound framebuffer
-    using Renderer::Device::TargetBinding;
-    auto& commands = m_device->Commands();
-    m_frame.origReadFramebuffer = commands.BoundRenderTarget(TargetBinding::Read);
-    m_frame.origDrawFramebuffer = commands.BoundRenderTarget(TargetBinding::Draw);
-
-    if (copyPath)
-    {
-        m_blurFramebuffer.Bind(0);
-    }
+    // Nothing to set up: each level is its own render pass (RenderLevel()).
+    static_cast<void>(copyPath);
 }
 
 void BlurTexture::RenderLevel(unsigned int pass, bool copyPath)
@@ -219,7 +211,6 @@ void BlurTexture::RenderLevel(unsigned int pass, bool copyPath)
     {
         return;
     }
-    using Renderer::Device::TargetBinding;
     auto& commands = m_device->Commands();
     const std::array<float, 8> weights = {4.0f, 3.8f, 3.5f, 2.9f, 1.9f, 1.2f, 0.7f, 0.3f}; //<- user can specify these
 
@@ -249,8 +240,8 @@ void BlurTexture::RenderLevel(unsigned int pass, bool copyPath)
 
     Renderer::Device::SetPipeline(*m_device, m_blurMesh.Pipeline(*blurShader, blend));
 
-    // Point the framebuffer at this pass' destination texture (direct path) or at the
-    // shared scratch attachment (copy fallback), and size the viewport to match.
+    // Point the direct render target at this pass' destination texture (the copy fallback
+    // renders into the shared scratch attachment), and size the viewport to match.
     BindPassTarget(pass, copyPath);
 
     // The pass's _pm_blur block: both programs declare all of it and read their own constants.
@@ -325,10 +316,9 @@ void BlurTexture::RenderLevel(unsigned int pass, bool copyPath)
     }
     m_uniforms.Write(constants);
 
-    // Draw fullscreen quad. BindPassTarget() bound the target and set the viewport.
+    // Draw fullscreen quad. BindPassTarget() pointed the target and set the viewport.
     Renderer::Device::RenderPassDesc blurPass;
     blurPass.target = copyPath ? m_blurFramebuffer.Target(0) : m_directFramebufferId;
-    blurPass.binding = TargetBinding::ReadDraw;
     blurPass.label = "blur";
     commands.BeginRenderPass(blurPass);
     m_blurMesh.Draw();
@@ -350,15 +340,10 @@ void BlurTexture::EndPasses()
     {
         return;
     }
-    using Renderer::Device::TargetBinding;
     auto& commands = m_device->Commands();
 
-    // Bind previous framebuffer and reset viewport size
-    commands.BindRenderTarget(TargetBinding::Read, m_frame.origReadFramebuffer);
-    commands.BindRenderTarget(TargetBinding::Draw, m_frame.origDrawFramebuffer);
+    // Reset viewport size
     commands.SetViewport({0, 0, m_frame.source->Width(), m_frame.source->Height()});
-
-    Renderer::Shader::Unbind();
 }
 
 void BlurTexture::Update(const Renderer::Texture& sourceTexture, const PerFrameContext& perFrameContext)
@@ -491,21 +476,11 @@ auto BlurTexture::EnsureRenderTarget() -> bool
 
     if (m_renderPath == RenderPath::Undecided)
     {
-        using Renderer::Device::TargetBinding;
-        auto& commands = m_device->Commands();
-        const auto origReadFramebuffer = commands.BoundRenderTarget(TargetBinding::Read);
-        const auto origDrawFramebuffer = commands.BoundRenderTarget(TargetBinding::Draw);
-
-        m_directFramebufferId = m_device->CreateRenderTarget();
-        commands.BindRenderTarget(TargetBinding::ReadDraw, m_directFramebufferId);
-        commands.AttachTexture(TargetBinding::ReadDraw, Renderer::Device::AttachmentPoint::Color0, m_blurTextures[0]->Handle());
+        m_directFramebufferId = m_device->CreateRenderTarget(Renderer::Device::RenderTargetDesc::Color(m_blurTextures[0]->Handle(), "blur"));
 
         // Probe once: if the blur texture format isn't color-renderable on this driver,
         // keep the old render-to-scratch-then-copy behaviour instead of losing the blur.
-        const bool complete = commands.CheckRenderTarget(TargetBinding::ReadDraw).complete;
-
-        commands.BindRenderTarget(TargetBinding::Read, origReadFramebuffer);
-        commands.BindRenderTarget(TargetBinding::Draw, origDrawFramebuffer);
+        const bool complete = m_device->ValidateRenderTarget(m_directFramebufferId).complete;
 
         if (complete)
         {
@@ -535,9 +510,7 @@ void BlurTexture::BindPassTarget(size_t pass, bool copyPath)
 
     if (!copyPath)
     {
-        using Renderer::Device::TargetBinding;
-        commands.BindRenderTarget(TargetBinding::ReadDraw, m_directFramebufferId);
-        commands.AttachTexture(TargetBinding::ReadDraw, Renderer::Device::AttachmentPoint::Color0, texture->Handle());
+        m_device->UpdateRenderTarget(m_directFramebufferId, Renderer::Device::RenderTargetDesc::Color(texture->Handle(), "blur"));
     }
 
     commands.SetViewport({0, 0, texture->Width(), texture->Height()});

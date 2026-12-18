@@ -111,22 +111,17 @@ void PresetTransition::BeginPass(int passNumber, int viewportWidth, int viewport
             m_passFramebuffer->SetSize(viewportWidth, viewportHeight);
             // Pass 0 interrupts the caller's output pass, which pass 1 resumes (EndPass()).
             auto& commands = Device::Commands();
+            // Without an open output pass there is nothing to resume: pass 1 then draws nowhere.
             if (const auto* output = commands.CurrentRenderPass())
             {
                 m_resumePass = output->Resumed();
-                m_originalDrawFbo = output->target;
                 commands.EndRenderPass();
             }
             else
             {
                 m_resumePass.reset();
-                m_originalDrawFbo = commands.BoundRenderTarget(Device::TargetBinding::Draw);
             }
             m_passFramebuffer->BeginRenderPass(0, "transition pass 0");
-        }
-        else if (passNumber == 1 && !m_resumePass)
-        {
-            Device::Commands().BindRenderTarget(Device::TargetBinding::Draw, m_originalDrawFbo);
         }
     }
 
@@ -143,10 +138,6 @@ void PresetTransition::EndPass()
         if (m_resumePass)
         {
             Device::Commands().BeginRenderPass(*m_resumePass);
-        }
-        else
-        {
-            Device::Commands().BindRenderTarget(Device::TargetBinding::Draw, m_originalDrawFbo);
         }
     }
 
@@ -335,7 +326,6 @@ void PresetTransition::Draw(const Preset& oldPreset,
         if (const auto binding = noiseDescriptor.Binding(textureUnit))
         {
             group.AddTexture(*binding);
-            noiseDescriptor.SetSizeUniforms(*m_transitionShader);
         }
         textureUnit++;
     }

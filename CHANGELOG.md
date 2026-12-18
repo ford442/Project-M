@@ -77,6 +77,19 @@ Engine and C API
   opt-in sRGB build `GL_FRAMEBUFFER_SRGB` follows the pass target (on for projectM's framebuffers, off for the
   host's). The WASM host no longer enables the scissor test in `start_render()`, and the compositor's pass dithers
   only with the RGBA8 fallback, as before.
+- **The render device keeps no bound state** (phase D0.5, the prerequisite of `WgpuDevice`;
+  `docs/RENDER_DEVICE.md` "No bound state"). Render targets are attachment sets (`CreateRenderTarget(RenderTargetDesc)`)
+  named by the pass, and reads, copies and blits name their source attachment; values reach shaders only through
+  std140 blocks, so the preset shaders' `texsize_*` inputs are now the `_pm_texsize` block (slot 3, written once per bind
+  group) and `SetUniform()`/`UniformLocation()`/`SetProgram()` are gone; a draw's constant colour is an instance-step
+  vertex buffer instead of `SetConstantVertexAttribute()`; `Clear()` takes its colour; and the state a host sharing the
+  GL context needs (capture, restore, reset, its framebuffer binding, quality hints) is on `IGlInterop`
+  (`IRenderDevice::GlInterop()`, nullptr on another backend). `scripts/check_gl_shape.sh` fails the removed names.
+  Rendering is unchanged: all 2080 `scripts/render_hash_corpus.sh` renders and the WASM goldens are identical, and the
+  C API and the WASM exports are the same. A host's cached transpiled GLSL with plain `texsize_*` uniforms is
+  transpiled again on first use. Build side: the idle preset's textures are checked in as their TGA files and
+  `IdleTextures.cpp` is generated from them at build time (`cmake/GenerateBinaryResources.cmake`, same bytes), and
+  the WASM host's dual-FBO and compositor bodies moved from `WasmGraphics.hpp` into `WasmDualFbo.cpp`.
 - **`projectm_get_rhythm_info_v2()`: a size-versioned rhythm getter.** `projectm_rhythm_info` has no size field, so
   adding the values the analyzer already computes would have broken the ABI. `projectm_rhythm_info_v2` starts with
   `uint32_t struct_size`; the getter writes `min(size, sizeof)` bytes and returns how many, so later releases can append

@@ -66,6 +66,11 @@ void MotionVectors::Draw(const PerFrameContext& presetPerFrameContext, const std
 
     m_motionVectorMesh.SetVertexCount(static_cast<std::size_t>(countX + 1) * 2); // countX + 1 lines for each grid row, 2 vertices each.
 
+    m_motionVectorMesh.SetConstantColor({static_cast<float>(*presetPerFrameContext.mv_r),
+                                         static_cast<float>(*presetPerFrameContext.mv_g),
+                                         static_cast<float>(*presetPerFrameContext.mv_b),
+                                         static_cast<float>(*presetPerFrameContext.mv_a)});
+
     auto shader = GetShader();
     auto pipeline = m_motionVectorMesh.Pipeline(*shader, Renderer::Device::BlendState::Alpha());
     pipeline.raster.lineSmooth = true;
@@ -77,11 +82,6 @@ void MotionVectors::Draw(const PerFrameContext& presetPerFrameContext, const std
     Renderer::Device::BindGroupDesc group;
     group.AddTexture(motionTexture->Binding(0, m_sampler.get()));
     Renderer::Device::Commands().SetBindGroup(group, {});
-
-    Renderer::Device::Commands().SetConstantVertexAttribute(1, {static_cast<float>(*presetPerFrameContext.mv_r),
-                                                                static_cast<float>(*presetPerFrameContext.mv_g),
-                                                                static_cast<float>(*presetPerFrameContext.mv_b),
-                                                                static_cast<float>(*presetPerFrameContext.mv_a)});
 
     auto& lineVertices = m_motionVectorMesh.Vertices();
 

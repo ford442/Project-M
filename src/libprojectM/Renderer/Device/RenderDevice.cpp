@@ -30,7 +30,10 @@ ScopedDevice::ScopedDevice(IRenderDevice& device)
 {
     t_currentDevice = &device;
     // Someone else (the host, another engine) may have used the context since this device last did.
-    device.Commands().InvalidateState();
+    if (auto* gl = device.GlInterop())
+    {
+        gl->InvalidateState();
+    }
 }
 
 ScopedDevice::~ScopedDevice()
@@ -41,7 +44,10 @@ ScopedDevice::~ScopedDevice()
     auto& resumed = Current();
     if (&resumed != &leaving)
     {
-        resumed.Commands().InvalidateState();
+        if (auto* gl = resumed.GlInterop())
+        {
+            gl->InvalidateState();
+        }
     }
 }
 
@@ -74,7 +80,7 @@ auto Hash(const PipelineDesc& desc) -> size_t
     add(desc.vertexLayout.bufferCount);
     for (int i = 0; i < desc.vertexLayout.bufferCount; ++i)
     {
-        add(desc.vertexLayout.strides.at(i));
+        add(desc.vertexLayout.strides.at(i) | static_cast<uint64_t>(desc.vertexLayout.stepModes.at(i)) << 32U);
     }
     add(desc.raster.cullEnabled | desc.raster.lineSmooth << 1U |
         static_cast<uint64_t>(desc.raster.frontFace) << 8U | static_cast<uint64_t>(desc.raster.cullFace) << 16U);

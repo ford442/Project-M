@@ -767,6 +767,28 @@ TEST(PresetCompatFixtures, InvalidHlslIsReportedAsFailure)
     EXPECT_NE(result.warpError.find("HLSL parsing failed"), std::string::npos) << result.warpError;
 }
 
+// The texsize_* inputs are members of one std140 block (Renderer::TexSizeUniforms), sorted by
+// name, and MilkdropShader lays the block's buffer out by the names it reads back from the GLSL.
+TEST(PresetCompatFixtures, TexSizeInputsAreOneSortedUniformBlock)
+{
+    std::string program = "shader_body\n{\n    ret = tex2D(sampler_main, uv).xyz * texsize_noise_lq.x + texsize_main.yyy;\n}\n";
+    ShaderTranspiler::PreprocessPresetShader(ShaderTranspiler::ShaderType::CompositeShader, program);
+
+    const std::set<std::string> samplers{"uniform sampler2D sampler_main;\n", "uniform sampler2D sampler_noise_lq;\n"};
+    const std::set<std::string> texSizes{"uniform float4 texsize_noise_lq;\n", "uniform float4 texsize_main;\n", ""};
+    std::string glsl;
+    std::string error;
+    ASSERT_TRUE(ShaderTranspiler::TranspileToGlsl(program, samplers, texSizes, MilkdropStaticShaders::Get()->GetGlslGeneratorVersion(), glsl, error)) << error;
+
+    EXPECT_EQ(ShaderTranspiler::TexSizeBlockMembers(glsl), (std::vector<std::string>{"texsize_main", "texsize_noise_lq"})) << glsl;
+    EXPECT_EQ(glsl.find("uniform vec4 texsize_"), std::string::npos) << "a texsize input is a plain uniform:\n"
+                                                                      << glsl;
+
+    // No texsize input, no block.
+    EXPECT_TRUE(ShaderTranspiler::TexSizeBlock({""}).empty());
+    EXPECT_TRUE(ShaderTranspiler::TexSizeBlockMembers("uniform vec4 _pm_texsize_not_a_block;\n").empty());
+}
+
 // The prepared-GLSL comparison above only proves the two paths agree. These pin down what the
 // fixtures are there to exercise, so a fixture that silently stops compiling fails loudly.
 

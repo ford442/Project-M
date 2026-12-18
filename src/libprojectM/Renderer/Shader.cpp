@@ -5,7 +5,6 @@
 
 
 #include <Logging.hpp>
-#include <glm/gtc/type_ptr.hpp>
 
 #include <string_view>
 
@@ -65,10 +64,6 @@ void Shader::BeginCompileProgram(Device::ShaderModuleDesc module)
 {
     ReleasePendingCompile();
 
-    // Relinking may move every uniform.
-    m_uniformLocations.clear();
-    m_linked = false;
-
     // Every built-in block the program declares reads from its slot (UniformBlocks.hpp), and so
     // does every block SetUniformBlockBinding() named.
     for (const auto& block : BuiltInUniformBlocks)
@@ -121,7 +116,6 @@ void Shader::FinishCompileProgram()
     {
         case Status::Ok:
             // The device applied the module's layout: sampler units and block slots.
-            m_linked = true;
             m_linkCount++;
             if (g_linkObserver)
             {
@@ -170,117 +164,9 @@ void Shader::ReleasePendingCompile()
     }
 }
 
-bool Shader::Validate(std::string& validationMessage) const
-{
-    return m_device->ValidateProgram(m_shaderProgram, validationMessage);
-}
-
 void Shader::SetUniformBlockBinding(const char* blockName, int slot)
 {
     m_uniformBlockBindings.emplace_back(blockName, slot);
-    if (m_linked)
-    {
-        m_device->BindUniformBlock(m_shaderProgram, blockName, slot);
-    }
-}
-
-void Shader::Bind() const
-{
-    if (m_shaderProgram.Valid())
-    {
-        m_device->Commands().SetProgram(m_shaderProgram);
-    }
-}
-
-void Shader::Unbind()
-{
-    Device::Commands().SetProgram({});
-}
-
-auto Shader::AttributeLocation(const char* attribute) const -> int
-{
-    return m_device->AttributeLocation(m_shaderProgram, attribute);
-}
-
-void Shader::SetUniformFloat(const char* uniform, float value) const
-{
-    SetUniform(uniform, Device::UniformType::Float, 1, &value);
-}
-
-void Shader::SetUniformFloat2(const char* uniform, const glm::vec2& values) const
-{
-    SetUniform(uniform, Device::UniformType::Float2, 1, glm::value_ptr(values));
-}
-
-void Shader::SetUniformInt2(const char* uniform, const glm::ivec2& values) const
-{
-    SetUniform(uniform, Device::UniformType::Int2, 1, glm::value_ptr(values));
-}
-
-void Shader::SetUniformFloat3(const char* uniform, const glm::vec3& values) const
-{
-    SetUniform(uniform, Device::UniformType::Float3, 1, glm::value_ptr(values));
-}
-
-void Shader::SetUniformInt3(const char* uniform, const glm::ivec3& values) const
-{
-    SetUniform(uniform, Device::UniformType::Int3, 1, glm::value_ptr(values));
-}
-
-void Shader::SetUniformFloat4(const char* uniform, const glm::vec4& values) const
-{
-    SetUniform(uniform, Device::UniformType::Float4, 1, glm::value_ptr(values));
-}
-
-void Shader::SetUniformInt4(const char* uniform, const glm::ivec4& values) const
-{
-    SetUniform(uniform, Device::UniformType::Int4, 1, glm::value_ptr(values));
-}
-
-void Shader::SetUniformFloat4Array(const char* uniform, const glm::vec4* values, int count) const
-{
-    if (count <= 0)
-    {
-        return;
-    }
-    SetUniform(uniform, Device::UniformType::Float4, count, glm::value_ptr(values[0]));
-}
-
-void Shader::SetUniformMat3x4(const char* uniform, const glm::mat3x4& values) const
-{
-    SetUniform(uniform, Device::UniformType::Mat3x4, 1, glm::value_ptr(values));
-}
-
-void Shader::SetUniformMat4x4(const char* uniform, const glm::mat4x4& values) const
-{
-    SetUniform(uniform, Device::UniformType::Mat4x4, 1, glm::value_ptr(values));
-}
-
-void Shader::SetUniform(const char* uniform, Device::UniformType type, int count, const void* data) const
-{
-    const auto location = UniformLocation(uniform);
-    if (location < 0)
-    {
-        return;
-    }
-    m_device->Commands().SetUniform(location, type, count, data);
-}
-
-auto Shader::UniformLocation(const char* uniform) const -> int
-{
-    const std::string_view name(uniform);
-    const auto cached = m_uniformLocations.find(name);
-    if (cached != m_uniformLocations.end())
-    {
-        return cached->second;
-    }
-
-    // Asking the driver is a JavaScript call and a string decode on WebGL, and the renderer
-    // sets dozens of uniforms per frame. A location never changes until the next link, so
-    // each name is asked for once, including the names that turn out to be inactive (-1).
-    const int location = m_device->UniformLocation(m_shaderProgram, uniform);
-    m_uniformLocations.emplace(name, location);
-    return location;
 }
 
 void Shader::SetLinkObserverForTesting(std::function<void(Device::ProgramHandle)> observer)

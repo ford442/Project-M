@@ -30,11 +30,72 @@ namespace Device {
 class ResourceStateTracker;
 
 /**
+ * @brief What a GL backend adds for hosts that share its context: the context's bindings and
+ *        state, its redundant-state filter. IRenderDevice::GlInterop(); nullptr on other backends.
+ *
+ * Everything here is about state that outlives a call, which is what the device interface
+ * itself has none of (docs/RENDER_DEVICE.md "No GL shape"). The renderer never needs it to draw.
+ */
+class IGlInterop
+{
+public:
+    virtual ~IGlInterop() = default;
+
+    /**
+     * @brief Binds a framebuffer for the host (e.g. the default one before handing the context
+     *        back). Outside passes.
+     */
+    virtual void BindRenderTarget(TargetBinding binding, RenderTargetHandle target) = 0;
+
+    /**
+     * @brief The framebuffer bound to a binding point (ReadDraw reports the draw binding).
+     */
+    [[nodiscard]] virtual auto BoundRenderTarget(TargetBinding binding) -> RenderTargetHandle = 0;
+
+    /**
+     * @brief Reads the context state a host's own GL code depends on (StateSnapshot).
+     */
+    [[nodiscard]] virtual auto CaptureState() -> StateSnapshot = 0;
+
+    /**
+     * @brief Puts back what CaptureState() read, and forgets what the backend last applied.
+     */
+    virtual void RestoreState(const StateSnapshot& state) = 0;
+
+    /**
+     * @brief Forgets which pipeline state the backend last applied, so the next SetPipeline()
+     *        applies all of it.
+     *
+     * Backends that filter redundant state changes (GL) must not trust their record after
+     * someone else used the context. ScopedDevice calls it when it installs a GL device and when
+     * it hands the context back, so engine entry points and the code around them need not.
+     */
+    virtual void InvalidateState() = 0;
+
+    /**
+     * @brief Puts pipeline state back to its defaults: no program, blending, culling and depth
+     *        testing off, depth writes and every colour channel on, no line smoothing, no vertex
+     *        input, and no texture or sampler on the units bind groups used since the last reset.
+     *
+     * The state the renderer left a host's context in before pipelines existed: entry points
+     * that draw call it on the way out (ScopedPipelineReset), for the host's GL code.
+     */
+    virtual void ResetPipelineState() = 0;
+
+    /**
+     * @brief Asks for the highest-quality derivatives and mipmap generation (GL hints), for a
+     *        host that wants them in its context (the WASM host does).
+     */
+    virtual void SetNicestQualityHints() = 0;
+};
+
+/**
  * @brief State changes, passes, draws, copies and readback.
  *
  * Commands execute in order. On the GL backend they execute immediately, so a query
- * (BoundRenderTarget(), Viewport(), ...) answers from the context and sees
- * changes a host made outside projectM.
+ * (Viewport()) answers from the context and sees changes a host made outside projectM. No
+ * command depends on something an earlier one bound, except the pass encoder's own state
+ * (pipeline, bind groups, vertex input) as on WebGPU.
  */
 class ICommandList
 {
@@ -44,7 +105,7 @@ public:
     // ---- Passes and render targets ------------------------------------------------------
 
     /**
-     * @brief Starts a render pass: binds its target, sets the viewport and applies the load op.
+     * @brief Starts a render pass on its target: sets the viewport and applies the load op.
      *
      * Every draw and clear happens inside a pass, and passes do not nest: EndRenderPass() ends
      * it. Inside a pass the target and its attachments are fixed, its attachments must not be
@@ -65,67 +126,28 @@ public:
      */
     [[nodiscard]] virtual auto CurrentRenderPass() const -> const RenderPassDesc* = 0;
 
-    /**
-     * @brief Binds a render target outside a pass: for attachment changes, read sources of
-     *        copies and blits, and blit destinations. Draws need BeginRenderPass().
-     */
-    virtual void BindRenderTarget(TargetBinding binding, RenderTargetHandle target) = 0;
-
-    /**
-     * @brief The target bound to a binding point (ReadDraw reports the draw binding).
-     */
-    [[nodiscard]] virtual auto BoundRenderTarget(TargetBinding binding) -> RenderTargetHandle = 0;
-
-    /**
-     * @brief Attaches a 2D texture (level 0) to the target bound at @a binding; 0 detaches.
-     */
-    virtual void AttachTexture(TargetBinding binding, AttachmentPoint point, TextureHandle texture) = 0;
-
-    /**
-     * @brief Selects the attachments fragment outputs 0..n-1 write to, on the bound draw target.
-     */
-    virtual void SetDrawBuffers(std::span<const AttachmentPoint> points) = 0;
-
-    /**
-     * @brief Selects the attachment of the bound read target that ReadPixels() reads.
-     */
-    virtual void SetReadBuffer(AttachmentPoint point) = 0;
-
-    /**
-     * @brief Checks whether the target bound at @a binding can be rendered to.
-     */
-    [[nodiscard]] virtual auto CheckRenderTarget(TargetBinding binding) -> RenderTargetStatus = 0;
-
     // ---- Fixed-function state ---------------------------------------------------------
 
     virtual void SetViewport(const Rect& viewport) = 0;
     [[nodiscard]] virtual auto Viewport() -> Rect = 0;
 
     /**
-     * @brief Asks for the highest-quality derivatives and mipmap generation (GL hints).
+     * @brief Clears the current pass's target: the colour attachments to @a color, depth to 1
+     *        and stencil to 0, as @a clearMask says. Clears every channel and the whole depth
+     *        buffer, whatever the current pipeline's write masks say.
      */
-    virtual void SetNicestQualityHints() = 0;
+    virtual void Clear(uint8_t clearMask, const std::array<float, 4>& color = {}) = 0;
 
     /**
-     * @brief Sets the colour a Clear() of the colour buffer writes.
-     */
-    virtual void SetClearColor(const std::array<float, 4>& color) = 0;
-
-    /**
-     * @brief Clears the bound draw target. Clears every channel and the whole depth buffer,
-     *        whatever the current pipeline's write masks say.
-     */
-    virtual void Clear(uint8_t clearMask) = 0;
-
-    /**
-     * @brief Clears one color draw buffer of the bound draw target, ignoring the clear color.
+     * @brief Clears one colour output (the n-th colour attachment, see RenderTargetDesc) of the
+     *        current pass's target to @a color.
      *
      * Only the channels @a writeMask enables (red, green, blue, alpha) change.
      */
     virtual void ClearColorAttachment(int drawBuffer, const std::array<float, 4>& color,
                                       const std::array<bool, 4>& writeMask = {true, true, true, true}) = 0;
 
-    // ---- Pipelines and uniforms -------------------------------------------------------
+    // ---- Pipelines and bindings -------------------------------------------------------
 
     /**
      * @brief Makes a pipeline current: its program, blending, culling, depth state, colour
@@ -136,28 +158,13 @@ public:
     virtual void SetPipeline(PipelineHandle pipeline) = 0;
 
     /**
-     * @brief Makes a program current without the rest of a pipeline, for uniform setup
-     *        outside a draw (e.g. right after linking); an invalid handle unbinds.
-     *
-     * A draw needs SetPipeline().
-     */
-    virtual void SetProgram(ProgramHandle program) = 0;
-
-    /**
-     * @brief Sets a uniform of the current program. Negative locations are ignored.
-     * @param count Array elements (1 for a single value).
-     * @param data @a count values of @a type, matrices column-major.
-     */
-    virtual void SetUniform(int location, UniformType type, int count, const void* data) = 0;
-
-    /**
      * @brief Binds @a size bytes of a uniform buffer, starting at @a offset, to uniform block
-     *        slot @a slot. Programs read it through the block bound to that slot
-     *        (IRenderDevice::BindUniformBlock()).
+     *        slot @a slot. Programs read it through the block their layout puts on that slot
+     *        (BindGroupLayoutDesc::uniformBlocks).
      *
      * @a offset must be a multiple of IRenderDevice::UniformBufferOffsetAlignment(). An invalid
      * handle unbinds the slot. The binding is not pipeline state and survives SetPipeline();
-     * ResetPipelineState() unbinds every slot bound since the last reset.
+     * IGlInterop::ResetPipelineState() unbinds every slot bound since the last reset.
      */
     virtual void BindUniformBuffer(int slot, BufferHandle buffer, size_t offset, size_t size) = 0;
 
@@ -194,12 +201,6 @@ public:
     virtual void SetVertexInput(VertexInputHandle input) = 0;
 
     /**
-     * @brief The value an attribute location the pipeline's layout does not list reads (e.g. a
-     *        whole draw's color). A WebGPU backend feeds it from a buffer with stride 0.
-     */
-    virtual void SetConstantVertexAttribute(int index, const std::array<float, 4>& value) = 0;
-
-    /**
      * @brief Draws @a count vertices of the current vertex input, in order, as the current
      *        pipeline's topology. Does nothing without a current pipeline and vertex input.
      */
@@ -218,9 +219,8 @@ public:
      *        @a destination's @a destinationRect, scaling and flipping as the rectangles say (a
      *        negative-width or negative-height rectangle mirrors). Ignores blending and scissors.
      *
-     * Outside passes. Afterwards @a source is the bound read target and @a destination the bound
-     * draw target (GL), as code that blits on GL expects. Attachment Back of the default
-     * framebuffer (handle 0) is the host's back buffer.
+     * Outside passes. Attachment Back of the default framebuffer (handle 0) is the host's back
+     * buffer. On GL, @a source is left the read target and @a destination the draw target.
      */
     virtual void Blit(RenderTargetHandle source, AttachmentPoint sourceAttachment, const Rect& sourceRect,
                       RenderTargetHandle destination, const Rect& destinationRect, FilterMode filter) = 0;
@@ -228,49 +228,24 @@ public:
     /**
      * @brief Copies @a area of @a source's attachment @a sourceAttachment into @a destination
      *        (a 2D texture) at its origin, unscaled (WebGPU's copyTextureToTexture). Outside passes.
-     *
-     * Afterwards @a source is the bound read target (GL).
      */
     virtual void CopyRenderTargetToTexture(RenderTargetHandle source, AttachmentPoint sourceAttachment, const Rect& area,
                                            TextureHandle destination) = 0;
 
     /**
-     * @brief Reads RGBA8 pixels from the read target into @a destination, rows tightly packed,
-     *        bottom row first. Waits for the GPU.
+     * @brief Reads RGBA8 pixels of @a area from @a source's attachment @a sourceAttachment into
+     *        @a destination, rows tightly packed, bottom row first. Waits for the GPU. Outside passes.
      */
-    virtual void ReadPixels(const Rect& area, void* destination) = 0;
+    virtual void ReadPixels(RenderTargetHandle source, AttachmentPoint sourceAttachment, const Rect& area, void* destination) = 0;
 
     /**
-     * @brief Reads RGBA8 pixels from the read target into a PixelPack buffer at @a offset, rows
-     *        tightly packed, bottom row first, without waiting: fence it (IRenderDevice::CreateFence())
-     *        and read the buffer back (IRenderDevice::ReadBuffer()) once it has signalled.
+     * @brief Reads RGBA8 pixels of @a area from @a source's attachment @a sourceAttachment into a
+     *        PixelPack buffer at @a offset, rows tightly packed, bottom row first, without waiting:
+     *        fence it (IRenderDevice::CreateFence()) and read the buffer back
+     *        (IRenderDevice::ReadBuffer()) once it has signalled. Outside passes.
      */
-    virtual void ReadPixelsToBuffer(const Rect& area, BufferHandle buffer, size_t offset) = 0;
-
-    // ---- Host state ------------------------------------------------------------------
-
-    [[nodiscard]] virtual auto CaptureState() -> StateSnapshot = 0;
-    virtual void RestoreState(const StateSnapshot& state) = 0;
-
-    /**
-     * @brief Forgets which pipeline state the backend last applied, so the next SetPipeline()
-     *        applies all of it.
-     *
-     * Backends that filter redundant state changes (GL) must not trust their record after
-     * someone else used the context. ScopedDevice calls it when it installs a device and when
-     * it hands the context back, so engine entry points and the code around them need not.
-     */
-    virtual void InvalidateState() = 0;
-
-    /**
-     * @brief Puts pipeline state back to its defaults: no program, blending, culling and depth
-     *        testing off, depth writes and every colour channel on, no line smoothing, no vertex
-     *        input, and no texture or sampler on the units bind groups used since the last reset.
-     *
-     * The state the renderer left a host's context in before pipelines existed. Called at the
-     * end of each frame; a backend without global state (WebGPU) does nothing.
-     */
-    virtual void ResetPipelineState() = 0;
+    virtual void ReadPixelsToBuffer(RenderTargetHandle source, AttachmentPoint sourceAttachment, const Rect& area,
+                                    BufferHandle buffer, size_t offset) = 0;
 };
 
 /**
@@ -293,6 +268,17 @@ public:
      * @brief The validation layer, see ResourceStateTracker.
      */
     [[nodiscard]] virtual auto Validation() -> ResourceStateTracker& = 0;
+
+    /**
+     * @brief The GL interop extension, or nullptr on a device that is not GL.
+     *
+     * For host code that shares a GL context with projectM (the WASM compositor, a GL host's
+     * state). The renderer never needs it to draw.
+     */
+    [[nodiscard]] virtual auto GlInterop() -> IGlInterop*
+    {
+        return nullptr;
+    }
 
     // ---- Capabilities ----------------------------------------------------------------
 
@@ -385,7 +371,33 @@ public:
 
     // ---- Render targets -------------------------------------------------------------
 
-    [[nodiscard]] virtual auto CreateRenderTarget() -> RenderTargetHandle = 0;
+    /**
+     * @brief Creates a render target with @a desc's attachments. Check it with
+     *        ValidateRenderTarget() before drawing to it.
+     */
+    [[nodiscard]] virtual auto CreateRenderTarget(const RenderTargetDesc& desc) -> RenderTargetHandle = 0;
+
+    /**
+     * @brief Re-specifies a render target's attachments; the handle stays valid. Not on the
+     *        target of the open render pass (a pass violation).
+     *
+     * For targets whose textures are reallocated (resizes) or that render into one texture after
+     * another (the blur chain). A WebGPU backend only keeps the description: its passes name the
+     * attachments' views.
+     */
+    virtual void UpdateRenderTarget(RenderTargetHandle target, const RenderTargetDesc& desc) = 0;
+
+    /**
+     * @brief Checks whether the driver can render to @a target with its attachments.
+     */
+    [[nodiscard]] virtual auto ValidateRenderTarget(RenderTargetHandle target) -> RenderTargetStatus = 0;
+
+    /**
+     * @brief The description a target was created or last updated with, or nullptr for an
+     *        unknown handle (the default framebuffer, a host's framebuffer).
+     */
+    [[nodiscard]] virtual auto RenderTarget(RenderTargetHandle target) const -> const RenderTargetDesc* = 0;
+
     virtual void DestroyRenderTarget(RenderTargetHandle target) = 0;
 
     // ---- Programs ------------------------------------------------------------------
@@ -423,31 +435,6 @@ public:
      * @brief Releases the stage objects of a started compile without checking it.
      */
     virtual void AbandonCompileProgram(ProgramHandle program, const PendingProgram& pending) = 0;
-
-    /**
-     * @brief Checks whether the program can run in the current state.
-     */
-    [[nodiscard]] virtual auto ValidateProgram(ProgramHandle program, std::string& log) -> bool = 0;
-
-    /**
-     * @brief The location of an active uniform, or -1.
-     */
-    [[nodiscard]] virtual auto UniformLocation(ProgramHandle program, const char* name) -> int = 0;
-
-    /**
-     * @brief The location of an active vertex input, or -1.
-     */
-    [[nodiscard]] virtual auto AttributeLocation(ProgramHandle program, const char* name) -> int = 0;
-
-    /**
-     * @brief Makes a linked program's uniform block @a name read from uniform buffer slot @a slot,
-     *        after the link (a block of the module's layout is bound by the link itself).
-     * @return false if the program has no active block of that name (nothing to bind).
-     *
-     * GLSL 3.30 / ESSL 3.00 cannot say layout(binding = n), so the GL backend does this after
-     * each link; a relink forgets it.
-     */
-    virtual auto BindUniformBlock(ProgramHandle program, const char* name, int slot) -> bool = 0;
 
     // ---- Pipelines -------------------------------------------------------------------
 
@@ -534,6 +521,19 @@ inline auto Commands() -> ICommandList&
 }
 
 /**
+ * @brief GL hosts: binds @a target for drawing, the framebuffer a host finds bound when an entry
+ *        point returns (the default one after a preset load or a burn-in, the output after a
+ *        frame). Does nothing on other backends, which have no bound framebuffer.
+ */
+inline void HandBackRenderTarget(IRenderDevice& device, RenderTargetHandle target)
+{
+    if (auto* gl = device.GlInterop())
+    {
+        gl->BindRenderTarget(TargetBinding::Draw, target);
+    }
+}
+
+/**
  * @brief Makes the pipeline for @a desc current on @a device (created on first use, cached after).
  */
 inline void SetPipeline(IRenderDevice& device, const PipelineDesc& desc)
@@ -589,8 +589,8 @@ private:
 };
 
 /**
- * @brief Calls ICommandList::ResetPipelineState() on the current device's command list when it
- *        goes out of scope.
+ * @brief Calls IGlInterop::ResetPipelineState() on the current device when it goes out of
+ *        scope; nothing on a device that is not GL.
  *
  * Entry points that draw hold one, so the host's GL code finds GL's default blend, depth and
  * cull state afterwards, whatever pipeline drew last.
@@ -599,13 +599,16 @@ class ScopedPipelineReset
 {
 public:
     ScopedPipelineReset()
-        : m_commands(Commands())
+        : m_gl(Current().GlInterop())
     {
     }
 
     ~ScopedPipelineReset()
     {
-        m_commands.ResetPipelineState();
+        if (m_gl != nullptr)
+        {
+            m_gl->ResetPipelineState();
+        }
     }
 
     ScopedPipelineReset(const ScopedPipelineReset&) = delete;
@@ -614,7 +617,7 @@ public:
     auto operator=(ScopedPipelineReset&&) -> ScopedPipelineReset& = delete;
 
 private:
-    ICommandList& m_commands;
+    IGlInterop* m_gl;
 };
 
 } // namespace Device

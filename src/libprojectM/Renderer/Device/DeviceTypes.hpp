@@ -259,13 +259,14 @@ enum class CullFace : uint8_t
 };
 
 /**
- * @brief Which of a render target's bindings an operation applies to.
+ * @brief A GL framebuffer binding point. GL interop only (IGlInterop::BoundRenderTarget()):
+ *        nothing in the device interface is bound for a later call.
  */
 enum class TargetBinding : uint8_t
 {
-    ReadDraw, //!< Both (binding sets both; a query reports the draw binding).
-    Read,     //!< Source of ReadPixels() (Blit() and CopyRenderTargetToTexture() bind it themselves).
-    Draw      //!< Destination of draws, clears and Blit().
+    ReadDraw, //!< Both (a query reports the draw binding).
+    Read,     //!< GL_READ_FRAMEBUFFER.
+    Draw      //!< GL_DRAW_FRAMEBUFFER.
 };
 
 /**
@@ -302,6 +303,83 @@ constexpr auto IsColorAttachment(AttachmentPoint point) -> bool
 {
     return static_cast<int>(point) <= static_cast<int>(AttachmentPoint::Color7);
 }
+
+/**
+ * @brief A render target: the attachment set a render pass draws to (WebGPU's colorAttachments
+ *        and depthStencilAttachment), created with IRenderDevice::CreateRenderTarget().
+ *
+ * Fragment output n writes the n-th valid colour attachment in slot order (GL's draw buffers),
+ * so a target with colour slots 0 and 1 writes outputs 0 and 1. A slot without a texture is not
+ * attached. Every texture is used at level 0.
+ */
+struct RenderTargetDesc {
+    static constexpr int MaxColorAttachments = 8;
+
+    std::array<TextureHandle, MaxColorAttachments> color{}; //!< By slot (AttachmentPoint::Color0 + n).
+    TextureHandle depth;
+    TextureHandle stencil;
+    TextureHandle depthStencil;
+    const char* label{nullptr}; //!< For validation messages; static storage.
+
+    friend auto operator==(const RenderTargetDesc& lhs, const RenderTargetDesc& rhs) -> bool
+    {
+        return lhs.color == rhs.color && lhs.depth == rhs.depth && lhs.stencil == rhs.stencil && lhs.depthStencil == rhs.depthStencil;
+    }
+
+    /// The texture in slot @a point (an invalid handle for an empty slot or for Back).
+    [[nodiscard]] constexpr auto Attachment(AttachmentPoint point) const -> TextureHandle
+    {
+        if (IsColorAttachment(point))
+        {
+            return color.at(static_cast<size_t>(point) - static_cast<size_t>(AttachmentPoint::Color0));
+        }
+        switch (point)
+        {
+            case AttachmentPoint::Depth:
+                return depth;
+            case AttachmentPoint::Stencil:
+                return stencil;
+            case AttachmentPoint::DepthStencil:
+                return depthStencil;
+            default:
+                return {};
+        }
+    }
+
+    /// Puts @a texture in slot @a point (an invalid handle empties it); Back is ignored.
+    constexpr auto SetAttachment(AttachmentPoint point, TextureHandle texture) -> RenderTargetDesc&
+    {
+        if (IsColorAttachment(point))
+        {
+            color.at(static_cast<size_t>(point) - static_cast<size_t>(AttachmentPoint::Color0)) = texture;
+            return *this;
+        }
+        switch (point)
+        {
+            case AttachmentPoint::Depth:
+                depth = texture;
+                break;
+            case AttachmentPoint::Stencil:
+                stencil = texture;
+                break;
+            case AttachmentPoint::DepthStencil:
+                depthStencil = texture;
+                break;
+            default:
+                break;
+        }
+        return *this;
+    }
+
+    /// A target with one colour attachment in slot 0.
+    static constexpr auto Color(TextureHandle texture, const char* label = nullptr) -> RenderTargetDesc
+    {
+        RenderTargetDesc desc;
+        desc.color[0] = texture;
+        desc.label = label;
+        return desc;
+    }
+};
 
 /**
  * @brief Buffers a Clear() call resets, combinable with |.
@@ -355,8 +433,9 @@ struct Rect {
  * @brief A render pass: the colour targets it draws to and what happens to them at its start and end.
  *
  * The colour targets are the attachments of @a target (a render target is an attachment set,
- * which a WebGPU backend turns into the pass's colorAttachments). They are fixed for the
- * pass: attaching to or re-binding the draw target while it is open is a pass violation.
+ * RenderTargetDesc, which a WebGPU backend turns into the pass's colorAttachments). They are
+ * fixed for the pass: IRenderDevice::UpdateRenderTarget() on the pass's target while it is open
+ * is a pass violation.
  *
  * Scissor and dither are pass state here, as on WebGPU. sRGB encoding is not state at all: it
  * follows the attachment's format (WebGPU's view format). The GL backend turns
@@ -364,10 +443,9 @@ struct Rect {
  * Framebuffer attachments are sRGB, and off for passes onto the default framebuffer.
  */
 struct RenderPassDesc {
-    RenderTargetHandle target;                  //!< id 0: the default framebuffer.
-    TargetBinding binding{TargetBinding::Draw}; //!< ReadDraw also makes it the read source (GL).
-    std::optional<Rect> viewport;               //!< Left unchanged if not set.
-    std::optional<Rect> scissor{};              //!< Draws and clears outside it are discarded; none if not set.
+    RenderTargetHandle target;     //!< id 0: the default framebuffer.
+    std::optional<Rect> viewport;  //!< Left unchanged if not set.
+    std::optional<Rect> scissor{}; //!< Draws and clears outside it are discarded; none if not set.
     LoadOp load{LoadOp::Load};
     std::array<float, 4> clearColor{}; //!< Used with LoadOp::Clear.
     StoreOp store{StoreOp::Store};
@@ -380,7 +458,6 @@ struct RenderPassDesc {
     [[nodiscard]] auto Resumed() const -> RenderPassDesc
     {
         RenderPassDesc resumed = *this;
-        resumed.binding = TargetBinding::Draw;
         resumed.load = LoadOp::Load;
         return resumed;
     }
@@ -402,23 +479,6 @@ enum class FenceStatus : uint8_t
     Signaled,
     Pending,
     Failed
-};
-
-/**
- * @brief Value types of the uniforms a program can be given.
- */
-enum class UniformType : uint8_t
-{
-    Float,
-    Float2,
-    Float3,
-    Float4,
-    Int,
-    Int2,
-    Int3,
-    Int4,
-    Mat3x4,
-    Mat4x4
 };
 
 // ---- Shader modules -----------------------------------------------------------------------
@@ -621,6 +681,15 @@ struct DepthStencilState {
 };
 
 /**
+ * @brief How a vertex buffer advances (WebGPU's GPUVertexStepMode).
+ */
+enum class VertexStepMode : uint8_t
+{
+    Vertex,  //!< One element per vertex.
+    Instance //!< One element per instance: every vertex of a (non-instanced) draw reads element 0.
+};
+
+/**
  * @brief One float vertex attribute: where a shader input reads from.
  */
 struct VertexAttribute {
@@ -636,9 +705,10 @@ struct VertexAttribute {
  * @brief The vertex inputs of a pipeline (WebGPU's vertex buffer layouts).
  *
  * Every attribute projectM draws with has a buffer of its own, in the slot numbered like its
- * location. The GL backend sets the vertex array's attribute pointers and enabled arrays from
- * it at draw time; a location the layout does not list is disabled and reads its constant value
- * (ICommandList::SetConstantVertexAttribute()).
+ * location. The GL backend sets the vertex array's attribute pointers, divisors and enabled
+ * arrays from it at draw time. A value that is the same for a whole draw (a waveform's colour)
+ * is an attribute from an instance-step buffer of one element (AddInstanceBuffer()); a shader
+ * input the layout does not list has no defined value.
  */
 struct VertexLayout {
     static constexpr int MaxAttributes = 8;
@@ -646,13 +716,27 @@ struct VertexLayout {
 
     std::array<VertexAttribute, MaxAttributes> attributes{};
     uint8_t attributeCount{};
-    std::array<uint32_t, MaxBuffers> strides{}; //!< Bytes between vertices, per buffer slot.
-    uint8_t bufferCount{};                      //!< One past the highest slot used.
+    std::array<uint32_t, MaxBuffers> strides{};         //!< Bytes between elements, per buffer slot.
+    std::array<VertexStepMode, MaxBuffers> stepModes{}; //!< Per buffer slot.
+    uint8_t bufferCount{};                              //!< One past the highest slot used.
 
     friend auto operator==(const VertexLayout&, const VertexLayout&) -> bool = default;
 
-    /// Appends an attribute that reads @a components floats from the buffer in slot @a location.
+    /// Appends an attribute that reads @a components floats per vertex from the buffer in slot @a location.
     constexpr auto AddBuffer(uint8_t location, uint8_t components, uint32_t stride, uint32_t offset = 0) -> VertexLayout&
+    {
+        return Add(location, components, stride, offset, VertexStepMode::Vertex);
+    }
+
+    /// Appends an attribute that reads @a components floats per instance from the buffer in slot
+    /// @a location: every vertex of a draw reads the buffer's first element.
+    constexpr auto AddInstanceBuffer(uint8_t location, uint8_t components, uint32_t stride, uint32_t offset = 0) -> VertexLayout&
+    {
+        return Add(location, components, stride, offset, VertexStepMode::Instance);
+    }
+
+private:
+    constexpr auto Add(uint8_t location, uint8_t components, uint32_t stride, uint32_t offset, VertexStepMode stepMode) -> VertexLayout&
     {
         if (attributeCount >= MaxAttributes || location >= MaxBuffers)
         {
@@ -660,6 +744,7 @@ struct VertexLayout {
         }
         attributes[attributeCount++] = {location, components, location, offset};
         strides[location] = stride;
+        stepModes[location] = stepMode;
         bufferCount = std::max<uint8_t>(bufferCount, static_cast<uint8_t>(location + 1));
         return *this;
     }
@@ -805,7 +890,7 @@ auto Hash(const PipelineDesc& desc) -> size_t;
 /**
  * @brief The slice of pipeline state a host keeps stable around a render.
  *
- * Captured with ICommandList::CaptureState() and put back with RestoreState().
+ * Captured with IGlInterop::CaptureState() and put back with RestoreState().
  */
 struct StateSnapshot {
     bool blendEnabled{false};

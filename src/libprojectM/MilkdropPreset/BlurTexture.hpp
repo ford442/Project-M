@@ -198,8 +198,6 @@ private:
         float blur1EdgeDarken{};
         std::array<float, 3> scale{};
         std::array<float, 3> bias{};
-        Renderer::Device::RenderTargetHandle origReadFramebuffer;
-        Renderer::Device::RenderTargetHandle origDrawFramebuffer;
         bool aborted{false}; //!< A blur shader was missing: the rest of the frame's blur is skipped.
     };
     Frame m_frame;

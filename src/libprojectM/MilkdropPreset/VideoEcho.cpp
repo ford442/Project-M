@@ -63,7 +63,6 @@ void VideoEcho::Draw()
 
     auto shader = m_presetState.texturedShader.lock();
     m_shader = shader.get();
-    shader->Bind();
     m_uniforms.Write(Renderer::TransformUniforms{PresetState::orthogonalProjection, 1.0f});
 
     auto mainTexture = m_presetState.mainTexture.lock();

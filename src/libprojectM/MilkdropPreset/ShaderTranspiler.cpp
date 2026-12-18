@@ -8,6 +8,7 @@
 #include <HLSLParser.h>
 #include <Renderer/Shader.hpp>
 
+#include <cctype>
 #include <regex>
 
 namespace libprojectM {
@@ -311,6 +312,88 @@ void PS(float4 _vDiffuse : COLOR,
 
 namespace {
 
+auto IsIdentifierCharacter(char character) -> bool
+{
+    return std::isalnum(static_cast<unsigned char>(character)) != 0 || character == '_';
+}
+
+} // namespace
+
+auto TexSizeBlock(const std::set<std::string>& texSizeDeclarations) -> std::string
+{
+    constexpr std::string_view prefix = "texsize_";
+    std::set<std::string> names;
+    for (const auto& declaration : texSizeDeclarations)
+    {
+        const auto start = declaration.find(prefix);
+        if (start == std::string::npos)
+        {
+            continue;
+        }
+        auto end = start + prefix.size();
+        while (end < declaration.size() && IsIdentifierCharacter(declaration.at(end)))
+        {
+            end++;
+        }
+        names.insert(declaration.substr(start, end - start));
+    }
+    if (names.empty())
+    {
+        return {};
+    }
+
+    std::string block = "cbuffer ";
+    block.append(TexSizeBlockName).append("\n{\n");
+    for (const auto& name : names)
+    {
+        block.append("    float4 ").append(name).append(";\n");
+    }
+    block.append("};\n");
+    return block;
+}
+
+auto TexSizeBlockMembers(const std::string& glsl) -> std::vector<std::string>
+{
+    std::vector<std::string> members;
+    // "uniform _pm_texsize {" (or "uniform _pm_texsize\n{"), never a member access.
+    auto blockStart = glsl.find(std::string(" ").append(TexSizeBlockName));
+    while (blockStart != std::string::npos)
+    {
+        const auto afterName = blockStart + 1 + TexSizeBlockName.size();
+        if (afterName < glsl.size() && !IsIdentifierCharacter(glsl.at(afterName)))
+        {
+            break;
+        }
+        blockStart = glsl.find(std::string(" ").append(TexSizeBlockName), afterName);
+    }
+    if (blockStart == std::string::npos)
+    {
+        return members;
+    }
+    const auto open = glsl.find('{', blockStart);
+    const auto close = open == std::string::npos ? std::string::npos : glsl.find('}', open);
+    if (close == std::string::npos)
+    {
+        return members;
+    }
+
+    constexpr std::string_view prefix = "texsize_";
+    auto start = glsl.find(prefix, open);
+    while (start != std::string::npos && start < close)
+    {
+        auto end = start + prefix.size();
+        while (end < close && IsIdentifierCharacter(glsl.at(end)))
+        {
+            end++;
+        }
+        members.push_back(glsl.substr(start, end - start));
+        start = glsl.find(prefix, end);
+    }
+    return members;
+}
+
+namespace {
+
 /**
  * @brief The steps TranspileToGlsl() and TranspileToWgsl() share: the HLSL preprocessor, the
  *        sampler/texsize declarations replaced with the given ones, and the parse into @a tree.
@@ -347,11 +430,9 @@ auto ParsePresetShader(M4::HLSLParser& parser,
         sourcePreprocessed.replace(matches.position(), matches.length(), "");
     }
 
-    // Now insert the given declarations on top.
-    for (const auto& texSizeDeclaration : texSizeDeclarations)
-    {
-        sourcePreprocessed.insert(0, texSizeDeclaration);
-    }
+    // Now insert the given declarations on top: the texsize inputs as one uniform block, the
+    // samplers as plain uniforms (bind group entries).
+    sourcePreprocessed.insert(0, TexSizeBlock(texSizeDeclarations));
     for (const auto& samplerDeclaration : samplerDeclarations)
     {
         sourcePreprocessed.insert(0, samplerDeclaration);

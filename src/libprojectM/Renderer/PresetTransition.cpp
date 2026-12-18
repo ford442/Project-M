@@ -326,7 +326,6 @@ void PresetTransition::Draw(const Preset& oldPreset,
         if (const auto binding = noiseDescriptor.Binding(textureUnit))
         {
             group.AddTexture(*binding);
-            noiseDescriptor.SetSizeUniforms(*m_transitionShader);
         }
         textureUnit++;
     }

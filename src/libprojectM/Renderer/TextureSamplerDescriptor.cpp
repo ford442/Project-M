@@ -43,22 +43,16 @@ auto TextureSamplerDescriptor::Binding(int unit) const -> std::optional<Device::
     return Device::TextureBinding{unit, m_texture->Type(), m_texture->Handle(), m_sampler->Handle()};
 }
 
-void TextureSamplerDescriptor::SetSizeUniforms(const Shader& shader) const
+auto TextureSamplerDescriptor::TextureSize() const -> std::optional<glm::vec4>
 {
-    if (m_texture && m_sampler)
+    if (!m_texture || !m_sampler)
     {
-        const glm::vec4 textureSize{m_texture->Width(),
-                                    m_texture->Height(),
-                                    1.0f / static_cast<float>(m_texture->Width()),
-                                    1.0f / static_cast<float>(m_texture->Height())};
-        // Might be setting this more than once if the texture is used with different wrap/filter modes, but this rarely happens.
-        shader.SetUniformFloat4(m_sizeUniform.c_str(), textureSize);
-        // Bind shorthand random texture size uniform
-        if (!m_shortSizeUniform.empty())
-        {
-            shader.SetUniformFloat4(m_shortSizeUniform.c_str(), textureSize);
-        }
+        return std::nullopt;
     }
+    return glm::vec4{m_texture->Width(),
+                     m_texture->Height(),
+                     1.0f / static_cast<float>(m_texture->Width()),
+                     1.0f / static_cast<float>(m_texture->Height())};
 }
 
 auto TextureSamplerDescriptor::Texture() const -> std::shared_ptr<class Texture>

@@ -120,7 +120,7 @@ public:
     virtual void ClearColorAttachment(int drawBuffer, const std::array<float, 4>& color,
                                       const std::array<bool, 4>& writeMask = {true, true, true, true}) = 0;
 
-    // ---- Pipelines and uniforms -------------------------------------------------------
+    // ---- Pipelines and bindings -------------------------------------------------------
 
     /**
      * @brief Makes a pipeline current: its program, blending, culling, depth state, colour
@@ -131,24 +131,9 @@ public:
     virtual void SetPipeline(PipelineHandle pipeline) = 0;
 
     /**
-     * @brief Makes a program current without the rest of a pipeline, for uniform setup
-     *        outside a draw (e.g. right after linking); an invalid handle unbinds.
-     *
-     * A draw needs SetPipeline().
-     */
-    virtual void SetProgram(ProgramHandle program) = 0;
-
-    /**
-     * @brief Sets a uniform of the current program. Negative locations are ignored.
-     * @param count Array elements (1 for a single value).
-     * @param data @a count values of @a type, matrices column-major.
-     */
-    virtual void SetUniform(int location, UniformType type, int count, const void* data) = 0;
-
-    /**
      * @brief Binds @a size bytes of a uniform buffer, starting at @a offset, to uniform block
-     *        slot @a slot. Programs read it through the block bound to that slot
-     *        (IRenderDevice::BindUniformBlock()).
+     *        slot @a slot. Programs read it through the block their layout puts on that slot
+     *        (BindGroupLayoutDesc::uniformBlocks).
      *
      * @a offset must be a multiple of IRenderDevice::UniformBufferOffsetAlignment(). An invalid
      * handle unbinds the slot. The binding is not pipeline state and survives SetPipeline();
@@ -454,31 +439,6 @@ public:
      * @brief Releases the stage objects of a started compile without checking it.
      */
     virtual void AbandonCompileProgram(ProgramHandle program, const PendingProgram& pending) = 0;
-
-    /**
-     * @brief Checks whether the program can run in the current state.
-     */
-    [[nodiscard]] virtual auto ValidateProgram(ProgramHandle program, std::string& log) -> bool = 0;
-
-    /**
-     * @brief The location of an active uniform, or -1.
-     */
-    [[nodiscard]] virtual auto UniformLocation(ProgramHandle program, const char* name) -> int = 0;
-
-    /**
-     * @brief The location of an active vertex input, or -1.
-     */
-    [[nodiscard]] virtual auto AttributeLocation(ProgramHandle program, const char* name) -> int = 0;
-
-    /**
-     * @brief Makes a linked program's uniform block @a name read from uniform buffer slot @a slot,
-     *        after the link (a block of the module's layout is bound by the link itself).
-     * @return false if the program has no active block of that name (nothing to bind).
-     *
-     * GLSL 3.30 / ESSL 3.00 cannot say layout(binding = n), so the GL backend does this after
-     * each link; a relink forgets it.
-     */
-    virtual auto BindUniformBlock(ProgramHandle program, const char* name, int slot) -> bool = 0;
 
     // ---- Pipelines -------------------------------------------------------------------
 

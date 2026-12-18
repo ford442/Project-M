@@ -708,35 +708,6 @@ void GlDevice::AbandonCompileProgram(ProgramHandle program, const PendingProgram
     glDeleteShader(pending.fragmentStage);
 }
 
-auto GlDevice::ValidateProgram(ProgramHandle program, std::string& log) -> bool
-{
-    GLint result{GL_FALSE};
-    int infoLogLength;
-
-    glValidateProgram(program.id);
-
-    glGetProgramiv(program.id, GL_VALIDATE_STATUS, &result);
-    glGetProgramiv(program.id, GL_INFO_LOG_LENGTH, &infoLogLength);
-    if (infoLogLength > 0)
-    {
-        std::vector<char> validationErrorMessage(infoLogLength + 1);
-        glGetProgramInfoLog(program.id, infoLogLength, nullptr, validationErrorMessage.data());
-        log = std::string(validationErrorMessage.data());
-    }
-
-    return result;
-}
-
-auto GlDevice::UniformLocation(ProgramHandle program, const char* name) -> int
-{
-    return glGetUniformLocation(program.id, name);
-}
-
-auto GlDevice::AttributeLocation(ProgramHandle program, const char* name) -> int
-{
-    return glGetAttribLocation(program.id, name);
-}
-
 auto GlDevice::BindUniformBlock(ProgramHandle program, const char* name, int slot) -> bool
 {
     if (!program.Valid() || slot < 0)

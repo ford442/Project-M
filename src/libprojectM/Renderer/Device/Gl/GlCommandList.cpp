@@ -397,18 +397,6 @@ void GlCommandList::SetPipeline(PipelineHandle pipeline)
     m_hasPipeline = true;
 }
 
-void GlCommandList::SetProgram(ProgramHandle program)
-{
-    // Rebinding the current pipeline's program (uniform uploads) keeps the pipeline. Only the
-    // program is applied here, so unknown state stays unknown until the next pipeline.
-    const bool known = m_stateKnown.load();
-    if (!known || m_applied.program != program)
-    {
-        m_hasPipeline = false;
-    }
-    ApplyProgram(program, known);
-}
-
 void GlCommandList::InvalidateState()
 {
     m_stateKnown.store(false);
@@ -644,51 +632,6 @@ void GlCommandList::OnProgramDestroyed(ProgramHandle program)
         m_applied.program = {};
         m_stateKnown.store(false);
         m_hasPipeline = false;
-    }
-}
-
-void GlCommandList::SetUniform(int location, UniformType type, int count, const void* data)
-{
-    if (location < 0 || count <= 0)
-    {
-        return;
-    }
-
-    const auto* floats = static_cast<const GLfloat*>(data);
-    const auto* ints = static_cast<const GLint*>(data);
-    switch (type)
-    {
-        case UniformType::Float:
-            glUniform1fv(location, count, floats);
-            break;
-        case UniformType::Float2:
-            glUniform2fv(location, count, floats);
-            break;
-        case UniformType::Float3:
-            glUniform3fv(location, count, floats);
-            break;
-        case UniformType::Float4:
-            glUniform4fv(location, count, floats);
-            break;
-        case UniformType::Int:
-            glUniform1iv(location, count, ints);
-            m_tracker.OnSetUniformInt(location, count, ints);
-            break;
-        case UniformType::Int2:
-            glUniform2iv(location, count, ints);
-            break;
-        case UniformType::Int3:
-            glUniform3iv(location, count, ints);
-            break;
-        case UniformType::Int4:
-            glUniform4iv(location, count, ints);
-            break;
-        case UniformType::Mat3x4:
-            glUniformMatrix3x4fv(location, count, GL_FALSE, floats);
-            break;
-        case UniformType::Mat4x4:
-            glUniformMatrix4fv(location, count, GL_FALSE, floats);
-            break;
     }
 }
 

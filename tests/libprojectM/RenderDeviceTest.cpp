@@ -510,13 +510,7 @@ TEST_F(GlDeviceTest, DrawNeedsAPipelineAndAVertexInput)
     Device::SetPipeline(*m_device, desc);
     EXPECT_TRUE(drawReachesGl());
 
-    // Binding the pipeline's own program again (to upload uniforms) keeps it; another one does not.
-    shader.Bind();
-    EXPECT_TRUE(drawReachesGl());
-    libprojectM::Renderer::Shader::Unbind();
-    EXPECT_FALSE(drawReachesGl());
-
-    // So does an unknown handle.
+    // An unknown handle is no pipeline.
     Device::SetPipeline(*m_device, desc);
     commands.SetPipeline(Device::PipelineHandle{12345});
     EXPECT_FALSE(drawReachesGl());
@@ -794,9 +788,9 @@ struct TestBlockData {
 TEST_F(GlDeviceTest, DrawsReadTheirUniformBufferRange)
 {
     libprojectM::Renderer::Shader shader;
-    shader.SetUniformBlockBinding("TestBlock", 2); // Before linking: applied after the link.
+    shader.SetUniformBlockBinding("TestBlock", 2); // Part of the compile's layout.
+    shader.SetUniformBlockBinding("NoSuchBlock", 3); // Not in the program: ignored.
     shader.CompileProgram(std::string(kShaderHeader) + kVertexBody, std::string(kShaderHeader) + kBlockFragmentBody);
-    EXPECT_FALSE(m_device->BindUniformBlock(shader.Handle(), "NoSuchBlock", 2));
 
     auto& commands = m_device->Commands();
     const auto texture = CreateColorTexture();

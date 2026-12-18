@@ -344,8 +344,6 @@ void BlurTexture::EndPasses()
 
     // Reset viewport size
     commands.SetViewport({0, 0, m_frame.source->Width(), m_frame.source->Height()});
-
-    Renderer::Shader::Unbind();
 }
 
 void BlurTexture::Update(const Renderer::Texture& sourceTexture, const PerFrameContext& perFrameContext)

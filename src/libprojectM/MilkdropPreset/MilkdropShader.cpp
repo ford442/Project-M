@@ -13,6 +13,7 @@
 
 #include <Renderer/ShaderTranspileCache.hpp>
 #include <Renderer/TextureManager.hpp>
+#include <Renderer/UniformBlocks.hpp>
 
 #include <Logging.hpp>
 #include <RandomSeed.hpp>
@@ -25,6 +26,9 @@
 #include <locale>
 #include <set>
 #include <string_view>
+
+static_assert(std::string_view(libprojectM::Renderer::TexSizeUniforms::BlockName) == libprojectM::MilkdropPreset::ShaderTranspiler::TexSizeBlockName,
+              "the transpiler declares the block MilkdropShader binds");
 
 namespace libprojectM {
 namespace MilkdropPreset {
@@ -499,8 +503,6 @@ void MilkdropShader::LoadVariables(const PresetState& presetState, const PerFram
     BlurTexture::Values blurMax;
     BlurTexture::GetSafeBlurMinMaxValues(perFrameContext, blurMin, blurMax);
 
-    m_shader.Bind();
-
     MilkdropFrameUniforms& u = m_frameUniforms;
 
     u.randFrame = {floatRand(),
@@ -726,11 +728,12 @@ void MilkdropShader::LoadVariables(const PresetState& presetState, const PerFram
 auto MilkdropShader::FindOrCreateBindGroup(const Renderer::Device::BindGroupDesc& desc,
                                            const std::array<std::array<int, 2>, Renderer::Device::BindGroupDesc::MaxTextures>& sizes) -> Renderer::Device::BindGroupHandle
 {
-    // A relink resets the program's uniforms, which the groups' creation set.
+    // A relink may change the texsize block (and resets what plain uniforms used to hold).
     if (m_shader.LinkCount() != m_bindGroupLinkCount)
     {
         DestroyBindGroups();
         m_bindGroupLinkCount = m_shader.LinkCount();
+        m_texSizeValues.assign(m_texSizeMembers.size(), glm::vec4{});
     }
 
     m_bindGroupUses++;
@@ -749,20 +752,47 @@ auto MilkdropShader::FindOrCreateBindGroup(const Renderer::Device::BindGroupDesc
     }
 
     m_device->DestroyBindGroup(oldest->group);
+    m_device->DestroyBuffer(oldest->texSizeBuffer);
     oldest->desc = desc;
     oldest->sizes = sizes;
-    oldest->group = m_device->CreateBindGroup(desc);
+    oldest->texSizeBuffer = {};
     oldest->lastUse = m_bindGroupUses;
 
-    // The texsize of what each sampler reads; the units are the program's layout. The program
-    // is bound (LoadVariables()).
+    // The texsize of what each sampler reads, by member name; a later descriptor of the same
+    // name (another wrap/filter mode of one texture) wins, as when these were plain uniforms.
+    const auto setSize = [this](const std::string& name, const glm::vec4& size) {
+        for (size_t member = 0; member < m_texSizeMembers.size(); member++)
+        {
+            if (m_texSizeMembers[member] == name)
+            {
+                m_texSizeValues[member] = size;
+            }
+        }
+    };
     for (const auto* descriptors : {&m_mainTextureDescriptors, &m_lastPassDescriptors, &m_textureSamplerDescriptors})
     {
         for (const auto& descriptor : *descriptors)
         {
-            descriptor.SetSizeUniforms(m_shader);
+            if (const auto size = descriptor.TextureSize())
+            {
+                setSize(descriptor.SizeUniform(), *size);
+                if (!descriptor.ShortSizeUniform().empty())
+                {
+                    setSize(descriptor.ShortSizeUniform(), *size);
+                }
+            }
         }
     }
+
+    auto groupDesc = desc;
+    if (!m_texSizeValues.empty())
+    {
+        const size_t bytes = m_texSizeValues.size() * sizeof(glm::vec4);
+        oldest->texSizeBuffer = m_device->CreateBuffer({Renderer::Device::BufferKind::Uniform, bytes, Renderer::Device::BufferUsage::StaticDraw},
+                                                       m_texSizeValues.data());
+        groupDesc.AddUniformBuffer({Renderer::TexSizeUniforms::Slot, oldest->texSizeBuffer, 0, bytes, false});
+    }
+    oldest->group = m_device->CreateBindGroup(groupDesc);
 
     return oldest->group;
 }
@@ -772,6 +802,7 @@ void MilkdropShader::DestroyBindGroups()
     for (auto& cached : m_bindGroups)
     {
         m_device->DestroyBindGroup(cached.group);
+        m_device->DestroyBuffer(cached.texSizeBuffer);
         cached = {};
     }
 }
@@ -976,6 +1007,7 @@ void MilkdropShader::TranspileHLSLShader(const PresetState& presetState, std::st
     const int shaderTypeInt = static_cast<int>(m_type);
 
     auto compileGlsl = [&](const std::string& glslCode) {
+        m_texSizeMembers = ShaderTranspiler::TexSizeBlockMembers(glslCode);
         // The warp vertex shader carries this preset's per-pixel code when it was
         // compiled to GLSL, so it has to be composed rather than taken as-is.
         std::string vertexShader = m_type == ShaderType::WarpShader
@@ -1008,11 +1040,12 @@ void MilkdropShader::TranspileHLSLShader(const PresetState& presetState, std::st
     {
         std::optional<std::string> cachedGlsl = prepared && prepared->cachedGlsl ? std::move(prepared->cachedGlsl)
                                                                                  : Renderer::LookupTranspiledGlsl(cacheKey, shaderTypeInt);
-        // GLSL cached by an engine from before the per-frame uniform block (B1.3) declares the
-        // inputs as plain uniforms, which nothing sets any more: transpile it again.
-        if (cachedGlsl && cachedGlsl->find(MilkdropFrameUniforms::BlockName) == std::string::npos)
+        // GLSL cached by an engine from before the per-frame uniform block (B1.3) or the texsize
+        // block declares those inputs as plain uniforms, which nothing sets any more: transpile
+        // it again.
+        if (cachedGlsl && (cachedGlsl->find(MilkdropFrameUniforms::BlockName) == std::string::npos || (cachedGlsl->find("texsize_") != std::string::npos && ShaderTranspiler::TexSizeBlockMembers(*cachedGlsl).empty())))
         {
-            LOG_DEBUG("[MilkdropShader] Cached transpiled GLSL " + shaderTypeString + " shader predates the per-frame uniform block; re-transpiling");
+            LOG_DEBUG("[MilkdropShader] Cached transpiled GLSL " + shaderTypeString + " shader predates the per-frame or texsize uniform block; re-transpiling");
             cachedGlsl.reset();
         }
         if (cachedGlsl)

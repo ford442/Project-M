@@ -16,6 +16,8 @@
 
 #include <set>
 #include <string>
+#include <string_view>
+#include <vector>
 
 namespace libprojectM {
 namespace MilkdropPreset {
@@ -70,6 +72,29 @@ auto HdrOutputFunctions(ToneMap toneMap, OutputGamut gamut) -> std::string;
 auto GetReferencedSamplers(const std::string& program) -> std::set<std::string>;
 
 /**
+ * @brief The uniform block the texsize_* inputs are members of (Renderer::TexSizeUniforms).
+ */
+constexpr std::string_view TexSizeBlockName = "_pm_texsize";
+
+/**
+ * @brief The HLSL cbuffer that declares the texsize_* names of @a texSizeDeclarations.
+ *
+ * Each declaration names one texsize_ uniform ("uniform float4 texsize_main;\n", as
+ * Renderer::TextureSamplerDescriptor::TexSizeDeclarationFor() writes it); empty ones are
+ * skipped. The block has one float4 member per distinct name, sorted by name, so member n is at
+ * byte offset 16 n (std140 and WGSL). Empty if no declaration names a texsize.
+ */
+auto TexSizeBlock(const std::set<std::string>& texSizeDeclarations) -> std::string;
+
+/**
+ * @brief The members of the texsize block in transpiled GLSL, in block order: the names a
+ *        buffer for it is laid out by (16 bytes each). Empty if the shader has no such block.
+ *
+ * Read from the GLSL text, so GLSL from the transpile cache gets the order it was made with.
+ */
+auto TexSizeBlockMembers(const std::string& glsl) -> std::vector<std::string>;
+
+/**
  * @brief Wraps a preset shader body ("shader_body { ... }") into a full HLSL shader,
  * adding the standard preset shader header and entry point signature.
  * @param type The type of shader being processed.
@@ -81,13 +106,13 @@ void PreprocessPresetShader(ShaderType type, std::string& program);
 /**
  * @brief Transpiles a preprocessed HLSL preset shader into GLSL.
  *
- * Inserts the given sampler/texsize uniform declarations, then runs the preset shader
+ * Inserts the given sampler declarations and the texsize block (TexSizeBlock()), then runs the preset shader
  * through the HLSL preprocessor, parser and GLSL generator. Does not require an OpenGL
  * context, GL function loader or texture manager.
  *
  * @param preprocessedProgram The shader code as returned by PreprocessPresetShader().
  * @param samplerDeclarations HLSL "uniform sampler2D/3D sampler_..." declarations to insert.
- * @param texSizeDeclarations HLSL "uniform float4 texsize_..." declarations to insert.
+ * @param texSizeDeclarations HLSL "uniform float4 texsize_..." declarations: the members of the texsize block.
  * @param generatorVersion The target GLSL version.
  * @param glslOut Receives the transpiled GLSL fragment shader code on success.
  * @param errorOut Receives a human-readable error message on failure.
@@ -119,7 +144,7 @@ struct WgslShader {
  *
  * @param preprocessedProgram The shader code as returned by PreprocessPresetShader().
  * @param samplerDeclarations HLSL "uniform sampler2D/3D sampler_..." declarations to insert.
- * @param texSizeDeclarations HLSL "uniform float4 texsize_..." declarations to insert.
+ * @param texSizeDeclarations HLSL "uniform float4 texsize_..." declarations: the members of the texsize block.
  * @param wgslOut Receives the WGSL module and its reflection on success.
  * @param errorOut Receives a human-readable error message on failure.
  * @return true if transpiling succeeded, false otherwise.

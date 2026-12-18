@@ -165,13 +165,20 @@ TEST(WgslGenerator, SamplersAreTextureAndSamplerPairsInTheTextureGroup)
     }
     EXPECT_TRUE(Contains(shader.code, "textureSample(sampler_noise_lq_tex, sampler_noise_lq_smp, "));
 
-    // Plain uniforms (texsize_*) are one block next to the frame block.
-    const auto* globals = reflection.FindBinding(WGSLGenerator::kGlobalsBlockName);
-    ASSERT_NE(globals, nullptr);
-    EXPECT_EQ(globals->group, 0u);
-    EXPECT_EQ(globals->members.size(), 2u);
-    EXPECT_EQ(globals->size, 32u);
-    EXPECT_TRUE(Contains(shader.code, "pmw_globals.texsize_noise_lq.x"));
+    // The texsize inputs are their own block (Renderer::TexSizeUniforms), sorted by name, next
+    // to the frame block, at the offsets the GL path's std140 block has.
+    const auto* texSizes = reflection.FindBinding(std::string(ShaderTranspiler::TexSizeBlockName));
+    ASSERT_NE(texSizes, nullptr);
+    EXPECT_EQ(texSizes->kind, WGSLGenerator::BindingKind_UniformBuffer);
+    EXPECT_EQ(texSizes->group, 0u);
+    ASSERT_EQ(texSizes->members.size(), 2u);
+    EXPECT_EQ(texSizes->members[0].name, "texsize_main");
+    EXPECT_EQ(texSizes->members[0].offset, 0u);
+    EXPECT_EQ(texSizes->members[1].name, "texsize_noise_lq");
+    EXPECT_EQ(texSizes->members[1].offset, 16u);
+    EXPECT_EQ(texSizes->size, 32u);
+    EXPECT_EQ(reflection.FindBinding(WGSLGenerator::kGlobalsBlockName), nullptr) << "no plain uniforms are left";
+    EXPECT_TRUE(Contains(shader.code, "_pm_texsize.texsize_noise_lq.x"));
     EXPECT_EQ(NagaErrors(shader.code), "");
 }
 

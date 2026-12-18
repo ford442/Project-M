@@ -34,7 +34,6 @@ void Waveform::Draw(const PerFrameContext& presetPerFrameContext)
     }
 
     auto shader = m_presetState.untexturedShader.lock();
-    shader->Bind();
     m_uniforms.Write(Renderer::TransformUniforms{PresetState::orthogonalProjectionFlipped, 1.0f});
 
     // Additive wave drawing (vice overwrite)

@@ -4,6 +4,8 @@
 #include "Renderer/Shader.hpp"
 #include "Renderer/Texture.hpp"
 
+#include <glm/vec4.hpp>
+
 #include <memory>
 #include <optional>
 
@@ -76,10 +78,28 @@ public:
     }
 
     /**
-     * @brief Sets the texsize uniforms (and the short one of a prefixed random texture). The
-     *        shader must be bound.
+     * @brief The texsize uniform's name ("texsize_" + its size name), a member of the shader's
+     *        texsize block (Renderer::TexSizeUniforms).
      */
-    void SetSizeUniforms(const Shader& shader) const;
+    [[nodiscard]] auto SizeUniform() const -> const std::string&
+    {
+        return m_sizeUniform;
+    }
+
+    /**
+     * @brief The short texsize name of a prefixed random texture ("texsize_rand00" for
+     *        "rand00_smalltiled"), else empty. It has the same value as SizeUniform().
+     */
+    [[nodiscard]] auto ShortSizeUniform() const -> const std::string&
+    {
+        return m_shortSizeUniform;
+    }
+
+    /**
+     * @brief The texsize value: width, height, 1/width, 1/height; nothing without a texture
+     *        and sampler.
+     */
+    [[nodiscard]] auto TextureSize() const -> std::optional<glm::vec4>;
 
     /**
      * @brief Returns a pointer to the stored texture.
@@ -148,8 +168,7 @@ private:
     std::string m_samplerName; //!< The name of the texture sampler as referenced in the shader.
     std::string m_sizeName; //!< The name of the "texsize_" uniform as referenced in the shader.
 
-    // The uniform names SetSizeUniforms() sets, built once here: it runs every frame
-    // (transitions, user sprites) and must not build strings.
+    // The uniform names, built once here: the bind groups that look them up must not build strings.
     std::string m_samplerUniform;       //!< "sampler_" + m_samplerName.
     std::string m_sizeUniform;          //!< "texsize_" + m_sizeName.
     std::string m_shortSizeUniform;     //!< "texsize_randNN" for a prefixed random texture, else empty.

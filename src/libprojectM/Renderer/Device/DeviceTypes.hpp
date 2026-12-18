@@ -481,23 +481,6 @@ enum class FenceStatus : uint8_t
     Failed
 };
 
-/**
- * @brief Value types of the uniforms a program can be given.
- */
-enum class UniformType : uint8_t
-{
-    Float,
-    Float2,
-    Float3,
-    Float4,
-    Int,
-    Int2,
-    Int3,
-    Int4,
-    Mat3x4,
-    Mat4x4
-};
-
 // ---- Shader modules -----------------------------------------------------------------------
 
 /**

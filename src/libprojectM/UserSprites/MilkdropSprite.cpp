@@ -232,8 +232,6 @@ void MilkdropSprite::Draw(const Audio::FrameAudioData& audioData,
         }
     }
 
-    spriteShader->Bind();
-
     m_uniforms.Write(Renderer::SpriteUniforms{blendMode});
 
     Renderer::Device::BindGroupDesc group;

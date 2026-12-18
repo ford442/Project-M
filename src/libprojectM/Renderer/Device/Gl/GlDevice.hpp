@@ -45,8 +45,6 @@ public:
     void ClearColorAttachment(int drawBuffer, const std::array<float, 4>& color, const std::array<bool, 4>& writeMask) override;
 
     void SetPipeline(PipelineHandle pipeline) override;
-    void SetProgram(ProgramHandle program) override;
-    void SetUniform(int location, UniformType type, int count, const void* data) override;
     void BindUniformBuffer(int slot, BufferHandle buffer, size_t offset, size_t size) override;
     void SetBindGroup(BindGroupHandle group, std::span<const uint32_t> dynamicOffsets) override;
     void SetBindGroup(const BindGroupDesc& group, std::span<const uint32_t> dynamicOffsets) override;
@@ -263,10 +261,6 @@ public:
     auto IsProgramCompileComplete(ProgramHandle program) -> bool override;
     auto FinishCompileProgram(ProgramHandle program, const PendingProgram& pending) -> ProgramCompileResult override;
     void AbandonCompileProgram(ProgramHandle program, const PendingProgram& pending) override;
-    auto ValidateProgram(ProgramHandle program, std::string& log) -> bool override;
-    auto UniformLocation(ProgramHandle program, const char* name) -> int override;
-    auto AttributeLocation(ProgramHandle program, const char* name) -> int override;
-    auto BindUniformBlock(ProgramHandle program, const char* name, int slot) -> bool override;
 
     auto CreatePipeline(const PipelineDesc& desc) -> PipelineHandle override;
     auto Pipeline(PipelineHandle pipeline) const -> const PipelineDesc* override;
@@ -307,6 +301,13 @@ private:
      * @brief Points a linked program's samplers at their units and its blocks at their slots.
      */
     void ApplyBindGroupLayout(ProgramHandle program, const BindGroupLayoutDesc& layout);
+
+    /**
+     * @brief Makes a linked program's uniform block @a name read from uniform buffer slot @a slot.
+     *        GLSL 3.30 / ESSL 3.00 cannot say layout(binding = n), so each link does this for the
+     *        blocks of the module's layout. False if the program has no such active block.
+     */
+    auto BindUniformBlock(ProgramHandle program, const char* name, int slot) -> bool;
 
     ResourceStateTracker m_tracker;
     GlCommandList m_commands{*this, m_tracker};

@@ -571,7 +571,6 @@ void PerPixelMesh::WarpedBlit(const PresetState& presetState,
     {
         auto perPixelMeshShader = GetDefaultWarpShader(presetState);
         warpProgram = perPixelMeshShader.get();
-        perPixelMeshShader->Bind();
         // The default warp path skips the pre-warp CopyTexture flip, so the
         // main texture is supplied un-flipped.  Signal the fragment shader to
         // fold the V-flip into the sample coordinate instead.

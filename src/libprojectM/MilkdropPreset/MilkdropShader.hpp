@@ -319,18 +319,19 @@ private:
     std::array<glm::vec3, 20> m_randRotationSpeeds{};  //!< Random rotation speeds which don't change every frame.
 
     /**
-     * @brief A bind group of this shader's textures, samplers and frame block (B1.4), with what it
-     *        was made from: the group, and the texture sizes its texsize uniforms were set from.
+     * @brief A bind group of this shader's textures, samplers, frame block (B1.4) and texsize
+     *        block, with what it was made from: the group's textures and their sizes.
      */
     struct CachedBindGroup {
-        Renderer::Device::BindGroupDesc desc;
+        Renderer::Device::BindGroupDesc desc; //!< Without the texsize block, which the sizes decide.
         std::array<std::array<int, 2>, Renderer::Device::BindGroupDesc::MaxTextures> sizes{};
         Renderer::Device::BindGroupHandle group;
+        Renderer::Device::BufferHandle texSizeBuffer; //!< The group's _pm_texsize block, if the shader has one.
         uint64_t lastUse{};
     };
 
     /**
-     * @brief The group for this draw's bindings, created (and its uniforms set) on first use.
+     * @brief The group for this draw's bindings, created (with its texsize block) on first use.
      */
     auto FindOrCreateBindGroup(const Renderer::Device::BindGroupDesc& desc,
                                const std::array<std::array<int, 2>, Renderer::Device::BindGroupDesc::MaxTextures>& sizes) -> Renderer::Device::BindGroupHandle;
@@ -341,7 +342,13 @@ private:
     static constexpr size_t BindGroupCacheSize = 4;
     std::array<CachedBindGroup, BindGroupCacheSize> m_bindGroups{};
     uint64_t m_bindGroupUses{};
-    uint64_t m_bindGroupLinkCount{}; //!< Renderer::Shader::LinkCount() the cached groups' uniforms belong to.
+    uint64_t m_bindGroupLinkCount{}; //!< Renderer::Shader::LinkCount() the cached groups belong to.
+
+    //! The members of the program's _pm_texsize block, in block order (ShaderTranspiler::TexSizeBlockMembers()).
+    std::vector<std::string> m_texSizeMembers;
+    //! Their values, updated from the descriptors each time a group is created. A texture without a
+    //! size keeps the value it had (a plain uniform nothing set again); a relink resets them to 0.
+    std::vector<glm::vec4> m_texSizeValues;
     Renderer::Device::IRenderDevice* m_device{&Renderer::Device::Current()};
 
     MilkdropFrameUniforms m_frameUniforms{}; //!< Filled by LoadVariables(), then copied to the ring.

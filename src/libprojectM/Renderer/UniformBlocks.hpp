@@ -40,6 +40,7 @@ namespace UniformSlot {
 constexpr int Frame = 0;    //!< _milkdrop_frame (MilkdropPreset::MilkdropFrameUniforms).
 constexpr int Draw = 1;     //!< The built-in program's own block (the structs below).
 constexpr int PerPixel = 2; //!< _pm_per_pixel (MilkdropPreset::PerPixelUniforms).
+constexpr int TexSize = 3;  //!< _pm_texsize (TexSizeUniforms): a preset shader's texture sizes.
 } // namespace UniformSlot
 
 /**
@@ -53,7 +54,7 @@ struct UniformBlockBinding {
 /**
  * @brief Every built-in block. Shader binds each one a program declares after every link.
  */
-inline constexpr std::array<UniformBlockBinding, 11> BuiltInUniformBlocks{{
+inline constexpr std::array<UniformBlockBinding, 12> BuiltInUniformBlocks{{
     {"_milkdrop_frame", UniformSlot::Frame},
     {"_pm_transform", UniformSlot::Draw},
     {"_pm_copy", UniformSlot::Draw},
@@ -65,7 +66,23 @@ inline constexpr std::array<UniformBlockBinding, 11> BuiltInUniformBlocks{{
     {"_pm_sprite", UniformSlot::Draw},
     {"_pm_compositor", UniformSlot::Draw},
     {"_pm_per_pixel", UniformSlot::PerPixel},
+    {"_pm_texsize", UniformSlot::TexSize},
 }};
+
+/**
+ * @brief <tt>_pm_texsize</tt>: the <tt>texsize_*</tt> inputs of a preset shader (MilkdropShader).
+ *
+ * Its members depend on the preset: one <tt>float4 texsize_NAME</tt> per texture the shader
+ * reads a size of (width, height, 1/width, 1/height), sorted by name, so member n is at byte
+ * offset 16 n in std140 and WGSL alike. The transpiler declares it as a cbuffer
+ * (ShaderTranspiler::TexSizeBlock()); MilkdropShader reads the member order back from the GLSL
+ * it compiles (ShaderTranspiler::TexSizeBlockMembers()), cached GLSL included.
+ */
+struct TexSizeUniforms {
+    static constexpr const char* BlockName = "_pm_texsize";
+    static constexpr int Slot = UniformSlot::TexSize;
+    static constexpr size_t MemberSize = 16; //!< Every member is a float4.
+};
 
 /**
  * @brief <tt>_pm_transform</tt>: the textured and untextured draw shaders (shapes, waves,

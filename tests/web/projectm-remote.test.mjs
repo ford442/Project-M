@@ -11,21 +11,19 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { REMOTE_PROMPT_TIMEOUT_MS, setupRemoteListener } from '../../html/projectm-remote-listener.js';
+import { CommandRefused, createCommandRegistry } from '../../html/projectm-commands.js';
 import {
     REMOTE_CHANNEL_NAME,
-    REMOTE_COMMANDS,
     REMOTE_HELLO_INTERVAL_MS,
     REMOTE_PROTOCOL_VERSION,
     REMOTE_STALE_MS,
     buildRemoteUrl,
     createInstanceId,
-    listRemoteCommands,
     parseRemoteToVisualizer,
     parseVisualizerToRemote,
     readRemoteTarget,
-    runRemoteCommand,
 } from '../../html/projectm-remote-protocol.js';
-import { bootRemote } from '../../html/projectm-remote.js';
+import { REMOTE_SLIDER_INTERVAL_MS, bootRemote } from '../../html/projectm-remote.js';
 import { createFakeDocument } from './helpers/fake-dom.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -119,11 +117,14 @@ function createWindow(href) {
     };
 }
 
-/** The shell's actions, recording what ran. */
+/** The settle point for the promise a run returns (an outcome, then the ACK and the state push). */
+const settle = () => new Promise((resolve) => setImmediate(resolve));
+
+/** The shell's handlers on a registry, recording what ran. `extra` adds or replaces handlers. */
 function createActions(extra = {}) {
     const ran = [];
     const record = (name) => () => ran.push(name);
-    const actions = {
+    const handlers = {
         randomPreset: record('randomPreset'),
         randomCustom: record('randomCustom'),
         lockPreset: record('lockPreset'),
@@ -133,30 +134,29 @@ function createActions(extra = {}) {
         cycleAudioPlayer: record('cycleAudioPlayer'),
         hidePanel: record('hidePanel'),
         showPanel: record('showPanel'),
-        // Shell actions that are not remote commands:
+        // Shell commands that are not remote commands:
         openRemote: record('openRemote'),
         closeAudioPlayer: record('closeAudioPlayer'),
         openFlacPlayer: record('openFlacPlayer'),
         ...extra,
     };
-    return { actions, ran };
+    const registry = createCommandRegistry();
+    registry.bind(handlers);
+    return { registry, handlers, ran };
 }
 
 /** A visualizer: its listener on `bus`, over a fake page. */
 function createVisualizer(
     bus,
     clock,
-    { instanceId = 'viz-a', actions = createActions(), locked = { value: false } } = {}
+    { instanceId = 'viz-a', actions = createActions(), locked = { value: false }, values = {} } = {}
 ) {
     const windowRef = createWindow('https://projectm.test/');
     const { document } = createFakeDocument();
     const listener = setupRemoteListener({
         instanceId,
-        commands: {
-            list: () => listRemoteCommands(actions.actions),
-            run: (id) => runRemoteCommand(actions.actions, id),
-        },
-        getLocked: () => locked.value,
+        commands: { describe: () => actions.registry.describe(), run: (id, arg) => actions.registry.run(id, arg) },
+        getState: () => ({ locked: locked.value, flashLimit: false, switchOnBars: false, values }),
         windowRef,
         documentRef: document,
         channelCtor: bus.Channel,
@@ -164,7 +164,7 @@ function createVisualizer(
         setTimeoutFn: clock.setTimeoutFn,
         clearTimeoutFn: clock.clearTimeoutFn,
     });
-    return { listener, windowRef, document, locked, ...actions, instanceId };
+    return { listener, windowRef, document, locked, values, ...actions, instanceId };
 }
 
 /** A remote page opened for `target` (or without one). */
@@ -186,6 +186,8 @@ function createRemote(bus, clock, target = 'viz-a') {
         now: clock.now,
         setIntervalFn: clock.setIntervalFn,
         clearIntervalFn: clock.clearIntervalFn,
+        setTimeoutFn: clock.setTimeoutFn,
+        clearTimeoutFn: clock.clearTimeoutFn,
     });
     const el = (id) => elementsById.get(id);
     return {
@@ -202,6 +204,13 @@ function createRemote(bus, clock, target = 'viz-a') {
             el('controls')
                 .children.find((button) => button.dataset.command === command)
                 .dispatch('click', {}),
+        /** The slider or text row for a command: { row, input, ... }. */
+        row: (command) =>
+            el('controls').children.find((row) => row.children?.some((child) => child.dataset?.command === command)),
+        input: (command) =>
+            el('controls')
+                .children.flatMap((row) => row.children ?? [])
+                .find((child) => child.tagName === 'INPUT' && child.dataset.command === command),
     };
 }
 
@@ -215,54 +224,38 @@ const from = (type, target, extra = {}) => ({
 
 // ---- protocol -----------------------------------------------------------------------
 
-test('the allowlist names no action twice, and a gesture command says what the prompt offers', () => {
-    const ids = REMOTE_COMMANDS.map((command) => command.id);
-    assert.equal(new Set(ids).size, ids.length);
-    for (const command of REMOTE_COMMANDS) {
-        if (command.needsGesture) assert.ok(command.gestureHint, `${command.id} needs a gestureHint for the prompt`);
+test("the remote offers the registry's remote commands, only the ones the page bound", () => {
+    const { registry } = createActions();
+    const offered = registry.describe().map((command) => command.id);
+    assert.ok(offered.includes('randomPreset') && offered.includes('toggleFullscreen'));
+    for (const hidden of ['openRemote', 'closeAudioPlayer', 'openFlacPlayer']) {
+        assert.ok(!offered.includes(hidden), `${hidden} is a shell command, not a remote one`);
+        assert.equal(registry.has(hidden), true, `${hidden} still runs on the page`);
+    }
+    assert.ok(!offered.includes('toggleTransparencyMode'), 'a command the page did not bind is not offered');
+    assert.ok(!offered.includes('nextPreset'), 'nor is one that needs a library the page lacks');
+});
+
+test('the descriptors are plain data a BroadcastChannel can carry', () => {
+    const { registry } = createActions();
+    const descriptors = registry.describe();
+    assert.doesNotThrow(() => structuredClone(descriptors));
+    for (const descriptor of descriptors) {
+        assert.deepEqual(
+            Object.keys(descriptor).filter((key) => ['run', 'handler', 'remote', 'shortcut'].includes(key)),
+            [],
+            descriptor.id
+        );
+        if (descriptor.needsGesture) assert.ok(descriptor.gestureHint, `${descriptor.id} says what its prompt offers`);
     }
     assert.deepEqual(
-        REMOTE_COMMANDS.filter((command) => command.needsGesture)
-            .map((command) => command.id)
+        descriptors
+            .filter((descriptor) => descriptor.needsGesture)
+            .map((descriptor) => descriptor.id)
             .sort(),
         ['cycleAudioPlayer', 'startChangeSong', 'toggleFullscreen'],
-        'the commands whose browser APIs refuse without a click'
+        'the remote commands whose browser APIs refuse without a click'
     );
-});
-
-test('the allowlist offers own, callable actions only', () => {
-    const { actions } = createActions();
-    const listed = listRemoteCommands(actions).map((command) => command.id);
-    assert.ok(
-        !listed.includes('openRemote') && !listed.includes('closeAudioPlayer'),
-        'shell actions outside the allowlist are not offered'
-    );
-    assert.ok(!listed.includes('toggleTransparencyMode'), 'an action the page lacks is not offered');
-    assert.ok(
-        listRemoteCommands({ ...actions, toggleTransparencyMode() {} }).some(
-            (command) => command.id === 'toggleTransparencyMode'
-        )
-    );
-    const inherited = Object.create({ randomPreset() {} });
-    assert.deepEqual(listRemoteCommands(inherited), [], 'an inherited function is not an own action');
-    assert.deepEqual(listRemoteCommands({ randomPreset: 'not a function' }), []);
-});
-
-test('runRemoteCommand runs an allowlisted action and refuses everything else', () => {
-    const { actions, ran } = createActions();
-    assert.equal(runRemoteCommand(actions, 'randomPreset'), true);
-    for (const name of [
-        'openRemote',
-        'closeAudioPlayer',
-        'toString',
-        'constructor',
-        '__proto__',
-        'hasOwnProperty',
-        'nope',
-    ]) {
-        assert.equal(runRemoteCommand(actions, name), false, name);
-    }
-    assert.deepEqual(ran, ['randomPreset']);
 });
 
 test('buildRemoteUrl pairs the remote page beside the visualizer with its instance id', () => {
@@ -310,6 +303,21 @@ test('the validators accept well-formed messages for their target and drop every
         null,
         'a CMD without a numeric id'
     );
+    assert.ok(
+        parseRemoteToVisualizer(from('CMD', 'viz-a', { id: 1, command: 'q1', arg: 0.5 }), 'viz-a'),
+        'a number argument'
+    );
+    assert.ok(
+        parseRemoteToVisualizer(from('CMD', 'viz-a', { id: 1, command: 'findPreset', arg: 'swirl' }), 'viz-a'),
+        'a text argument'
+    );
+    for (const arg of [NaN, Infinity, {}, [], true, null]) {
+        assert.equal(
+            parseRemoteToVisualizer(from('CMD', 'viz-a', { id: 1, command: 'q1', arg }), 'viz-a'),
+            null,
+            `an argument of ${JSON.stringify(arg)}`
+        );
+    }
     assert.equal(parseVisualizerToRemote(from('WELCOME', 'viz-a', { commands: 'x', state: {} }), 'viz-a'), null);
     assert.equal(parseVisualizerToRemote(from('STATE', 'viz-a'), 'viz-a'), null, 'a STATE without state');
     assert.equal(parseVisualizerToRemote(from('ACK', 'viz-a', { id: 1 }), 'viz-a'), null, 'an ACK without a command');
@@ -318,7 +326,7 @@ test('the validators accept well-formed messages for their target and drop every
 
 // ---- pairing, targets, traffic ---------------------------------------------------------
 
-test('a remote paired to a visualizer gets its commands and state, and runs a command there', () => {
+test('a remote paired to a visualizer gets its commands and state, and runs a command there', async () => {
     const bus = createBus();
     const clock = createClock();
     const viz = createVisualizer(bus, clock);
@@ -333,15 +341,16 @@ test('a remote paired to a visualizer gets its commands and state, and runs a co
         labels.includes('Random Preset') && labels.includes('Fullscreen'),
         'buttons are drawn from the WELCOME list'
     );
-    assert.ok(!remote.button('openRemote'), 'a command outside the allowlist has no button');
+    assert.ok(!remote.button('openRemote'), 'a command the registry does not offer has no button');
     assert.equal(remote.button('randomPreset').classList.contains('primary'), true);
 
     remote.press('randomPreset');
+    await settle();
     assert.deepEqual(viz.ran, ['randomPreset']);
     assert.equal(remote.note(), '');
 });
 
-test('a visualizer ignores messages for another target, and a remote ignores another visualizer', () => {
+test('a visualizer ignores messages for another target, and a remote ignores another visualizer', async () => {
     const bus = createBus();
     const clock = createClock();
     const a = createVisualizer(bus, clock, { instanceId: 'viz-a' });
@@ -351,6 +360,7 @@ test('a visualizer ignores messages for another target, and a remote ignores ano
 
     remote.press('randomPreset');
     remote.press('lockPreset');
+    await settle();
     assert.deepEqual(a.ran, [], 'tab A did not hear the remote paired to B');
     assert.deepEqual(c.ran, []);
     assert.deepEqual(b.ran, ['randomPreset', 'lockPreset']);
@@ -408,7 +418,13 @@ test('STATE is pushed on change only, and WELCOME is the answer to each HELLO', 
     viz.windowRef.presetLoaded('next.milk', '/presets/next.milk');
     const states = bus.posted((m) => m.type === 'STATE');
     assert.equal(states.length, 1, 'a repeat of the same preset is not a change');
-    assert.deepEqual(states[0].state, { locked: false, preset: { name: 'next.milk', path: '/presets/next.milk' } });
+    assert.deepEqual(states[0].state, {
+        locked: false,
+        flashLimit: false,
+        switchOnBars: false,
+        values: {},
+        preset: { name: 'next.milk', path: '/presets/next.milk' },
+    });
     assert.equal(remote.preset(), 'Preset: next.milk');
 
     viz.locked.value = true; // flipped from the panel or a key, outside any remote command
@@ -467,31 +483,33 @@ test('a remote that stops heartbeating goes stale', () => {
 
 // ---- the allowlist over the wire ------------------------------------------------------------
 
-test('a CMD for a command outside the allowlist is rejected and runs nothing', () => {
+test('a CMD for a command the registry does not offer is rejected and runs nothing', async () => {
     const bus = createBus();
     const clock = createClock();
     const viz = createVisualizer(bus, clock);
     const probe = new bus.Channel(REMOTE_CHANNEL_NAME);
     probe.postMessage(from('HELLO', 'viz-a'));
     bus.clear();
-    for (const [index, command] of [
+    const unknown = [
         'openRemote',
         'closeAudioPlayer',
         'toString',
         'constructor',
+        '__proto__',
         'toggleTransparencyMode',
         '',
-    ].entries()) {
+    ];
+    for (const [index, command] of unknown.entries())
         probe.postMessage(from('CMD', 'viz-a', { id: index + 1, command }));
-    }
+    await settle();
     assert.deepEqual(viz.ran, []);
     const acks = bus.posted((m) => m.type === 'ACK');
-    assert.equal(acks.length, 6);
+    assert.equal(acks.length, unknown.length);
     assert.ok(acks.every((ack) => ack.status === 'rejected'));
     assert.equal(viz.document.body.children.length, 0, 'no prompt either');
 });
 
-test('a command that throws is acknowledged as failed and does not take the listener down', () => {
+test('a command that throws is acknowledged as failed and does not take the listener down', async () => {
     const bus = createBus();
     const clock = createClock();
     const actions = createActions({
@@ -505,23 +523,43 @@ test('a command that throws is acknowledged as failed and does not take the list
     console.warn = () => {};
     try {
         remote.press('randomPreset');
+        await settle();
     } finally {
         console.warn = warn;
     }
     assert.match(remote.note(), /Random Preset failed/);
     remote.press('lockPreset');
+    await settle();
     assert.deepEqual(viz.ran, ['lockPreset'], 'the next command still runs');
+});
+
+test('a command that declines says why, and the remote shows the reason', async () => {
+    const bus = createBus();
+    const clock = createClock();
+    const viz = createVisualizer(bus, clock, {
+        actions: createActions({
+            randomCustom() {
+                throw new CommandRefused('The preset is locked.');
+            },
+        }),
+    });
+    const remote = createRemote(bus, clock);
+    remote.press('randomCustom');
+    await settle();
+    assert.equal(remote.note(), 'The preset is locked.');
+    assert.deepEqual(viz.ran, []);
 });
 
 // ---- the gesture path ---------------------------------------------------------------------------
 
-test('a gesture command waits for a click on the visualizer, then runs inside it', () => {
+test('a gesture command waits for a click on the visualizer, then runs inside it', async () => {
     const bus = createBus();
     const clock = createClock();
     const viz = createVisualizer(bus, clock);
     const remote = createRemote(bus, clock);
 
     remote.press('toggleFullscreen');
+    await settle();
     assert.deepEqual(viz.ran, [], 'fullscreen is not requested from a message');
     const prompt = viz.document.body.children[0];
     assert.ok(prompt, 'the visualizer shows a one-click prompt');
@@ -531,36 +569,40 @@ test('a gesture command waits for a click on the visualizer, then runs inside it
     assert.equal(remote.button('toggleFullscreen').getAttribute('data-waiting'), 'true');
 
     prompt.dispatch('click', { stopPropagation() {} });
-    assert.deepEqual(viz.ran, ['toggleFullscreen'], 'the click performs it');
+    assert.deepEqual(viz.ran, ['toggleFullscreen'], 'the click runs it, synchronously inside the handler');
+    await settle();
     assert.equal(viz.document.body.children.length, 0, 'the prompt goes');
     assert.equal(remote.note(), '');
     assert.equal(remote.button('toggleFullscreen').getAttribute('data-waiting'), null);
-    assert.equal(clock.pending() > 0, true, 'the remote heartbeat is the only timer left');
     prompt.dispatch('click', { stopPropagation() {} });
     assert.deepEqual(viz.ran, ['toggleFullscreen'], 'a second click on a removed prompt does nothing');
 });
 
-test('the audio and popup commands take the same path as fullscreen', () => {
+test('the audio and popup commands take the same path as fullscreen', async () => {
     const bus = createBus();
     const clock = createClock();
     const viz = createVisualizer(bus, clock);
     const remote = createRemote(bus, clock);
     remote.press('startChangeSong');
+    await settle();
     assert.equal(viz.document.body.children[0].textContent, 'Tap to enable audio');
     remote.press('cycleAudioPlayer');
+    await settle();
     assert.equal(viz.document.body.children.length, 1, 'a newer request replaces the prompt');
     assert.equal(viz.document.body.children[0].textContent, 'Tap to open the audio player');
     viz.document.body.children[0].dispatch('click', { stopPropagation() {} });
+    await settle();
     assert.deepEqual(viz.ran, ['cycleAudioPlayer'], 'only the prompt on screen runs');
     assert.equal(remote.note(), '', 'the replaced request was reported, then the new one finished');
 });
 
-test('an unanswered prompt expires, and the remote is told it was not run', () => {
+test('an unanswered prompt expires, and the remote is told it was not run', async () => {
     const bus = createBus();
     const clock = createClock();
     const viz = createVisualizer(bus, clock);
     const remote = createRemote(bus, clock);
     remote.press('toggleFullscreen');
+    await settle();
     assert.equal(viz.document.body.children.length, 1);
     clock.advance(REMOTE_PROMPT_TIMEOUT_MS + 1);
     assert.equal(viz.document.body.children.length, 0);
@@ -568,39 +610,181 @@ test('an unanswered prompt expires, and the remote is told it was not run', () =
     assert.match(remote.note(), /Fullscreen was not run/);
 });
 
-test('closing the remote takes its prompt away', () => {
+test('closing the remote takes its prompt away', async () => {
     const bus = createBus();
     const clock = createClock();
     const viz = createVisualizer(bus, clock);
     const remote = createRemote(bus, clock);
     remote.press('toggleFullscreen');
+    await settle();
     remote.page.dispose();
     assert.equal(viz.document.body.children.length, 0);
     assert.deepEqual(viz.ran, []);
 });
 
-test('a page with nowhere to put the prompt refuses a gesture command instead of pretending', () => {
+test('a page with nowhere to put the prompt refuses a gesture command instead of pretending', async () => {
     const bus = createBus();
     const clock = createClock();
     const windowRef = createWindow('https://projectm.test/');
-    const { actions, ran } = createActions();
+    const { registry, ran } = createActions();
     setupRemoteListener({
         instanceId: 'viz-a',
-        commands: { list: () => listRemoteCommands(actions), run: (id) => runRemoteCommand(actions, id) },
-        getLocked: () => false,
+        commands: { describe: () => registry.describe(), run: (id, arg) => registry.run(id, arg) },
+        getState: () => ({ locked: false, flashLimit: false, switchOnBars: false, values: {} }),
         windowRef,
         channelCtor: bus.Channel,
         now: clock.now,
     });
     const remote = createRemote(bus, clock);
     remote.press('toggleFullscreen');
+    await settle();
     assert.deepEqual(ran, []);
     assert.match(remote.note(), /Fullscreen was not run/);
 });
 
+// ---- arguments: sliders and text -----------------------------------------------------------------
+
+/** A visualizer whose q1 and findPreset handlers record the argument they were given. */
+function createPerformer(bus, clock) {
+    const seen = [];
+    const values = {};
+    const actions = createActions({
+        q1: (value) => {
+            seen.push(['q1', value]);
+            values.q1 = value;
+        },
+        findPreset: (text) => {
+            seen.push(['findPreset', text]);
+            if (text === 'nothing') throw new CommandRefused('No preset matches “nothing”.');
+        },
+    });
+    const viz = createVisualizer(bus, clock, { actions, values });
+    return { viz, seen, values };
+}
+
+test('a slider sends its value as a number argument, and its readout follows the visualizer', async () => {
+    const bus = createBus();
+    const clock = createClock();
+    const { viz, seen } = createPerformer(bus, clock);
+    const remote = createRemote(bus, clock);
+    const slider = remote.input('q1');
+    assert.ok(slider, 'a numeric command is drawn as a range input');
+    assert.deepEqual([slider.type, slider.min, slider.max, slider.step], ['range', '0', '1', '0.01']);
+    assert.equal(remote.row('q1').children.at(-1).textContent, '—', 'unset until the remote sets it');
+
+    slider.value = '0.25';
+    slider.dispatch('input', {});
+    await settle();
+    assert.deepEqual(seen, [['q1', 0.25]]);
+    assert.equal(
+        remote.row('q1').children.at(-1).textContent,
+        '0.25',
+        'the readout shows the value the visualizer holds'
+    );
+    viz.listener.dispose();
+});
+
+test('a dragged slider is throttled and the last value always gets through', async () => {
+    const bus = createBus();
+    const clock = createClock();
+    const { seen } = createPerformer(bus, clock);
+    const remote = createRemote(bus, clock);
+    const slider = remote.input('q1');
+    const drag = (value) => {
+        slider.value = String(value);
+        slider.dispatch('input', {});
+    };
+    drag(0.1);
+    drag(0.2);
+    drag(0.3);
+    await settle();
+    assert.deepEqual(seen, [['q1', 0.1]], 'the first value goes at once, the rest wait');
+    clock.advance(REMOTE_SLIDER_INTERVAL_MS);
+    await settle();
+    assert.deepEqual(
+        seen,
+        [
+            ['q1', 0.1],
+            ['q1', 0.3],
+        ],
+        'one trailing send carries the latest value'
+    );
+    clock.advance(REMOTE_SLIDER_INTERVAL_MS * 10);
+    await settle();
+    assert.equal(seen.length, 2, 'nothing more is sent');
+    remote.page.dispose();
+});
+
+test('a value outside the range is clamped by the visualizer, a non-number is refused', async () => {
+    const bus = createBus();
+    const clock = createClock();
+    const { viz, seen } = createPerformer(bus, clock);
+    const probe = new bus.Channel(REMOTE_CHANNEL_NAME);
+    probe.postMessage(from('HELLO', 'viz-a'));
+    bus.clear();
+    probe.postMessage(from('CMD', 'viz-a', { id: 1, command: 'q1', arg: 7 }));
+    probe.postMessage(from('CMD', 'viz-a', { id: 2, command: 'q1', arg: -3 }));
+    probe.postMessage(from('CMD', 'viz-a', { id: 3, command: 'q1', arg: 'loud' }));
+    probe.postMessage(from('CMD', 'viz-a', { id: 4, command: 'q1' }));
+    await settle();
+    assert.deepEqual(seen, [
+        ['q1', 1],
+        ['q1', 0],
+    ]);
+    assert.deepEqual(
+        bus.posted((m) => m.type === 'ACK').map((m) => m.status),
+        ['done', 'done', 'rejected', 'rejected']
+    );
+    viz.listener.dispose();
+});
+
+test('a text command sends the trimmed text on Enter or its button, and shows why it found nothing', async () => {
+    const bus = createBus();
+    const clock = createClock();
+    const { seen } = createPerformer(bus, clock);
+    const remote = createRemote(bus, clock);
+    const box = remote.input('findPreset');
+    assert.equal(box.type, 'text');
+    assert.match(box.placeholder, /Search/);
+    const button = remote.row('findPreset').children.find((child) => child.tagName === 'BUTTON');
+    assert.equal(button.textContent, 'Find Preset');
+
+    box.value = '   ';
+    button.dispatch('click', {});
+    await settle();
+    assert.deepEqual(seen, [], 'blank text sends nothing');
+
+    box.value = '  swirl ';
+    box.dispatch('keydown', { key: 'Enter' });
+    await settle();
+    box.value = 'tunnel';
+    button.dispatch('click', {});
+    await settle();
+    assert.deepEqual(seen, [
+        ['findPreset', 'swirl'],
+        ['findPreset', 'tunnel'],
+    ]);
+
+    box.value = 'nothing';
+    box.dispatch('keydown', { key: 'Enter' });
+    await settle();
+    assert.equal(remote.note(), 'No preset matches “nothing”.');
+});
+
+test("a slider the remote did not move follows the visualizer's value when state changes", () => {
+    const bus = createBus();
+    const clock = createClock();
+    const { viz, values } = createPerformer(bus, clock);
+    const remote = createRemote(bus, clock);
+    values.q1 = 0.8; // set by a keyboard shortcut or another controller on the page
+    viz.listener.notifyStateChanged();
+    assert.equal(remote.input('q1').value, '0.8');
+    assert.equal(remote.row('q1').children.at(-1).textContent, '0.8');
+});
+
 // ---- reconnect, loss, dispose ---------------------------------------------------------------------
 
-test('a reloaded remote reconnects to the same visualizer and sees its current state', () => {
+test('a reloaded remote reconnects to the same visualizer and sees its current state', async () => {
     const bus = createBus();
     const clock = createClock();
     const viz = createVisualizer(bus, clock);
@@ -615,32 +799,35 @@ test('a reloaded remote reconnects to the same visualizer and sees its current s
     assert.equal(second.preset(), 'Preset: while-away.milk');
     assert.ok(second.buttons().length > 0);
     second.press('randomPreset');
+    await settle();
     assert.deepEqual(viz.ran, ['randomPreset']);
 });
 
-test('the remote reports a lost visualizer, disables its buttons, and recovers when it answers again', () => {
+test('the remote reports a lost visualizer, disables its controls, and recovers when it answers again', () => {
     const bus = createBus();
     const clock = createClock();
-    const viz = createVisualizer(bus, clock);
+    const { viz } = createPerformer(bus, clock);
     const remote = createRemote(bus, clock);
     assert.equal(remote.button('randomPreset').disabled, false);
+    assert.equal(remote.input('q1').disabled, false);
 
     viz.listener.dispose(); // the visualizer tab closed
     clock.advance(REMOTE_STALE_MS + REMOTE_HELLO_INTERVAL_MS);
     assert.equal(remote.status(), 'Lost connection');
     assert.equal(remote.statusClass(), 'disconnected');
     assert.equal(remote.button('randomPreset').disabled, true);
+    assert.equal(remote.input('q1').disabled, true);
     assert.match(remote.note(), /not answering/);
 
-    const back = createVisualizer(bus, clock);
+    const back = createPerformer(bus, clock);
     clock.advance(REMOTE_HELLO_INTERVAL_MS);
     assert.equal(remote.status(), 'Connected');
     assert.equal(remote.button('randomPreset').disabled, false);
     assert.equal(remote.note(), '');
-    back.listener.dispose();
+    back.viz.listener.dispose();
 });
 
-test('the remote redraws its buttons only when the offered commands change', () => {
+test('the remote redraws its controls only when the offered commands change', () => {
     const bus = createBus();
     const clock = createClock();
     const actions = createActions();
@@ -649,9 +836,9 @@ test('the remote redraws its buttons only when the offered commands change', () 
     const before = remote.button('randomPreset');
     clock.advance(REMOTE_HELLO_INTERVAL_MS * 3);
     assert.equal(remote.button('randomPreset'), before, 'a heartbeat WELCOME keeps the same buttons');
-    actions.actions.toggleTransparencyMode = () => {};
+    actions.registry.bind({ toggleTransparencyMode() {} });
     clock.advance(REMOTE_HELLO_INTERVAL_MS);
-    assert.ok(remote.button('toggleTransparencyMode'), 'a command the page gains appears');
+    assert.ok(remote.button('toggleTransparencyMode'), 'a command the page gains appears without editing the remote');
     assert.notEqual(remote.button('randomPreset'), before);
     viz.listener.dispose();
 });
@@ -683,8 +870,8 @@ test('without BroadcastChannel the listener is inert and the remote says so', ()
     try {
         const inert = setupRemoteListener({
             instanceId: 'viz-a',
-            commands: { list: () => [], run: () => false },
-            getLocked: () => false,
+            commands: { describe: () => [], run: async () => ({ status: 'rejected' }) },
+            getState: () => ({ locked: false, flashLimit: false, switchOnBars: false, values: {} }),
             windowRef,
         });
         assert.equal(inert.isAttached(), false);
@@ -715,9 +902,10 @@ function declaredMessageTypes() {
     };
     const typeOf = (interfaceName) =>
         new RegExp(`interface ${interfaceName}\\b[^{]*\\{[^}]*?type: '([A-Z]+)'`).exec(source)?.[1];
-    const toVisualizer = types('RemoteToVisualizerMessage').map(typeOf);
-    const toRemote = types('VisualizerToRemoteMessage').map(typeOf);
-    return { toVisualizer, toRemote };
+    return {
+        toVisualizer: types('RemoteToVisualizerMessage').map(typeOf),
+        toRemote: types('VisualizerToRemoteMessage').map(typeOf),
+    };
 }
 
 test('every message type is posted by one side and handled by the other', () => {

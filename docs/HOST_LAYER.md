@@ -77,10 +77,39 @@ is `html/projectm-remote-listener.ts`, the remote page's is
 - **State is not scraped.** The preset is the `pm:preset-loaded` event's
   `{ name, path }` (`html/projectm-presets.js`); the lock is the shell's own
   state. Nothing reads `#preset-name`.
-- **An allowlist, not the shell's actions.** The visualizer runs a command only
-  if it is in `REMOTE_COMMANDS` and the page has that action as an own property.
-  The remote draws its buttons from the `WELCOME` list, so it needs no editing
-  when a command is added. Add a remote command in one place, `REMOTE_COMMANDS`.
+- **One command registry.** `html/projectm-commands.ts` is the table of every
+  shell command (`SHELL_COMMANDS`: `id`, `label`, `group`, `needsGesture`, a
+  `remote` flag, a keyboard `shortcut`, and an optional `arg`) and
+  `createCommandRegistry()`. The page binds a handler per id
+  (`registry.bind()`), and everything runs through `registry.run(id, arg)`: the
+  `data-pm-action` panel buttons (`registry.actions()`), the keyboard shortcuts
+  (`registry.shortcutFor()`, read by `setupShellUi`) and the remote. A command a
+  page does not bind (the Glass Layer without transparency, Next Preset without the
+  preset library) does not exist there: not runnable, not offered. `run()` starts
+  the handler synchronously (so a click prompt can satisfy a gesture) and always
+  resolves to `{ status: 'done' | 'rejected' | 'failed', message? }`; a handler
+  throws `CommandRefused(message)` to decline with a reason the person can read.
+  `registry.onRan()` fires after every run, whoever started it, which is how the
+  remote's state follows a lock flipped from the keyboard.
+- **The remote draws what it is offered.** `WELCOME` carries the descriptors of the
+  `remote` commands the page bound, so a command added to the table and bound
+  shows up in the remote without editing `projectm-remote.html`, and one the table
+  does not name is never runnable (`actions[name]` on a plain object used to make
+  every shell action, and `toString`, callable). The control comes from `arg`:
+  none is a button (a pressed one when it `toggles` a boolean of the state), a
+  `number` is a slider, a `text` is a box with the command's label as its button.
+  The visualizer checks the argument against the descriptor (a number is clamped
+  into range, text is trimmed and bounded) before a handler sees it. A slider
+  sends at most one value every `REMOTE_SLIDER_INTERVAL_MS`, plus the last.
+- **Performance controls.** `html/app-shell/commands.js` binds Next / Previous /
+  Find Preset (the preset picker's list and `filterPresets()`; absent without the
+  picker), the flash limiter (`setFlashLimit`), switching presets on bars
+  (`setPresetSwitchPolicy`), and sliders `q1`..`q8` through `setEvalVar`, which is
+  `projectm_eval_set` (`docs/LIVE_INPUT.md`). A slider overrides the preset's own
+  value of that variable until "Release q1–q8" clears the ones the remote set (each
+  by name: a bare clear would drop every host value). The state carries each
+  slider's last value, the two toggles and the lock; a toggle or slider that the
+  engine could not apply is reported `rejected` with the reason and not recorded.
 - **Gestures.** `requestFullscreen()`, `AudioContext.resume()` and `window.open()`
   need a user gesture in the window that calls them, and a `BroadcastChannel`
   message carries none. A command with `needsGesture` is acknowledged
@@ -90,7 +119,8 @@ is `html/projectm-remote-listener.ts`, the remote page's is
   unclicked prompt goes after `REMOTE_PROMPT_TIMEOUT_MS`, when the remote closes,
   or when a newer request replaces it, and the remote is told `rejected`. A
   command never reports `done` before it has run.
-- **Testing.** `tests/web/projectm-remote.test.mjs` runs both pages against an
+- **Testing.** `tests/web/projectm-commands.test.mjs` covers the registry and the
+  performance handlers; `tests/web/projectm-remote.test.mjs` runs both pages against an
   in-memory channel (pairing, a foreign target, the allowlist, the gesture
   prompt, reconnect, a lost visualizer, dispose), and its last tests check that
   every message type in the union is posted by one side and handled by the other.
@@ -251,7 +281,8 @@ The rule:
   `@projectm/types/external-pcm`) and the settings registry
   (`projectm-params.ts`), and the floating remote's protocol and both its pages
   (`projectm-remote-protocol.ts`, `projectm-remote-listener.ts`,
-  `projectm-remote.ts`, against `@projectm/types/remote`).
+  `projectm-remote.ts`, against `@projectm/types/remote`) and the command
+  registry they run through (`projectm-commands.ts`).
   `tests/web/html-ts-build.test.mjs` fails when a `.ts`
   module is missing from this list. They are held to
   `tsconfig.strict.json` (`strict`, `exactOptionalPropertyTypes`,

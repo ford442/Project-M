@@ -17,6 +17,11 @@
 // the origin hears every message — the `target` is what keeps a remote opened
 // from one tab from driving the others.
 //
+// Commands. The visualizer offers the remote a list of command descriptors
+// (html/projectm-commands.ts is the one registry the keyboard shortcuts, the
+// panel buttons and the remote all run through); the remote draws a control for
+// each: a button, a toggle, a slider or a text box, from its `arg`.
+//
 // Traffic. Nothing is sent while no remote is open. The remote's HELLO is the
 // only heartbeat: the visualizer answers each one with WELCOME (the commands it
 // offers and its state), and pushes STATE only when the state changes and only
@@ -28,8 +33,18 @@ export type RemoteProtocolVersion = 1;
 /** The one channel both pages open. */
 export type RemoteChannelName = 'projectm-remote-channel';
 
-/** How the remote groups its buttons. */
-export type RemoteCommandGroup = 'preset' | 'view' | 'audio' | 'panel';
+/** How the remote groups its controls, in this order. */
+export type RemoteCommandGroup = 'preset' | 'view' | 'audio' | 'panel' | 'effects' | 'rhythm' | 'performance';
+
+/** The value a command takes, and so the control the remote draws for it. */
+export type RemoteCommandArg =
+    /** A slider. The remote sends the value as a number within `min..max`. */
+    | { kind: 'number'; min: number; max: number; step: number }
+    /** A text box with the command's label as its button. The remote sends the text. */
+    | { kind: 'text'; placeholder: string };
+
+/** What a CMD carries to a command with an `arg`. */
+export type RemoteCommandValue = number | string;
 
 /** What the remote knows about a command: enough to draw its button. */
 export interface RemoteCommandDescriptor {
@@ -51,14 +66,22 @@ export interface RemoteCommandDescriptor {
      * draws its button as pressed while that member is true.
      */
     toggles?: RemoteToggleKey;
+    /** The command takes a value: absent for a plain button. */
+    arg?: RemoteCommandArg;
 }
 
 /** The boolean members of {@link RemoteState} a command can toggle. */
-export type RemoteToggleKey = 'locked';
+export type RemoteToggleKey = 'locked' | 'flashLimit' | 'switchOnBars';
 
 /** The visualizer's state the remote shows. */
 export interface RemoteState {
     locked: boolean;
+    /** The temporal flash limiter (docs/FLASH_LIMITER.md). */
+    flashLimit: boolean;
+    /** Presets switch on bars of the music rather than on the timer (docs/AUDIO_PIPELINE.md). */
+    switchOnBars: boolean;
+    /** The last value each slider command set, by command id; a slider with no entry is unset. */
+    values: Record<string, number>;
     /** The preset on screen, from the page's `pm:preset-loaded` event; null before the first. */
     preset: { name: string; path: string } | null;
 }
@@ -89,6 +112,8 @@ export interface RemoteCommandMessage extends RemoteEnvelope {
     from: 'remote';
     id: number;
     command: string;
+    /** For a command with an `arg`; the visualizer checks it against the descriptor. */
+    arg?: RemoteCommandValue;
 }
 
 export type RemoteToVisualizerMessage = RemoteHelloMessage | RemoteByeMessage | RemoteCommandMessage;
@@ -123,6 +148,8 @@ export interface RemoteAckMessage extends RemoteEnvelope {
     id: number;
     command: string;
     status: RemoteCommandStatus;
+    /** Why a command was `rejected` or `failed`, in words the remote can show ("No preset matches “x”"). */
+    message?: string;
 }
 
 export type VisualizerToRemoteMessage = RemoteWelcomeMessage | RemoteStateMessage | RemoteAckMessage;

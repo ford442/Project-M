@@ -17,13 +17,14 @@
 //     own to wake the page: state goes out when it changes.
 
 import type {
-    RemoteAckMessage,
     RemoteCommandDescriptor,
     RemoteCommandStatus,
+    RemoteCommandValue,
     RemoteState,
     VisualizerToRemoteMessage,
 } from '@projectm/types/remote';
 
+import type { CommandOutcome } from './projectm-commands.js';
 import { createLogger } from './projectm-log.js';
 import {
     REMOTE_CHANNEL_NAME,
@@ -37,20 +38,23 @@ const logger = createLogger('remote-listener');
 /** How long the click prompt waits before the command is given up on. */
 export const REMOTE_PROMPT_TIMEOUT_MS = 20000;
 
-/** The commands a page offers its remote. */
+/** The commands a page offers its remote: the command registry (projectm-commands.ts). */
 export interface RemoteCommandHost {
     /** What the remote may run now. */
-    list(): RemoteCommandDescriptor[];
-    /** Runs one; false when `id` is not a command this host offers. */
-    run(id: string): boolean;
+    describe(): RemoteCommandDescriptor[];
+    /** Runs one, starting synchronously. Never rejects. */
+    run(id: string, arg?: RemoteCommandValue): Promise<CommandOutcome>;
 }
+
+/** The part of {@link RemoteState} the page owns; the preset is the listener's, from `pm:preset-loaded`. */
+export type RemotePageState = Omit<RemoteState, 'preset'>;
 
 export interface RemoteListenerOptions {
     /** This visualizer's id: what the remote's `?target=` names. */
     instanceId: string;
     commands: RemoteCommandHost;
-    /** The lock, which the page owns (the engine does not report it). */
-    getLocked: () => boolean;
+    /** The state the page owns (the lock, the toggles, the slider values); read at each push. */
+    getState: () => RemotePageState;
     /** Where `pm:preset-loaded` is dispatched. */
     windowRef: Pick<Window, 'addEventListener' | 'removeEventListener'>;
     /** Where the gesture prompt goes; without it a gesture command is refused. */
@@ -80,7 +84,7 @@ interface PendingGesture {
 const NOOP_LISTENER: RemoteListener = { notifyStateChanged() {}, isAttached: () => false, dispose() {} };
 
 export function setupRemoteListener(options: RemoteListenerOptions): RemoteListener {
-    const { instanceId, commands, getLocked, windowRef, documentRef } = options;
+    const { instanceId, commands, getState, windowRef, documentRef } = options;
     const Channel = options.channelCtor ?? (typeof BroadcastChannel === 'undefined' ? undefined : BroadcastChannel);
     if (!Channel) return NOOP_LISTENER;
     const now = options.now ?? (() => Date.now());
@@ -105,10 +109,10 @@ export function setupRemoteListener(options: RemoteListenerOptions): RemoteListe
 
     const isAttached = (): boolean => lastHeard !== null && now() - lastHeard < REMOTE_STALE_MS;
 
-    const currentState = (): RemoteState => ({ locked: getLocked(), preset });
+    const currentState = (): RemoteState => ({ ...getState(), preset });
 
-    const ack = (id: number, command: string, status: RemoteCommandStatus): void => {
-        const message: RemoteAckMessage = {
+    const ack = (id: number, command: string, status: RemoteCommandStatus, message?: string): void => {
+        post({
             v: REMOTE_PROTOCOL_VERSION,
             target: instanceId,
             type: 'ACK',
@@ -116,8 +120,8 @@ export function setupRemoteListener(options: RemoteListenerOptions): RemoteListe
             id,
             command,
             status,
-        };
-        post(message);
+            ...(message ? { message } : {}),
+        });
     };
 
     /** STATE, but only to an attached remote and only when it differs from what it was last sent. */
@@ -138,22 +142,17 @@ export function setupRemoteListener(options: RemoteListenerOptions): RemoteListe
             target: instanceId,
             type: 'WELCOME',
             from: 'main',
-            commands: commands.list(),
+            commands: commands.describe(),
             state,
         });
     };
 
-    /** Runs a command now, in the page's own task; reports how it went. */
-    const execute = (id: number, descriptor: RemoteCommandDescriptor): void => {
-        let status: RemoteCommandStatus = 'done';
-        try {
-            if (!commands.run(descriptor.id)) status = 'rejected';
-        } catch (error) {
-            logger.warn(`remote command ${descriptor.id} failed`, error);
-            status = 'failed';
-        }
-        ack(id, descriptor.id, status);
-        pushState();
+    /** Runs a command now, in the page's own task; reports how it went once it has. */
+    const execute = (id: number, descriptor: RemoteCommandDescriptor, arg?: RemoteCommandValue): void => {
+        void commands.run(descriptor.id, arg).then((outcome) => {
+            ack(id, descriptor.id, outcome.status, outcome.message);
+            pushState();
+        });
     };
 
     const dropPending = (status: RemoteCommandStatus | null): void => {
@@ -165,7 +164,7 @@ export function setupRemoteListener(options: RemoteListenerOptions): RemoteListe
         if (status) ack(current.id, current.descriptor.id, status);
     };
 
-    const promptForGesture = (id: number, descriptor: RemoteCommandDescriptor): boolean => {
+    const promptForGesture = (id: number, descriptor: RemoteCommandDescriptor, arg?: RemoteCommandValue): boolean => {
         if (!documentRef?.body) return false;
         dropPending('rejected');
         const prompt = documentRef.createElement('button');
@@ -183,7 +182,7 @@ export function setupRemoteListener(options: RemoteListenerOptions): RemoteListe
             if (pending?.prompt !== prompt) return;
             dropPending(null);
             // Run inside the click handler: the click is the activation the browser API needs.
-            execute(id, descriptor);
+            execute(id, descriptor, arg);
         });
         documentRef.body.appendChild(prompt);
         pending = {
@@ -211,16 +210,17 @@ export function setupRemoteListener(options: RemoteListenerOptions): RemoteListe
                 return;
             case 'CMD': {
                 lastHeard = now();
-                const descriptor = commands.list().find((command) => command.id === message.command);
+                const descriptor = commands.describe().find((command) => command.id === message.command);
                 if (!descriptor) {
                     ack(message.id, message.command, 'rejected');
                     return;
                 }
                 if (!descriptor.needsGesture) {
-                    execute(message.id, descriptor);
+                    execute(message.id, descriptor, message.arg);
                     return;
                 }
-                if (promptForGesture(message.id, descriptor)) ack(message.id, descriptor.id, 'needs-gesture');
+                if (promptForGesture(message.id, descriptor, message.arg))
+                    ack(message.id, descriptor.id, 'needs-gesture');
                 else ack(message.id, descriptor.id, 'rejected');
                 return;
             }

@@ -300,6 +300,14 @@ Browser host and hosting
     lock from the shell. The visualizer posted `STATE` every 3 s forever, remote or not; it now posts nothing until a
     remote says `HELLO`, and then only when the state changes.
   - The remote files are Prettier-formatted (format-only commit in `.git-blame-ignore-revs`) and in the format gate's PATHS.
+  - **One command registry** (`html/projectm-commands.ts`). The panel's `data-pm-action` buttons, the keyboard shortcuts
+    (which `projectm-app-shell-ui.js` used to hard-code) and the remote all run through `registry.run(id, arg)`; each command
+    is `{ id, label, group, needsGesture, remote, shortcut, arg }`. The remote draws its controls from the `WELCOME` reply,
+    so a new command needs no edit to `projectm-remote.html`.
+  - **New remote commands:** Next / Previous Preset and Find Preset (the preset picker's index; pages with the picker),
+    Flash Limiter on/off, Switch on Bars, and sliders `q1`..`q8` through `projectm_eval_set` with a "Release q1–q8" button,
+    which makes the remote a performance surface. A refused command says why on the remote ("No preset matches ...",
+    "The preset is locked.").
 - **Host layer hardening: one settings registry, owned windows, one parser, one logger.** (`@projectm/web`
   gets the same changes; see `packages/web/CHANGELOG.md`.)
   - **`html/projectm-params.ts` is the one table of URL parameters and persisted settings** (key, type, default,

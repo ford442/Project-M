@@ -1,11 +1,11 @@
 // The floating remote's protocol, runtime half: the channel and version, the
-// command allowlist, the validators both pages run on what they receive, and
-// the URL the shell opens the remote at. The message types are in
+// validators both pages run on what they receive, and the URL the shell opens
+// the remote at. The commands a remote may run are the command registry's
+// (projectm-commands.ts), not a list here. The message types are in
 // @projectm/types/remote, with the rules (pairing, who sends what and when).
 
 import type {
     RemoteChannelName,
-    RemoteCommandDescriptor,
     RemoteMessage,
     RemoteProtocolVersion,
     RemoteToVisualizerMessage,
@@ -29,67 +29,6 @@ export const REMOTE_PAGE = './projectm-remote.html';
 /** The window name: one remote window, re-paired by opening it from another tab. */
 export const REMOTE_WINDOW_NAME = 'projectm-remote';
 export const REMOTE_WINDOW_FEATURES = 'width=360,height=520,resizable=yes,scrollbars=no';
-
-/**
- * The shell actions a remote may run, and nothing else: the dispatch used to be
- * `actions[msg.payload.action]`, which made every action (and every inherited
- * name, `toString`) remotely callable. `needsGesture` marks the ones whose
- * browser API refuses without a user gesture in the visualizer's own window.
- */
-export const REMOTE_COMMANDS: readonly RemoteCommandDescriptor[] = [
-    { id: 'randomPreset', label: 'Random Preset', group: 'preset', needsGesture: false },
-    { id: 'randomCustom', label: 'Random Custom', group: 'preset', needsGesture: false },
-    { id: 'lockPreset', label: 'Preset Lock', group: 'preset', needsGesture: false, toggles: 'locked' },
-    { id: 'fullWindow', label: 'Toggle Bezel', group: 'view', needsGesture: false },
-    {
-        id: 'toggleFullscreen',
-        label: 'Fullscreen',
-        group: 'view',
-        needsGesture: true,
-        gestureHint: 'go fullscreen',
-    },
-    { id: 'toggleTransparencyMode', label: 'Glass Layer', group: 'view', needsGesture: false },
-    {
-        id: 'startChangeSong',
-        label: 'Change Song',
-        group: 'audio',
-        needsGesture: true,
-        gestureHint: 'enable audio',
-    },
-    {
-        id: 'cycleAudioPlayer',
-        label: 'Cycle Audio',
-        group: 'audio',
-        needsGesture: true,
-        gestureHint: 'open the audio player',
-    },
-    { id: 'hidePanel', label: 'Hide Main Panel', group: 'panel', needsGesture: false },
-    { id: 'showPanel', label: 'Show Main Panel', group: 'panel', needsGesture: false },
-];
-
-/**
- * The remote commands a set of shell actions can run: the allowlist, narrowed
- * to the actions that exist on this page (the Glass Layer action is only there
- * on a page with transparency). Own properties only.
- */
-export function listRemoteCommands(actions: object): RemoteCommandDescriptor[] {
-    return REMOTE_COMMANDS.filter((command) => isCallable(actions, command.id));
-}
-
-/**
- * Runs an allowlisted action.
- *
- * @returns false when `id` is not an allowlisted action this page has.
- */
-export function runRemoteCommand(actions: Record<string, unknown>, id: string): boolean {
-    if (!REMOTE_COMMANDS.some((command) => command.id === id) || !isCallable(actions, id)) return false;
-    (actions[id] as () => void)();
-    return true;
-}
-
-function isCallable(actions: object, id: string): boolean {
-    return Object.hasOwn(actions, id) && typeof (actions as Record<string, unknown>)[id] === 'function';
-}
 
 /** A new id for a visualizer instance: one per shell boot. */
 export function createInstanceId(cryptoRef: Pick<Crypto, 'randomUUID'> | undefined = globalThis.crypto): string {
@@ -129,6 +68,7 @@ export function parseRemoteToVisualizer(data: unknown, target: string): RemoteTo
     if (!message) return null;
     if (message.type === 'CMD') {
         if (typeof message.command !== 'string' || !Number.isSafeInteger(message.id)) return null;
+        if ('arg' in message && typeof message.arg !== 'string' && !Number.isFinite(message.arg)) return null;
     }
     return message as unknown as RemoteToVisualizerMessage;
 }

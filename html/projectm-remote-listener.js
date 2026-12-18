@@ -11,7 +11,7 @@ const logger = createLogger('remote-listener');
 export const REMOTE_PROMPT_TIMEOUT_MS = 2e4;
 const NOOP_LISTENER = { notifyStateChanged() {}, isAttached: () => false, dispose() {} };
 export function setupRemoteListener(options) {
-    const { instanceId, commands, getLocked, windowRef, documentRef } = options;
+    const { instanceId, commands, getState, windowRef, documentRef } = options;
     const Channel = options.channelCtor ?? (typeof BroadcastChannel === 'undefined' ? void 0 : BroadcastChannel);
     if (!Channel) return NOOP_LISTENER;
     const now = options.now ?? (() => Date.now());
@@ -32,9 +32,9 @@ export function setupRemoteListener(options) {
         }
     };
     const isAttached = () => lastHeard !== null && now() - lastHeard < REMOTE_STALE_MS;
-    const currentState = () => ({ locked: getLocked(), preset });
-    const ack = (id, command, status) => {
-        const message = {
+    const currentState = () => ({ ...getState(), preset });
+    const ack = (id, command, status, message) => {
+        post({
             v: REMOTE_PROTOCOL_VERSION,
             target: instanceId,
             type: 'ACK',
@@ -42,8 +42,8 @@ export function setupRemoteListener(options) {
             id,
             command,
             status,
-        };
-        post(message);
+            ...(message ? { message } : {}),
+        });
     };
     const pushState = () => {
         if (!isAttached()) return;
@@ -61,20 +61,15 @@ export function setupRemoteListener(options) {
             target: instanceId,
             type: 'WELCOME',
             from: 'main',
-            commands: commands.list(),
+            commands: commands.describe(),
             state,
         });
     };
-    const execute = (id, descriptor) => {
-        let status = 'done';
-        try {
-            if (!commands.run(descriptor.id)) status = 'rejected';
-        } catch (error) {
-            logger.warn(`remote command ${descriptor.id} failed`, error);
-            status = 'failed';
-        }
-        ack(id, descriptor.id, status);
-        pushState();
+    const execute = (id, descriptor, arg) => {
+        void commands.run(descriptor.id, arg).then((outcome) => {
+            ack(id, descriptor.id, outcome.status, outcome.message);
+            pushState();
+        });
     };
     const dropPending = (status) => {
         const current = pending;
@@ -84,7 +79,7 @@ export function setupRemoteListener(options) {
         current.prompt.remove();
         if (status) ack(current.id, current.descriptor.id, status);
     };
-    const promptForGesture = (id, descriptor) => {
+    const promptForGesture = (id, descriptor, arg) => {
         if (!documentRef?.body) return false;
         dropPending('rejected');
         const prompt = documentRef.createElement('button');
@@ -98,7 +93,7 @@ export function setupRemoteListener(options) {
             event.stopPropagation();
             if (pending?.prompt !== prompt) return;
             dropPending(null);
-            execute(id, descriptor);
+            execute(id, descriptor, arg);
         });
         documentRef.body.appendChild(prompt);
         pending = {
@@ -125,16 +120,17 @@ export function setupRemoteListener(options) {
                 return;
             case 'CMD': {
                 lastHeard = now();
-                const descriptor = commands.list().find((command) => command.id === message.command);
+                const descriptor = commands.describe().find((command) => command.id === message.command);
                 if (!descriptor) {
                     ack(message.id, message.command, 'rejected');
                     return;
                 }
                 if (!descriptor.needsGesture) {
-                    execute(message.id, descriptor);
+                    execute(message.id, descriptor, message.arg);
                     return;
                 }
-                if (promptForGesture(message.id, descriptor)) ack(message.id, descriptor.id, 'needs-gesture');
+                if (promptForGesture(message.id, descriptor, message.arg))
+                    ack(message.id, descriptor.id, 'needs-gesture');
                 else ack(message.id, descriptor.id, 'rejected');
                 return;
             }

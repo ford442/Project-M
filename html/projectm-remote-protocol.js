@@ -7,47 +7,6 @@ export const REMOTE_STALE_MS = REMOTE_HELLO_INTERVAL_MS * 2.5;
 export const REMOTE_PAGE = './projectm-remote.html';
 export const REMOTE_WINDOW_NAME = 'projectm-remote';
 export const REMOTE_WINDOW_FEATURES = 'width=360,height=520,resizable=yes,scrollbars=no';
-export const REMOTE_COMMANDS = [
-    { id: 'randomPreset', label: 'Random Preset', group: 'preset', needsGesture: false },
-    { id: 'randomCustom', label: 'Random Custom', group: 'preset', needsGesture: false },
-    { id: 'lockPreset', label: 'Preset Lock', group: 'preset', needsGesture: false, toggles: 'locked' },
-    { id: 'fullWindow', label: 'Toggle Bezel', group: 'view', needsGesture: false },
-    {
-        id: 'toggleFullscreen',
-        label: 'Fullscreen',
-        group: 'view',
-        needsGesture: true,
-        gestureHint: 'go fullscreen',
-    },
-    { id: 'toggleTransparencyMode', label: 'Glass Layer', group: 'view', needsGesture: false },
-    {
-        id: 'startChangeSong',
-        label: 'Change Song',
-        group: 'audio',
-        needsGesture: true,
-        gestureHint: 'enable audio',
-    },
-    {
-        id: 'cycleAudioPlayer',
-        label: 'Cycle Audio',
-        group: 'audio',
-        needsGesture: true,
-        gestureHint: 'open the audio player',
-    },
-    { id: 'hidePanel', label: 'Hide Main Panel', group: 'panel', needsGesture: false },
-    { id: 'showPanel', label: 'Show Main Panel', group: 'panel', needsGesture: false },
-];
-export function listRemoteCommands(actions) {
-    return REMOTE_COMMANDS.filter((command) => isCallable(actions, command.id));
-}
-export function runRemoteCommand(actions, id) {
-    if (!REMOTE_COMMANDS.some((command) => command.id === id) || !isCallable(actions, id)) return false;
-    actions[id]();
-    return true;
-}
-function isCallable(actions, id) {
-    return Object.hasOwn(actions, id) && typeof actions[id] === 'function';
-}
 export function createInstanceId(cryptoRef = globalThis.crypto) {
     if (typeof cryptoRef?.randomUUID === 'function') return cryptoRef.randomUUID();
     return `pm-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
@@ -74,6 +33,7 @@ export function parseRemoteToVisualizer(data, target) {
     if (!message) return null;
     if (message.type === 'CMD') {
         if (typeof message.command !== 'string' || !Number.isSafeInteger(message.id)) return null;
+        if ('arg' in message && typeof message.arg !== 'string' && !Number.isFinite(message.arg)) return null;
     }
     return message;
 }

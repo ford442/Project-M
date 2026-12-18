@@ -8,13 +8,18 @@ import {
     parseVisualizerToRemote,
     readRemoteTarget,
 } from './projectm-remote-protocol.js';
-const GROUP_ORDER = ['preset', 'view', 'audio', 'panel'];
+const GROUP_ORDER = ['preset', 'view', 'audio', 'effects', 'rhythm', 'performance', 'panel'];
+export const REMOTE_SLIDER_INTERVAL_MS = 50;
+const UNSET = '—';
+const SLIDER_SETTLE_MS = 400;
 export function bootRemote(documentRef, options = {}) {
     const windowRef = options.windowRef ?? documentRef.defaultView ?? window;
     const Channel = options.channelCtor ?? (typeof BroadcastChannel === 'undefined' ? void 0 : BroadcastChannel);
     const now = options.now ?? (() => Date.now());
     const setTimer = options.setIntervalFn ?? setInterval;
     const clearTimer = options.clearIntervalFn ?? clearInterval;
+    const setOnce = options.setTimeoutFn ?? setTimeout;
+    const clearOnce = options.clearTimeoutFn ?? clearTimeout;
     const statusEl = documentRef.getElementById('status');
     const presetEl = documentRef.getElementById('preset');
     const noteEl = documentRef.getElementById('note');
@@ -47,8 +52,10 @@ export function bootRemote(documentRef, options = {}) {
     let nextId = 0;
     let commands = [];
     let commandsKey = '';
-    let state = { locked: false, preset: null };
+    let state = { locked: false, flashLimit: false, switchOnBars: false, values: {}, preset: null };
     const buttons = /* @__PURE__ */ new Map();
+    const sliders = /* @__PURE__ */ new Map();
+    const sliderTimers = /* @__PURE__ */ new Set();
     const inFlight = /* @__PURE__ */ new Map();
     const post = (message) => {
         if (disposed) return;
@@ -59,6 +66,7 @@ export function bootRemote(documentRef, options = {}) {
     const hello = () => post({ v: REMOTE_PROTOCOL_VERSION, target, type: 'HELLO', from: 'remote' });
     const applyConnection = () => {
         for (const button of buttons.values()) button.disabled = !connected;
+        for (const { input } of sliders.values()) input.disabled = !connected;
     };
     const applyState = (next) => {
         state = next;
@@ -67,27 +75,112 @@ export function bootRemote(documentRef, options = {}) {
             if (!command.toggles) continue;
             buttons.get(command.id)?.setAttribute('aria-pressed', next[command.toggles] ? 'true' : 'false');
         }
+        for (const [id, slider] of sliders) {
+            const value = next.values[id];
+            slider.readout.textContent = value === void 0 ? UNSET : String(value);
+            if (value !== void 0 && now() - slider.touchedAt > SLIDER_SETTLE_MS) slider.input.value = String(value);
+        }
     };
-    const press = (command) => {
+    const press = (command, arg) => {
         nextId += 1;
         inFlight.set(nextId, { button: buttons.get(command.id), label: command.label });
         setNote('');
-        post({ v: REMOTE_PROTOCOL_VERSION, target, type: 'CMD', from: 'remote', id: nextId, command: command.id });
+        post({
+            v: REMOTE_PROTOCOL_VERSION,
+            target,
+            type: 'CMD',
+            from: 'remote',
+            id: nextId,
+            command: command.id,
+            ...(arg === void 0 ? {} : { arg }),
+        });
+    };
+    const renderSlider = (command, spec) => {
+        const row = documentRef.createElement('div');
+        row.classList.add('full', 'slider');
+        const label = documentRef.createElement('label');
+        label.textContent = command.label;
+        const input = documentRef.createElement('input');
+        input.type = 'range';
+        input.min = String(spec.min);
+        input.max = String(spec.max);
+        input.step = String(spec.step);
+        input.value = String(spec.min);
+        input.dataset.command = command.id;
+        const readout = documentRef.createElement('span');
+        readout.textContent = UNSET;
+        let lastSent = Number.NEGATIVE_INFINITY;
+        let trailing = null;
+        const send = () => {
+            if (trailing !== null) sliderTimers.delete(trailing);
+            trailing = null;
+            lastSent = now();
+            press(command, Number(input.value));
+        };
+        const entry = { input, readout, touchedAt: Number.NEGATIVE_INFINITY };
+        input.addEventListener('input', () => {
+            entry.touchedAt = now();
+            readout.textContent = input.value;
+            if (trailing !== null) return;
+            const wait = REMOTE_SLIDER_INTERVAL_MS - (now() - lastSent);
+            if (wait <= 0) {
+                send();
+                return;
+            }
+            trailing = setOnce(send, wait);
+            sliderTimers.add(trailing);
+        });
+        row.append(label, input, readout);
+        sliders.set(command.id, entry);
+        return row;
+    };
+    const renderText = (command, placeholder) => {
+        const row = documentRef.createElement('div');
+        row.classList.add('full', 'text');
+        const input = documentRef.createElement('input');
+        input.type = 'text';
+        input.placeholder = placeholder;
+        input.dataset.command = command.id;
+        const button = documentRef.createElement('button');
+        button.type = 'button';
+        button.textContent = command.label;
+        const submit = () => {
+            const text = input.value.trim();
+            if (text) press(command, text);
+        };
+        button.addEventListener('click', submit);
+        input.addEventListener('keydown', (event) => {
+            if (event.key === 'Enter') submit();
+        });
+        row.append(input, button);
+        buttons.set(command.id, button);
+        return row;
     };
     const renderCommands = (list) => {
         commands = list;
         buttons.clear();
+        sliders.clear();
+        for (const timer of sliderTimers) clearOnce(timer);
+        sliderTimers.clear();
         if (!controlsEl) return;
         controlsEl.replaceChildren();
         const rank = (group) => GROUP_ORDER.indexOf(group);
         const ordered = [...list].sort((a, b) => rank(a.group) - rank(b.group));
         ordered.forEach((command, index) => {
+            if (command.arg?.kind === 'number') {
+                controlsEl.appendChild(renderSlider(command, command.arg));
+                return;
+            }
+            if (command.arg?.kind === 'text') {
+                controlsEl.appendChild(renderText(command, command.arg.placeholder));
+                return;
+            }
             const button = documentRef.createElement('button');
             button.type = 'button';
             button.textContent = command.label;
             button.dataset.command = command.id;
             if (index === 0) button.classList.add('primary');
-            if (command.group === 'panel') button.classList.add('full');
+            if (command.group === 'panel' || command.group === 'performance') button.classList.add('full');
             if (command.toggles) button.setAttribute('aria-pressed', 'false');
             if (command.needsGesture) button.title = 'Needs a click on the visualizer window to finish';
             button.addEventListener('click', () => press(command));
@@ -136,6 +229,7 @@ export function bootRemote(documentRef, options = {}) {
                 inFlight.delete(message.id);
                 pending.button?.removeAttribute('data-waiting');
                 if (message.status === 'done') setNote('');
+                else if (message.message) setNote(message.message);
                 else if (message.status === 'rejected') setNote(`${label} was not run on the visualizer.`);
                 else setNote(`${label} failed on the visualizer.`);
                 return;
@@ -162,6 +256,8 @@ export function bootRemote(documentRef, options = {}) {
             onPageHide();
             disposed = true;
             clearTimer(heartbeat);
+            for (const timer of sliderTimers) clearOnce(timer);
+            sliderTimers.clear();
             windowRef.removeEventListener('pagehide', onPageHide);
             channel.onmessage = null;
             channel.close();

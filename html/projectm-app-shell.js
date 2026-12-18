@@ -61,11 +61,11 @@ import { setupRemoteListener } from './projectm-remote-listener.js';
 import {
     buildRemoteUrl,
     createInstanceId,
-    listRemoteCommands,
     REMOTE_WINDOW_FEATURES,
     REMOTE_WINDOW_NAME,
-    runRemoteCommand,
 } from './projectm-remote-protocol.js';
+import { createCommandRegistry } from './projectm-commands.js';
+import { createPerformanceHandlers } from './app-shell/commands.js';
 import { createLogger } from './projectm-log.js';
 
 const logger = createLogger('app-shell');
@@ -99,7 +99,8 @@ export {
  *
  * @typedef {object} AppShell
  * @property {ShellProfile} profile
- * @property {Record<string, () => void>} actions
+ * @property {Record<string, () => void>} actions What `data-pm-action` buttons call: the registry's argument-less commands.
+ * @property {import('./projectm-commands.js').CommandRegistry} commands The one registry the panel, the keyboard and the remote run through.
  * @property {() => ProjectMContext | null} context
  * @property {() => Promise<void>} init Runs (or re-runs, after a failure) the init attempt.
  * @property {Promise<void>} ready Settles after the first init attempt.
@@ -135,6 +136,11 @@ export function boot(documentRef, options = {}) {
         locked: profile.persistLock && readStorage(storage, LOCK_STORAGE_KEY) === '1',
         transparent: profile.transparency && params.transparent,
         startupPresetsLoaded: false,
+        // What the engine does not report back, kept for the remote (and the command handlers).
+        flashLimit: false,
+        switchOnBars: params.switchOn === 'bars',
+        /** @type {Record<string, number>} */
+        qValues: {},
     };
     /** @type {ProjectMContext | null} */
     let pmContext = null;
@@ -285,14 +291,17 @@ export function boot(documentRef, options = {}) {
     /** @type {import('./projectm-remote-listener.js').RemoteListener | null} */
     let remoteListener = null;
 
-    /** @type {Record<string, () => void>} */
-    const actions = {
+    // Every command (panel button, keyboard shortcut, remote) runs through this
+    // registry (projectm-commands.ts); the handlers below are the page's half.
+    const commands = createCommandRegistry();
+
+    /** @type {Record<string, import('./projectm-commands.js').CommandHandler | undefined>} */
+    const handlers = {
         lockPreset() {
             state.locked = !state.locked;
             ui.setLocked(state.locked);
             if (profile.persistLock) writeStorage(storage, LOCK_STORAGE_KEY, state.locked ? '1' : '0');
             pmContext?.setLocked(state.locked);
-            remoteListener?.notifyStateChanged();
         },
         randomPreset() {
             if (blockedByLock() || weeksPreset()) return;
@@ -336,8 +345,12 @@ export function boot(documentRef, options = {}) {
         },
         cycleAudioPlayer: () => audioPlayer.cycleAudioPlayer(),
         closeAudioPlayer: () => audioPlayer.closeAudioPlayer(),
-        openFlacPlayer: () => audioPlayer.openFlacPlayer?.(),
-        openModPlayer: () => audioPlayer.openModPlayer?.(),
+        openFlacPlayer() {
+            audioPlayer.openFlacPlayer?.();
+        },
+        openModPlayer() {
+            audioPlayer.openModPlayer?.();
+        },
         hidePanel: () => ui.hidePanel(),
         showPanel: () => ui.showPanel(),
         openRemote() {
@@ -345,10 +358,30 @@ export function boot(documentRef, options = {}) {
             windowRef.open(url, REMOTE_WINDOW_NAME, REMOTE_WINDOW_FEATURES);
         },
     };
-    if (profile.transparency) {
-        actions.toggleTransparencyMode = () => applyTransparency(!state.transparent);
-        owned.add(claimGlobal(windowRef, 'toggleTransparencyMode', actions.toggleTransparencyMode));
+    if (profile.transparency) handlers.toggleTransparencyMode = () => applyTransparency(!state.transparent);
+    Object.assign(
+        handlers,
+        createPerformanceHandlers({
+            state,
+            getContext: () => pmContext,
+            getPicker: () => presetPicker,
+            blockedByLock,
+            weeksOnFire,
+            weeksPreset,
+            switchBars: params.switchBars,
+        })
+    );
+    // Next / previous / find need the preset library; a page without one does not offer them.
+    if (!presetPicker) {
+        delete handlers.nextPreset;
+        delete handlers.previousPreset;
+        delete handlers.findPreset;
     }
+    commands.bind(handlers);
+    /** What `data-pm-action` buttons call: the registry's argument-less commands. */
+    const actions = commands.actions();
+    if (profile.transparency)
+        owned.add(claimGlobal(windowRef, 'toggleTransparencyMode', actions.toggleTransparencyMode));
 
     // ---- the DOM
     const bezel = profile.bezel ? owned.add(createBezel(documentRef, { windowRef })) : null;
@@ -356,6 +389,7 @@ export function boot(documentRef, options = {}) {
         setupShellUi(documentRef, {
             windowRef,
             actions,
+            shortcuts: (key) => commands.shortcutFor(key),
             chromeIds: profile.chromeIds,
             keyboard: profile.keyboard,
             isBezelMode: () => state.bezel,
@@ -377,15 +411,19 @@ export function boot(documentRef, options = {}) {
     remoteListener = owned.add(
         setupRemoteListener({
             instanceId: remoteInstanceId,
-            commands: {
-                list: () => listRemoteCommands(actions),
-                run: (id) => runRemoteCommand(actions, id),
-            },
-            getLocked: () => state.locked,
+            commands: { describe: () => commands.describe(), run: (id, arg) => commands.run(id, arg) },
+            getState: () => ({
+                locked: state.locked,
+                flashLimit: state.flashLimit,
+                switchOnBars: state.switchOnBars,
+                values: { ...state.qValues },
+            }),
             windowRef,
             documentRef,
         })
     );
+    // Whoever ran a command (a key, the panel, a remote), a remote sees what it changed.
+    owned.add(commands.onRan(() => remoteListener?.notifyStateChanged()));
 
     if (profile.wasmPicker) {
         const rerender = ui.setupWasmPicker({
@@ -512,6 +550,7 @@ export function boot(documentRef, options = {}) {
     return {
         profile,
         actions,
+        commands,
         context: () => pmContext,
         init,
         ready,

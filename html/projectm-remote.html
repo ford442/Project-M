@@ -71,6 +71,14 @@
   button.primary { background: #1d4ed8; border-color: #2563eb; }
   button.primary:hover { background: #2563eb; }
   .full { grid-column: 1 / -1; }
+  .slider { display: grid; grid-template-columns: 2.5em 1fr 3em; align-items: center; gap: 8px; font-size: 12px; }
+  .slider span { text-align: right; font-family: monospace; color: #94a3b8; }
+  .slider input { width: 100%; }
+  .text { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+  .text input {
+    min-width: 0; background: #0f172a; color: #e2e8f0; border: 1px solid #334155;
+    border-radius: 6px; padding: 8px; font-size: 12px;
+  }
   #preset {
     padding: 8px 16px 16px;
     font-size: 12px;

@@ -15,7 +15,16 @@
 #   - vertex buffers reach a draw through a vertex input and the pipeline's
 #     VertexLayout (no vertex array objects, no attribute pointers),
 #   - scissor and dither are render-pass state, line width does not exist,
-#     and no capability is switched on or off by hand.
+#     and no capability is switched on or off by hand,
+#   - (D0.5) a pass names its render target and attachments (nothing is bound
+#     for later draws), values reach a shader only through uniform blocks, a
+#     whole draw's colour is an instance-step buffer, and a clear carries its
+#     colour.
+#
+# The host-state calls of IGlInterop (RenderDevice::GlInterop(): capture,
+# restore, reset or bind the GL context's own state for a host that shares
+# it) are allowed only in GL_INTEROP_FILES, the device's own glue and the WASM
+# host's compositor; anywhere else they fail like the names above.
 #
 # A file fails when, outside comments, it calls one of the names in
 # GL_SHAPE_NAMES (a word on its own followed by "(") or names Capability::.
@@ -81,13 +90,50 @@ GL_SHAPE_NAMES=(
     # Fixed-function switches: RenderPassDesc::scissor / ::dither; no line width.
     SetScissor
     SetLineWidth
+    # D0.5, render targets: RenderTargetDesc (CreateRenderTarget / UpdateRenderTarget /
+    # ValidateRenderTarget) and RenderPassDesc::target; reads name their source.
+    AttachTexture
+    SetDrawBuffers
+    SetReadBuffer
+    CheckRenderTarget
+    # D0.5, uniforms: std140 blocks (UniformBlockWriter, bind group buffers); programs are
+    # pipeline state, never "current".
+    'SetUniform(Float[234]?|Float4Array|Int[234]|Mat3x4|Mat4x4)?'
+    SetSizeUniforms
+    UniformLocation
+    AttributeLocation
+    BindUniformBlock
+    SetProgram
+    ValidateProgram
+    Unbind
+    # D0.5, constant vertex attributes: Mesh::SetConstantColor (an instance-step buffer).
+    SetConstantVertexAttribute
+    # D0.5, clear colour as state: Clear(mask, colour) / RenderPassDesc::clearColor.
+    SetClearColor
 )
+
+# IGlInterop's host-state calls (D0.5): fine through GlInterop() in these files only.
+GL_INTEROP_NAMES=(
+    BindRenderTarget
+    BoundRenderTarget
+    CaptureState
+    RestoreState
+    InvalidateState
+    ResetPipelineState
+    SetNicestQualityHints
+)
+GL_INTEROP_FILES_RE='^src/libprojectM/Renderer/Device/RenderDevice\.(hpp|cpp)$|^src/wasm/(WasmGraphics\.hpp|WasmDualFbo\.cpp|WasmRenderLoop\.cpp)$'
 
 names=$(
     IFS='|'
     echo "${GL_SHAPE_NAMES[*]}"
 )
 CALL_RE="(^|[^A-Za-z0-9_])(${names})[[:space:]]*\\("
+interop_names=$(
+    IFS='|'
+    echo "${GL_INTEROP_NAMES[*]}"
+)
+INTEROP_CALL_RE="(^|[^A-Za-z0-9_])(${interop_names})[[:space:]]*\\("
 CAPABILITY_RE='(^|[^A-Za-z0-9_])Capability::'
 
 files=()
@@ -139,7 +185,11 @@ strip_comments() {
 
 offenders=0
 for f in "${files[@]}"; do
-    matches=$(strip_comments "$f" | grep -nE "$CALL_RE|$CAPABILITY_RE" || true)
+    pattern="$CALL_RE|$CAPABILITY_RE"
+    if [[ ! "$f" =~ $GL_INTEROP_FILES_RE ]]; then
+        pattern="$pattern|$INTEROP_CALL_RE"
+    fi
+    matches=$(strip_comments "$f" | grep -nE "$pattern" || true)
     if [[ -n "$matches" ]]; then
         while IFS= read -r match; do
             echo "$f:$match" >&2
@@ -152,7 +202,9 @@ if [[ "$offenders" -ne 0 ]]; then
     echo "" >&2
     echo "check_gl_shape.sh: GL-shaped device use outside Renderer/Device/Gl and Renderer/Platform." >&2
     echo "Bind textures with bind groups, give sampler units in the shader module's layout, write buffers" >&2
-    echo "by handle, feed vertices through a vertex input, and put scissor/dither on the render pass;" >&2
+    echo "by handle, feed vertices through a vertex input, put scissor/dither on the render pass, name" >&2
+    echo "render targets in the pass, pass values in uniform blocks, and keep IGlInterop's host-state" >&2
+    echo "calls in the GL interop files;" >&2
     echo "see docs/RENDER_DEVICE.md \"No GL shape\"." >&2
     exit 1
 fi

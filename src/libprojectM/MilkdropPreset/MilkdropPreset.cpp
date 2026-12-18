@@ -149,7 +149,6 @@ void MilkdropPreset::RenderFrame(const libprojectM::Audio::FrameAudioData& audio
     // are the lambdas below; they run in Execute(), in the order they are added.
     using Renderer::RenderGraph;
     using PassKind = RenderGraph::PassKind;
-    using Renderer::Device::TargetBinding;
     auto& graph = m_frameGraph;
     graph.Reset();
     const auto previous = graph.Import("previous frame", m_framebuffer.Target(m_previousFrameBuffer));
@@ -182,7 +181,7 @@ void MilkdropPreset::RenderFrame(const libprojectM::Audio::FrameAudioData& audio
             m_motionVectors.Draw(m_perFrameContext, m_motionVectorUVMap->Texture());
         }
     };
-    graph.AddPass("motion vectors", {.target = previous, .binding = TargetBinding::ReadDraw, .reads = {motionUv}}, motionVectors);
+    graph.AddPass("motion vectors", {.target = previous, .reads = {motionUv}}, motionVectors);
 
     // y-flip the previous frame and assign the flipped texture as "main".
     // When the preset uses only the default warp shader the fragment shader
@@ -228,7 +227,7 @@ void MilkdropPreset::RenderFrame(const libprojectM::Audio::FrameAudioData& audio
         m_perPixelMesh.Draw(m_state, m_perFrameContext, m_perPixelContext, m_perPixelContextPool);
         m_state.warpPassTargets = {};
     };
-    graph.AddPass("warp", {.target = current, .binding = TargetBinding::ReadDraw, .viewport = viewport, .reads = {customWarp ? flipped : previous, blur}, .writes = {warpTargets[0], warpTargets[1], motionUv}},
+    graph.AddPass("warp", {.target = current, .viewport = viewport, .reads = {customWarp ? flipped : previous, blur}, .writes = {warpTargets[0], warpTargets[1], motionUv}},
                   warp);
 
     // Remove the u/v texture from the framebuffer.
@@ -265,7 +264,7 @@ void MilkdropPreset::RenderFrame(const libprojectM::Audio::FrameAudioData& audio
         }
         m_border.Draw(m_perFrameContext);
     };
-    graph.AddPass("shapes and waves", {.target = current, .binding = TargetBinding::ReadDraw, .viewport = viewport}, shapesAndWaves);
+    graph.AddPass("shapes and waves", {.target = current, .viewport = viewport}, shapesAndWaves);
 
     // y-flip the image for final compositing again
     // The CPU bucket covers the flips and the composite together (each pass adds to it); on the
@@ -277,9 +276,6 @@ void MilkdropPreset::RenderFrame(const libprojectM::Audio::FrameAudioData& audio
             m_flipTexture.Draw(*renderContext.shaderCache, m_framebuffer.GetColorAttachmentTexture(m_currentFrameBuffer, 0), nullptr, true, false);
         }
         m_state.mainTexture = m_flipTexture.Texture();
-
-        // We no longer need the previous frame image, use it to render the final composite.
-        m_framebuffer.BindRead(m_currentFrameBuffer);
     };
     graph.AddPass(shaderCopies ? "flip for composite (shader)" : "flip for composite (blit)",
                   {.kind = PassKind::Encoder, .reads = {current}, .writes = {flipped}}, flipForComposite);
@@ -291,7 +287,7 @@ void MilkdropPreset::RenderFrame(const libprojectM::Audio::FrameAudioData& audio
         m_finalComposite.Draw(m_state, m_perFrameContext);
         m_state.compositePassTargets = {};
     };
-    graph.AddPass("composite", {.target = previous, .binding = TargetBinding::Draw, .viewport = viewport, .reads = {flipped, blur}, .writes = {compositeTargets[0], compositeTargets[1]}},
+    graph.AddPass("composite", {.target = previous, .viewport = viewport, .reads = {flipped, blur}, .writes = {compositeTargets[0], compositeTargets[1]}},
                   composite);
 
     // Flip texture again in "previous" framebuffer as old-school effects are still upside down.
@@ -331,13 +327,16 @@ void MilkdropPreset::DrawInitialImage(const std::shared_ptr<Renderer::Texture>& 
 
     // Render to previous framebuffer, as this is the image used to draw the next frame on.
     m_flipTexture.Draw(*renderContext.shaderCache, image, m_framebuffer, m_previousFrameBuffer);
+
+    // A GL host finds the default framebuffer bound afterwards, as it always has.
+    Renderer::Device::HandBackRenderTarget(Renderer::Device::Current(), {});
 }
 
 auto MilkdropPreset::FramebufferPass() const -> std::optional<Renderer::Device::RenderPassDesc>
 {
     if (m_framebuffer.Width() > 0 && m_framebuffer.Height() > 0)
     {
-        return m_framebuffer.RenderPass(m_previousFrameBuffer, "burn-in", Renderer::Device::TargetBinding::Draw);
+        return m_framebuffer.RenderPass(m_previousFrameBuffer, "burn-in");
     }
     return std::nullopt;
 }
@@ -430,8 +429,6 @@ void MilkdropPreset::InitializePreset(PresetFileParser& parsedFile, MilkdropPrep
     m_motionVectorUVMap = std::make_shared<Renderer::TextureAttachment>(Renderer::Device::TextureFormat::RG16F, 0, 0);
     m_framebuffer.CreateColorAttachment(0, 0); // Main image 1 (current)
     m_framebuffer.CreateColorAttachment(1, 0); // Main image 2 (previous)
-
-    Renderer::Framebuffer::Unbind();
 
     // Load global init variables into the state
     m_state.Initialize(parsedFile);

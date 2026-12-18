@@ -30,11 +30,36 @@ namespace Device {
 class ResourceStateTracker;
 
 /**
+ * @brief What a GL backend adds for hosts that share its context: the context's framebuffer
+ *        bindings. IRenderDevice::GlInterop(); nullptr on other backends.
+ *
+ * Everything here is about state that outlives a call, which is what the device interface
+ * itself has none of (docs/RENDER_DEVICE.md "No GL shape").
+ */
+class IGlInterop
+{
+public:
+    virtual ~IGlInterop() = default;
+
+    /**
+     * @brief Binds a framebuffer for the host (e.g. the default one before handing the context
+     *        back). Outside passes.
+     */
+    virtual void BindRenderTarget(TargetBinding binding, RenderTargetHandle target) = 0;
+
+    /**
+     * @brief The framebuffer bound to a binding point (ReadDraw reports the draw binding).
+     */
+    [[nodiscard]] virtual auto BoundRenderTarget(TargetBinding binding) -> RenderTargetHandle = 0;
+};
+
+/**
  * @brief State changes, passes, draws, copies and readback.
  *
  * Commands execute in order. On the GL backend they execute immediately, so a query
- * (BoundRenderTarget(), Viewport(), ...) answers from the context and sees
- * changes a host made outside projectM.
+ * (Viewport()) answers from the context and sees changes a host made outside projectM. No
+ * command depends on something an earlier one bound, except the pass encoder's own state
+ * (pipeline, bind groups, vertex input) as on WebGPU.
  */
 class ICommandList
 {
@@ -44,7 +69,7 @@ public:
     // ---- Passes and render targets ------------------------------------------------------
 
     /**
-     * @brief Starts a render pass: binds its target, sets the viewport and applies the load op.
+     * @brief Starts a render pass on its target: sets the viewport and applies the load op.
      *
      * Every draw and clear happens inside a pass, and passes do not nest: EndRenderPass() ends
      * it. Inside a pass the target and its attachments are fixed, its attachments must not be
@@ -65,37 +90,6 @@ public:
      */
     [[nodiscard]] virtual auto CurrentRenderPass() const -> const RenderPassDesc* = 0;
 
-    /**
-     * @brief Binds a render target outside a pass: for attachment changes, read sources of
-     *        copies and blits, and blit destinations. Draws need BeginRenderPass().
-     */
-    virtual void BindRenderTarget(TargetBinding binding, RenderTargetHandle target) = 0;
-
-    /**
-     * @brief The target bound to a binding point (ReadDraw reports the draw binding).
-     */
-    [[nodiscard]] virtual auto BoundRenderTarget(TargetBinding binding) -> RenderTargetHandle = 0;
-
-    /**
-     * @brief Attaches a 2D texture (level 0) to the target bound at @a binding; 0 detaches.
-     */
-    virtual void AttachTexture(TargetBinding binding, AttachmentPoint point, TextureHandle texture) = 0;
-
-    /**
-     * @brief Selects the attachments fragment outputs 0..n-1 write to, on the bound draw target.
-     */
-    virtual void SetDrawBuffers(std::span<const AttachmentPoint> points) = 0;
-
-    /**
-     * @brief Selects the attachment of the bound read target that ReadPixels() reads.
-     */
-    virtual void SetReadBuffer(AttachmentPoint point) = 0;
-
-    /**
-     * @brief Checks whether the target bound at @a binding can be rendered to.
-     */
-    [[nodiscard]] virtual auto CheckRenderTarget(TargetBinding binding) -> RenderTargetStatus = 0;
-
     // ---- Fixed-function state ---------------------------------------------------------
 
     virtual void SetViewport(const Rect& viewport) = 0;
@@ -112,13 +106,14 @@ public:
     virtual void SetClearColor(const std::array<float, 4>& color) = 0;
 
     /**
-     * @brief Clears the bound draw target. Clears every channel and the whole depth buffer,
+     * @brief Clears the current pass's target. Clears every channel and the whole depth buffer,
      *        whatever the current pipeline's write masks say.
      */
     virtual void Clear(uint8_t clearMask) = 0;
 
     /**
-     * @brief Clears one color draw buffer of the bound draw target, ignoring the clear color.
+     * @brief Clears one colour output (the n-th colour attachment, see RenderTargetDesc) of the
+     *        current pass's target, ignoring the clear color.
      *
      * Only the channels @a writeMask enables (red, green, blue, alpha) change.
      */
@@ -218,9 +213,8 @@ public:
      *        @a destination's @a destinationRect, scaling and flipping as the rectangles say (a
      *        negative-width or negative-height rectangle mirrors). Ignores blending and scissors.
      *
-     * Outside passes. Afterwards @a source is the bound read target and @a destination the bound
-     * draw target (GL), as code that blits on GL expects. Attachment Back of the default
-     * framebuffer (handle 0) is the host's back buffer.
+     * Outside passes. Attachment Back of the default framebuffer (handle 0) is the host's back
+     * buffer. On GL, @a source is left the read target and @a destination the draw target.
      */
     virtual void Blit(RenderTargetHandle source, AttachmentPoint sourceAttachment, const Rect& sourceRect,
                       RenderTargetHandle destination, const Rect& destinationRect, FilterMode filter) = 0;
@@ -228,24 +222,24 @@ public:
     /**
      * @brief Copies @a area of @a source's attachment @a sourceAttachment into @a destination
      *        (a 2D texture) at its origin, unscaled (WebGPU's copyTextureToTexture). Outside passes.
-     *
-     * Afterwards @a source is the bound read target (GL).
      */
     virtual void CopyRenderTargetToTexture(RenderTargetHandle source, AttachmentPoint sourceAttachment, const Rect& area,
                                            TextureHandle destination) = 0;
 
     /**
-     * @brief Reads RGBA8 pixels from the read target into @a destination, rows tightly packed,
-     *        bottom row first. Waits for the GPU.
+     * @brief Reads RGBA8 pixels of @a area from @a source's attachment @a sourceAttachment into
+     *        @a destination, rows tightly packed, bottom row first. Waits for the GPU. Outside passes.
      */
-    virtual void ReadPixels(const Rect& area, void* destination) = 0;
+    virtual void ReadPixels(RenderTargetHandle source, AttachmentPoint sourceAttachment, const Rect& area, void* destination) = 0;
 
     /**
-     * @brief Reads RGBA8 pixels from the read target into a PixelPack buffer at @a offset, rows
-     *        tightly packed, bottom row first, without waiting: fence it (IRenderDevice::CreateFence())
-     *        and read the buffer back (IRenderDevice::ReadBuffer()) once it has signalled.
+     * @brief Reads RGBA8 pixels of @a area from @a source's attachment @a sourceAttachment into a
+     *        PixelPack buffer at @a offset, rows tightly packed, bottom row first, without waiting:
+     *        fence it (IRenderDevice::CreateFence()) and read the buffer back
+     *        (IRenderDevice::ReadBuffer()) once it has signalled. Outside passes.
      */
-    virtual void ReadPixelsToBuffer(const Rect& area, BufferHandle buffer, size_t offset) = 0;
+    virtual void ReadPixelsToBuffer(RenderTargetHandle source, AttachmentPoint sourceAttachment, const Rect& area,
+                                    BufferHandle buffer, size_t offset) = 0;
 
     // ---- Host state ------------------------------------------------------------------
 
@@ -293,6 +287,17 @@ public:
      * @brief The validation layer, see ResourceStateTracker.
      */
     [[nodiscard]] virtual auto Validation() -> ResourceStateTracker& = 0;
+
+    /**
+     * @brief The GL interop extension, or nullptr on a device that is not GL.
+     *
+     * For host code that shares a GL context with projectM (the WASM compositor, a GL host's
+     * state). The renderer never needs it to draw.
+     */
+    [[nodiscard]] virtual auto GlInterop() -> IGlInterop*
+    {
+        return nullptr;
+    }
 
     // ---- Capabilities ----------------------------------------------------------------
 
@@ -385,7 +390,33 @@ public:
 
     // ---- Render targets -------------------------------------------------------------
 
-    [[nodiscard]] virtual auto CreateRenderTarget() -> RenderTargetHandle = 0;
+    /**
+     * @brief Creates a render target with @a desc's attachments. Check it with
+     *        ValidateRenderTarget() before drawing to it.
+     */
+    [[nodiscard]] virtual auto CreateRenderTarget(const RenderTargetDesc& desc) -> RenderTargetHandle = 0;
+
+    /**
+     * @brief Re-specifies a render target's attachments; the handle stays valid. Not on the
+     *        target of the open render pass (a pass violation).
+     *
+     * For targets whose textures are reallocated (resizes) or that render into one texture after
+     * another (the blur chain). A WebGPU backend only keeps the description: its passes name the
+     * attachments' views.
+     */
+    virtual void UpdateRenderTarget(RenderTargetHandle target, const RenderTargetDesc& desc) = 0;
+
+    /**
+     * @brief Checks whether the driver can render to @a target with its attachments.
+     */
+    [[nodiscard]] virtual auto ValidateRenderTarget(RenderTargetHandle target) -> RenderTargetStatus = 0;
+
+    /**
+     * @brief The description a target was created or last updated with, or nullptr for an
+     *        unknown handle (the default framebuffer, a host's framebuffer).
+     */
+    [[nodiscard]] virtual auto RenderTarget(RenderTargetHandle target) const -> const RenderTargetDesc* = 0;
+
     virtual void DestroyRenderTarget(RenderTargetHandle target) = 0;
 
     // ---- Programs ------------------------------------------------------------------
@@ -531,6 +562,19 @@ private:
 inline auto Commands() -> ICommandList&
 {
     return Current().Commands();
+}
+
+/**
+ * @brief GL hosts: binds @a target for drawing, the framebuffer a host finds bound when an entry
+ *        point returns (the default one after a preset load or a burn-in, the output after a
+ *        frame). Does nothing on other backends, which have no bound framebuffer.
+ */
+inline void HandBackRenderTarget(IRenderDevice& device, RenderTargetHandle target)
+{
+    if (auto* gl = device.GlInterop())
+    {
+        gl->BindRenderTarget(TargetBinding::Draw, target);
+    }
 }
 
 /**

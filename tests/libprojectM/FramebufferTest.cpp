@@ -41,13 +41,12 @@ auto MakeColorAttachment(int width, int height) -> std::shared_ptr<TextureAttach
  */
 auto BoundColorTextureName(Framebuffer& framebuffer, int attachmentIndex) -> GLuint
 {
-    framebuffer.Bind(0);
+    glBindFramebuffer(GL_FRAMEBUFFER, framebuffer.Target(0).id);
     GLint name{0};
     glGetFramebufferAttachmentParameteriv(GL_FRAMEBUFFER,
                                           GL_COLOR_ATTACHMENT0 + attachmentIndex,
                                           GL_FRAMEBUFFER_ATTACHMENT_OBJECT_NAME,
                                           &name);
-    Framebuffer::Unbind();
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     return static_cast<GLuint>(name);
 }
@@ -199,9 +198,8 @@ TEST_F(FramebufferTest, UnrenderableColorFormatFallsBackToRgba8)
     EXPECT_EQ(attachment->ColorFormat(), std::optional<TextureFormat>(TextureFormat::RGBA8));
     EXPECT_EQ(BoundColorTextureName(framebuffer, 0), attachment->Texture()->TextureID());
 
-    framebuffer.Bind(0);
+    glBindFramebuffer(GL_FRAMEBUFFER, framebuffer.Target(0).id);
     EXPECT_EQ(glCheckFramebufferStatus(GL_FRAMEBUFFER), static_cast<GLenum>(GL_FRAMEBUFFER_COMPLETE));
-    Framebuffer::Unbind();
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 
@@ -218,8 +216,7 @@ TEST_F(FramebufferTest, UnrenderableColorFormatFallsBackAfterResize)
     ASSERT_NE(attachment, nullptr);
     EXPECT_EQ(attachment->ColorFormat(), std::optional<TextureFormat>(TextureFormat::RGBA8));
 
-    framebuffer.Bind(0);
+    glBindFramebuffer(GL_FRAMEBUFFER, framebuffer.Target(0).id);
     EXPECT_EQ(glCheckFramebufferStatus(GL_FRAMEBUFFER), static_cast<GLenum>(GL_FRAMEBUFFER_COMPLETE));
-    Framebuffer::Unbind();
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }

@@ -49,14 +49,17 @@ public:
     void OnBeginRenderPass(const RenderPassDesc& pass);
     void OnEndRenderPass();
     void OnClear();
-    void OnReadPixels();
+    void OnReadPixels(RenderTargetHandle source);
 
     /**
      * @brief Reports a pass violation the backend found itself (a nested BeginRenderPass(), an
      *        EndRenderPass() without a pass, a frame that ended inside one).
      */
     void OnPassViolation(const std::string& message);
-    void OnAttach(TargetBinding binding, AttachmentPoint point, TextureHandle texture);
+    /**
+     * @brief A render target's attachments were (re)specified (IRenderDevice::UpdateRenderTarget()).
+     */
+    void OnSetAttachments(RenderTargetHandle target, const RenderTargetDesc& desc);
     void OnBindTexture(int unit, TextureTarget target, TextureHandle texture);
     void OnSetProgram(ProgramHandle program);
 
@@ -71,11 +74,11 @@ public:
     void OnSetUniformInt(int location, int count, const int* values);
 
     void OnDraw();
-    void OnBlit();
+    void OnBlit(RenderTargetHandle source, RenderTargetHandle destination);
     /**
-     * @brief A copy from the read target's read buffer into @a destination.
+     * @brief A copy from @a source's colour attachment into @a destination.
      */
-    void OnCopyToTexture(TextureHandle destination);
+    void OnCopyToTexture(RenderTargetHandle source, TextureHandle destination);
 
     void OnDestroyTexture(TextureHandle texture);
     void OnDestroyRenderTarget(RenderTargetHandle target);

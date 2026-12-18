@@ -82,11 +82,11 @@ void ResourceStateTracker::OnClear()
     }
 }
 
-void ResourceStateTracker::OnReadPixels()
+void ResourceStateTracker::OnReadPixels(RenderTargetHandle source)
 {
     if (m_enabled && m_inPass)
     {
-        ReportPassViolation("readback from render target " + std::to_string(m_readTarget.id) + " inside " + PassName());
+        ReportPassViolation("readback from render target " + std::to_string(source.id) + " inside " + PassName());
     }
 }
 
@@ -98,29 +98,31 @@ void ResourceStateTracker::OnPassViolation(const std::string& message)
     }
 }
 
-void ResourceStateTracker::OnAttach(TargetBinding binding, AttachmentPoint point, TextureHandle texture)
+void ResourceStateTracker::OnSetAttachments(RenderTargetHandle target, const RenderTargetDesc& desc)
 {
-    if (!m_enabled)
-    {
-        return;
-    }
-    const auto target = binding == TargetBinding::Read ? m_readTarget : m_drawTarget;
-    if (!target.Valid())
+    if (!m_enabled || !target.Valid())
     {
         return;
     }
     if (m_inPass && target == m_passTarget)
     {
-        ReportPassViolation("attachment " + PointName(point) + " of render target " + std::to_string(target.id) + " changed inside " + PassName());
+        ReportPassViolation("attachments of render target " + std::to_string(target.id) + " changed inside " + PassName());
     }
     auto& attachments = m_attachments[target.id];
-    if (texture.Valid())
+    attachments.clear();
+    for (int slot = 0; slot < RenderTargetDesc::MaxColorAttachments; slot++)
     {
-        attachments[point] = texture;
+        if (desc.color.at(slot).Valid())
+        {
+            attachments[ColorAttachment(slot)] = desc.color.at(slot);
+        }
     }
-    else
+    for (const auto point : {AttachmentPoint::Depth, AttachmentPoint::Stencil, AttachmentPoint::DepthStencil})
     {
-        attachments.erase(point);
+        if (desc.Attachment(point).Valid())
+        {
+            attachments[point] = desc.Attachment(point);
+        }
     }
 }
 
@@ -234,7 +236,7 @@ void ResourceStateTracker::OnDraw()
     }
 }
 
-void ResourceStateTracker::OnBlit()
+void ResourceStateTracker::OnBlit(RenderTargetHandle sourceTarget, RenderTargetHandle destinationTarget)
 {
     if (!m_enabled)
     {
@@ -242,10 +244,12 @@ void ResourceStateTracker::OnBlit()
     }
     if (m_inPass)
     {
-        ReportPassViolation("blit into render target " + std::to_string(m_drawTarget.id) + " inside " + PassName());
+        ReportPassViolation("blit into render target " + std::to_string(destinationTarget.id) + " inside " + PassName());
     }
-    const auto* source = AttachmentsOf(m_readTarget);
-    const auto* destination = AttachmentsOf(m_drawTarget);
+    m_readTarget = sourceTarget;
+    m_drawTarget = destinationTarget;
+    const auto* source = AttachmentsOf(sourceTarget);
+    const auto* destination = AttachmentsOf(destinationTarget);
     TextureHandle sourceTexture;
     if (source != nullptr)
     {
@@ -276,12 +280,13 @@ void ResourceStateTracker::OnBlit()
     }
 }
 
-void ResourceStateTracker::OnCopyToTexture(TextureHandle destination)
+void ResourceStateTracker::OnCopyToTexture(RenderTargetHandle sourceTarget, TextureHandle destination)
 {
     if (!m_enabled)
     {
         return;
     }
+    m_readTarget = sourceTarget;
     if (m_inPass)
     {
         ReportPassViolation("copy into texture " + std::to_string(destination.id) + " inside " + PassName());

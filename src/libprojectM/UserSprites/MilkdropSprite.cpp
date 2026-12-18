@@ -296,8 +296,8 @@ void MilkdropSprite::Draw(const Audio::FrameAudioData& audioData,
             }
         }
 
-        // Reset to original FBO
-        commands.BindRenderTarget(Renderer::Device::TargetBinding::Draw, output.target);
+        // A GL host finds the output bound after the frame, as without burn-in.
+        Renderer::Device::HandBackRenderTarget(Renderer::Device::Current(), output.target);
     }
 }
 

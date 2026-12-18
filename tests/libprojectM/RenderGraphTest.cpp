@@ -243,6 +243,5 @@ TEST_F(RenderGraphGlTest, RenderPassesAreBegunAndEnded)
     EXPECT_EQ(m_device->Validation().PassViolationCount(), 0u);
     EXPECT_NE(graph.Describe().find("render  clear scratch -> scratch@0 (clear)"), std::string::npos);
 
-    commands.BindRenderTarget(Device::TargetBinding::ReadDraw, {});
     EXPECT_EQ(glGetError(), static_cast<GLenum>(GL_NO_ERROR));
 }

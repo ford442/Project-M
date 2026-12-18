@@ -169,9 +169,13 @@ public:
     Target(const Target&) = delete;
     auto operator=(const Target&) -> Target& = delete;
 
-    void Bind() const
+    /** @brief The output pass the transition draws in, as ProjectM's present step opens it. */
+    auto Pass() const -> libprojectM::Renderer::Device::RenderPassDesc
     {
-        glBindFramebuffer(GL_FRAMEBUFFER, m_framebuffer);
+        libprojectM::Renderer::Device::RenderPassDesc pass;
+        pass.target = {m_framebuffer};
+        pass.label = "test output";
+        return pass;
     }
 
     /** @return RGBA rows, bottom row first (glReadPixels order). */
@@ -291,8 +295,10 @@ protected:
         transition.SetBlendMode(mode);
         transition.SetEasingType(EasingType::Linear);
 
-        m_target->Bind();
+        auto& commands = libprojectM::Renderer::Device::Commands();
+        commands.BeginRenderPass(m_target->Pass());
         transition.Draw(*m_oldPreset, *m_newPreset, m_context, audio, progress * duration);
+        commands.EndRenderPass();
         EXPECT_EQ(glGetError(), static_cast<GLenum>(GL_NO_ERROR));
         return m_target->Read();
     }

@@ -61,7 +61,6 @@ void RenderGraph::AddPass(const char* name, const PassDesc& desc, PassFunction f
     pass.name = name;
     pass.kind = desc.kind;
     pass.target = desc.target;
-    pass.binding = desc.binding;
     pass.viewport = desc.viewport;
     pass.load = desc.load;
     pass.clearColor = desc.clearColor;
@@ -260,7 +259,6 @@ void RenderGraph::Execute(Device::ICommandList& commands)
         const auto& target = m_resources.at(pass.target.index);
         Device::RenderPassDesc renderPass;
         renderPass.target = context.Target(pass.target);
-        renderPass.binding = pass.binding;
         renderPass.viewport = pass.viewport;
         if (!renderPass.viewport && target.transient)
         {

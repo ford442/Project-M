@@ -28,7 +28,7 @@ namespace Gl {
  */
 class GlDevice;
 
-class GlCommandList final : public ICommandList
+class GlCommandList final : public ICommandList, public IGlInterop
 {
 public:
     GlCommandList(GlDevice& device, ResourceStateTracker& tracker);
@@ -36,12 +36,6 @@ public:
     void BeginRenderPass(const RenderPassDesc& pass) override;
     void EndRenderPass() override;
     auto CurrentRenderPass() const -> const RenderPassDesc* override;
-    void BindRenderTarget(TargetBinding binding, RenderTargetHandle target) override;
-    auto BoundRenderTarget(TargetBinding binding) -> RenderTargetHandle override;
-    void AttachTexture(TargetBinding binding, AttachmentPoint point, TextureHandle texture) override;
-    void SetDrawBuffers(std::span<const AttachmentPoint> points) override;
-    void SetReadBuffer(AttachmentPoint point) override;
-    auto CheckRenderTarget(TargetBinding binding) -> RenderTargetStatus override;
 
     void SetViewport(const Rect& viewport) override;
     auto Viewport() -> Rect override;
@@ -66,13 +60,34 @@ public:
               RenderTargetHandle destination, const Rect& destinationRect, FilterMode filter) override;
     void CopyRenderTargetToTexture(RenderTargetHandle source, AttachmentPoint sourceAttachment, const Rect& area,
                                    TextureHandle destination) override;
-    void ReadPixels(const Rect& area, void* destination) override;
-    void ReadPixelsToBuffer(const Rect& area, BufferHandle buffer, size_t offset) override;
+    void ReadPixels(RenderTargetHandle source, AttachmentPoint sourceAttachment, const Rect& area, void* destination) override;
+    void ReadPixelsToBuffer(RenderTargetHandle source, AttachmentPoint sourceAttachment, const Rect& area,
+                            BufferHandle buffer, size_t offset) override;
 
     auto CaptureState() -> StateSnapshot override;
     void RestoreState(const StateSnapshot& state) override;
     void InvalidateState() override;
     void ResetPipelineState() override;
+
+    // IGlInterop
+    void BindRenderTarget(TargetBinding binding, RenderTargetHandle target) override;
+    auto BoundRenderTarget(TargetBinding binding) -> RenderTargetHandle override;
+
+    /**
+     * @brief Binds a framebuffer (Read, Draw or ReadDraw) and remembers it.
+     */
+    void BindFramebuffer(TargetBinding binding, uint32_t framebuffer);
+
+    /**
+     * @brief The framebuffer bound to Read or Draw (ReadDraw: Draw): remembered, or queried
+     *        from the context after InvalidateState().
+     */
+    auto BoundFramebuffer(TargetBinding binding) -> uint32_t;
+
+    /**
+     * @brief The device deleted a framebuffer, which GL unbinds where it was bound.
+     */
+    void OnFramebufferDeleted(uint32_t framebuffer);
 
     /**
      * @brief The device destroyed @a program: forget it as the current one.
@@ -185,6 +200,9 @@ private:
     VertexInputHandle m_vertexInput; //!< SetVertexInput().
     //! The vertex array bound on the context (0 or a vertex input's); unknown after InvalidateState().
     std::optional<uint32_t> m_boundVertexArray;
+    //! The framebuffers bound for reading and drawing; unknown after InvalidateState().
+    std::optional<uint32_t> m_readFramebuffer;
+    std::optional<uint32_t> m_drawFramebuffer;
 
     //! The scissor test and dither switches on the context; each unknown until set, and after InvalidateState().
     struct PassSwitches {
@@ -209,6 +227,7 @@ public:
 
     auto Commands() -> ICommandList& override;
     auto Validation() -> ResourceStateTracker& override;
+    auto GlInterop() -> IGlInterop* override;
 
     auto ShadingLanguage() -> ShaderLanguageVersion override;
     auto SupportsParallelShaderCompile() -> bool override;
@@ -232,7 +251,10 @@ public:
     auto CreateVertexInput(const VertexInputDesc& desc) -> VertexInputHandle override;
     void DestroyVertexInput(VertexInputHandle input) override;
 
-    auto CreateRenderTarget() -> RenderTargetHandle override;
+    auto CreateRenderTarget(const RenderTargetDesc& desc) -> RenderTargetHandle override;
+    void UpdateRenderTarget(RenderTargetHandle target, const RenderTargetDesc& desc) override;
+    auto ValidateRenderTarget(RenderTargetHandle target) -> RenderTargetStatus override;
+    auto RenderTarget(RenderTargetHandle target) const -> const RenderTargetDesc* override;
     void DestroyRenderTarget(RenderTargetHandle target) override;
 
     auto CreateProgram() -> ProgramHandle override;
@@ -302,6 +324,18 @@ private:
     //! created in, like every other GL object projectM creates, so the record holds no context.
     std::unordered_map<uint32_t, VertexInputRecord> m_vertexInputs;
     uint32_t m_nextVertexInputId{1};
+
+    /**
+     * @brief A render target: what is attached, which slots may hold a deleted texture, and the
+     *        draw buffers set on the framebuffer.
+     */
+    struct RenderTargetRecord {
+        RenderTargetDesc desc;
+        uint32_t staleSlots{}; //!< Bit n: slot n's texture was deleted (attach again even if the name is reused).
+        std::array<AttachmentPoint, RenderTargetDesc::MaxColorAttachments> drawBuffers{};
+        uint8_t drawBufferCount{};
+    };
+    std::unordered_map<uint32_t, RenderTargetRecord> m_renderTargets; //!< By framebuffer name.
 };
 
 } // namespace Gl

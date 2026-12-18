@@ -7,7 +7,6 @@ namespace Renderer {
 
 using Device::BufferKind;
 using Device::FenceStatus;
-using Device::TargetBinding;
 
 FrameReadback::FrameReadback()
     : m_slots(DefaultDepth)
@@ -87,13 +86,10 @@ auto FrameReadback::Submit(uint32_t framebuffer, int width, int height, uint64_t
         free->capacity = bytes;
     }
 
-    const auto previousRead = commands.BoundRenderTarget(TargetBinding::Read);
-    commands.BindRenderTarget(TargetBinding::Read, Device::RenderTargetHandle{framebuffer});
-    commands.SetReadBuffer(framebuffer == 0 ? Device::AttachmentPoint::Back : Device::AttachmentPoint::Color0);
-
     // Into the pack buffer: the copy is queued, not waited for.
-    commands.ReadPixelsToBuffer(Device::Rect{0, 0, width, height}, free->buffer, 0);
-    commands.BindRenderTarget(TargetBinding::Read, previousRead);
+    commands.ReadPixelsToBuffer(Device::RenderTargetHandle{framebuffer},
+                                framebuffer == 0 ? Device::AttachmentPoint::Back : Device::AttachmentPoint::Color0,
+                                Device::Rect{0, 0, width, height}, free->buffer, 0);
 
     free->fence = m_device->CreateFence();
     free->width = width;

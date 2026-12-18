@@ -66,8 +66,8 @@ TEST(ResourceStateTrackerTest, DisabledByDefaultAndRecordsNothing)
     Device::ResourceStateTracker tracker;
     EXPECT_FALSE(tracker.Enabled());
 
+    tracker.OnSetAttachments({7}, Device::RenderTargetDesc::Color({3}));
     tracker.OnBindRenderTarget(Device::TargetBinding::Draw, {7});
-    tracker.OnAttach(Device::TargetBinding::Draw, Device::AttachmentPoint::Color0, {3});
     tracker.OnBindTexture(0, Device::TextureTarget::Texture2D, {3});
     tracker.OnDraw();
 
@@ -78,8 +78,8 @@ TEST(ResourceStateTrackerTest, DisabledByDefaultAndRecordsNothing)
 TEST(ResourceStateTrackerTest, SamplingTheTargetTextureIsAHazard)
 {
     auto tracker = TrackerWithSamplingProgram(0);
+    tracker.OnSetAttachments({7}, Device::RenderTargetDesc::Color({3}));
     tracker.OnBindRenderTarget(Device::TargetBinding::Draw, {7});
-    tracker.OnAttach(Device::TargetBinding::Draw, Device::AttachmentPoint::Color0, {3});
     tracker.OnBindTexture(0, Device::TextureTarget::Texture2D, {3});
 
     tracker.OnDraw();
@@ -95,8 +95,8 @@ TEST(ResourceStateTrackerTest, UnreadUnitIsNotAHazard)
 {
     // The program reads unit 0; the target's own texture sits on unit 1, which nothing samples.
     auto tracker = TrackerWithSamplingProgram(0);
+    tracker.OnSetAttachments({7}, Device::RenderTargetDesc::Color({3}));
     tracker.OnBindRenderTarget(Device::TargetBinding::Draw, {7});
-    tracker.OnAttach(Device::TargetBinding::Draw, Device::AttachmentPoint::Color0, {3});
     tracker.OnBindTexture(0, Device::TextureTarget::Texture2D, {4});
     tracker.OnBindTexture(1, Device::TextureTarget::Texture2D, {3});
 
@@ -111,8 +111,8 @@ TEST(ResourceStateTrackerTest, SamplerUnitFollowsUniformAssignment)
 {
     // Same bindings as above, but the sampler is pointed at unit 1.
     auto tracker = TrackerWithSamplingProgram(1);
+    tracker.OnSetAttachments({7}, Device::RenderTargetDesc::Color({3}));
     tracker.OnBindRenderTarget(Device::TargetBinding::Draw, {7});
-    tracker.OnAttach(Device::TargetBinding::Draw, Device::AttachmentPoint::Color0, {3});
     tracker.OnBindTexture(0, Device::TextureTarget::Texture2D, {4});
     tracker.OnBindTexture(1, Device::TextureTarget::Texture2D, {3});
 
@@ -124,10 +124,10 @@ TEST(ResourceStateTrackerTest, SamplerUnitFollowsUniformAssignment)
 TEST(ResourceStateTrackerTest, DetachingEndsTheHazard)
 {
     auto tracker = TrackerWithSamplingProgram(0);
+    tracker.OnSetAttachments({7}, Device::RenderTargetDesc::Color({3}));
     tracker.OnBindRenderTarget(Device::TargetBinding::Draw, {7});
-    tracker.OnAttach(Device::TargetBinding::Draw, Device::AttachmentPoint::Color0, {3});
     tracker.OnBindTexture(0, Device::TextureTarget::Texture2D, {3});
-    tracker.OnAttach(Device::TargetBinding::Draw, Device::AttachmentPoint::Color0, {});
+    tracker.OnSetAttachments({7}, {});
 
     tracker.OnDraw();
 
@@ -140,21 +140,19 @@ TEST(ResourceStateTrackerTest, BlitAndCopyThatReadWhatTheyWrite)
     tracker.SetEnabled(true);
 
     // Blit from target 7 into target 8, both backed by texture 3.
-    tracker.OnBindRenderTarget(Device::TargetBinding::Read, {7});
-    tracker.OnAttach(Device::TargetBinding::Read, Device::AttachmentPoint::Color0, {3});
-    tracker.OnBindRenderTarget(Device::TargetBinding::Draw, {8});
-    tracker.OnAttach(Device::TargetBinding::Draw, Device::AttachmentPoint::Color0, {3});
-    tracker.OnBlit();
+    tracker.OnSetAttachments({7}, Device::RenderTargetDesc::Color({3}));
+    tracker.OnSetAttachments({8}, Device::RenderTargetDesc::Color({3}));
+    tracker.OnBlit({7}, {8});
     EXPECT_EQ(tracker.HazardCount(), 1u);
 
     // Copy from target 7 into texture 3.
     tracker.ResetHazards();
-    tracker.OnCopyToTexture({3});
+    tracker.OnCopyToTexture({7}, {3});
     EXPECT_EQ(tracker.HazardCount(), 1u);
 
     // Copying into a different texture is fine.
     tracker.ResetHazards();
-    tracker.OnCopyToTexture({5});
+    tracker.OnCopyToTexture({7}, {5});
     EXPECT_EQ(tracker.HazardCount(), 0u);
     EXPECT_EQ(tracker.StateOf({3}), Device::ResourceState::CopySource);
     EXPECT_EQ(tracker.StateOf({5}), Device::ResourceState::CopyDestination);
@@ -163,8 +161,8 @@ TEST(ResourceStateTrackerTest, BlitAndCopyThatReadWhatTheyWrite)
 TEST(ResourceStateTrackerTest, DestroyedTextureIsForgotten)
 {
     auto tracker = TrackerWithSamplingProgram(0);
+    tracker.OnSetAttachments({7}, Device::RenderTargetDesc::Color({3}));
     tracker.OnBindRenderTarget(Device::TargetBinding::Draw, {7});
-    tracker.OnAttach(Device::TargetBinding::Draw, Device::AttachmentPoint::Color0, {3});
     tracker.OnBindTexture(0, Device::TextureTarget::Texture2D, {3});
     tracker.OnDestroyTexture({3});
 
@@ -196,15 +194,16 @@ TEST(ResourceStateTrackerTest, PassViolations)
     tracker.OnBeginRenderPass(pass);
     tracker.OnDraw();
     tracker.OnClear();
-    tracker.OnBindRenderTarget(Device::TargetBinding::Read, other); // Read sources may change.
+    tracker.OnBindRenderTarget(Device::TargetBinding::Read, other);                         // Read sources may change,
+    tracker.OnSetAttachments(other, Device::RenderTargetDesc{}.SetAttachment(Device::AttachmentPoint::Color1, {3})); // and other targets.
     EXPECT_EQ(tracker.PassViolationCount(), 0u);
     EXPECT_EQ(tracker.PassCount(), 1u);
 
     // Copies, blits and readbacks do not; nor does changing the target or its attachments.
-    tracker.OnBlit();
-    tracker.OnCopyToTexture({3});
-    tracker.OnReadPixels();
-    tracker.OnAttach(Device::TargetBinding::Draw, Device::AttachmentPoint::Color1, {3});
+    tracker.OnBlit(other, target);
+    tracker.OnCopyToTexture(other, {3});
+    tracker.OnReadPixels(other);
+    tracker.OnSetAttachments(target, Device::RenderTargetDesc{}.SetAttachment(Device::AttachmentPoint::Color1, {3}));
     tracker.OnBindRenderTarget(Device::TargetBinding::Draw, other);
     EXPECT_EQ(tracker.PassViolationCount(), 5u);
     ASSERT_EQ(tracker.PassViolationMessages().size(), 5u);
@@ -213,8 +212,8 @@ TEST(ResourceStateTrackerTest, PassViolations)
 
     // After the pass, all of that is fine again.
     tracker.ResetPassViolations();
-    tracker.OnBlit();
-    tracker.OnAttach(Device::TargetBinding::Draw, Device::AttachmentPoint::Color1, {3});
+    tracker.OnBlit(other, target);
+    tracker.OnSetAttachments(target, Device::RenderTargetDesc{}.SetAttachment(Device::AttachmentPoint::Color1, {3}));
     EXPECT_EQ(tracker.PassViolationCount(), 0u);
 }
 
@@ -340,14 +339,11 @@ protected:
         return m_device->CreateTexture(desc, nullptr);
     }
 
-    /** @brief A render target with @a texture on colour attachment 0, left bound for drawing. */
+    /** @brief A render target with @a texture on colour attachment 0. */
     auto CreateTarget(Device::TextureHandle texture) -> Device::RenderTargetHandle
     {
-        auto& commands = m_device->Commands();
-        const auto target = m_device->CreateRenderTarget();
-        commands.BindRenderTarget(Device::TargetBinding::ReadDraw, target);
-        commands.AttachTexture(Device::TargetBinding::ReadDraw, Device::AttachmentPoint::Color0, texture);
-        EXPECT_TRUE(commands.CheckRenderTarget(Device::TargetBinding::ReadDraw).complete);
+        const auto target = m_device->CreateRenderTarget(Device::RenderTargetDesc::Color(texture));
+        EXPECT_TRUE(m_device->ValidateRenderTarget(target).complete);
         return target;
     }
 
@@ -366,9 +362,7 @@ protected:
     {
         auto& commands = m_device->Commands();
         std::vector<uint8_t> pixels(static_cast<size_t>(kWidth) * kHeight * 4);
-        commands.BindRenderTarget(Device::TargetBinding::Read, target);
-        commands.SetReadBuffer(Device::AttachmentPoint::Color0);
-        commands.ReadPixels({0, 0, kWidth, kHeight}, pixels.data());
+        commands.ReadPixels(target, Device::AttachmentPoint::Color0, {0, 0, kWidth, kHeight}, pixels.data());
         return pixels;
     }
 
@@ -394,7 +388,6 @@ TEST_F(GlDeviceTest, ClearPassReadsBack)
 
     Device::RenderPassDesc pass;
     pass.target = target;
-    pass.binding = Device::TargetBinding::ReadDraw;
     pass.viewport = Device::Rect{0, 0, kWidth, kHeight};
     pass.load = Device::LoadOp::Clear;
     pass.clearColor = {1.0f, 0.0f, 1.0f, 1.0f};
@@ -410,7 +403,7 @@ TEST_F(GlDeviceTest, ClearPassReadsBack)
         ASSERT_EQ(pixels[i + 3], 255) << "pixel " << i / 4;
     }
 
-    commands.BindRenderTarget(Device::TargetBinding::ReadDraw, {});
+    m_device->GlInterop()->BindRenderTarget(Device::TargetBinding::ReadDraw, {});
     m_device->DestroyRenderTarget(target);
     m_device->DestroyTexture(texture);
     EXPECT_EQ(glGetError(), static_cast<GLenum>(GL_NO_ERROR));
@@ -563,7 +556,7 @@ TEST_F(GlDeviceTest, ClearsIgnoreAndKeepThePipelineMasks)
     auto& commands = m_device->Commands();
     const auto texture = CreateColorTexture();
     const auto target = CreateTarget(texture);
-    commands.SetViewport({0, 0, kWidth, kHeight});
+    const Device::RenderPassDesc pass{target, Device::Rect{0, 0, kWidth, kHeight}};
 
     // A pipeline that writes no alpha.
     Device::PipelineDesc desc;
@@ -571,8 +564,10 @@ TEST_F(GlDeviceTest, ClearsIgnoreAndKeepThePipelineMasks)
     desc.targets[0].writeAlpha = false;
     Device::SetPipeline(*m_device, desc);
 
+    commands.BeginRenderPass(pass);
     commands.SetClearColor({1.0f, 0.0f, 1.0f, 1.0f});
     commands.Clear(Device::ClearColor);
+    commands.EndRenderPass();
     auto pixels = ReadTarget(target);
     EXPECT_EQ(pixels[0], 255);
     EXPECT_EQ(pixels[3], 255) << "Clear() writes alpha whatever the pipeline masks";
@@ -582,9 +577,11 @@ TEST_F(GlDeviceTest, ClearsIgnoreAndKeepThePipelineMasks)
     EXPECT_EQ(mask[3], GL_FALSE) << "the pipeline's mask is back after the clear";
 
     // Alpha only, as the WASM host fills the alpha of an opaque frame.
+    commands.BeginRenderPass(pass);
     commands.SetClearColor({0.0f, 0.0f, 0.0f, 0.0f});
     commands.Clear(Device::ClearColor);
     commands.ClearColorAttachment(0, {1.0f, 1.0f, 1.0f, 1.0f}, {false, false, false, true});
+    commands.EndRenderPass();
     pixels = ReadTarget(target);
     EXPECT_EQ(pixels[0], 0);
     EXPECT_EQ(pixels[1], 0);
@@ -592,7 +589,7 @@ TEST_F(GlDeviceTest, ClearsIgnoreAndKeepThePipelineMasks)
     EXPECT_EQ(pixels[3], 255);
 
     commands.ResetPipelineState();
-    commands.BindRenderTarget(Device::TargetBinding::ReadDraw, {});
+    m_device->GlInterop()->BindRenderTarget(Device::TargetBinding::ReadDraw, {});
     m_device->DestroyRenderTarget(target);
     m_device->DestroyTexture(texture);
     EXPECT_EQ(glGetError(), static_cast<GLenum>(GL_NO_ERROR));
@@ -618,6 +615,7 @@ TEST_F(GlDeviceTest, CaptureRestoreRoundTrip)
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, texture.id);
     glActiveTexture(GL_TEXTURE3);
+    glBindFramebuffer(GL_FRAMEBUFFER, target.id);
     commands.InvalidateState();
     const auto saved = commands.CaptureState();
 
@@ -643,7 +641,7 @@ TEST_F(GlDeviceTest, CaptureRestoreRoundTrip)
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, 0);
     commands.InvalidateState();
-    commands.BindRenderTarget(Device::TargetBinding::ReadDraw, {});
+    m_device->GlInterop()->BindRenderTarget(Device::TargetBinding::ReadDraw, {});
     commands.RestoreState(saved);
 
     const auto restored = commands.CaptureState();
@@ -667,7 +665,7 @@ TEST_F(GlDeviceTest, CaptureRestoreRoundTrip)
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, 0);
     commands.InvalidateState();
-    commands.BindRenderTarget(Device::TargetBinding::ReadDraw, {});
+    m_device->GlInterop()->BindRenderTarget(Device::TargetBinding::ReadDraw, {});
     m_device->DestroyRenderTarget(target);
     m_device->DestroyTexture(texture);
     EXPECT_EQ(glGetError(), static_cast<GLenum>(GL_NO_ERROR));
@@ -691,7 +689,7 @@ TEST_F(GlDeviceTest, ValidationReportsARealFeedbackDraw)
     const auto target = CreateTarget(feedback);
     const auto vertexInput = m_device->CreateVertexInput({});
 
-    commands.BeginRenderPass({target, Device::TargetBinding::Draw, Device::Rect{0, 0, kWidth, kHeight}});
+    commands.BeginRenderPass({target, Device::Rect{0, 0, kWidth, kHeight}});
     Device::PipelineDesc pipeline;
     pipeline.shader = shader.Handle();
     Device::SetPipeline(*m_device, pipeline);
@@ -722,7 +720,7 @@ TEST_F(GlDeviceTest, ValidationReportsARealFeedbackDraw)
               1);
 
     commands.ResetPipelineState(); // Also unbinds units 0 and 1.
-    commands.BindRenderTarget(Device::TargetBinding::ReadDraw, {});
+    m_device->GlInterop()->BindRenderTarget(Device::TargetBinding::ReadDraw, {});
     m_device->DestroyVertexInput(vertexInput);
     m_device->DestroyRenderTarget(target);
     m_device->DestroyTexture(other);
@@ -815,7 +813,7 @@ TEST_F(GlDeviceTest, DrawsReadTheirUniformBufferRange)
     std::array<libprojectM::Renderer::UniformRingBuffer::Range, 2> ranges{};
     for (size_t i = 0; i < colors.size(); i++)
     {
-        commands.BeginRenderPass({target, Device::TargetBinding::Draw, Device::Rect{0, 0, kWidth, kHeight}});
+        commands.BeginRenderPass({target, Device::Rect{0, 0, kWidth, kHeight}});
         Device::SetPipeline(*m_device, pipeline);
         commands.SetVertexInput(vertexInput);
         TestBlockData data;
@@ -839,7 +837,7 @@ TEST_F(GlDeviceTest, DrawsReadTheirUniformBufferRange)
     glGetIntegeri_v(GL_UNIFORM_BUFFER_BINDING, 2, &bound);
     EXPECT_EQ(bound, 0);
 
-    commands.BindRenderTarget(Device::TargetBinding::ReadDraw, {});
+    m_device->GlInterop()->BindRenderTarget(Device::TargetBinding::ReadDraw, {});
     m_device->DestroyVertexInput(vertexInput);
     m_device->DestroyRenderTarget(target);
     m_device->DestroyTexture(texture);
@@ -981,7 +979,7 @@ TEST_F(GlDeviceTest, RenderPassesAreTrackedAndInterruptible)
     const auto other = CreateColorTexture();
     const auto target = CreateTarget(texture);
     const auto otherTarget = CreateTarget(other);
-    commands.BindRenderTarget(Device::TargetBinding::ReadDraw, {});
+    m_device->GlInterop()->BindRenderTarget(Device::TargetBinding::ReadDraw, {});
     EXPECT_EQ(commands.CurrentRenderPass(), nullptr);
 
     Device::RenderPassDesc outer;
@@ -1009,7 +1007,7 @@ TEST_F(GlDeviceTest, RenderPassesAreTrackedAndInterruptible)
     ASSERT_NE(commands.CurrentRenderPass(), nullptr);
     EXPECT_EQ(commands.CurrentRenderPass()->target, target);
     EXPECT_EQ(commands.CurrentRenderPass()->load, Device::LoadOp::Load);
-    EXPECT_EQ(commands.BoundRenderTarget(Device::TargetBinding::Draw), target);
+    EXPECT_EQ(m_device->GlInterop()->BoundRenderTarget(Device::TargetBinding::Draw), target);
     commands.EndRenderPass();
     EXPECT_EQ(m_device->Validation().PassViolationCount(), 0u);
     EXPECT_EQ(m_device->Validation().PassCount(), 3u);
@@ -1028,7 +1026,7 @@ TEST_F(GlDeviceTest, RenderPassesAreTrackedAndInterruptible)
     EXPECT_EQ(commands.CurrentRenderPass(), nullptr);
     EXPECT_EQ(m_device->Validation().PassViolationCount(), 2u);
 
-    commands.BindRenderTarget(Device::TargetBinding::ReadDraw, {});
+    m_device->GlInterop()->BindRenderTarget(Device::TargetBinding::ReadDraw, {});
     m_device->DestroyRenderTarget(otherTarget);
     m_device->DestroyRenderTarget(target);
     m_device->DestroyTexture(other);
@@ -1094,7 +1092,7 @@ TEST_F(GlDeviceTest, BindGroupsBindTexturesSamplersAndDynamicRanges)
     Device::PipelineDesc pipeline;
     pipeline.shader = shader.Handle();
     const auto drawWith = [&](const libprojectM::Renderer::UniformRingBuffer::Range& range) {
-        commands.BeginRenderPass({target, Device::TargetBinding::Draw, Device::Rect{0, 0, kWidth, kHeight}});
+        commands.BeginRenderPass({target, Device::Rect{0, 0, kWidth, kHeight}});
         Device::SetPipeline(*m_device, pipeline);
         commands.SetVertexInput(vertexInput);
         const std::array<uint32_t, 1> offsets{static_cast<uint32_t>(range.offset)};
@@ -1139,7 +1137,7 @@ TEST_F(GlDeviceTest, BindGroupsBindTexturesSamplersAndDynamicRanges)
     glGetIntegerv(GL_SAMPLER_BINDING, &boundSampler);
     EXPECT_EQ(boundTexture, 0);
     EXPECT_EQ(boundSampler, 0);
-    commands.BindRenderTarget(Device::TargetBinding::ReadDraw, {});
+    m_device->GlInterop()->BindRenderTarget(Device::TargetBinding::ReadDraw, {});
     m_device->DestroyVertexInput(vertexInput);
     m_device->DestroySampler(sampler);
     m_device->DestroyRenderTarget(target);
@@ -1262,7 +1260,7 @@ TEST_F(GlDeviceTest, ScissorIsPassStateAndCopiesIgnoreIt)
     const auto source = CreateTarget(sourceTexture);
     const auto destinationTexture = CreateColorTexture();
     const auto destination = CreateTarget(destinationTexture);
-    commands.BindRenderTarget(Device::TargetBinding::ReadDraw, {});
+    m_device->GlInterop()->BindRenderTarget(Device::TargetBinding::ReadDraw, {});
     const auto at = [](const std::vector<uint8_t>& pixels, int x, int y) {
         const size_t index = (static_cast<size_t>(y) * kWidth + static_cast<size_t>(x)) * 4;
         return std::array<uint8_t, 4>{pixels[index], pixels[index + 1], pixels[index + 2], pixels[index + 3]};
@@ -1303,9 +1301,7 @@ TEST_F(GlDeviceTest, ScissorIsPassStateAndCopiesIgnoreIt)
     const size_t bytes = static_cast<size_t>(kWidth) * kHeight * 4;
     constexpr size_t offset = 16;
     const auto pack = m_device->CreateBuffer({Device::BufferKind::PixelPack, bytes + offset, Device::BufferUsage::StreamRead}, nullptr);
-    commands.BindRenderTarget(Device::TargetBinding::Read, source);
-    commands.SetReadBuffer(Device::AttachmentPoint::Color0);
-    commands.ReadPixelsToBuffer(all, pack, offset);
+    commands.ReadPixelsToBuffer(source, Device::AttachmentPoint::Color0, all, pack, offset);
     std::vector<uint8_t> packed(bytes);
     m_device->ReadBuffer(pack, offset, bytes, packed.data());
     EXPECT_EQ(packed, sourcePixels);
@@ -1318,7 +1314,7 @@ TEST_F(GlDeviceTest, ScissorIsPassStateAndCopiesIgnoreIt)
     pixels = ReadTarget(source);
     EXPECT_EQ(at(pixels, kWidth - 1, kHeight - 1), red);
 
-    commands.BindRenderTarget(Device::TargetBinding::ReadDraw, {});
+    m_device->GlInterop()->BindRenderTarget(Device::TargetBinding::ReadDraw, {});
     m_device->DestroyBuffer(pack);
     m_device->DestroyRenderTarget(destination);
     m_device->DestroyRenderTarget(source);
@@ -1356,7 +1352,7 @@ TEST_F(GlDeviceTest, VertexInputsFeedThePipelinesLayout)
     auto& commands = m_device->Commands();
     const auto texture = CreateColorTexture();
     const auto target = CreateTarget(texture);
-    commands.BindRenderTarget(Device::TargetBinding::ReadDraw, {});
+    m_device->GlInterop()->BindRenderTarget(Device::TargetBinding::ReadDraw, {});
 
     // A quad as two indexed triangles; red from the colour buffer.
     const std::array<float, 8> positions{-1.0f, -1.0f, 1.0f, -1.0f, -1.0f, 1.0f, 1.0f, 1.0f};
@@ -1402,7 +1398,7 @@ TEST_F(GlDeviceTest, VertexInputsFeedThePipelinesLayout)
     expectEverywhere(drawWith(bufferColor), 255, 0);
 
     commands.ResetPipelineState();
-    commands.BindRenderTarget(Device::TargetBinding::ReadDraw, {});
+    m_device->GlInterop()->BindRenderTarget(Device::TargetBinding::ReadDraw, {});
     m_device->DestroyVertexInput(input);
     m_device->DestroyBuffer(inputDesc.indexBuffer);
     m_device->DestroyBuffer(inputDesc.vertexBuffers[1]);

@@ -107,8 +107,11 @@ auto MeanLuminance(const std::vector<uint8_t>& pixels) -> double
 void PresentSolidFrame(FlashLimiter& limiter, const TargetFramebuffer& target, float grey)
 {
     ASSERT_TRUE(limiter.BeginFrame(kWidth, kHeight));
+    auto& commands = libprojectM::Renderer::Device::Commands();
+    commands.BeginRenderPass(limiter.FramePass());
     glClearColor(grey, grey, grey, 1.0f);
     glClear(GL_COLOR_BUFFER_BIT);
+    commands.EndRenderPass();
     limiter.EndFrame({target.Id()}, 1.0 / 60.0);
 }
 
@@ -209,6 +212,8 @@ TEST_F(FlashLimiterTest, UnchangedFrameIsCopiedExactly)
     for (int frame = 0; frame < 4; frame++)
     {
         ASSERT_TRUE(limiter.BeginFrame(kWidth, kHeight));
+        auto& commands = libprojectM::Renderer::Device::Commands();
+        commands.BeginRenderPass(limiter.FramePass());
         // A gradient, so "exactly" covers more than one value.
         glEnable(GL_SCISSOR_TEST);
         for (int band = 0; band < 8; band++)
@@ -219,6 +224,7 @@ TEST_F(FlashLimiterTest, UnchangedFrameIsCopiedExactly)
             glClear(GL_COLOR_BUFFER_BIT);
         }
         glDisable(GL_SCISSOR_TEST);
+        commands.EndRenderPass();
         limiter.EndFrame({target.Id()}, 1.0 / 60.0);
     }
     const auto presented = target.Read();
@@ -271,8 +277,11 @@ TEST_F(FlashLimiterTest, ResizeReseedsTheHistoryButKeepsTheCount)
 
     // A smaller frame (the target is larger; only the lower-left corner is written).
     ASSERT_TRUE(limiter.BeginFrame(kWidth / 2, kHeight / 2));
+    auto& commands = libprojectM::Renderer::Device::Commands();
+    commands.BeginRenderPass(limiter.FramePass());
     glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
     glClear(GL_COLOR_BUFFER_BIT);
+    commands.EndRenderPass();
     limiter.EndFrame({target.Id()}, 1.0 / 60.0);
     EXPECT_EQ(limiter.ClampedFrames(), 1u) << "a frame after a resize is a new start";
 }

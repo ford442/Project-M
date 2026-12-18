@@ -475,18 +475,12 @@ private:
      */
     bool CreateFBO(int index, int width, int height)
     {
-        using RenderDevice::TargetBinding;
         auto& device = RenderDevice::Current();
-        auto& commands = device.Commands();
 
         m_textures[index] = device.CreateTexture(GetTextureDesc(width, height), nullptr);
 
-        m_fbos[index] = device.CreateRenderTarget();
-        commands.BindRenderTarget(TargetBinding::ReadDraw, m_fbos[index]);
-        commands.AttachTexture(TargetBinding::ReadDraw, RenderDevice::AttachmentPoint::Color0, m_textures[index]);
-
-        const auto status = commands.CheckRenderTarget(TargetBinding::ReadDraw);
-        commands.BindRenderTarget(TargetBinding::ReadDraw, {});
+        m_fbos[index] = device.CreateRenderTarget(RenderDevice::RenderTargetDesc::Color(m_textures[index], "dual FBO"));
+        const auto status = device.ValidateRenderTarget(m_fbos[index]);
 
         if (!status.complete)
         {
@@ -558,15 +552,11 @@ private:
         {
             return;
         }
-        using RenderDevice::TargetBinding;
         auto& device = RenderDevice::Current();
-        auto& commands = device.Commands();
         device.UpdateTexture(m_textures[index], GetTextureDesc(width, height), nullptr);
 
-        // Re-attach the resized texture to the FBO.
-        commands.BindRenderTarget(TargetBinding::ReadDraw, m_fbos[index]);
-        commands.AttachTexture(TargetBinding::ReadDraw, RenderDevice::AttachmentPoint::Color0, m_textures[index]);
-        commands.BindRenderTarget(TargetBinding::ReadDraw, {});
+        // The render target holds the same texture, now with new storage.
+        device.UpdateRenderTarget(m_fbos[index], RenderDevice::RenderTargetDesc::Color(m_textures[index], "dual FBO"));
     }
 
     std::array<RenderDevice::RenderTargetHandle, 4> m_fbos{}; //!< FBOs:     [A_Read, A_Write, B_Read, B_Write]
@@ -662,7 +652,10 @@ inline void reset_render_state_between_pipelines()
     commands.ResetPipelineState();
 
     // Unbind any FBO (render to default framebuffer).
-    commands.BindRenderTarget(RenderDevice::TargetBinding::ReadDraw, {});
+    if (auto* gl = RenderDevice::Current().GlInterop())
+    {
+        gl->BindRenderTarget(RenderDevice::TargetBinding::ReadDraw, {});
+    }
 }
 
 // =============================================================================
@@ -773,7 +766,7 @@ public:
 
         // Render to the default framebuffer (browser canvas). GL_DITHER follows the shader's dither:
         // only the RGBA8 fallback's output gains from it.
-        RenderDevice::RenderPassDesc pass{{}, RenderDevice::TargetBinding::ReadDraw, RenderDevice::Rect{0, 0, width, height}};
+        RenderDevice::RenderPassDesc pass{{}, RenderDevice::Rect{0, 0, width, height}};
         pass.dither = dither;
         pass.label = "compositor";
         commands.BeginRenderPass(pass);

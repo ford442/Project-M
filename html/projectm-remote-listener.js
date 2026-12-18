@@ -13,43 +13,47 @@ const CHANNEL = 'projectm-remote-channel';
  * @returns {{ dispose: () => void }} Closes the channel and stops the state push.
  */
 export function setupRemoteListener({ actions, getState }) {
-  if (typeof BroadcastChannel === 'undefined') return { dispose: () => {} };
-  const channel = new BroadcastChannel(CHANNEL);
+    if (typeof BroadcastChannel === 'undefined') return { dispose: () => {} };
+    const channel = new BroadcastChannel(CHANNEL);
 
-  const sendState = () => {
-    const state = getState?.() ?? {};
-    channel.postMessage({
-      type: 'STATE',
-      from: 'main',
-      locked: state.locked,
-      presetName: state.presetName,
-    });
-  };
+    const sendState = () => {
+        const state = getState?.() ?? {};
+        channel.postMessage({
+            type: 'STATE',
+            from: 'main',
+            locked: state.locked,
+            presetName: state.presetName,
+        });
+    };
 
-  channel.onmessage = (ev) => {
-    const msg = ev.data;
-    if (!msg || msg.from !== 'remote') return;
-    if (msg.type === 'HELLO') {
-      sendState();
-      return;
-    }
-    if (msg.type === 'CMD' && msg.payload?.action) {
-      const fn = actions[msg.payload.action];
-      if (typeof fn === 'function') {
-        try { fn(); } catch (e) { logger.warn('action failed', e); }
-      }
-      // Echo state after command
-      setTimeout(sendState, 50);
-    }
-  };
+    channel.onmessage = (ev) => {
+        const msg = ev.data;
+        if (!msg || msg.from !== 'remote') return;
+        if (msg.type === 'HELLO') {
+            sendState();
+            return;
+        }
+        if (msg.type === 'CMD' && msg.payload?.action) {
+            const fn = actions[msg.payload.action];
+            if (typeof fn === 'function') {
+                try {
+                    fn();
+                } catch (e) {
+                    logger.warn('action failed', e);
+                }
+            }
+            // Echo state after command
+            setTimeout(sendState, 50);
+        }
+    };
 
-  // Periodic state push so remote stays in sync even without commands
-  const iv = setInterval(sendState, 3000);
+    // Periodic state push so remote stays in sync even without commands
+    const iv = setInterval(sendState, 3000);
 
-  return {
-    dispose: () => {
-      clearInterval(iv);
-      channel.close();
-    },
-  };
+    return {
+        dispose: () => {
+            clearInterval(iv);
+            channel.close();
+        },
+    };
 }

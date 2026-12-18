@@ -58,8 +58,11 @@ PATHS=(
     html/projectm-live-texture-source.js
     html/projectm-pcm-test-sender.js
     html/projectm-redirect-stub.js
-    html/projectm-remote.js
-    html/projectm-remote-listener.js
+    html/projectm-remote.ts
+    html/projectm-remote-listener.ts
+    html/projectm-remote-protocol.ts
+    packages/types/src/remote.ts
+    tests/web/deploy-pages.test.mjs
     html/flac-player/boot.js
     html/flac-player/preboot.js
     html/worker/live-texture.js

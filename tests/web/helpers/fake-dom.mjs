@@ -41,6 +41,12 @@ export class FakeElement {
 
     setAttribute(name, value) { this._attributes.set(name, String(value)); }
     getAttribute(name) { return this._attributes.get(name) ?? null; }
+    removeAttribute(name) { this._attributes.delete(name); }
+    /** Drops every child, then appends `nodes`. */
+    replaceChildren(...nodes) {
+        for (const child of [...this.children]) this.removeChild(child);
+        this.append(...nodes);
+    }
     focus() {}
     /** Only an exact match on this element: enough for event delegation tests. */
     closest(selector) { return this._matchedBy?.has(selector) ? this : null; }

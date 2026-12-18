@@ -282,6 +282,24 @@ Presets
   `presets/weeks/wof/README.md`.
 
 Browser host and hosting
+- **The floating remote is deployed, paired to one visualizer, typed and tested** (follow-up to #408; `docs/HOST_LAYER.md`
+  "Remote control protocol"). "Open Remote" opened a 404 on the deployed site: `html/projectm-remote.html` was not in
+  `DEPLOY_HTML_GLOBS`. `tests/web/deploy-pages.test.mjs` now fails when a page a deployed module opens is not shipped.
+  - **One remote, one visualizer.** The shell opens `projectm-remote.html?target=<instance id>` and every message carries
+    that id, so a remote opened from tab A no longer flips presets in tabs B and C. The protocol (`HELLO`/`BYE`/`CMD` and
+    `WELCOME`/`STATE`/`ACK`, a version, the target) is `packages/types/src/remote.ts`, with
+    `projectm-remote-protocol.ts`, `projectm-remote-listener.ts` and `projectm-remote.ts` as TypeScript modules.
+  - **An allowlist of commands, drawn from the visualizer.** The listener used to call `actions[payload.action]`, which made
+    every shell action and inherited name (`toString`) remotely callable. It runs only `REMOTE_COMMANDS`, and the remote
+    draws its buttons from what the visualizer offers.
+  - **No silent failures.** Fullscreen, Change Song and Cycle Audio need a user gesture that a BroadcastChannel message
+    cannot carry, so they used to fail while the remote showed the button as working. The visualizer now shows a one-click
+    "Tap to go fullscreen / enable audio" button that runs the command, and the remote says it is waiting for the click
+    and reports `done`, `rejected` or `failed`.
+  - **State on change, no idle traffic.** The preset comes from `pm:preset-loaded` (no scraping `#preset-name`) and the
+    lock from the shell. The visualizer posted `STATE` every 3 s forever, remote or not; it now posts nothing until a
+    remote says `HELLO`, and then only when the state changes.
+  - The remote files are Prettier-formatted (format-only commit in `.git-blame-ignore-revs`) and in the format gate's PATHS.
 - **Host layer hardening: one settings registry, owned windows, one parser, one logger.** (`@projectm/web`
   gets the same changes; see `packages/web/CHANGELOG.md`.)
   - **`html/projectm-params.ts` is the one table of URL parameters and persisted settings** (key, type, default,

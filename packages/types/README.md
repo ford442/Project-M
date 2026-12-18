@@ -10,6 +10,7 @@ runs.
 | `@projectm/types/element` | `<project-m-visualizer>`'s props and events (the framework wrappers' types) |
 | `@projectm/types/host` | the Emscripten module surface the host probes, and the host-owned page globals |
 | `@projectm/types/preset` | preset manifest entries, filters and the preset cache's records |
+| `@projectm/types/remote` | the floating remote's wire protocol, both directions |
 | `@projectm/types/render-worker` | the render worker's wire protocol, both directions |
 | `@projectm/types/transport` | `RenderTransport`, the one interface over both render topologies |
 | `@projectm/types/wasm-api` | **generated** from `cmake/WasmApiManifest.cmake` (`scripts/sync_wasm_link_common.sh`): `HostHandle`, `ProjectMError`, `WasmApiCalls` and the wrappers' signatures. Never edit it by hand |

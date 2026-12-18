@@ -29,7 +29,7 @@ const html = join(repoRoot, 'html');
  */
 function deployedPages() {
     const top = readdirSync(html)
-        .filter((name) => /^projectm.*\.1ink$/.test(name) || ['projectm-core.html', 'embed-demo.html', 'audio-capture.html'].includes(name))
+        .filter((name) => /^projectm.*\.1ink$/.test(name) || ['projectm-core.html', 'projectm-remote.html', 'embed-demo.html', 'audio-capture.html'].includes(name))
         .map((name) => join(html, name));
     const flac = readdirSync(join(html, 'flac-player'))
         .filter((name) => name.endsWith('.html'))

@@ -43,6 +43,64 @@ The pages define the chrome's stacking order once, as CSS custom properties on
 Player chrome stays below the panel, so the audio button can always switch
 players or close them.
 
+## Remote control protocol
+
+The shell's Remote button opens `projectm-remote.html`, a small window that
+drives the visualizer that opened it. The two pages share nothing but a
+`BroadcastChannel`, so the wire format is written down once, in
+`packages/types/src/remote.ts` (`@projectm/types/remote`), the way the render
+worker's is. The runtime half (channel name, version, validators, the command
+allowlist, the URL) is `html/projectm-remote-protocol.ts`; the visualizer's half
+is `html/projectm-remote-listener.ts`, the remote page's is
+`html/projectm-remote.ts`.
+
+- **One remote, one visualizer.** The shell picks an instance id when it boots
+  and opens the remote at `projectm-remote.html?target=<id>`. Every message, both
+  ways, carries `v` (the protocol version) and `target`; a page ignores any
+  message with another version or another target, so a remote opened from one
+  tab never drives the others. A remote opened without `?target=` says "Not
+  paired" and posts nothing. The remote window has a fixed name, so opening it
+  from a second tab re-pairs the one window to that tab. A reloaded remote keeps
+  its `?target=` and reconnects; a reloaded visualizer is a new instance (the
+  remote reports "Lost connection" and is reopened from its Remote button).
+- **Messages.** Remote → visualizer: `HELLO` (on load and every
+  `REMOTE_HELLO_INTERVAL_MS`), `BYE` (on `pagehide`) and `CMD` `{ id, command }`.
+  Visualizer → remote: `WELCOME` (the answer to every `HELLO`: the commands it
+  offers and its state), `STATE` and `ACK` `{ id, command, status }` with status
+  `done`, `needs-gesture`, `rejected` or `failed`.
+- **Quiet when idle.** The visualizer has no timer for the remote. It posts
+  nothing until a `HELLO`, treats the remote as attached for
+  `REMOTE_STALE_MS` after the last message (or until `BYE`), and pushes `STATE`
+  only when the state changes (a preset loads, the lock flips) and only to an
+  attached remote. The `HELLO` is the only heartbeat; the remote shows "Lost
+  connection" when nothing answers for as long.
+- **State is not scraped.** The preset is the `pm:preset-loaded` event's
+  `{ name, path }` (`html/projectm-presets.js`); the lock is the shell's own
+  state. Nothing reads `#preset-name`.
+- **An allowlist, not the shell's actions.** The visualizer runs a command only
+  if it is in `REMOTE_COMMANDS` and the page has that action as an own property.
+  The remote draws its buttons from the `WELCOME` list, so it needs no editing
+  when a command is added. Add a remote command in one place, `REMOTE_COMMANDS`.
+- **Gestures.** `requestFullscreen()`, `AudioContext.resume()` and `window.open()`
+  need a user gesture in the window that calls them, and a `BroadcastChannel`
+  message carries none. A command with `needsGesture` is acknowledged
+  `needs-gesture`; the visualizer shows a "Tap to go fullscreen" button
+  (`data-pm-remote-prompt`, above the panel) that runs the command inside its own
+  click, and the remote says "Waiting for a click on the visualizer…". An
+  unclicked prompt goes after `REMOTE_PROMPT_TIMEOUT_MS`, when the remote closes,
+  or when a newer request replaces it, and the remote is told `rejected`. A
+  command never reports `done` before it has run.
+- **Testing.** `tests/web/projectm-remote.test.mjs` runs both pages against an
+  in-memory channel (pairing, a foreign target, the allowlist, the gesture
+  prompt, reconnect, a lost visualizer, dispose), and its last tests check that
+  every message type in the union is posted by one side and handled by the other.
+  `tests/web/deploy-pages.test.mjs` checks that every page a module opens is in
+  `DEPLOY_HTML_GLOBS`.
+
+BroadcastChannel is same-browser only. A remote on another device would need a
+signaling service, which is a hosting decision (`docs/adr/0001-wasm-and-media-hosting.md`)
+and is not part of this protocol.
+
 ## URL parameters and settings
 
 Every URL parameter (and the localStorage key that backs it) is declared once,
@@ -191,7 +249,10 @@ The rule:
   the external-PCM protocol (`projectm-pcm-bridge.ts`,
   `projectm-external-pcm.ts`, `projectm-pcm-test-sender.ts`, all against
   `@projectm/types/external-pcm`) and the settings registry
-  (`projectm-params.ts`). `tests/web/html-ts-build.test.mjs` fails when a `.ts`
+  (`projectm-params.ts`), and the floating remote's protocol and both its pages
+  (`projectm-remote-protocol.ts`, `projectm-remote-listener.ts`,
+  `projectm-remote.ts`, against `@projectm/types/remote`).
+  `tests/web/html-ts-build.test.mjs` fails when a `.ts`
   module is missing from this list. They are held to
   `tsconfig.strict.json` (`strict`, `exactOptionalPropertyTypes`,
   `noUncheckedIndexedAccess`) and emitted file by file to the committed `.js`

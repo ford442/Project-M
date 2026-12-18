@@ -58,6 +58,14 @@ import { setupShellDevPanels } from './app-shell/dev-tools.js';
 import { buildContextOptions, wireLiveTexture, wireStartedContext } from './app-shell/engine.js';
 import { createShellPresets } from './app-shell/presets.js';
 import { setupRemoteListener } from './projectm-remote-listener.js';
+import {
+    buildRemoteUrl,
+    createInstanceId,
+    listRemoteCommands,
+    REMOTE_WINDOW_FEATURES,
+    REMOTE_WINDOW_NAME,
+    runRemoteCommand,
+} from './projectm-remote-protocol.js';
 import { createLogger } from './projectm-log.js';
 
 const logger = createLogger('app-shell');
@@ -270,6 +278,13 @@ export function boot(documentRef, options = {}) {
         }
     }
 
+    // The floating remote pairs with this page by this id (docs/HOST_LAYER.md
+    // "Remote control protocol"): openRemote passes it, and the listener answers
+    // only messages that carry it.
+    const remoteInstanceId = createInstanceId();
+    /** @type {import('./projectm-remote-listener.js').RemoteListener | null} */
+    let remoteListener = null;
+
     /** @type {Record<string, () => void>} */
     const actions = {
         lockPreset() {
@@ -277,6 +292,7 @@ export function boot(documentRef, options = {}) {
             ui.setLocked(state.locked);
             if (profile.persistLock) writeStorage(storage, LOCK_STORAGE_KEY, state.locked ? '1' : '0');
             pmContext?.setLocked(state.locked);
+            remoteListener?.notifyStateChanged();
         },
         randomPreset() {
             if (blockedByLock() || weeksPreset()) return;
@@ -325,8 +341,8 @@ export function boot(documentRef, options = {}) {
         hidePanel: () => ui.hidePanel(),
         showPanel: () => ui.showPanel(),
         openRemote() {
-            const url = new URL('./projectm-remote.html', windowRef.location.href).href;
-            windowRef.open(url, 'projectm-remote', 'width=360,height=520,resizable=yes,scrollbars=no');
+            const url = buildRemoteUrl(windowRef.location.href, remoteInstanceId);
+            windowRef.open(url, REMOTE_WINDOW_NAME, REMOTE_WINDOW_FEATURES);
         },
     };
     if (profile.transparency) {
@@ -358,13 +374,16 @@ export function boot(documentRef, options = {}) {
     if (state.transparent) ui.setTransparency(true);
 
     // ---- floating remote listener
-    owned.add(
+    remoteListener = owned.add(
         setupRemoteListener({
-            actions,
-            getState: () => ({
-                locked: state.locked,
-                presetName: (documentRef.getElementById('preset-name')?.textContent || '').replace(/^Preset:\s*/, ''),
-            }),
+            instanceId: remoteInstanceId,
+            commands: {
+                list: () => listRemoteCommands(actions),
+                run: (id) => runRemoteCommand(actions, id),
+            },
+            getLocked: () => state.locked,
+            windowRef,
+            documentRef,
         })
     );
 

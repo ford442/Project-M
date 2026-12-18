@@ -50,7 +50,6 @@ public:
     void SetBindGroup(const BindGroupDesc& group, std::span<const uint32_t> dynamicOffsets) override;
 
     void SetVertexInput(VertexInputHandle input) override;
-    void SetConstantVertexAttribute(int index, const std::array<float, 4>& value) override;
     void Draw(int first, int count) override;
     void DrawIndexed(int count) override;
 
@@ -283,7 +282,8 @@ public:
         uint32_t vertexArray{};
         VertexInputDesc desc;
         std::optional<VertexLayout> appliedLayout;
-        uint32_t enabledLocations{}; //!< Bit n: attribute array n is enabled.
+        uint32_t enabledLocations{};   //!< Bit n: attribute array n is enabled.
+        uint32_t instancedLocations{}; //!< Bit n: attribute n has divisor 1 (VertexStepMode::Instance).
     };
 
     /**

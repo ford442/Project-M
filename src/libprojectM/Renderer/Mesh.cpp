@@ -48,6 +48,7 @@ void Mesh::SetVertexCount(uint32_t vertexCount)
 void Mesh::SetUseColor(bool useColor)
 {
     m_useColorAttributes = useColor;
+    m_constantColor = false;
     if (m_useColorAttributes)
     {
         m_colors.Resize(m_vertices.Size());
@@ -56,6 +57,18 @@ void Mesh::SetUseColor(bool useColor)
     {
         m_colors.Resize(0);
     }
+}
+
+void Mesh::SetConstantColor(const class Color& color)
+{
+    if (m_useColorAttributes)
+    {
+        return;
+    }
+    m_colors.Resize(1);
+    m_colors[0] = color;
+    m_colors.Update();
+    m_constantColor = true;
 }
 
 void Mesh::SetUseUV(bool useUV)
@@ -90,6 +103,10 @@ auto Mesh::Pipeline(const Shader& shader, const Device::BlendState& blend) const
     if (m_useColorAttributes)
     {
         VertexBuffer<class Color>::AddToLayout(desc.vertexLayout, 1);
+    }
+    else if (m_constantColor)
+    {
+        desc.vertexLayout.AddInstanceBuffer(1, 4, static_cast<uint32_t>(sizeof(class Color)));
     }
     if (m_useUVAttributes)
     {

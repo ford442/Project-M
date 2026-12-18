@@ -227,7 +227,7 @@ void Waveform::MaximizeColors(const PerFrameContext& presetPerFrameContext)
         }
     }
 
-    Renderer::Device::Commands().SetConstantVertexAttribute(1, {waveR, waveG, waveB, m_tempAlpha});
+    m_waveMesh.SetConstantColor({waveR, waveG, waveB, m_tempAlpha});
 }
 
 } // namespace MilkdropPreset

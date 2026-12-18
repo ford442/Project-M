@@ -663,9 +663,10 @@ auto GlCommandList::PrepareVertexInput() -> bool
         return true;
     }
 
-    // Points each of the layout's attributes at its slot's buffer; a location the layout does
-    // not feed from a buffer reads its constant value (SetConstantVertexAttribute()).
+    // Points each of the layout's attributes at its slot's buffer, with divisor 1 for an
+    // instance-step slot (a non-instanced draw is instance 0: every vertex reads element 0).
     uint32_t enabled{};
+    uint32_t instanced{};
     GLuint arrayBuffer{};
     for (int i = 0; i < m_vertexLayout.attributeCount; i++)
     {
@@ -687,6 +688,10 @@ auto GlCommandList::PrepareVertexInput() -> bool
         glVertexAttribPointer(attribute.location, attribute.components, GL_FLOAT, GL_FALSE, m_vertexLayout.strides.at(attribute.buffer),
                               reinterpret_cast<const void*>(attribute.offset)); // NOLINT(performance-no-int-to-ptr): GL takes buffer offsets as pointers.
         enabled |= 1U << static_cast<uint32_t>(attribute.location);
+        if (m_vertexLayout.stepModes.at(attribute.buffer) == VertexStepMode::Instance)
+        {
+            instanced |= 1U << static_cast<uint32_t>(attribute.location);
+        }
     }
     if (arrayBuffer != 0)
     {
@@ -705,8 +710,13 @@ auto GlCommandList::PrepareVertexInput() -> bool
         {
             glDisableVertexAttribArray(location);
         }
+        if (((instanced ^ record->instancedLocations) & bit) != 0)
+        {
+            glVertexAttribDivisor(location, (instanced & bit) != 0 ? 1 : 0);
+        }
     }
     record->enabledLocations = enabled;
+    record->instancedLocations = instanced;
     record->appliedLayout = m_vertexLayout;
     return true;
 }
@@ -723,11 +733,6 @@ auto GlCommandList::CheckPipeline(const char* draw) -> bool
         LOG_WARN(std::string("[RenderDevice] ") + draw + "() without a pipeline; skipped.");
     }
     return false;
-}
-
-void GlCommandList::SetConstantVertexAttribute(int index, const std::array<float, 4>& value)
-{
-    glVertexAttrib4f(index, value[0], value[1], value[2], value[3]);
 }
 
 void GlCommandList::Draw(int first, int count)

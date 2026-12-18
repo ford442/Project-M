@@ -32,7 +32,8 @@ namespace Renderer {
  * empty on the first draw call, it will be populated with a 1:1 mapping of the vertex buffer. If
  * the vertex count changes, the caller has to make sure that the index array is updated accordingly.
  *
- * @note Pipeline() lists attributes 1 and 2 according to the attribute enable flags. Additional
+ * @note Pipeline() lists attributes 1 and 2 according to the attribute enable flags (attribute 1
+ * per instance with SetConstantColor()). Additional
  * vertex buffers (SetVertexBuffer()) start at location 3, and the caller adds them to the pipeline.
  */
 class Mesh
@@ -225,6 +226,17 @@ public:
     void SetUseColor(bool useColor);
 
     /**
+     * @brief The color every vertex reads (attribute 1) in draws of a mesh without a color
+     *        attribute array: the color buffer holds this one element and Pipeline() reads it
+     *        per instance (Device::VertexLayout::AddInstanceBuffer()). Uploaded now.
+     *
+     * Ignored while the color attribute array is enabled; SetUseColor() forgets it. Call it before
+     * Pipeline(): without it, a mesh without colors does not feed attribute 1 at all.
+     * @param color The color of the whole draw.
+     */
+    void SetConstantColor(const class Color& color);
+
+    /**
      * Set a given index to a new color value.
      * @param index The index of the vertex color to set.
      * @param color The new color data to set at the given index.
@@ -345,6 +357,7 @@ private:
     PrimitiveType m_primitiveType{PrimitiveType::Lines}; //!< Mesh render primitive type.
 
     bool m_useColorAttributes{false}; //!< If true, the color attribute array is enabled and populated.
+    bool m_constantColor{false};      //!< Without the color array: m_colors holds SetConstantColor()'s one element.
     bool m_useUVAttributes{false};    //!< If true, the UV attribute array is enabled and populated.
 
     VertexBuffer<Point> m_vertices;       //!< The vertex coordinates.

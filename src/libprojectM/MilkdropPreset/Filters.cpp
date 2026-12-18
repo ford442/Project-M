@@ -32,7 +32,7 @@ void Filters::Draw()
     // One block for every draw below; each sets its own pipeline.
     m_uniforms.Write(Renderer::TransformUniforms{PresetState::orthogonalProjection, 1.0f});
 
-    Renderer::Device::Commands().SetConstantVertexAttribute(1, {1.0, 1.0, 1.0, 1.0});
+    m_filterMesh.SetConstantColor({1.0, 1.0, 1.0, 1.0});
 
     if (m_presetState.brighten)
     {

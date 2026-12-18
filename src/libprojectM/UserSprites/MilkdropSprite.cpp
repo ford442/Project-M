@@ -240,7 +240,7 @@ void MilkdropSprite::Draw(const Audio::FrameAudioData& audioData,
 
     m_mesh.Update();
 
-    Renderer::Device::Commands().SetConstantVertexAttribute(1, {r, g, b, a});
+    m_mesh.SetConstantColor({r, g, b, a});
 
     using Renderer::Device::BlendFactor;
     using Renderer::Device::BlendState;

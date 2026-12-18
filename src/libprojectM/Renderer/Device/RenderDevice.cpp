@@ -74,7 +74,7 @@ auto Hash(const PipelineDesc& desc) -> size_t
     add(desc.vertexLayout.bufferCount);
     for (int i = 0; i < desc.vertexLayout.bufferCount; ++i)
     {
-        add(desc.vertexLayout.strides.at(i));
+        add(desc.vertexLayout.strides.at(i) | static_cast<uint64_t>(desc.vertexLayout.stepModes.at(i)) << 32U);
     }
     add(desc.raster.cullEnabled | desc.raster.lineSmooth << 1U |
         static_cast<uint64_t>(desc.raster.frontFace) << 8U | static_cast<uint64_t>(desc.raster.cullFace) << 16U);

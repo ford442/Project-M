@@ -681,6 +681,15 @@ struct DepthStencilState {
 };
 
 /**
+ * @brief How a vertex buffer advances (WebGPU's GPUVertexStepMode).
+ */
+enum class VertexStepMode : uint8_t
+{
+    Vertex,  //!< One element per vertex.
+    Instance //!< One element per instance: every vertex of a (non-instanced) draw reads element 0.
+};
+
+/**
  * @brief One float vertex attribute: where a shader input reads from.
  */
 struct VertexAttribute {
@@ -696,9 +705,10 @@ struct VertexAttribute {
  * @brief The vertex inputs of a pipeline (WebGPU's vertex buffer layouts).
  *
  * Every attribute projectM draws with has a buffer of its own, in the slot numbered like its
- * location. The GL backend sets the vertex array's attribute pointers and enabled arrays from
- * it at draw time; a location the layout does not list is disabled and reads its constant value
- * (ICommandList::SetConstantVertexAttribute()).
+ * location. The GL backend sets the vertex array's attribute pointers, divisors and enabled
+ * arrays from it at draw time. A value that is the same for a whole draw (a waveform's colour)
+ * is an attribute from an instance-step buffer of one element (AddInstanceBuffer()); a shader
+ * input the layout does not list has no defined value.
  */
 struct VertexLayout {
     static constexpr int MaxAttributes = 8;
@@ -706,13 +716,27 @@ struct VertexLayout {
 
     std::array<VertexAttribute, MaxAttributes> attributes{};
     uint8_t attributeCount{};
-    std::array<uint32_t, MaxBuffers> strides{}; //!< Bytes between vertices, per buffer slot.
-    uint8_t bufferCount{};                      //!< One past the highest slot used.
+    std::array<uint32_t, MaxBuffers> strides{};         //!< Bytes between elements, per buffer slot.
+    std::array<VertexStepMode, MaxBuffers> stepModes{}; //!< Per buffer slot.
+    uint8_t bufferCount{};                              //!< One past the highest slot used.
 
     friend auto operator==(const VertexLayout&, const VertexLayout&) -> bool = default;
 
-    /// Appends an attribute that reads @a components floats from the buffer in slot @a location.
+    /// Appends an attribute that reads @a components floats per vertex from the buffer in slot @a location.
     constexpr auto AddBuffer(uint8_t location, uint8_t components, uint32_t stride, uint32_t offset = 0) -> VertexLayout&
+    {
+        return Add(location, components, stride, offset, VertexStepMode::Vertex);
+    }
+
+    /// Appends an attribute that reads @a components floats per instance from the buffer in slot
+    /// @a location: every vertex of a draw reads the buffer's first element.
+    constexpr auto AddInstanceBuffer(uint8_t location, uint8_t components, uint32_t stride, uint32_t offset = 0) -> VertexLayout&
+    {
+        return Add(location, components, stride, offset, VertexStepMode::Instance);
+    }
+
+private:
+    constexpr auto Add(uint8_t location, uint8_t components, uint32_t stride, uint32_t offset, VertexStepMode stepMode) -> VertexLayout&
     {
         if (attributeCount >= MaxAttributes || location >= MaxBuffers)
         {
@@ -720,6 +744,7 @@ struct VertexLayout {
         }
         attributes[attributeCount++] = {location, components, location, offset};
         strides[location] = stride;
+        stepModes[location] = stepMode;
         bufferCount = std::max<uint8_t>(bufferCount, static_cast<uint8_t>(location + 1));
         return *this;
     }

@@ -174,12 +174,6 @@ public:
     virtual void SetVertexInput(VertexInputHandle input) = 0;
 
     /**
-     * @brief The value an attribute location the pipeline's layout does not list reads (e.g. a
-     *        whole draw's color). A WebGPU backend feeds it from a buffer with stride 0.
-     */
-    virtual void SetConstantVertexAttribute(int index, const std::array<float, 4>& value) = 0;
-
-    /**
      * @brief Draws @a count vertices of the current vertex input, in order, as the current
      *        pipeline's topology. Does nothing without a current pipeline and vertex input.
      */

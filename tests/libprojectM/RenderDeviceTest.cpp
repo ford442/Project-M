@@ -1363,19 +1363,26 @@ TEST_F(GlDeviceTest, VertexInputsFeedThePipelinesLayout)
     inputDesc.indexBuffer = m_device->CreateBuffer({Device::BufferKind::Index, sizeof(indices), Device::BufferUsage::StaticDraw}, indices.data());
     const auto input = m_device->CreateVertexInput(inputDesc);
     ASSERT_TRUE(input.Valid());
+    // The same quad with one green colour for the whole draw: an instance-step buffer.
+    const std::array<float, 4> drawColor{0.0f, 1.0f, 0.0f, 1.0f};
+    auto instanceDesc = inputDesc;
+    instanceDesc.vertexBuffers[1] = m_device->CreateBuffer({Device::BufferKind::Vertex, sizeof(drawColor), Device::BufferUsage::StaticDraw}, drawColor.data());
+    const auto instanceInput = m_device->CreateVertexInput(instanceDesc);
+    ASSERT_TRUE(instanceInput.Valid());
 
-    // Location 1 reads the buffer in one pipeline and the constant in the other.
-    Device::PipelineDesc constantColor;
-    constantColor.shader = shader.Handle();
-    constantColor.vertexLayout.AddBuffer(0, 2, 2 * sizeof(float));
-    auto bufferColor = constantColor;
+    // Location 1 reads a colour per vertex in one pipeline and per instance in the other.
+    Device::PipelineDesc instanceColor;
+    instanceColor.shader = shader.Handle();
+    instanceColor.vertexLayout.AddBuffer(0, 2, 2 * sizeof(float));
+    auto bufferColor = instanceColor;
     bufferColor.vertexLayout.AddBuffer(1, 4, 4 * sizeof(float));
+    instanceColor.vertexLayout.AddInstanceBuffer(1, 4, 4 * sizeof(float));
+    EXPECT_NE(Device::Hash(instanceColor), Device::Hash(bufferColor));
 
-    const auto drawWith = [&](const Device::PipelineDesc& pipeline) {
+    const auto drawWith = [&](const Device::PipelineDesc& pipeline, Device::VertexInputHandle vertexInput) {
         commands.BeginRenderPass(ClearPass(target, {0.0f, 0.0f, 0.0f, 0.0f}));
         Device::SetPipeline(*m_device, pipeline);
-        commands.SetVertexInput(input);
-        commands.SetConstantVertexAttribute(1, {0.0f, 1.0f, 0.0f, 1.0f});
+        commands.SetVertexInput(vertexInput);
         commands.DrawIndexed(static_cast<int>(indices.size()));
         commands.EndRenderPass();
         return ReadTarget(target);
@@ -1387,13 +1394,18 @@ TEST_F(GlDeviceTest, VertexInputsFeedThePipelinesLayout)
             ASSERT_EQ(pixels[i + 1], green) << "pixel " << i / 4;
         }
     };
-    expectEverywhere(drawWith(bufferColor), 255, 0);
-    expectEverywhere(drawWith(constantColor), 0, 255);
-    expectEverywhere(drawWith(bufferColor), 255, 0);
+    expectEverywhere(drawWith(bufferColor, input), 255, 0);
+    expectEverywhere(drawWith(instanceColor, instanceInput), 0, 255);
+    expectEverywhere(drawWith(bufferColor, input), 255, 0);
+    // The colour buffer of the per-vertex input read per instance: its first element, red.
+    expectEverywhere(drawWith(instanceColor, input), 255, 0);
+    expectEverywhere(drawWith(bufferColor, input), 255, 0);
 
     commands.ResetPipelineState();
     m_device->GlInterop()->BindRenderTarget(Device::TargetBinding::ReadDraw, {});
+    m_device->DestroyVertexInput(instanceInput);
     m_device->DestroyVertexInput(input);
+    m_device->DestroyBuffer(instanceDesc.vertexBuffers[1]);
     m_device->DestroyBuffer(inputDesc.indexBuffer);
     m_device->DestroyBuffer(inputDesc.vertexBuffers[1]);
     m_device->DestroyBuffer(inputDesc.vertexBuffers[0]);

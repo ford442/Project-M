@@ -34,8 +34,17 @@ generate_shader_resources(${CMAKE_CURRENT_BINARY_DIR}/BuiltInTransitionsResource
         ${TRANSITION_SHADER_FILES}
         )
 
+# The idle preset's textures (IdleTextures.hpp), embedded byte for byte.
+include(GenerateBinaryResources)
+generate_binary_resources(${CMAKE_CURRENT_BINARY_DIR}/IdleTextures.cpp libprojectM::Renderer
+        IdleTextures/M.tga
+        IdleTextures/project.tga
+        IdleTextures/headphones.tga
+        )
+
 add_library(Renderer OBJECT
         ${CMAKE_CURRENT_BINARY_DIR}/BuiltInTransitionsResources.hpp
+        ${CMAKE_CURRENT_BINARY_DIR}/IdleTextures.cpp
         Color.hpp
         CopyTexture.cpp
         CopyTexture.hpp
@@ -57,7 +66,6 @@ add_library(Renderer OBJECT
         FrameReadback.hpp
         Framebuffer.cpp
         Framebuffer.hpp
-        IdleTextures.cpp
         IdleTextures.hpp
         Mesh.cpp
         Mesh.hpp

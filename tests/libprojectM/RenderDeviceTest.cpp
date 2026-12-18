@@ -10,9 +10,9 @@
  *    program does not read, is not), and PipelineDesc hashing.
  *  - GlDevice on a real context (SDL2 + a display, or xvfb-run): a pass that clears a
  *    render target reads back the clear colour; pipelines are cached by description, apply
- *    their state, skip what is already applied until InvalidateState(), and a draw without
- *    one is skipped; clears ignore the pipeline's write masks and keep them;
- *    CaptureState()/RestoreState() round-trip; and with validation on a real feedback draw is
+ *    their state, skip what is already applied until IGlInterop::InvalidateState(), and a
+ *    draw without one is skipped; clears ignore the pipeline's write masks and keep them;
+ *    IGlInterop::CaptureState()/RestoreState() round-trip; and with validation on a real feedback draw is
  *    reported through the backend's hooks and reaches the projectm_set_log_callback() callback.
  */
 
@@ -449,7 +449,6 @@ TEST_F(GlDeviceTest, PipelineAppliesItsStateOnce)
 {
     libprojectM::Renderer::Shader shader;
     shader.CompileProgram(std::string(kShaderHeader) + kVertexBody, std::string(kShaderHeader) + kFragmentBody);
-    auto& commands = m_device->Commands();
     const auto isEnabled = [](GLenum capability) { return glIsEnabled(capability) == GL_TRUE; };
     const auto integer = [](GLenum name) {
         GLint value{};
@@ -473,12 +472,12 @@ TEST_F(GlDeviceTest, PipelineAppliesItsStateOnce)
     glDisable(GL_BLEND);
     Device::SetPipeline(*m_device, desc);
     EXPECT_FALSE(isEnabled(GL_BLEND));
-    commands.InvalidateState();
+    m_device->GlInterop()->InvalidateState();
     Device::SetPipeline(*m_device, desc);
     EXPECT_TRUE(isEnabled(GL_BLEND));
 
     // Hosts get GL's defaults back.
-    commands.ResetPipelineState();
+    m_device->GlInterop()->ResetPipelineState();
     EXPECT_FALSE(isEnabled(GL_BLEND));
     EXPECT_EQ(integer(GL_DEPTH_WRITEMASK), GL_TRUE);
     EXPECT_EQ(integer(GL_CURRENT_PROGRAM), 0);
@@ -499,7 +498,7 @@ TEST_F(GlDeviceTest, DrawNeedsAPipelineAndAVertexInput)
         return glGetError() == GL_INVALID_VALUE;
     };
 
-    commands.ResetPipelineState();
+    m_device->GlInterop()->ResetPipelineState();
     const auto vertexInput = m_device->CreateVertexInput({}); // No buffers: gl_VertexID only.
     commands.SetVertexInput(vertexInput);
     EXPECT_FALSE(drawReachesGl());
@@ -538,7 +537,7 @@ TEST_F(GlDeviceTest, DrawNeedsAPipelineAndAVertexInput)
                   return message.find("without a vertex input") != std::string::npos;
               }),
               1);
-    commands.ResetPipelineState();
+    m_device->GlInterop()->ResetPipelineState();
     m_device->DestroyVertexInput(vertexInput);
     EXPECT_EQ(glGetError(), static_cast<GLenum>(GL_NO_ERROR));
 }
@@ -559,8 +558,7 @@ TEST_F(GlDeviceTest, ClearsIgnoreAndKeepThePipelineMasks)
     Device::SetPipeline(*m_device, desc);
 
     commands.BeginRenderPass(pass);
-    commands.SetClearColor({1.0f, 0.0f, 1.0f, 1.0f});
-    commands.Clear(Device::ClearColor);
+    commands.Clear(Device::ClearColor, {1.0f, 0.0f, 1.0f, 1.0f});
     commands.EndRenderPass();
     auto pixels = ReadTarget(target);
     EXPECT_EQ(pixels[0], 255);
@@ -572,8 +570,7 @@ TEST_F(GlDeviceTest, ClearsIgnoreAndKeepThePipelineMasks)
 
     // Alpha only, as the WASM host fills the alpha of an opaque frame.
     commands.BeginRenderPass(pass);
-    commands.SetClearColor({0.0f, 0.0f, 0.0f, 0.0f});
-    commands.Clear(Device::ClearColor);
+    commands.Clear(Device::ClearColor, {0.0f, 0.0f, 0.0f, 0.0f});
     commands.ClearColorAttachment(0, {1.0f, 1.0f, 1.0f, 1.0f}, {false, false, false, true});
     commands.EndRenderPass();
     pixels = ReadTarget(target);
@@ -582,7 +579,7 @@ TEST_F(GlDeviceTest, ClearsIgnoreAndKeepThePipelineMasks)
     EXPECT_EQ(pixels[2], 0);
     EXPECT_EQ(pixels[3], 255);
 
-    commands.ResetPipelineState();
+    m_device->GlInterop()->ResetPipelineState();
     m_device->GlInterop()->BindRenderTarget(Device::TargetBinding::ReadDraw, {});
     m_device->DestroyRenderTarget(target);
     m_device->DestroyTexture(texture);
@@ -610,8 +607,8 @@ TEST_F(GlDeviceTest, CaptureRestoreRoundTrip)
     glBindTexture(GL_TEXTURE_2D, texture.id);
     glActiveTexture(GL_TEXTURE3);
     glBindFramebuffer(GL_FRAMEBUFFER, target.id);
-    commands.InvalidateState();
-    const auto saved = commands.CaptureState();
+    m_device->GlInterop()->InvalidateState();
+    const auto saved = m_device->GlInterop()->CaptureState();
 
     EXPECT_TRUE(saved.blendEnabled);
     EXPECT_EQ(saved.blendFunction.sourceColor, Device::BlendFactor::SourceAlpha);
@@ -634,11 +631,11 @@ TEST_F(GlDeviceTest, CaptureRestoreRoundTrip)
     glScissor(0, 0, kWidth, kHeight);
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, 0);
-    commands.InvalidateState();
+    m_device->GlInterop()->InvalidateState();
     m_device->GlInterop()->BindRenderTarget(Device::TargetBinding::ReadDraw, {});
-    commands.RestoreState(saved);
+    m_device->GlInterop()->RestoreState(saved);
 
-    const auto restored = commands.CaptureState();
+    const auto restored = m_device->GlInterop()->CaptureState();
     EXPECT_EQ(restored.blendEnabled, saved.blendEnabled);
     EXPECT_EQ(restored.blendFunction.sourceColor, saved.blendFunction.sourceColor);
     EXPECT_EQ(restored.blendFunction.destinationColor, saved.blendFunction.destinationColor);
@@ -654,11 +651,11 @@ TEST_F(GlDeviceTest, CaptureRestoreRoundTrip)
 
     // Leave the shared context as other tests expect it.
     Device::SetPipeline(*m_device, replace);
-    commands.ResetPipelineState();
+    m_device->GlInterop()->ResetPipelineState();
     glDisable(GL_SCISSOR_TEST);
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, 0);
-    commands.InvalidateState();
+    m_device->GlInterop()->InvalidateState();
     m_device->GlInterop()->BindRenderTarget(Device::TargetBinding::ReadDraw, {});
     m_device->DestroyRenderTarget(target);
     m_device->DestroyTexture(texture);
@@ -713,7 +710,7 @@ TEST_F(GlDeviceTest, ValidationReportsARealFeedbackDraw)
               }),
               1);
 
-    commands.ResetPipelineState(); // Also unbinds units 0 and 1.
+    m_device->GlInterop()->ResetPipelineState(); // Also unbinds units 0 and 1.
     m_device->GlInterop()->BindRenderTarget(Device::TargetBinding::ReadDraw, {});
     m_device->DestroyVertexInput(vertexInput);
     m_device->DestroyRenderTarget(target);
@@ -753,7 +750,7 @@ TEST_F(GlDeviceTest, ValidationReportsGlErrorsOncePerOperation)
     commands.Draw(0, -1);
     commands.Draw(0, -1);
     m_device->Validation().SetEnabled(false);
-    commands.ResetPipelineState();
+    m_device->GlInterop()->ResetPipelineState();
     m_device->DestroyVertexInput(vertexInput);
 
     projectm_set_log_callback(nullptr, true, nullptr);
@@ -826,7 +823,7 @@ TEST_F(GlDeviceTest, DrawsReadTheirUniformBufferRange)
     EXPECT_GE(ranges[1].offset, ranges[0].offset + sizeof(TestBlockData));
     EXPECT_EQ(ranges[0].buffer, ranges[1].buffer);
 
-    commands.ResetPipelineState(); // Also unbinds slot 2.
+    m_device->GlInterop()->ResetPipelineState(); // Also unbinds slot 2.
     GLint bound{-1};
     glGetIntegeri_v(GL_UNIFORM_BUFFER_BINDING, 2, &bound);
     EXPECT_EQ(bound, 0);
@@ -958,7 +955,7 @@ TEST_F(GlDeviceTest, UniformBlockWriterUsesTheEngineRingInsideAnEngine)
         GLint bound{};
         glGetIntegeri_v(GL_UNIFORM_BUFFER_BINDING, libprojectM::Renderer::SpriteUniforms::Slot, &bound);
         EXPECT_EQ(static_cast<uint32_t>(bound), range.buffer.id);
-        engine.RenderDevice()->Commands().ResetPipelineState();
+        engine.RenderDevice()->GlInterop()->ResetPipelineState();
     }
     EXPECT_EQ(&writer.Ring(), &own);
     engine.SetUniformRing(nullptr);
@@ -1016,7 +1013,7 @@ TEST_F(GlDeviceTest, RenderPassesAreTrackedAndInterruptible)
     // A pass begun inside another, and one still open at the end of a frame, are reported.
     commands.BeginRenderPass(outer);
     commands.BeginRenderPass(outer);
-    commands.ResetPipelineState();
+    m_device->GlInterop()->ResetPipelineState();
     EXPECT_EQ(commands.CurrentRenderPass(), nullptr);
     EXPECT_EQ(m_device->Validation().PassViolationCount(), 2u);
 
@@ -1107,7 +1104,7 @@ TEST_F(GlDeviceTest, BindGroupsBindTexturesSamplersAndDynamicRanges)
     // A host unbinds unit 0 behind the device and says so: the group binds it again.
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, 0);
-    commands.InvalidateState();
+    m_device->GlInterop()->InvalidateState();
     pixels = drawWith(red);
     EXPECT_EQ(pixels[0], 255);
 
@@ -1123,7 +1120,7 @@ TEST_F(GlDeviceTest, BindGroupsBindTexturesSamplersAndDynamicRanges)
     commands.SetBindGroup(group, {}); // Destroyed: ignored.
 
     // The end of a frame leaves no texture or sampler on the units bind groups used.
-    commands.ResetPipelineState();
+    m_device->GlInterop()->ResetPipelineState();
     GLint boundTexture{-1};
     GLint boundSampler{-1};
     glActiveTexture(GL_TEXTURE0);
@@ -1164,7 +1161,7 @@ TEST_F(GlDeviceTest, BindGroupCacheForgetsDeletedTextures)
     glGetIntegerv(GL_TEXTURE_BINDING_2D, &bound);
     EXPECT_EQ(static_cast<uint32_t>(bound), second.id);
 
-    commands.ResetPipelineState();
+    m_device->GlInterop()->ResetPipelineState();
     m_device->DestroyBindGroup(secondGroup);
     m_device->DestroyBindGroup(group);
     m_device->DestroyTexture(second);
@@ -1401,7 +1398,7 @@ TEST_F(GlDeviceTest, VertexInputsFeedThePipelinesLayout)
     expectEverywhere(drawWith(instanceColor, input), 255, 0);
     expectEverywhere(drawWith(bufferColor, input), 255, 0);
 
-    commands.ResetPipelineState();
+    m_device->GlInterop()->ResetPipelineState();
     m_device->GlInterop()->BindRenderTarget(Device::TargetBinding::ReadDraw, {});
     m_device->DestroyVertexInput(instanceInput);
     m_device->DestroyVertexInput(input);

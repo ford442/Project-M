@@ -30,11 +30,11 @@ namespace Device {
 class ResourceStateTracker;
 
 /**
- * @brief What a GL backend adds for hosts that share its context: the context's framebuffer
- *        bindings. IRenderDevice::GlInterop(); nullptr on other backends.
+ * @brief What a GL backend adds for hosts that share its context: the context's bindings and
+ *        state, its redundant-state filter. IRenderDevice::GlInterop(); nullptr on other backends.
  *
  * Everything here is about state that outlives a call, which is what the device interface
- * itself has none of (docs/RENDER_DEVICE.md "No GL shape").
+ * itself has none of (docs/RENDER_DEVICE.md "No GL shape"). The renderer never needs it to draw.
  */
 class IGlInterop
 {
@@ -51,6 +51,42 @@ public:
      * @brief The framebuffer bound to a binding point (ReadDraw reports the draw binding).
      */
     [[nodiscard]] virtual auto BoundRenderTarget(TargetBinding binding) -> RenderTargetHandle = 0;
+
+    /**
+     * @brief Reads the context state a host's own GL code depends on (StateSnapshot).
+     */
+    [[nodiscard]] virtual auto CaptureState() -> StateSnapshot = 0;
+
+    /**
+     * @brief Puts back what CaptureState() read, and forgets what the backend last applied.
+     */
+    virtual void RestoreState(const StateSnapshot& state) = 0;
+
+    /**
+     * @brief Forgets which pipeline state the backend last applied, so the next SetPipeline()
+     *        applies all of it.
+     *
+     * Backends that filter redundant state changes (GL) must not trust their record after
+     * someone else used the context. ScopedDevice calls it when it installs a GL device and when
+     * it hands the context back, so engine entry points and the code around them need not.
+     */
+    virtual void InvalidateState() = 0;
+
+    /**
+     * @brief Puts pipeline state back to its defaults: no program, blending, culling and depth
+     *        testing off, depth writes and every colour channel on, no line smoothing, no vertex
+     *        input, and no texture or sampler on the units bind groups used since the last reset.
+     *
+     * The state the renderer left a host's context in before pipelines existed: entry points
+     * that draw call it on the way out (ScopedPipelineReset), for the host's GL code.
+     */
+    virtual void ResetPipelineState() = 0;
+
+    /**
+     * @brief Asks for the highest-quality derivatives and mipmap generation (GL hints), for a
+     *        host that wants them in its context (the WASM host does).
+     */
+    virtual void SetNicestQualityHints() = 0;
 };
 
 /**
@@ -96,24 +132,15 @@ public:
     [[nodiscard]] virtual auto Viewport() -> Rect = 0;
 
     /**
-     * @brief Asks for the highest-quality derivatives and mipmap generation (GL hints).
+     * @brief Clears the current pass's target: the colour attachments to @a color, depth to 1
+     *        and stencil to 0, as @a clearMask says. Clears every channel and the whole depth
+     *        buffer, whatever the current pipeline's write masks say.
      */
-    virtual void SetNicestQualityHints() = 0;
-
-    /**
-     * @brief Sets the colour a Clear() of the colour buffer writes.
-     */
-    virtual void SetClearColor(const std::array<float, 4>& color) = 0;
-
-    /**
-     * @brief Clears the current pass's target. Clears every channel and the whole depth buffer,
-     *        whatever the current pipeline's write masks say.
-     */
-    virtual void Clear(uint8_t clearMask) = 0;
+    virtual void Clear(uint8_t clearMask, const std::array<float, 4>& color = {}) = 0;
 
     /**
      * @brief Clears one colour output (the n-th colour attachment, see RenderTargetDesc) of the
-     *        current pass's target, ignoring the clear color.
+     *        current pass's target to @a color.
      *
      * Only the channels @a writeMask enables (red, green, blue, alpha) change.
      */
@@ -137,7 +164,7 @@ public:
      *
      * @a offset must be a multiple of IRenderDevice::UniformBufferOffsetAlignment(). An invalid
      * handle unbinds the slot. The binding is not pipeline state and survives SetPipeline();
-     * ResetPipelineState() unbinds every slot bound since the last reset.
+     * IGlInterop::ResetPipelineState() unbinds every slot bound since the last reset.
      */
     virtual void BindUniformBuffer(int slot, BufferHandle buffer, size_t offset, size_t size) = 0;
 
@@ -219,31 +246,6 @@ public:
      */
     virtual void ReadPixelsToBuffer(RenderTargetHandle source, AttachmentPoint sourceAttachment, const Rect& area,
                                     BufferHandle buffer, size_t offset) = 0;
-
-    // ---- Host state ------------------------------------------------------------------
-
-    [[nodiscard]] virtual auto CaptureState() -> StateSnapshot = 0;
-    virtual void RestoreState(const StateSnapshot& state) = 0;
-
-    /**
-     * @brief Forgets which pipeline state the backend last applied, so the next SetPipeline()
-     *        applies all of it.
-     *
-     * Backends that filter redundant state changes (GL) must not trust their record after
-     * someone else used the context. ScopedDevice calls it when it installs a device and when
-     * it hands the context back, so engine entry points and the code around them need not.
-     */
-    virtual void InvalidateState() = 0;
-
-    /**
-     * @brief Puts pipeline state back to its defaults: no program, blending, culling and depth
-     *        testing off, depth writes and every colour channel on, no line smoothing, no vertex
-     *        input, and no texture or sampler on the units bind groups used since the last reset.
-     *
-     * The state the renderer left a host's context in before pipelines existed. Called at the
-     * end of each frame; a backend without global state (WebGPU) does nothing.
-     */
-    virtual void ResetPipelineState() = 0;
 };
 
 /**
@@ -587,8 +589,8 @@ private:
 };
 
 /**
- * @brief Calls ICommandList::ResetPipelineState() on the current device's command list when it
- *        goes out of scope.
+ * @brief Calls IGlInterop::ResetPipelineState() on the current device when it goes out of
+ *        scope; nothing on a device that is not GL.
  *
  * Entry points that draw hold one, so the host's GL code finds GL's default blend, depth and
  * cull state afterwards, whatever pipeline drew last.
@@ -597,13 +599,16 @@ class ScopedPipelineReset
 {
 public:
     ScopedPipelineReset()
-        : m_commands(Commands())
+        : m_gl(Current().GlInterop())
     {
     }
 
     ~ScopedPipelineReset()
     {
-        m_commands.ResetPipelineState();
+        if (m_gl != nullptr)
+        {
+            m_gl->ResetPipelineState();
+        }
     }
 
     ScopedPipelineReset(const ScopedPipelineReset&) = delete;
@@ -612,7 +617,7 @@ public:
     auto operator=(ScopedPipelineReset&&) -> ScopedPipelineReset& = delete;
 
 private:
-    ICommandList& m_commands;
+    IGlInterop* m_gl;
 };
 
 } // namespace Device

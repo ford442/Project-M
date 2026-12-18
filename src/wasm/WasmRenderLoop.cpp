@@ -117,7 +117,11 @@ void start_render(WasmHost& H, int width, int height)
     commands.EndRenderPass();
     WASM_LOG_INFO("Setting window size: %i x %i", width, height);
     commands.SetViewport({0, 0, width, height}); //  viewport after UsePrg runs at full resolution
-    commands.SetNicestQualityHints();
+    auto* gl = RenderDevice::Current().GlInterop();
+    if (gl != nullptr)
+    {
+        gl->SetNicestQualityHints();
+    }
     // Scissor and GL_DITHER are render-pass state now (RenderPassDesc::scissor, ::dither): every
     // projectM pass leaves the scissor test off, and the compositor dithers only the degraded
     // RGBA8 dual-FBO fallback, where every bit of entropy on the final draw hides 8-bit banding.
@@ -139,7 +143,10 @@ void start_render(WasmHost& H, int width, int height)
     // The state everything above established is what each preset render is
     // put back to (RenderStateGuard), so capture it once here instead of
     // reading it back from GL every frame.
-    H.glBaseline = commands.CaptureState();
+    if (gl != nullptr)
+    {
+        H.glBaseline = gl->CaptureState();
+    }
 
     // Opt this host into the shared render loop. Register the process-global
     // Emscripten main loop only once; it then iterates every started host.

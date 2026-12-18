@@ -50,8 +50,7 @@ void GlCommandList::BeginRenderPass(const RenderPassDesc& pass)
     }
     if (pass.load == LoadOp::Clear)
     {
-        SetClearColor(pass.clearColor);
-        Clear(ClearColor);
+        Clear(ClearColor, pass.clearColor);
     }
 }
 
@@ -218,7 +217,7 @@ void GlCommandList::SetClearColor(const std::array<float, 4>& color)
     glClearColor(color[0], color[1], color[2], color[3]);
 }
 
-void GlCommandList::Clear(uint8_t clearMask)
+void GlCommandList::Clear(uint8_t clearMask, const std::array<float, 4>& color)
 {
     // A clear writes everything, whatever the current pipeline's masks say; they are put back
     // afterwards, so the pipeline still holds for the next draw.
@@ -228,6 +227,7 @@ void GlCommandList::Clear(uint8_t clearMask)
     GLbitfield bits{};
     if ((clearMask & ClearColor) != 0)
     {
+        SetClearColor(color);
         ApplyColorMask({true, true, true, true}, known);
         bits |= GL_COLOR_BUFFER_BIT;
     }

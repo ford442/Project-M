@@ -890,7 +890,7 @@ auto Hash(const PipelineDesc& desc) -> size_t;
 /**
  * @brief The slice of pipeline state a host keeps stable around a render.
  *
- * Captured with ICommandList::CaptureState() and put back with RestoreState().
+ * Captured with IGlInterop::CaptureState() and put back with RestoreState().
  */
 struct StateSnapshot {
     bool blendEnabled{false};

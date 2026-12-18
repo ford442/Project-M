@@ -39,9 +39,7 @@ public:
 
     void SetViewport(const Rect& viewport) override;
     auto Viewport() -> Rect override;
-    void SetNicestQualityHints() override;
-    void SetClearColor(const std::array<float, 4>& color) override;
-    void Clear(uint8_t clearMask) override;
+    void Clear(uint8_t clearMask, const std::array<float, 4>& color) override;
     void ClearColorAttachment(int drawBuffer, const std::array<float, 4>& color, const std::array<bool, 4>& writeMask) override;
 
     void SetPipeline(PipelineHandle pipeline) override;
@@ -61,14 +59,14 @@ public:
     void ReadPixelsToBuffer(RenderTargetHandle source, AttachmentPoint sourceAttachment, const Rect& area,
                             BufferHandle buffer, size_t offset) override;
 
+    // IGlInterop
+    void BindRenderTarget(TargetBinding binding, RenderTargetHandle target) override;
+    auto BoundRenderTarget(TargetBinding binding) -> RenderTargetHandle override;
     auto CaptureState() -> StateSnapshot override;
     void RestoreState(const StateSnapshot& state) override;
     void InvalidateState() override;
     void ResetPipelineState() override;
-
-    // IGlInterop
-    void BindRenderTarget(TargetBinding binding, RenderTargetHandle target) override;
-    auto BoundRenderTarget(TargetBinding binding) -> RenderTargetHandle override;
+    void SetNicestQualityHints() override;
 
     /**
      * @brief Binds a framebuffer (Read, Draw or ReadDraw) and remembers it.
@@ -107,6 +105,11 @@ public:
     void OnVertexInputDestroyed(VertexInputHandle input);
 
 private:
+    /**
+     * @brief Sets the colour glClear() writes (GL state: set before each clear).
+     */
+    void SetClearColor(const std::array<float, 4>& color);
+
     /**
      * @brief The fixed-function state the last SetPipeline() put on the context.
      */

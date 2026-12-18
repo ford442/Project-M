@@ -30,7 +30,10 @@ ScopedDevice::ScopedDevice(IRenderDevice& device)
 {
     t_currentDevice = &device;
     // Someone else (the host, another engine) may have used the context since this device last did.
-    device.Commands().InvalidateState();
+    if (auto* gl = device.GlInterop())
+    {
+        gl->InvalidateState();
+    }
 }
 
 ScopedDevice::~ScopedDevice()
@@ -41,7 +44,10 @@ ScopedDevice::~ScopedDevice()
     auto& resumed = Current();
     if (&resumed != &leaving)
     {
-        resumed.Commands().InvalidateState();
+        if (auto* gl = resumed.GlInterop())
+        {
+            gl->InvalidateState();
+        }
     }
 }
 

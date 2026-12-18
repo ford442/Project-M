@@ -193,7 +193,7 @@ without anything built). A phase is done when its pull request is merged.
 | C | The built-in shaders' uniforms as std140 blocks | #378 |
 | C | Float literals printed with the author's digits in both generators | #392 |
 | D0 | The interface without GL's shape: `ShaderModuleDesc` + `BindGroupLayoutDesc`, textures only through bind groups, buffers by handle, vertex inputs and the layout in `PipelineDesc`, copies on handles, scissor/dither as pass state, no line width; `check_gl_shape.sh` ([`RENDER_DEVICE.md`](../RENDER_DEVICE.md) "No GL shape") | #406 |
-| D0.5 | No bound state: render targets as attachment sets named by the pass, reads that name their source; uniforms only through std140 blocks (`texsize_*` as `_pm_texsize`); a draw's constant colour as an instance-step buffer; clear colour as an argument; host GL state on `IGlInterop`; `check_gl_shape.sh` extended ([`RENDER_DEVICE.md`](../RENDER_DEVICE.md) "No bound state") | D0.5 PR |
+| D0.5 | No bound state: render targets as attachment sets named by the pass, reads that name their source; uniforms only through std140 blocks (`texsize_*` as `_pm_texsize`); a draw's constant colour as an instance-step buffer; clear colour as an argument; host GL state on `IGlInterop`; `check_gl_shape.sh` extended ([`RENDER_DEVICE.md`](../RENDER_DEVICE.md) "No bound state") | #418 |
 | D | `WgpuDevice` on Dawn / emdawnwebgpu | not started |
 | E | Compute per-pixel | not started |
 | F | The `?gpu=` host switch | not started |

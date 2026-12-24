@@ -272,6 +272,8 @@ per_frame_49=cx = wave_x;
 per_frame_50=cy = y_pos+0.5;
 per_frame_51=
 per_frame_52=q8 = movement;
+per_frame_53=// moved from per_pixel: the same value at every mesh vertex
+per_frame_54=sx = -1;
 per_pixel_1=//cx=cx+0.003*sin((y*2-1)*64)+0.001*sin((y*2-1)*96);
 per_pixel_2=//dy=dy+0.004*cos((x*2-1)*64)+0.002*cos((x*2-1)*96);
 per_pixel_3=ak=-sin(6*x+((q1%5)*3)%5*y+q1)*(1-x+.2*sin(.54*q1))*above(x,0);
@@ -304,10 +306,9 @@ per_pixel_29=dy = (newy)*newzoom - newy;
 per_pixel_30=dx=dx*0.25;      //+sin(time/5)*0.15;
 per_pixel_31=dy=dy*0.1;
 per_pixel_32=//rot = 1*newrad*(0.5*(0.5-rad)+0.1);
-per_pixel_33=sx=-1;
-per_pixel_34=cx = (0&(x+q1))-q1;
-per_pixel_35=cy = (0&(y+q2))-q2;
-per_pixel_36=rot=1.7*x*sin(time/3.76);
+per_pixel_33=cx = (0&(x+q1))-q1;
+per_pixel_34=cy = (0&(y+q2))-q2;
+per_pixel_35=rot=1.7*x*sin(time/3.76);
 warp_1=`sampler sampler_worms;
 warp_2=`float3 color, mus;
 warp_3=`float2 uv1, uv6;

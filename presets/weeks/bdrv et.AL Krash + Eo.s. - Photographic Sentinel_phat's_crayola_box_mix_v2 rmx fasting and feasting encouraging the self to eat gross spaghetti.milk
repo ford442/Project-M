@@ -735,6 +735,14 @@ per_frame_55=
 per_frame_56=q5 = 0.25*(sin(time*0.15)+sin(time*0.85))+0.5;
 per_frame_57=
 per_frame_58=monitor = q5;
+per_frame_59=// Beat latch, moved here from per_pixel: carried from vertex to vertex it decayed to 1.3
+per_frame_60=// thousands of times a frame, so it fired in every frame with bass_att above 1.3.
+per_frame_61=pp_hit = bor(above(bass_att,1.3), band(equal(pp_seen,0), above(bass_att,0)));
+per_frame_62=pp_seen = 1;
+per_frame_63=pp_dx_r = if(pp_hit, 0.015*sin(5*time), pp_dx_r);
+per_frame_64=pp_dy_r = if(pp_hit, 0.015*sin(6*time), pp_dy_r);
+per_frame_65=q30 = pp_dx_r;
+per_frame_66=q32 = pp_dy_r;
 per_pixel_1=it = 0.3*sin(time*0.2);
 per_pixel_2=radm = rad*0.5;
 per_pixel_3=rot = 0.02*sin((radm+it)*30)/((rad+0.1)*((sin(time)*0.4+0.5)*20));
@@ -753,10 +761,10 @@ per_pixel_15=rot = 0 + .2*sw;
 per_pixel_16=
 per_pixel_17=dx = (1-sw)*sin(ang)*.001*.75;
 per_pixel_18=dy = (1-sw)*cos(ang)*.001;
-per_pixel_19=thresh = above(bass_att,thresh)*2+(1-above(bass_att,thresh))*((thresh-1.3)*0.96+1.3);
+per_pixel_19=dx_r = q30; dy_r = q32;
 per_pixel_20=
-per_pixel_21=dx_r = equal(thresh,2)*0.015*sin(5*time)+(1-equal(thresh,2))*dx_r;
-per_pixel_22=dy_r = equal(thresh,2)*0.015*sin(6*time)+(1-equal(thresh,2))*dy_r;
+per_pixel_21=
+per_pixel_22=
 per_pixel_23=zoom = zoom + 0.01;
 per_pixel_24=zoom = zoom + (0.05 + 0.04*sin(time))*(0.2*sin(ang*time));
 per_pixel_25=rot = rot + 0.01*(0.5*cos(ang*5*bass*time));
@@ -768,9 +776,9 @@ per_pixel_30=zoom=(1.9+sin(time/2)*0.45)*sin(-rad)+1.3+ sin(rad);
 per_pixel_31=dx = dx + 0.09*sin(q8*0.785);
 per_pixel_32=dy = dy + 0.09*sin(q8*0.675);
 per_pixel_33=//zoom = zoom +q7;
-per_pixel_34=thresh = above(bass_att,thresh)*2+(1-above(bass_att,thresh))*((thresh-1.3)*0.96+1.3);
-per_pixel_35=dx_r = equal(thresh,2)*0.015*sin(5*time)+(1-equal(thresh,2))*dx_r;
-per_pixel_36=dy_r = equal(thresh,2)*0.015*sin(6*time)+(1-equal(thresh,2))*dy_r;
+per_pixel_34=
+per_pixel_35=
+per_pixel_36=
 per_pixel_37=
 per_pixel_38=rot = rot + 0.15*(1-rad)*(5*sin(0.48*time*dy_r)*sin(time));
 per_pixel_39=zoom = zoom - 0.1*(0.9-rad);

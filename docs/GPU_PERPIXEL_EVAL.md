@@ -13,7 +13,8 @@ GLSL and evaluated in the warp vertex shader. What the shader cannot reproduce e
 state carried from one vertex to the next, `rand()`, `megabuf` — runs in a small CPU
 slice, in vertex order, that hands its values to the shader as vertex attributes
 ([Phase 1.5](#phase-15--cheaper-correct-at-the-edges-more-presets)). The CPU evaluator
-stays authoritative for the 12 presets where that slice would not pay off. Phase 2 (WGSL
+stays authoritative where that slice would not pay off: 12 presets at Phase 1.5, 8 since
+seven `presets/weeks` presets were rewritten (2026-12-24, below). Phase 2 (WGSL
 emitter) is unblocked (#260's toolchain work merged as PR #265 on 2026-09-25), and Phase 3
 (WebGPU renderer) after it; both remain design only — **no compiler or renderer code for
 those.**
@@ -25,16 +26,20 @@ the emulation layer (`PERFORMANCE.md`, "Toolchain and flag verification").
 
 What the GPU path covers, in this tree, today:
 
-| | Phase 1 | Phase 1.5 |
-|---|---|---|
-| Presets with `per_pixel_*` code across `presets/tests`, `presets/custom` and `presets/weeks` | 241 of 497 | 241 of 497 |
-| Compiled to GLSL (`perPixelEval=gpu`) | 186 | **227** (7 of them with a CPU slice) |
-| Kept on the CPU, each with a recorded reason | 53 | **12** |
-| Rejected by the evaluator itself (CPU error path either way) | 2 | 2 |
-| Presets from the top of `PRESET_WORKLIST.md` on the GPU path | 9 | **18** (#227 asked for 5) |
+| | Phase 1 | Phase 1.5 | Corpus of 2026-12-24 |
+|---|---|---|---|
+| Presets with `per_pixel_*` code across `presets/tests`, `presets/custom` and `presets/weeks` | 241 of 497 | 241 of 497 | 237 of 525 |
+| Compiled to GLSL (`perPixelEval=gpu`) | 186 | **227** (7 of them with a CPU slice) | **227** (4 with a CPU slice) |
+| Kept on the CPU, each with a recorded reason | 53 | **12** | **8** |
+| Rejected by the evaluator itself (CPU error path either way) | 2 | 2 | 2 |
+| Presets from the top of `PRESET_WORKLIST.md` on the GPU path | 9 | **18** (#227 asked for 5) | not re-counted |
 
 `PerPixelGlslLoweringTest.PresetCorpusAgreesOrRefusesWithAReason` prints these counts and
-holds the 227 as a floor of 220 (#261's target).
+holds the number on the GPU to a floor of 220 (#261's target). The 2026-12-24 column also
+reflects twelve curated presets that dropped `per_pixel_*` lines which only restated
+`zoom`/`rot`/`warp`, so fewer presets have per-pixel code at all. Ten `presets/weeks`
+presets also moved statements with one value for the whole mesh from `per_pixel_*` to
+`per_frame_*`, which shortens their per-vertex programs without changing their output.
 
 Frame times are **not** measured here: the authoring environment has no GPU, so
 every number above comes from llvmpipe. `?benchmark=1` on a real device is still
@@ -523,19 +528,26 @@ multiplies — looks far more expensive next to a program full of `sin()` than i
 The slice may also hand the shader at most 10 values per vertex
 (`PerPixelGlslLowering::MaxCpuValues`), the capacity of the four attributes.
 
-#### What stays on the CPU (12)
+#### What stays on the CPU (8)
+
+Three are the `presets/tests` fixtures written to exercise the refusals (`111`, `112`,
+`113`). The other five are:
 
 | Preset | Why the slice does not pay off |
 |---|---|
-| `AdamFX … pcynqo mbproduq hynek` | `vy`, read before its assignment, feeds most of the program: 79% |
 | `Martin - Mandelbox Explorer […]` ×2, `xtramartin (567)` | Every statement reads `gmegabuf()`: 91% |
-| `bdrv et.AL Aderrasi - Accelerator (…)` | `thresh`: 32% |
-| `bdrv et.AL Krash + Eo.s. - Photographic Sentinel (…)` | `thresh`: 25%, on the bar |
-| `fuckin' wench blew my wallet - phlenexiconal section` | `thresh`: 54% |
-| `suksma - platinum sulfur dope nz+ …` | `thresh`: 40% |
-| `suksma - reason dies with hate - dealt log 5.6a` | `thresh` plus a carried `tg3` in a short program: 54% |
-| `shifter - bronchiole (…) tethered web nz+ vhordesth` | Ten `rand()` calls under `if(above(chng,cthr), …)` plus carried `mq2x`/`atime`: 38% |
 | `shifter - plasmic fact - …` ×2 | `rand()` under a condition computed from `x`/`y`: 54% |
+
+Seven presets that were on this list at Phase 1.5 were rewritten on 2026-12-24
+(`presets/weeks/`). In five (`Aderrasi - Accelerator`, `Photographic Sentinel`,
+`fuckin' wench …`, `platinum sulfur dope`, `reason dies with hate`) a `thresh` recurrence
+in `per_pixel` decayed to its resting value thousands of times a frame, so it amounted to
+"`bass_att` above 1.3 this frame", which `per_frame` computes once. In `AdamFX` two
+assignments moved above their first use, and `bronchiole` had per-pixel lines whose
+results nothing read. Three more presets left the CPU slice the same way (`amock fuck`,
+`shuriken`, `brain-drain`). They render the same character, not the same pixels: the
+per-frame latch cannot reproduce the order in which the old code wrote its first few
+vertices, and several of these presets amplify any difference through their feedback.
 
 The `gmegabuf()` three read the buffer only (the per-frame code writes it), so the value
 is the same for every vertex of a frame; evaluating those reads once per frame into a
@@ -753,7 +765,7 @@ is the same browser session Phase 1 still owes.
 - **Frame times.** The whole verification ran on llvmpipe. A `?benchmark=1` session on
   a real GPU, A/B'd against `?perPixelEval=cpu`, is the missing half of #227's acceptance
   criterion 1 (#247). The per-frame upload fix of Phase 1.5 is in; measure after it.
-- **The 12 presets still on the CPU** (see [What stays on the CPU](#what-stays-on-the-cpu-12)).
+- **The presets still on the CPU** (see [What stays on the CPU](#what-stays-on-the-cpu-8)).
   Loosening `MaxCpuShare` for non-OpenMP builds, where the CPU path is single-threaded
   too, or moving frame-invariant `gmegabuf()` reads into uniforms would move some.
   Hand-porting (#170) remains the route for the rest. Do not silently change their look

@@ -295,82 +295,83 @@ per_frame_12=q1 = wave_r;
 per_frame_13=q2 = wave_g;
 per_frame_14=q3 = wave_b;
 per_frame_15=
+per_frame_16=// moved from per_pixel: the same value at every mesh vertex
+per_frame_17=pp_tg1 = abs(sin(time));
+per_frame_18=pp_cr1 = 0;
+per_frame_19=pp_cr2 = 1;
+per_frame_20=pp_crx = pp_cr2-pp_cr1;
+per_frame_21=q32 = pp_tg1;
+per_frame_22=q31 = pp_crx;
 per_pixel_1=thresh = above(bass_att,thresh)*2+(1-above(bass_att,thresh))*((thresh-1.3)*0.96+1.3);
 per_pixel_2=dx_r = equal(thresh,2)*0.015*sin(5*time)+(1-equal(thresh,2))*dx_r;
 per_pixel_3=dy_r = equal(thresh,2)*0.015*sin(6*time)+(1-equal(thresh,2))*dy_r;
-per_pixel_4=tg1 = abs(sin(time));
-per_pixel_5=tg2 = 12*dx_r*above(tg1,0.5) + 12*dy_r*below(tg1,0.5);
-per_pixel_6=tg3 = if(equal(thresh,2),tg2,tg3);
+per_pixel_4=tg2 = 12*dx_r*above(q32,0.5) + 12*dy_r*below(q32,0.5);
+per_pixel_5=tg3 = if(equal(thresh,2),tg2,tg3);
+per_pixel_6=
 per_pixel_7=
-per_pixel_8=
-per_pixel_9=zoom = zoom - 0.01;
-per_pixel_10=thresh = above(bass_att,thresh)*2+(1-above(bass_att,thresh))*((thresh-1.3)*0.96+1.3);
-per_pixel_11=dx_r = equal(thresh,2)*0.015*sin(5*time)+(1-equal(thresh,2))*dx_r;
-per_pixel_12=dy_r = equal(thresh,2)*0.015*sin(6*time)+(1-equal(thresh,2))*dy_r;
-per_pixel_13=warp = warp + above(x,0.05 + 0.5*sin(bass_att))*below(x,0.1 + 0.5*sin(bass_att))
-per_pixel_14=*below(y,0.4)*5;
-per_pixel_15=warp = warp + below(x,0.95 - 0.5*sin(treb_att))*above(x,0.9 - 0.5*sin(treb_att))*
-per_pixel_16=above(y,0.6)*5;
-per_pixel_17=warp = warp + above(y,0.05 + 0.5*sin(mid_att))*below(y,0.1 + 0.5*sin(mid_att))
-per_pixel_18=*above(x,0.6)*5;
-per_pixel_19=warp = warp + below(y,0.95 - 0.5*cos(mid_att))*above(y,0.9 - 0.5*cos(mid_att))*
-per_pixel_20=below(x,0.4)*5;
-per_pixel_21=zoom = zoom - below(rad,0.05)*0.5;
-per_pixel_22=rot = rot + below(rad,0.2)*0.1;
-per_pixel_23=zoom = zoom + 0.005*above(rad,0.2)*(bass_att);
-per_pixel_24=zoom = zoom - 0.05*below(rad,0.2);
-per_pixel_25=kdx=dx;
-per_pixel_26=kdy=dy;
-per_pixel_27=ksx=sx;
-per_pixel_28=ksy=sy;
-per_pixel_29=krt=rot;
-per_pixel_30=kzm=zoom;
-per_pixel_31=kcx=cx;
-per_pixel_32=kcy=cy;
-per_pixel_33=kwp=warp;
-per_pixel_34=
-per_pixel_35=dx=0;
-per_pixel_36=dy=0;
-per_pixel_37=sx=1;
-per_pixel_38=sy=1;
-per_pixel_39=rot=0;
-per_pixel_40=zoom=1;
-per_pixel_41=cx=.5;
-per_pixel_42=cy=.5;
-per_pixel_43=warp=0;
-per_pixel_44=
-per_pixel_45=dy=rad*.0051;//int(sin(x*22)*2)/66;
-per_pixel_46=dx=int(sin(y*22)*2)/99;
-per_pixel_47=cr1=0;
-per_pixel_48=cr2=1;
-per_pixel_49=crx=cr2-cr1;
-per_pixel_50=ci=rad;
-per_pixel_51=cb=.25  ;
-per_pixel_52=crs=2;
-per_pixel_53=cr=pow(sin(ci*6.3-(cb*6.3))/2+.5,crs)*crx+cr1;
-per_pixel_54=cqr=if( above (ci,.25+cb),cr,crx+cr1);crr=if( below(ci,1.5),cqr,crx+cr1);
-per_pixel_55=jx1=crr;
-per_pixel_56=kx1=1-crr;
-per_pixel_57=
-per_pixel_58=jdx=dx;
-per_pixel_59=jdy=dy;
-per_pixel_60=jsx=sx;
-per_pixel_61=jsy=sy;
-per_pixel_62=jrt=rot;
-per_pixel_63=jzm=zoom;
-per_pixel_64=jcx=cx;
-per_pixel_65=jcy=cy;
-per_pixel_66=jwp=warp;
-per_pixel_67=
-per_pixel_68=dx=(jx1*jdx+kx1*kdx);
-per_pixel_69=dy=(jx1*jdy+kx1*kdy);
-per_pixel_70=sx=(jx1*jsx+kx1*ksx);
-per_pixel_71=sy=(jx1*jsy+kx1*ksy);
-per_pixel_72=rot=(jx1*jrt+kx1*krt);
-per_pixel_73=zoom=(jx1*jzm+kx1*kzm);
-per_pixel_74=cx=(jx1*jcx+kx1*kcx);
-per_pixel_75=cy=(jx1*jcy+kx1*kcy);
-per_pixel_76=warp=(jx1*jwp+kx1*kwp);
+per_pixel_8=zoom = zoom - 0.01;
+per_pixel_9=thresh = above(bass_att,thresh)*2+(1-above(bass_att,thresh))*((thresh-1.3)*0.96+1.3);
+per_pixel_10=dx_r = equal(thresh,2)*0.015*sin(5*time)+(1-equal(thresh,2))*dx_r;
+per_pixel_11=dy_r = equal(thresh,2)*0.015*sin(6*time)+(1-equal(thresh,2))*dy_r;
+per_pixel_12=warp = warp + above(x,0.05 + 0.5*sin(bass_att))*below(x,0.1 + 0.5*sin(bass_att))
+per_pixel_13=*below(y,0.4)*5;
+per_pixel_14=warp = warp + below(x,0.95 - 0.5*sin(treb_att))*above(x,0.9 - 0.5*sin(treb_att))*
+per_pixel_15=above(y,0.6)*5;
+per_pixel_16=warp = warp + above(y,0.05 + 0.5*sin(mid_att))*below(y,0.1 + 0.5*sin(mid_att))
+per_pixel_17=*above(x,0.6)*5;
+per_pixel_18=warp = warp + below(y,0.95 - 0.5*cos(mid_att))*above(y,0.9 - 0.5*cos(mid_att))*
+per_pixel_19=below(x,0.4)*5;
+per_pixel_20=zoom = zoom - below(rad,0.05)*0.5;
+per_pixel_21=rot = rot + below(rad,0.2)*0.1;
+per_pixel_22=zoom = zoom + 0.005*above(rad,0.2)*(bass_att);
+per_pixel_23=zoom = zoom - 0.05*below(rad,0.2);
+per_pixel_24=kdx=dx;
+per_pixel_25=kdy=dy;
+per_pixel_26=ksx=sx;
+per_pixel_27=ksy=sy;
+per_pixel_28=krt=rot;
+per_pixel_29=kzm=zoom;
+per_pixel_30=kcx=cx;
+per_pixel_31=kcy=cy;
+per_pixel_32=kwp=warp;
+per_pixel_33=
+per_pixel_34=dx=0;
+per_pixel_35=dy=0;
+per_pixel_36=sx=1;
+per_pixel_37=sy=1;
+per_pixel_38=rot=0;
+per_pixel_39=zoom=1;
+per_pixel_40=cx=.5;
+per_pixel_41=cy=.5;
+per_pixel_42=warp=0;
+per_pixel_43=
+per_pixel_44=dy=rad*.0051;//int(sin(x*22)*2)/66;
+per_pixel_45=dx=int(sin(y*22)*2)/99;
+per_pixel_46=ci=rad;
+per_pixel_47=cr=pow(sin(ci*6.3-(.25*6.3))/2+.5,2)*q31+0;
+per_pixel_48=cqr=if( above (ci,.25+.25),cr,q31+0);crr=if( below(ci,1.5),cqr,q31+0);
+per_pixel_49=jx1=crr;
+per_pixel_50=kx1=1-crr;
+per_pixel_51=
+per_pixel_52=jdx=dx;
+per_pixel_53=jdy=dy;
+per_pixel_54=jsx=sx;
+per_pixel_55=jsy=sy;
+per_pixel_56=jrt=rot;
+per_pixel_57=jzm=zoom;
+per_pixel_58=jcx=cx;
+per_pixel_59=jcy=cy;
+per_pixel_60=jwp=warp;
+per_pixel_61=
+per_pixel_62=dx=(jx1*jdx+kx1*kdx);
+per_pixel_63=dy=(jx1*jdy+kx1*kdy);
+per_pixel_64=sx=(jx1*jsx+kx1*ksx);
+per_pixel_65=sy=(jx1*jsy+kx1*ksy);
+per_pixel_66=rot=(jx1*jrt+kx1*krt);
+per_pixel_67=zoom=(jx1*jzm+kx1*kzm);
+per_pixel_68=cx=(jx1*jcx+kx1*kcx);
+per_pixel_69=cy=(jx1*jcy+kx1*kcy);
+per_pixel_70=warp=(jx1*jwp+kx1*kwp);
 warp_1=`shader_body
 warp_2=`{
 warp_3=`

@@ -1,0 +1,71 @@
+// Signature Series | shader_swarm | Candy World
+// tags: candy, sprinkles, swarm, medium
+// author: projectM-signature-batch-2026-12
+// project: candy-world
+// music: bubblegum bass / hyperpop
+// A swirl of sugar sprinkles: bass stirs the bowl, treble adds more of them.
+MILKDROP_PRESET_VERSION=201
+PSVERSION=3
+PSVERSION_WARP=3
+PSVERSION_COMP=3
+[preset00]
+presetname=Shader Swarm Sugar
+fRating=4.500000
+fGammaAdj=1.150000
+fDecay=0.940000
+fVideoEchoZoom=1.000000
+fVideoEchoAlpha=0.000000
+nWaveMode=0
+bAdditiveWaves=0
+fWaveAlpha=0.001000
+fWarpScale=1.000000
+zoom=1.000000
+rot=0.000000
+warp=0.000000
+cx=0.500000
+cy=0.500000
+mv_a=0.000000
+
+per_frame_1=q1=time
+per_frame_2=q2=min(bass_att,1.8)
+per_frame_3=q3=min(mid_att,1.8)
+per_frame_4=q4=min(treb_att,1.8)
+per_frame_5=spin=spin+(0.35+q2*0.5)/max(fps,30);
+per_frame_6=q5=spin
+per_frame_7=q12=time*0.5
+
+warp_1=`shader_body
+warp_2=`{
+warp_3=`    float2 uvc=uv-0.5;
+warp_4=`    float r=length(uvc);
+warp_5=`    float a=atan2(uvc.y,uvc.x)-0.014*(1.0-smoothstep(0.0,0.7,r))*(1.0+q2);
+warp_6=`    float2 flow=float2(sin(uv.y*9.0+q12),cos(uv.x*9.0-q12))*0.0016;
+warp_7=`    float2 nuv=float2(cos(a),sin(a))*r*0.997+0.5+flow;
+warp_8=`    float3 col=tex2D(sampler_main,nuv).xyz*0.935-0.008;
+warp_9=`    float2 g=uv*float2(12.0,9.0)+float2(sin(q5*0.7),cos(q5*0.5))*1.5;
+warp_10=`    float2 cell=floor(g);
+warp_11=`    float n=frac(sin(dot(cell,float2(127.1,311.7)))*43758.5453);
+warp_12=`    float2 p=frac(g)-0.5-(float2(frac(n*13.0),frac(n*57.0))-0.5)*0.4;
+warp_13=`    float tilt=n*6.28+q5*(1.0+n);
+warp_14=`    float2 q=float2(p.x*cos(tilt)+p.y*sin(tilt),p.y*cos(tilt)-p.x*sin(tilt));
+warp_15=`    float bar=smoothstep(0.075,0.045,length(float2(max(abs(q.x)-0.13,0.0),q.y)));
+warp_16=`    float on=step(0.72-q4*0.12,frac(n*7.0+floor(q1*1.5+n*5.0)*0.37));
+warp_17=`    float3 candy=saturate(0.55+0.75*cos(6.2831853*(frac(n*3.0)+float3(0.0,0.33,0.67))));
+warp_18=`    col=lerp(col,candy,bar*on);
+warp_19=`    ret=saturate(col);
+warp_20=`}
+
+comp_1=`shader_body
+comp_2=`{
+comp_3=`    float2 c=(uv-0.5)*float2(1.33,1.0);
+comp_4=`    float r=length(c);
+comp_5=`    float a=atan2(c.y,c.x);
+comp_6=`    float stripe=smoothstep(-0.25,0.25,sin(a*5.0+r*16.0-q5*2.0));
+comp_7=`    float3 bowl=lerp(float3(0.16,0.02,0.16),float3(0.3,0.04,0.2),stripe);
+comp_8=`    bowl*=1.0-smoothstep(0.2,0.9,r)*0.55;
+comp_9=`    float3 s=tex2D(sampler_main,uv).xyz;
+comp_10=`    float cover=saturate(max(s.x,max(s.y,s.z))*1.6);
+comp_11=`    float3 col=lerp(bowl,s*1.15,cover);
+comp_12=`    col+=float3(1.0,0.75,0.9)*exp(-r*7.0)*(0.14+q2*0.08);
+comp_13=`    ret=saturate(col);
+comp_14=`}

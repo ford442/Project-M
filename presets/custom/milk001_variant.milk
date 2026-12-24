@@ -1,3 +1,8 @@
+// CHANGELOG 2026-12-24
+// - per_frame and shader code rewritten as numbered lines: the preset parser does not read a
+//   multi-line backtick block, so none of it had ever run
+// - GLSL mod() replaced (the composite did not compile as HLSL); audio terms capped and the
+//   composite exposure lowered, which blew out to white once it ran
 MILKDROP_PRESET_VERSION=201
 PSVERSION=3
 PSVERSION_WARP=3
@@ -45,189 +50,178 @@ ob_size=0.01
 ib_size=0.01
 mv_a=0.0
 
-per_frame_init_1=`
-    rot = 0;
-    decay = 0.97;
-`
+per_frame_init_1=rot = 0;
+per_frame_init_2=decay = 0.97;
 
-per_frame_1=`
-    // Plasma time phases at different rates
-    q1 = time * 0.8;
-    q2 = time * 0.9;
-    q3 = time * 0.4;
+per_frame_1=// Plasma time phases at different rates
+per_frame_2=q1 = time * 0.8;
+per_frame_3=q2 = time * 0.9;
+per_frame_4=q3 = time * 0.4;
+per_frame_5=// Smoothed audio envelopes
+per_frame_6=q4 = min(bass_att, 1.6);
+per_frame_7=q5 = min(mid_att, 1.6);
+per_frame_8=q6 = min(treb_att, 1.6);
+per_frame_9=// Segmentation controls (heritage of original milk001)
+per_frame_10=q7 = 1.0 + 30.0 * (0.5 + 0.5 * sin(time * 0.15));
+per_frame_11=q8 = 0.5 + 0.5 * sin(time * 0.4);
+per_frame_12=// Rotation accumulator, slightly accelerated by bass
+per_frame_13=rot = rot + 0.002 + 0.001 * bass_att;
+per_frame_14=// Kaleidoscope rotation phase (slow drift)
+per_frame_15=q9 = time * 0.25;
+per_frame_16=// Swirl strength oscillation
+per_frame_17=q10 = 0.5 + 0.5 * sin(time * 0.07);
+per_frame_18=// Slow color hue cycle
+per_frame_19=q11 = time * 0.17;
+per_frame_20=// Beat-zoom scale factor
+per_frame_21=q12 = 1.0 + 0.10 * bass_att;
+per_frame_22=// Fine detail time phase
+per_frame_23=q13 = time * 1.2;
+per_frame_24=// Second domain-warp phase (offset from q1 for variety)
+per_frame_25=q14 = time * 0.95;
 
-    // Smoothed audio envelopes
-    q4 = bass_att;
-    q5 = mid_att;
-    q6 = treb_att;
+warp_1=`shader_body
+warp_2=`{
+warp_3=`    float2 d = uv - 0.5;
+warp_4=`    float r = length(d);
+warp_5=`    float a = atan2(d.y, d.x);
+warp_6=`
+warp_7=`    // Radially-varying swirl: peaks at mid-radius
+warp_8=`    float swirl_amt = (q10 * 0.4 + 0.1) * sin(r * 9.0 - q3 * 2.5) * (1.0 - r * 0.8);
+warp_9=`    a += swirl_amt;
+warp_10=`
+warp_11=`    // Reconstruct offset vector from rotated angle
+warp_12=`    float2 sd = float2(cos(a) * r, sin(a) * r);
+warp_13=`
+warp_14=`    // Domain warp pass 1: coarse sine displacement, bass-reactive strength
+warp_15=`    float dw1 = 0.013 + 0.009 * q4;
+warp_16=`    sd.x += sin(sd.y * 8.0 + q1  + r * 5.0) * dw1;
+warp_17=`    sd.y += cos(sd.x * 8.0 + q14 + r * 5.0) * dw1;
+warp_18=`
+warp_19=`    // Domain warp pass 2: fine-grain treble-reactive detail
+warp_20=`    float dw2 = 0.006 + 0.004 * q6;
+warp_21=`    sd.x += sin(sd.y * 18.0 + q13) * dw2;
+warp_22=`    sd.y += cos(sd.x * 18.0 + q13 * 1.1) * dw2;
+warp_23=`
+warp_24=`    // Slight zoom-out on bass beat pulls energy inward
+warp_25=`    float2 wuv = sd / q12 + 0.5;
+warp_26=`
+warp_27=`    ret = tex2D(sampler_main, wuv).xyz * 0.97 - 0.004;
+warp_28=`}
 
-    // Segmentation controls (heritage of original milk001)
-    q7 = 1.0 + 30.0 * (0.5 + 0.5 * sin(time * 0.15));
-    q8 = 0.5 + 0.5 * sin(time * 0.4);
-
-    // Rotation accumulator, slightly accelerated by bass
-    rot = rot + 0.002 + 0.001 * bass_att;
-
-    // Kaleidoscope rotation phase (slow drift)
-    q9 = time * 0.25;
-
-    // Swirl strength oscillation
-    q10 = 0.5 + 0.5 * sin(time * 0.07);
-
-    // Slow color hue cycle
-    q11 = time * 0.17;
-
-    // Beat-zoom scale factor
-    q12 = 1.0 + 0.10 * bass_att;
-
-    // Fine detail time phase
-    q13 = time * 1.2;
-
-    // Second domain-warp phase (offset from q1 for variety)
-    q14 = time * 0.95;
-`
-
-warp_1=`
-    float2 d = uv - 0.5;
-    float r = length(d);
-    float a = atan2(d.y, d.x);
-
-    // Radially-varying swirl: peaks at mid-radius
-    float swirl_amt = (q10 * 0.4 + 0.1) * sin(r * 9.0 - q3 * 2.5) * (1.0 - r * 0.8);
-    a += swirl_amt;
-
-    // Reconstruct offset vector from rotated angle
-    float2 sd = float2(cos(a) * r, sin(a) * r);
-
-    // Domain warp pass 1: coarse sine displacement, bass-reactive strength
-    float dw1 = 0.013 + 0.009 * q4;
-    sd.x += sin(sd.y * 8.0 + q1  + r * 5.0) * dw1;
-    sd.y += cos(sd.x * 8.0 + q14 + r * 5.0) * dw1;
-
-    // Domain warp pass 2: fine-grain treble-reactive detail
-    float dw2 = 0.006 + 0.004 * q6;
-    sd.x += sin(sd.y * 18.0 + q13) * dw2;
-    sd.y += cos(sd.x * 18.0 + q13 * 1.1) * dw2;
-
-    // Slight zoom-out on bass beat pulls energy inward
-    float2 wuv = sd / q12 + 0.5;
-
-    ret = tex2D(sampler_main, wuv).xyz;
-`
-
-comp_1=`
-    float twopi = 6.28318;
-
-    // ---- Segmented Coordinates (original milk001 heritage) ----
-    float seg_x0 = floor(uv.x * q7) / q7;
-    float seg_y0 = floor(uv.y * q7) / q7;
-    float wx = lerp(uv.x, seg_x0, q8);
-    float wy = lerp(uv.y, seg_y0, q8);
-
-    // ---- Polar Coordinates from Screen Center ----
-    float2 pc = float2(wx - 0.5, wy - 0.5);
-    float pr = length(pc);
-    float pa = atan2(pc.y, pc.x);
-
-    // ---- Kaleidoscope: 6-fold mirror symmetry ----
-    float fold_n  = 6.0;
-    float seg_ang = twopi / fold_n;
-    float pa_fold = mod(pa + q9, seg_ang);
-    pa_fold = abs(pa_fold - seg_ang * 0.5);   // mirror within each segment
-    float kx = cos(pa_fold) * pr;
-    float ky = sin(pa_fold) * pr;
-
-    // ---- Plasma Layer 1: Coarse (original sin-plasma basis, now kaleidoscoped) ----
-    float bg_r = 0.5 + 0.5 * sin(kx * 5.5 + q1);
-    float bg_g = 0.5 + 0.5 * sin(ky * 5.5 + q2);
-    float bg_b = 0.5 + 0.5 * sin((kx + ky) * 2.8 + q3 * 1.5);
-
-    // ---- Plasma Layer 2: Medium octave ----
-    float m_r = 0.5 + 0.5 * sin(kx * 13.0 + q2 + ky * 3.5);
-    float m_g = 0.5 + 0.5 * sin(ky * 13.0 + q1 + kx * 3.5);
-    float m_b = 0.5 + 0.5 * sin((kx * 9.0 - ky * 9.0) + q3 * 2.5);
-
-    // ---- Plasma Layer 3: Fine octave (treble-driven scale) ----
-    float fine_s = 24.0 + q6 * 14.0;
-    float f_r = 0.3 * sin(kx * fine_s + q13);
-    float f_g = 0.3 * sin(ky * fine_s + q13 * 1.1);
-    float f_b = 0.3 * sin((kx + ky) * fine_s * 0.6 + q14 * 2.0);
-
-    // Cross-channel mixing for richer, less primary-colored palette
-    float3 plasma;
-    plasma.r = bg_r * 0.44 + bg_g * 0.14 + m_r * 0.24 + f_r;
-    plasma.g = bg_g * 0.44 + bg_b * 0.14 + m_g * 0.24 + f_g;
-    plasma.b = bg_b * 0.44 + bg_r * 0.14 + m_b * 0.24 + f_b;
-
-    // Audio color tinting: bass warms, treble cools
-    plasma.r += q4 * 0.35;
-    plasma.g += q5 * 0.12;
-    plasma.b += q6 * 0.30;
-
-    // ---- Grid Layer 1: Cartesian sharp grid (from original milk001) ----
-    float gx = 1.0 - abs(sin(mod(wx * 25.0 + q3, twopi)));
-    float gy = 1.0 - abs(cos(mod(wy * 25.0 - q3, twopi)));
-    float cart_grid = pow(gx * gy, 3.0);
-
-    // ---- Grid Layer 2: Diagonal cross-hatch (new) ----
-    float gd1 = 1.0 - abs(sin(mod((wx + wy) * 18.0 + q1 * 0.5, twopi)));
-    float gd2 = 1.0 - abs(cos(mod((wx - wy) * 18.0 - q1 * 0.5, twopi)));
-    float diag_grid = pow(gd1 * gd2, 3.5) * 0.7;
-
-    // ---- Grid Layer 3: Polar radial + ring grid ----
-    float radials   = sin(pa_fold * fold_n * 2.0 + q1 * 2.5) * 0.5 + 0.5;
-    float ring_lines = sin(pr * 50.0 - q1 * 6.0 + q4 * 12.0) * 0.5 + 0.5;
-    float polar_grid = pow(radials * ring_lines, 2.5) * 0.65;
-
-    float total_grid = max(max(cart_grid, diag_grid), polar_grid);
-
-    // Grid color: treble brightens, bass warms
-    float3 grid_col = float3(
-        0.5 + q6 * 1.4 + q4 * 0.4,
-        0.7 + q5 * 0.8,
-        1.1 + q6 * 0.4 - q4 * 0.3
-    );
-
-    // ---- Central Vortex Glow ----
-    float glow_r    = exp(-pr * 4.8);
-    float3 glow_col = float3(
-        0.85 + sin(q11) * 0.15,
-        0.22 + cos(q11 * 0.7) * 0.22,
-        0.92 - sin(q11 * 0.5) * 0.22
-    ) * glow_r * (0.4 + q4 * 0.9);
-
-    // ---- Mid-radius Halo Ring (matches shape ring below) ----
-    float ring_dist = abs(pr - 0.32);
-    float3 halo_col = float3(
-        0.3 + cos(q11 * 1.3) * 0.3,
-        0.6 + sin(q11 * 0.9) * 0.2,
-        0.9
-    ) * exp(-ring_dist * 42.0) * (0.2 + q5 * 0.6);
-
-    // ---- Compositing ----
-    // Warped feedback from warp stage (already decay-dimmed by fDecay)
-    float3 feedback = tex2D(sampler_main, uv).xyz;
-
-    // Blend evolved feedback with fresh plasma
-    float3 col = lerp(feedback, plasma, 0.55);
-
-    // Add all grid layers
-    col += total_grid * grid_col * (0.75 + q6 * 0.45);
-
-    // Central glow and mid halo on top
-    col += glow_col;
-    col += halo_col;
-
-    // Beat brightness pulse
-    col *= 1.0 + 0.40 * q4;
-
-    // Vignette: smoothly darken corners
-    float2 vc  = uv - 0.5;
-    float  vig = saturate(1.0 - dot(vc * 2.3, vc * 2.3));
-    col *= 0.2 + 0.8 * vig;
-
-    ret = saturate(col);
-`
+comp_1=`shader_body
+comp_2=`{
+comp_3=`    float twopi = 6.28318;
+comp_4=`
+comp_5=`    // ---- Segmented Coordinates (original milk001 heritage) ----
+comp_6=`    float seg_x0 = floor(uv.x * q7) / q7;
+comp_7=`    float seg_y0 = floor(uv.y * q7) / q7;
+comp_8=`    float wx = lerp(uv.x, seg_x0, q8);
+comp_9=`    float wy = lerp(uv.y, seg_y0, q8);
+comp_10=`
+comp_11=`    // ---- Polar Coordinates from Screen Center ----
+comp_12=`    float2 pc = float2(wx - 0.5, wy - 0.5);
+comp_13=`    float pr = length(pc);
+comp_14=`    float pa = atan2(pc.y, pc.x);
+comp_15=`
+comp_16=`    // ---- Kaleidoscope: 6-fold mirror symmetry ----
+comp_17=`    float fold_n  = 6.0;
+comp_18=`    float seg_ang = twopi / fold_n;
+comp_19=`    float pa_fold = frac((pa + q9) / seg_ang) * seg_ang;
+comp_20=`    pa_fold = abs(pa_fold - seg_ang * 0.5);   // mirror within each segment
+comp_21=`    float kx = cos(pa_fold) * pr;
+comp_22=`    float ky = sin(pa_fold) * pr;
+comp_23=`
+comp_24=`    // ---- Plasma Layer 1: Coarse (original sin-plasma basis, now kaleidoscoped) ----
+comp_25=`    float bg_r = 0.5 + 0.5 * sin(kx * 5.5 + q1);
+comp_26=`    float bg_g = 0.5 + 0.5 * sin(ky * 5.5 + q2);
+comp_27=`    float bg_b = 0.5 + 0.5 * sin((kx + ky) * 2.8 + q3 * 1.5);
+comp_28=`
+comp_29=`    // ---- Plasma Layer 2: Medium octave ----
+comp_30=`    float m_r = 0.5 + 0.5 * sin(kx * 13.0 + q2 + ky * 3.5);
+comp_31=`    float m_g = 0.5 + 0.5 * sin(ky * 13.0 + q1 + kx * 3.5);
+comp_32=`    float m_b = 0.5 + 0.5 * sin((kx * 9.0 - ky * 9.0) + q3 * 2.5);
+comp_33=`
+comp_34=`    // ---- Plasma Layer 3: Fine octave (treble-driven scale) ----
+comp_35=`    float fine_s = 24.0 + q6 * 14.0;
+comp_36=`    float f_r = 0.3 * sin(kx * fine_s + q13);
+comp_37=`    float f_g = 0.3 * sin(ky * fine_s + q13 * 1.1);
+comp_38=`    float f_b = 0.3 * sin((kx + ky) * fine_s * 0.6 + q14 * 2.0);
+comp_39=`
+comp_40=`    // Cross-channel mixing for richer, less primary-colored palette
+comp_41=`    float3 plasma;
+comp_42=`    plasma.r = bg_r * 0.44 + bg_g * 0.14 + m_r * 0.24 + f_r;
+comp_43=`    plasma.g = bg_g * 0.44 + bg_b * 0.14 + m_g * 0.24 + f_g;
+comp_44=`    plasma.b = bg_b * 0.44 + bg_r * 0.14 + m_b * 0.24 + f_b;
+comp_45=`
+comp_46=`    // Audio color tinting: bass warms, treble cools
+comp_47=`    plasma.r += q4 * 0.12;
+comp_48=`    plasma.g += q5 * 0.12;
+comp_49=`    plasma.b += q6 * 0.10;
+comp_50=`
+comp_51=`    // ---- Grid Layer 1: Cartesian sharp grid (from original milk001) ----
+comp_52=`    float gx = 1.0 - abs(sin(wx * 25.0 + q3));
+comp_53=`    float gy = 1.0 - abs(cos(wy * 25.0 - q3));
+comp_54=`    float cart_grid = pow(gx * gy, 3.0);
+comp_55=`
+comp_56=`    // ---- Grid Layer 2: Diagonal cross-hatch (new) ----
+comp_57=`    float gd1 = 1.0 - abs(sin((wx + wy) * 18.0 + q1 * 0.5));
+comp_58=`    float gd2 = 1.0 - abs(cos((wx - wy) * 18.0 - q1 * 0.5));
+comp_59=`    float diag_grid = pow(gd1 * gd2, 3.5) * 0.7;
+comp_60=`
+comp_61=`    // ---- Grid Layer 3: Polar radial + ring grid ----
+comp_62=`    float radials   = sin(pa_fold * fold_n * 2.0 + q1 * 2.5) * 0.5 + 0.5;
+comp_63=`    float ring_lines = sin(pr * 50.0 - q1 * 6.0 + q4 * 12.0) * 0.5 + 0.5;
+comp_64=`    float polar_grid = pow(radials * ring_lines, 2.5) * 0.65;
+comp_65=`
+comp_66=`    float total_grid = max(max(cart_grid, diag_grid), polar_grid);
+comp_67=`
+comp_68=`    // Grid color: treble brightens, bass warms
+comp_69=`    float3 grid_col = float3(
+comp_70=`        0.5 + q6 * 1.4 + q4 * 0.4,
+comp_71=`        0.7 + q5 * 0.8,
+comp_72=`        1.1 + q6 * 0.4 - q4 * 0.3
+comp_73=`    );
+comp_74=`
+comp_75=`    // ---- Central Vortex Glow ----
+comp_76=`    float glow_r    = exp(-pr * 4.8);
+comp_77=`    float3 glow_col = float3(
+comp_78=`        0.85 + sin(q11) * 0.15,
+comp_79=`        0.22 + cos(q11 * 0.7) * 0.22,
+comp_80=`        0.92 - sin(q11 * 0.5) * 0.22
+comp_81=`    ) * glow_r * (0.4 + q4 * 0.9);
+comp_82=`
+comp_83=`    // ---- Mid-radius Halo Ring (matches shape ring below) ----
+comp_84=`    float ring_dist = abs(pr - 0.32);
+comp_85=`    float3 halo_col = float3(
+comp_86=`        0.3 + cos(q11 * 1.3) * 0.3,
+comp_87=`        0.6 + sin(q11 * 0.9) * 0.2,
+comp_88=`        0.9
+comp_89=`    ) * exp(-ring_dist * 42.0) * (0.2 + q5 * 0.6);
+comp_90=`
+comp_91=`    // ---- Compositing ----
+comp_92=`    // Warped feedback from the warp stage (which applies the decay)
+comp_93=`    float3 feedback = tex2D(sampler_main, uv).xyz;
+comp_94=`
+comp_95=`    // Blend evolved feedback with fresh plasma
+comp_96=`    float3 col = lerp(feedback, plasma, 0.55);
+comp_97=`
+comp_98=`    // Add all grid layers
+comp_99=`    col += total_grid * grid_col * (0.3 + q6 * 0.15);
+comp_100=`
+comp_101=`    // Central glow and mid halo on top
+comp_102=`    col += glow_col * 0.6;
+comp_103=`    col += halo_col * 0.6;
+comp_104=`
+comp_105=`    // Beat brightness pulse
+comp_106=`    col *= 0.55 + 0.20 * q4;
+comp_107=`
+comp_108=`    // Vignette: smoothly darken corners
+comp_109=`    float2 vc  = uv - 0.5;
+comp_110=`    float  vig = saturate(1.0 - dot(vc * 2.3, vc * 2.3));
+comp_111=`    col *= 0.2 + 0.8 * vig;
+comp_112=`
+comp_113=`    ret = saturate(col);
+comp_114=`}
 
 // Bass-reactive outer ring that locks to the halo in the comp shader
 shapecode_0_enabled=1
@@ -247,8 +241,8 @@ shapecode_0_border_r=0.5
 shapecode_0_border_g=0.8
 shapecode_0_border_b=1.0
 shapecode_0_border_a=0.3
-shapecode_0_per_frame1=rad=0.32+q4*0.06
-shapecode_0_per_frame2=border_a=0.25+q4*0.55
-shapecode_0_per_frame3=border_r=0.3+sin(q11)*0.3
-shapecode_0_per_frame4=border_g=0.6+cos(q11*0.7)*0.2
-shapecode_0_per_frame5=border_b=0.9+q6*0.1
+shape_0_per_frame1=rad=0.32+q4*0.06
+shape_0_per_frame2=border_a=0.25+q4*0.55
+shape_0_per_frame3=border_r=0.3+sin(q11)*0.3
+shape_0_per_frame4=border_g=0.6+cos(q11*0.7)*0.2
+shape_0_per_frame5=border_b=0.9+q6*0.1

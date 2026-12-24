@@ -1,0 +1,99 @@
+// Signature Series | cinematic_pedal_steel | Watershed
+// tags: cinematic, dusk, road, light
+// author: projectM-signature-batch-2026-12
+// project: watershed
+// music: pedal steel ballads / alt-country
+// A two-lane highway at purple hour: the lane paint rolls by and tail lights recede.
+MILKDROP_PRESET_VERSION=201
+PSVERSION=3
+PSVERSION_WARP=3
+PSVERSION_COMP=3
+[preset00]
+presetname=Pedal Steel Dusk
+fRating=4.500000
+fGammaAdj=1.150000
+fDecay=0.960000
+fVideoEchoZoom=1.000000
+fVideoEchoAlpha=0.000000
+nWaveMode=0
+bAdditiveWaves=0
+fWaveAlpha=0.001000
+fWarpScale=1.000000
+zoom=1.000000
+rot=0.000000
+warp=0.000000
+cx=0.500000
+cy=0.500000
+mv_a=0.000000
+
+per_frame_1=q1=time*0.1
+per_frame_2=q2=min(bass_att,1.8)
+per_frame_3=q3=min(mid_att,1.8)
+per_frame_4=q4=min(treb_att,1.8)
+per_frame_5=road=road+(0.55+q2*0.12)/max(fps,30);
+per_frame_6=q5=road
+per_frame_7=q12=time
+
+warp_1=`shader_body
+warp_2=`{
+warp_3=`    float hz=0.6;
+warp_4=`    float2 vp=float2(0.5,hz);
+warp_5=`    float2 nuv=(uv-vp)*1.012+vp;
+warp_6=`    float3 col=tex2D(sampler_main,nuv).xyz*0.93-0.008;
+warp_7=`    float car=frac(q12*0.045);
+warp_8=`    float away=1.0/(1.0+car*9.0);
+warp_9=`    float2 lamp=float2(0.5+0.13*away,hz+0.34*away);
+warp_10=`    float2 gap=float2(0.05*away,0.0);
+warp_11=`    float size=0.012*away+0.002;
+warp_12=`    float spot=smoothstep(size,size*0.4,length(uv-lamp+gap))+smoothstep(size,size*0.4,length(uv-lamp-gap));
+warp_13=`    col+=float3(1.0,0.16,0.08)*spot*smoothstep(0.0,0.08,car)*smoothstep(1.0,0.85,car);
+warp_14=`    ret=saturate(col);
+warp_15=`}
+
+comp_1=`shader_body
+comp_2=`{
+comp_3=`    float hz=0.6;
+comp_4=`    float y=uv.y;
+comp_5=`    float3 sky=lerp(float3(0.045,0.03,0.13),float3(0.36,0.15,0.4),smoothstep(0.0,0.42,y));
+comp_6=`    sky=lerp(sky,float3(0.95,0.45,0.36)*(0.85+q3*0.12),smoothstep(0.36,hz,y));
+comp_7=`    float2 g=floor(uv*float2(190.0,140.0));
+comp_8=`    float n=frac(sin(dot(g,float2(12.9898,78.233)))*43758.5453);
+comp_9=`    sky+=float3(0.8,0.85,1.0)*step(0.995,n)*(0.55+0.45*sin(q12*2.0+n*80.0))*smoothstep(0.34,0.05,y);
+comp_10=`    float2 m=(uv-float2(0.24,0.2))*float2(1.33,1.0);
+comp_11=`    float moon=smoothstep(0.047,0.04,length(m))*smoothstep(0.04,0.05,length(m-float2(0.022,-0.012)));
+comp_12=`    sky+=float3(1.0,0.93,0.82)*moon*0.9;
+comp_13=`    float far=0.5+0.035*sin(uv.x*8.0+1.0)+0.018*sin(uv.x*21.0);
+comp_14=`    float near=0.56+0.028*sin(uv.x*5.0+4.0)+0.012*sin(uv.x*31.0);
+comp_15=`    float3 col=lerp(sky,float3(0.17,0.07,0.21),smoothstep(far-0.003,far+0.003,y));
+comp_16=`    col=lerp(col,float3(0.08,0.035,0.11),smoothstep(near-0.003,near+0.003,y));
+comp_17=`    if(y>hz)
+comp_18=`    {
+comp_19=`    float d=(y-hz)/(1.0-hz);
+comp_20=`    float x=(uv.x-0.5)/(0.03+d*0.95);
+comp_21=`    float3 ground=lerp(float3(0.06,0.03,0.07),float3(0.02,0.012,0.028),d);
+comp_22=`    float3 tar=lerp(float3(0.09,0.06,0.11),float3(0.035,0.028,0.045),d);
+comp_23=`    col=lerp(ground,tar,smoothstep(0.5,0.47,abs(x)));
+comp_24=`    float edge=smoothstep(0.022,0.012,abs(abs(x)-0.43));
+comp_25=`    float dash=smoothstep(0.02,0.01,abs(x))*step(0.5,frac(0.35/(d+0.04)+q5));
+comp_26=`    col+=float3(0.75,0.68,0.6)*edge*0.45*smoothstep(0.0,0.2,d);
+comp_27=`    col+=float3(1.0,0.76,0.3)*dash*0.75*smoothstep(0.0,0.12,d);
+comp_28=`    col+=float3(0.5,0.42,0.3)*smoothstep(0.6,1.0,d)*exp(-abs(uv.x-0.5)*4.0)*(0.1+q2*0.08);
+comp_29=`    }
+comp_30=`    float u=(uv.x-0.5);
+comp_31=`    float side=abs(u);
+comp_32=`    float k=frac(q5*0.35);
+comp_33=`    for(int i=0;i<4;i++)
+comp_34=`    {
+comp_35=`    float z=(float(i)+1.0-k)/4.0;
+comp_36=`    float near2=1.0/(0.25+z*3.0)-0.25;
+comp_37=`    float px=0.05+near2*0.6;
+comp_38=`    float top=hz-near2*0.42;
+comp_39=`    float pole=smoothstep(0.002+near2*0.003,0.001,abs(u-px))*step(top,y)*step(y,hz+near2*0.3);
+comp_40=`    float arm=step(abs(u-px),0.006+near2*0.022)*step(abs(y-top-0.012),0.0015+near2*0.002);
+comp_41=`    col=lerp(col,float3(0.025,0.012,0.035),saturate(pole+arm));
+comp_42=`    }
+comp_43=`    col+=tex2D(sampler_main,uv).xyz;
+comp_44=`    float2 v=uv-0.5;
+comp_45=`    col*=1.0-smoothstep(0.4,0.95,length(v))*0.45;
+comp_46=`    ret=saturate(col);
+comp_47=`}

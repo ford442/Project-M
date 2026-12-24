@@ -1,0 +1,69 @@
+// Signature Series | orbital_rave | Zephyr Orbital
+// tags: rave, tunnel, pulsar, medium
+// author: projectM-signature-batch-2026-12
+// project: zephyr-orbital
+// music: festival drops / big-room house
+// A grid tunnel with a pulsar at its far end: bass drives the pulses, treble the beams.
+MILKDROP_PRESET_VERSION=201
+PSVERSION=3
+PSVERSION_WARP=3
+PSVERSION_COMP=3
+[preset00]
+presetname=Orbital Rave Pulsar
+fRating=4.500000
+fGammaAdj=1.150000
+fDecay=0.950000
+fVideoEchoZoom=1.000000
+fVideoEchoAlpha=0.000000
+nWaveMode=0
+bAdditiveWaves=0
+fWaveAlpha=0.001000
+fWarpScale=1.000000
+zoom=1.000000
+rot=0.000000
+warp=0.000000
+cx=0.500000
+cy=0.500000
+mv_a=0.000000
+
+per_frame_1=q1=time
+per_frame_2=q2=min(bass_att,1.8)
+per_frame_3=q3=min(mid_att,1.8)
+per_frame_4=q4=min(treb_att,1.8)
+per_frame_5=travel=travel+(0.25+q2*0.35)/max(fps,30);
+per_frame_6=q5=travel
+per_frame_7=kick=max(kick*0.9,max(bass-1.2,0));
+per_frame_8=q6=min(kick,1)
+per_frame_9=q7=time*0.35
+
+warp_1=`shader_body
+warp_2=`{
+warp_3=`    float2 uvc=uv-0.5;
+warp_4=`    float r=length(uvc);
+warp_5=`    float a=atan2(uvc.y,uvc.x)+0.006;
+warp_6=`    float2 nuv=float2(cos(a),sin(a))*r*(0.965-q6*0.02)+0.5;
+warp_7=`    float3 col=tex2D(sampler_main,nuv).xyz*0.91-0.01;
+warp_8=`    float ring=exp(-abs(r-0.07)*120.0);
+warp_9=`    float beam=pow(abs(cos(a*2.0+q1*2.2)),24.0);
+warp_10=`    float3 hot=lerp(float3(0.1,0.85,1.0),float3(1.0,0.15,0.8),0.5+0.5*sin(q1*1.3));
+warp_11=`    col+=hot*ring*(0.12+beam*0.6)*(0.6+q6*0.5);
+warp_12=`    ret=saturate(col);
+warp_13=`}
+
+comp_1=`shader_body
+comp_2=`{
+comp_3=`    float2 c=(uv-0.5)*float2(1.33,1.0);
+comp_4=`    float r=length(c)+0.0005;
+comp_5=`    float a=atan2(c.y,c.x);
+comp_6=`    float depth=0.22/r+q5*2.0;
+comp_7=`    float turn=a/6.2831853*12.0+q7;
+comp_8=`    float lat=1.0-smoothstep(0.0,0.09,abs(frac(depth*2.0)-0.5));
+comp_9=`    float lon=1.0-smoothstep(0.0,0.07,abs(frac(turn)-0.5));
+comp_10=`    float fade=smoothstep(0.05,0.45,r);
+comp_11=`    float3 cool=lerp(float3(0.05,0.7,1.0),float3(0.9,0.1,0.9),0.5+0.5*sin(depth*1.1));
+comp_12=`    float3 col=float3(0.012,0.006,0.035);
+comp_13=`    col+=cool*max(lat*(0.35+q6*0.4),lon*(0.22+q4*0.12))*fade;
+comp_14=`    col+=tex2D(sampler_main,uv).xyz;
+comp_15=`    col+=float3(0.8,0.85,1.0)*exp(-r*22.0)*(0.5+q2*0.2+q6*0.25);
+comp_16=`    ret=saturate(col);
+comp_17=`}

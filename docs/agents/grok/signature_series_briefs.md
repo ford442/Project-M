@@ -123,9 +123,53 @@ Seed briefs for AI agents. Copy one brief per generation task into
 
 See [`docs/SIGNATURE_SERIES_BATCH2.md`](../../SIGNATURE_SERIES_BATCH2.md) for release notes.
 
-## Expansion ideas (batch 3+)
+## orbital_rave_pulsar (batch 3)
 
-- `orbital_rave_pulsar` — strobe tunnel, festival drops
-- `cinematic_pedal_steel_dusk` — purple-hour grade variant
-- `redwood_dreams_stream` — creek reflection warp
-- `shader_swarm_sugar` — high-saturation candy spin-off
+- **Lane:** Zephyr Orbital
+- **Music:** festival drops, big-room house
+- **Look:** grid tunnel with a pulsar at its far end; four rotating beams leave trails
+- **Audio:** `bass` hits kick the pulses and brighten the rings; `treb_att` lights the tunnel's spokes
+
+---
+
+## cinematic_pedal_steel_dusk (batch 3)
+
+- **Lane:** Watershed
+- **Music:** pedal steel ballads, alt-country
+- **Look:** purple-hour highway: crescent moon, ridges, rolling lane paint, receding tail lights
+- **Audio:** `bass_att` sets the driving speed and headlight pool; `mid_att` warms the sunset band
+
+---
+
+## redwood_dreams_stream (batch 3)
+
+- **Lane:** Redwood
+- **Music:** acoustic, nature ambient
+- **Look:** trunks and low sun over a creek that reflects them through moving water; drifting leaves
+- **Audio:** `bass_att` deepens the ripples; `mid_att` brightens the sun; `treb_att` the glints
+
+---
+
+## shader_swarm_sugar (batch 3)
+
+- **Lane:** Candy World
+- **Music:** bubblegum bass, hyperpop
+- **Look:** saturated sprinkles swirling in a striped candy bowl
+- **Audio:** `bass_att` stirs faster; `treb_att` adds sprinkles
+
+---
+
+## Writing a brief that renders
+
+A custom warp shader replaces the engine's decay, and most presets set `fWaveAlpha=0.001`
+with no shapes. Say in the brief where the light comes from (a source drawn by the warp
+shader, a scene drawn by the composite, a wave or a shape) and how the feedback decays.
+Check the draft from a clean start (`projectm-render`, [`docs/OFFLINE_RENDER.md`](../../OFFLINE_RENDER.md)):
+a capture that switches into the preset can show the previous preset's picture in its feedback.
+
+## Expansion ideas (batch 4+)
+
+- `orbital_rave_lattice` — wireframe solids in the tunnel, `pm_beat_phase` kicks
+- `cinematic_pedal_steel_first_light` — dawn variant of Dusk
+- `redwood_dreams_rainfall` — drops on the Stream's water
+- `shader_swarm_fizz` — rising soda bubbles

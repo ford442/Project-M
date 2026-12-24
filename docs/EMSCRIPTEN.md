@@ -1443,7 +1443,9 @@ black-canvas/regressions in the render pipeline without a full browser.
   glue cleanup from running their `scanTextures()` / `scanSongs()` / `scanCustomMilk()` XHR scans.
   The page still provides the stub DOM elements (`#musicBtn`, `#customMilkBtn`, `#milkPath`,
   `#textureDir`, `#songDir`, `#track`) those older bundles expect; the current glue ignores them.
-- After `load_preset_file()`, polls `is_preset_ready()` / `preset_switch_failed()`
+- Loads the preset with `load_preset_file_hard()`: the host's soft cut lasts 17 s, so a smooth load
+  would capture a blend with the idle preset.
+- After that, polls `is_preset_ready()` / `preset_switch_failed()`
   (`EMSCRIPTEN_KEEPALIVE`, `WasmPlaylistBridge.cpp`) once per `requestAnimationFrame` instead of a
   fixed sleep, so the capture waits for shader compile/link to finish and for a few frames of the
   dual-FBO/compositor pipeline to render before the screenshot frame budget starts. A
@@ -1457,6 +1459,9 @@ black-canvas/regressions in the render pipeline without a full browser.
 
 `scripts/capture_custom_milk_screenshots.mjs`:
 
+- Fails a preset when the engine reports that its warp or composite shader did not load or compile.
+  The engine draws without that shader, so the frame can look fine; `capture.html` cannot see these
+  log lines, so the script reads the page console.
 - Its static file server already serves `.wasm` as `application/wasm` (required for
   `WebAssembly.instantiateStreaming`) alongside the COOP/COEP headers from
   `docs/DEPLOYMENT.md#cross-origin-isolation-coopcoep`.

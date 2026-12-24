@@ -1,6 +1,11 @@
 // CHANGELOG 2026-06-12 (initial)
 // - Minimal worked example for docs/agents/kimi_preset_authoring_plan.md Phase A (create)
 // - Simple bass-reactive warp pulse + treble-tinted composite
+// CHANGELOG 2026-12-24
+// - Shaders rewritten as numbered warp_N=/comp_N= lines: the preset parser does not read a
+//   multi-line backtick block, so both shaders had been ignored
+// - Visible waveform and warp decay, so the feedback loop has a light source and does not blow out
+// - Treble tint capped: an uncapped lerp weight turned the frame white on loud treble
 // Target: PSVERSION_WARP=3 PSVERSION_COMP=3 | Pattern: docs/agents/briefs/milk011_creative_brief.md
 MILKDROP_PRESET_VERSION=200
 PSVERSION=3
@@ -16,7 +21,7 @@ nVideoEchoOrientation=0
 nWaveMode=0
 bAdditiveWaves=0
 bWaveDots=0
-bWaveThick=0
+bWaveThick=1
 bModWaveAlphaByVolume=0
 bMaximizeWaveColor=0
 bTexWrap=0
@@ -26,7 +31,10 @@ bBrighten=0
 bDarken=0
 bSolarize=0
 bInvert=0
-fWaveAlpha=0.001
+fWaveAlpha=0.800
+wave_r=0.400
+wave_g=0.700
+wave_b=1.000
 fWaveScale=1.002
 fWaveSmoothing=0.261
 fWaveParam=0.000
@@ -55,15 +63,17 @@ per_frame_1=q1=time;
 per_frame_2=q2=bass_att;
 per_frame_3=q3=treb_att;
 
-warp_1=`
-    float2 d = uv - 0.5;
-    float pulse = 1.0 + 0.04 * q2;
-    float2 wuv = d * pulse + 0.5;
-    ret = tex2D(sampler_main, wuv).xyz;
-`
+warp_1=`shader_body
+warp_2=`{
+warp_3=`    float2 d = uv - 0.5;
+warp_4=`    float pulse = 1.0 + 0.04 * q2;
+warp_5=`    float2 wuv = d * pulse + 0.5;
+warp_6=`    ret = tex2D(sampler_main, wuv).xyz * 0.98 - 0.004;
+warp_7=`}
 
-comp_1=`
-    float3 col = tex2D(sampler_main, uv).xyz;
-    col = lerp(col, float3(0.6, 0.85, 1.0), 0.15 * q3);
-    ret = saturate(col);
-`
+comp_1=`shader_body
+comp_2=`{
+comp_3=`    float3 col = tex2D(sampler_main, uv).xyz;
+comp_4=`    col = lerp(col, float3(0.6, 0.85, 1.0), min(0.05 * q3, 0.2));
+comp_5=`    ret = saturate(col);
+comp_6=`}

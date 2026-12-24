@@ -1,3 +1,5 @@
+// CHANGELOG 2026-12-24 — the warp now decays its feedback and the flash only fires on loud
+// treble (it added full white over the middle); the frame washed out to white
 // CHANGELOG 2026-06-19 — fix shape_0_per_frame key prefix for projectM parser
 // CHANGELOG 2026-06-12 (Solar Corona WASM upgrade)
 // - Added MILKDROP_PRESET_VERSION=200 + PSVERSION_WARP/COMP=3 for GLES3 HLSL-9
@@ -137,7 +139,7 @@ warp_8=`r += q11 * sin(r * 30.0 - q1 * 8.0);
 warp_9=`float2 coords = float2(cos(a) * r, sin(a) * r);
 warp_10=`coords -= normalize(d + 0.0001) * q13;
 warp_11=`coords = coords * aspect.zw + 0.5;
-warp_12=`ret = tex2D(sampler_main, coords).xyz;
+warp_12=`ret = tex2D(sampler_main, coords).xyz * 0.91 - 0.012;
 warp_13=`}
 comp_1=`shader_body
 comp_2=`{
@@ -146,7 +148,7 @@ comp_4=`float2 d = uv - 0.5;
 comp_5=`float r = length(d);
 comp_6=`float core = smoothstep(0.25, 0.0, r);
 comp_7=`float corona = smoothstep(0.6, 0.1, r) * q2;
-comp_8=`float flash = q14 * smoothstep(0.5, 0.0, r);
+comp_8=`float flash = saturate(q14 - 1.2) * 0.35 * smoothstep(0.5, 0.0, r);
 comp_9=`float3 hotcore = float3(1.0, 0.95, 0.8);
 comp_10=`float3 corona1 = float3(1.0, 0.4, 0.05);
 comp_11=`float3 corona2 = float3(1.0, 0.15, 0.02);

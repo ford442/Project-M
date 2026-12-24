@@ -1,3 +1,4 @@
+// CHANGELOG 2026-12-24 — lower composite brightness boost; the frame washed out to white
 // CHANGELOG 2026-06-19 — WASM upgrade
 // - Ported bright segmented plasma from per_pixel HLSL → comp_ shader
 // - Added MILKDROP_PRESET_VERSION=200 + PSVERSION_WARP/COMP=3
@@ -76,6 +77,6 @@ comp_6=`    float workY = lerp(uv.y, segY, q2);
 comp_7=`    float r = 0.7 + 0.3 * sin(workX * 8.0 + q3);
 comp_8=`    float g = 0.7 + 0.3 * sin(workY * 8.0 + q4);
 comp_9=`    float b = 0.7 + 0.3 * sin((workX + workY) * 4.0 + q5);
-comp_10=`    float boost = 1.2 + 0.8 * q6;
+comp_10=`    float boost = 0.72 + 0.12 * min(q6, 1.5);
 comp_11=`    ret = saturate(float3(min(r * boost, 1.0), min(g * boost, 1.0), min(b * boost, 1.0)));
 comp_12=`}

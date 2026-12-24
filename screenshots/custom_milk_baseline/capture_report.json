@@ -1,217 +1,769 @@
 {
-  "captured_at": "2026-07-18T00:00:00.000Z",
-  "module": "projectm-v.030-thread.1ijs",
-  "frames": 60,
+  "captured_at": "2026-12-24T20:34:06.128Z",
+  "module": "projectm-v.030-thread.js",
+  "frames": 120,
   "darkThreshold": 5,
-  "allowDark": true,
+  "allowDark": false,
   "results": [
     {
-      "preset": "custom_fractal_echo_gemini.milk",
-      "presetPath": "/custom_milk_fixed/custom_fractal_echo_gemini.milk",
-      "presetDisplayName": null,
-      "png": "/root/Project-M/screenshots/custom_milk_baseline/custom_fractal_echo_gemini.png",
+      "preset": "cinematic_pedal_steel_dusk.milk",
+      "presetPath": "/presets/custom/cinematic_pedal_steel_dusk.milk",
+      "presetDisplayName": "Pedal Steel Dusk",
+      "png": "/home/user/Project-M/screenshots/custom_milk_baseline/cinematic_pedal_steel_dusk.png",
       "ok": true,
-      "frames": 64,
+      "frames": 124,
       "canvasMeanRgb": {
-        "r": 43.6016015625,
-        "g": 30.8188671875,
-        "b": 27.871207682291665,
-        "mean": 34.097225477430555
+        "r": 46.54385416666667,
+        "g": 23.025126953125,
+        "b": 48.215966796875,
+        "mean": 39.26164930555556
       },
-      "meanRgb": 34.097225477430555,
-      "nonBlackFraction": 0.56083984375,
-      "consoleErrors": [
-        "[error] JS Stream Init: AudioContext or audio element not found.",
-        "[error] CompositingBlendShader: initialized successfully.",
-        "[unhandledrejection] AbortError: Unable to load a worklet's module."
-      ],
+      "meanRgb": 39.26164930555556,
+      "nonBlackFraction": 0.992138671875,
+      "consoleErrors": [],
+      "presetSwitchFailed": false,
+      "error": null
+    },
+    {
+      "preset": "cinematic_pedal_steel_horizon.milk",
+      "presetPath": "/presets/custom/cinematic_pedal_steel_horizon.milk",
+      "presetDisplayName": "Cinematic Pedal Steel Horizon",
+      "png": "/home/user/Project-M/screenshots/custom_milk_baseline/cinematic_pedal_steel_horizon.png",
+      "ok": true,
+      "frames": 124,
+      "canvasMeanRgb": {
+        "r": 21.661923828125,
+        "g": 29.326494140625,
+        "b": 59.06368489583333,
+        "mean": 36.68403428819445
+      },
+      "meanRgb": 36.68403428819445,
+      "nonBlackFraction": 0.9943424479166667,
+      "consoleErrors": [],
+      "presetSwitchFailed": false,
+      "error": null
+    },
+    {
+      "preset": "cinematic_pedal_steel_rain.milk",
+      "presetPath": "/presets/custom/cinematic_pedal_steel_rain.milk",
+      "presetDisplayName": "Cinematic Pedal Steel Rain",
+      "png": "/home/user/Project-M/screenshots/custom_milk_baseline/cinematic_pedal_steel_rain.png",
+      "ok": true,
+      "frames": 124,
+      "canvasMeanRgb": {
+        "r": 32.01097981770833,
+        "g": 22.478346354166668,
+        "b": 23.653662109375,
+        "mean": 26.047662760416667
+      },
+      "meanRgb": 26.047662760416667,
+      "nonBlackFraction": 1,
+      "consoleErrors": [],
+      "presetSwitchFailed": false,
+      "error": null
+    },
+    {
+      "preset": "cinematic_pedal_steel_watershed.milk",
+      "presetPath": "/presets/custom/cinematic_pedal_steel_watershed.milk",
+      "presetDisplayName": "Cinematic Pedal Steel Watershed",
+      "png": "/home/user/Project-M/screenshots/custom_milk_baseline/cinematic_pedal_steel_watershed.png",
+      "ok": true,
+      "frames": 124,
+      "canvasMeanRgb": {
+        "r": 116.854482421875,
+        "g": 61.953802083333336,
+        "b": 39.049873046875,
+        "mean": 72.61938585069446
+      },
+      "meanRgb": 72.61938585069446,
+      "nonBlackFraction": 1,
+      "consoleErrors": [],
+      "presetSwitchFailed": false,
+      "error": null
+    },
+    {
+      "preset": "custom_fractal_echo_copilot_gpt54.milk",
+      "presetPath": "/presets/custom/custom_fractal_echo_copilot_gpt54.milk",
+      "presetDisplayName": "Fractal Echo Copilot",
+      "png": "/home/user/Project-M/screenshots/custom_milk_baseline/custom_fractal_echo_copilot_gpt54.png",
+      "ok": true,
+      "frames": 124,
+      "canvasMeanRgb": {
+        "r": 25.593307291666665,
+        "g": 54.185537109375,
+        "b": 109.060859375,
+        "mean": 62.94656792534723
+      },
+      "meanRgb": 62.94656792534723,
+      "nonBlackFraction": 1,
+      "consoleErrors": [],
+      "presetSwitchFailed": false,
+      "error": null
+    },
+    {
+      "preset": "custom_fractal_echo_gemini.milk",
+      "presetPath": "/presets/custom/custom_fractal_echo_gemini.milk",
+      "presetDisplayName": "Fractal Echo Gemini",
+      "png": "/home/user/Project-M/screenshots/custom_milk_baseline/custom_fractal_echo_gemini.png",
+      "ok": true,
+      "frames": 124,
+      "canvasMeanRgb": {
+        "r": 83.4982421875,
+        "g": 82.94751627604167,
+        "b": 82.32087565104166,
+        "mean": 82.92221137152778
+      },
+      "meanRgb": 82.92221137152778,
+      "nonBlackFraction": 0.9998860677083333,
+      "consoleErrors": [],
       "presetSwitchFailed": false,
       "error": null
     },
     {
       "preset": "fractal_tunnel_grok.milk",
-      "presetPath": "/custom_milk_fixed/fractal_tunnel_grok.milk",
-      "presetDisplayName": null,
-      "png": "/root/Project-M/screenshots/custom_milk_baseline/fractal_tunnel_grok.png",
+      "presetPath": "/presets/custom/fractal_tunnel_grok.milk",
+      "presetDisplayName": "Fractal Echo Tunnel",
+      "png": "/home/user/Project-M/screenshots/custom_milk_baseline/fractal_tunnel_grok.png",
       "ok": true,
-      "frames": 63,
+      "frames": 124,
       "canvasMeanRgb": {
-        "r": 109.03384765625,
-        "g": 93.25903971354167,
-        "b": 89.63861328125,
-        "mean": 97.3105002170139
+        "r": 11.480354817708333,
+        "g": 10.763362630208333,
+        "b": 10.096995442708334,
+        "mean": 10.780237630208333
       },
-      "meanRgb": 97.3105002170139,
-      "nonBlackFraction": 0.8610481770833334,
-      "consoleErrors": [
-        "[error] JS Stream Init: AudioContext or audio element not found.",
-        "[error] CompositingBlendShader: initialized successfully.",
-        "[unhandledrejection] AbortError: Unable to load a worklet's module."
-      ],
+      "meanRgb": 10.780237630208333,
+      "nonBlackFraction": 0.319482421875,
+      "consoleErrors": [],
+      "presetSwitchFailed": false,
+      "error": null
+    },
+    {
+      "preset": "milk001.milk",
+      "presetPath": "/presets/custom/milk001.milk",
+      "presetDisplayName": "Plasma Mosaic",
+      "png": "/home/user/Project-M/screenshots/custom_milk_baseline/milk001.png",
+      "ok": true,
+      "frames": 124,
+      "canvasMeanRgb": {
+        "r": 188.90522786458334,
+        "g": 161.21032877604168,
+        "b": 152.4774609375,
+        "mean": 167.531005859375
+      },
+      "meanRgb": 167.531005859375,
+      "nonBlackFraction": 0.9985123697916667,
+      "consoleErrors": [],
+      "presetSwitchFailed": false,
+      "error": null
+    },
+    {
+      "preset": "milk001_variant.milk",
+      "presetPath": "/presets/custom/milk001_variant.milk",
+      "presetDisplayName": null,
+      "png": "/home/user/Project-M/screenshots/custom_milk_baseline/milk001_variant.png",
+      "ok": true,
+      "frames": 124,
+      "canvasMeanRgb": {
+        "r": 46.581318359375,
+        "g": 37.76755533854167,
+        "b": 45.57966796875,
+        "mean": 43.30951388888889
+      },
+      "meanRgb": 43.30951388888889,
+      "nonBlackFraction": 0.983779296875,
+      "consoleErrors": [],
+      "presetSwitchFailed": false,
+      "error": null
+    },
+    {
+      "preset": "milk002.milk",
+      "presetPath": "/presets/custom/milk002.milk",
+      "presetDisplayName": "Bright Plasma Tiles",
+      "png": "/home/user/Project-M/screenshots/custom_milk_baseline/milk002.png",
+      "ok": true,
+      "frames": 124,
+      "canvasMeanRgb": {
+        "r": 144.34375,
+        "g": 141.90833333333333,
+        "b": 162.85321614583333,
+        "mean": 149.70176649305554
+      },
+      "meanRgb": 149.70176649305554,
+      "nonBlackFraction": 1,
+      "consoleErrors": [],
+      "presetSwitchFailed": false,
+      "error": null
+    },
+    {
+      "preset": "milk003.milk",
+      "presetPath": "/presets/custom/milk003.milk",
+      "presetDisplayName": "Sparkle Plasma",
+      "png": "/home/user/Project-M/screenshots/custom_milk_baseline/milk003.png",
+      "ok": true,
+      "frames": 124,
+      "canvasMeanRgb": {
+        "r": 121.70630208333333,
+        "g": 124.33662760416667,
+        "b": 138.57145182291666,
+        "mean": 128.20479383680555
+      },
+      "meanRgb": 128.20479383680555,
+      "nonBlackFraction": 1,
+      "consoleErrors": [],
+      "presetSwitchFailed": false,
+      "error": null
+    },
+    {
+      "preset": "milk004.milk",
+      "presetPath": "/presets/custom/milk004.milk",
+      "presetDisplayName": "Beat Orbit Red",
+      "png": "/home/user/Project-M/screenshots/custom_milk_baseline/milk004.png",
+      "ok": true,
+      "frames": 124,
+      "canvasMeanRgb": {
+        "r": 24.717718098958333,
+        "g": 101.38887369791667,
+        "b": 93.304736328125,
+        "mean": 73.13710937500001
+      },
+      "meanRgb": 73.13710937500001,
+      "nonBlackFraction": 1,
+      "consoleErrors": [],
+      "presetSwitchFailed": false,
+      "error": null
+    },
+    {
+      "preset": "milk005.milk",
+      "presetPath": "/presets/custom/milk005.milk",
+      "presetDisplayName": "Rainbow Orbit Glow",
+      "png": "/home/user/Project-M/screenshots/custom_milk_baseline/milk005.png",
+      "ok": true,
+      "frames": 124,
+      "canvasMeanRgb": {
+        "r": 40.90529622395833,
+        "g": 86.99560546875,
+        "b": 105.12237955729167,
+        "mean": 77.67442708333333
+      },
+      "meanRgb": 77.67442708333333,
+      "nonBlackFraction": 1,
+      "consoleErrors": [],
+      "presetSwitchFailed": false,
+      "error": null
+    },
+    {
+      "preset": "milk006.milk",
+      "presetPath": "/presets/custom/milk006.milk",
+      "presetDisplayName": "Warm Orbit Pulse",
+      "png": "/home/user/Project-M/screenshots/custom_milk_baseline/milk006.png",
+      "ok": true,
+      "frames": 124,
+      "canvasMeanRgb": {
+        "r": 19.976305338541668,
+        "g": 111.88175130208333,
+        "b": 158.68617513020834,
+        "mean": 96.84807725694445
+      },
+      "meanRgb": 96.84807725694445,
+      "nonBlackFraction": 1,
+      "consoleErrors": [],
+      "presetSwitchFailed": false,
+      "error": null
+    },
+    {
+      "preset": "milk007.milk",
+      "presetPath": "/presets/custom/milk007.milk",
+      "presetDisplayName": "Dual Orbit Teal",
+      "png": "/home/user/Project-M/screenshots/custom_milk_baseline/milk007.png",
+      "ok": true,
+      "frames": 124,
+      "canvasMeanRgb": {
+        "r": 25.221080729166665,
+        "g": 86.54962239583334,
+        "b": 109.55686848958334,
+        "mean": 73.77585720486111
+      },
+      "meanRgb": 73.77585720486111,
+      "nonBlackFraction": 1,
+      "consoleErrors": [],
       "presetSwitchFailed": false,
       "error": null
     },
     {
       "preset": "milk008.milk",
-      "presetPath": "/custom_milk_fixed/milk008.milk",
+      "presetPath": "/presets/custom/milk008.milk",
       "presetDisplayName": null,
-      "png": "/root/Project-M/screenshots/custom_milk_baseline/milk008.png",
+      "png": "/home/user/Project-M/screenshots/custom_milk_baseline/milk008.png",
       "ok": true,
-      "frames": 65,
+      "frames": 124,
       "canvasMeanRgb": {
-        "r": 23.244755859375,
-        "g": 31.041897786458332,
-        "b": 21.42917317708333,
-        "mean": 25.238608940972224
+        "r": 22.704287109375,
+        "g": 31.626233723958332,
+        "b": 21.33564453125,
+        "mean": 25.222055121527777
       },
-      "meanRgb": 25.238608940972224,
-      "nonBlackFraction": 0.36970703125,
-      "consoleErrors": [
-        "[error] JS Stream Init: AudioContext or audio element not found.",
-        "[error] CompositingBlendShader: initialized successfully.",
-        "[unhandledrejection] AbortError: Unable to load a worklet's module."
-      ],
+      "meanRgb": 25.222055121527777,
+      "nonBlackFraction": 0.3271126302083333,
+      "consoleErrors": [],
       "presetSwitchFailed": false,
       "error": null
     },
     {
       "preset": "milk009.milk",
-      "presetPath": "/custom_milk_fixed/milk009.milk",
+      "presetPath": "/presets/custom/milk009.milk",
       "presetDisplayName": null,
-      "png": "/root/Project-M/screenshots/custom_milk_baseline/milk009.png",
+      "png": "/home/user/Project-M/screenshots/custom_milk_baseline/milk009.png",
       "ok": true,
-      "frames": 65,
+      "frames": 124,
       "canvasMeanRgb": {
-        "r": 1.4463053385416667,
-        "g": 1.0863541666666667,
-        "b": 1.0264876302083332,
-        "mean": 1.1863823784722223
+        "r": 11.742135416666667,
+        "g": 11.742135416666667,
+        "b": 9.093876953125,
+        "mean": 10.85938259548611
       },
-      "meanRgb": 1.1863823784722223,
-      "nonBlackFraction": 0.008395182291666666,
-      "consoleErrors": [
-        "[error] JS Stream Init: AudioContext or audio element not found.",
-        "[error] CompositingBlendShader: initialized successfully.",
-        "[unhandledrejection] AbortError: Unable to load a worklet's module."
-      ],
+      "meanRgb": 10.85938259548611,
+      "nonBlackFraction": 0.05681640625,
+      "consoleErrors": [],
       "presetSwitchFailed": false,
       "error": null
     },
     {
       "preset": "milk010.milk",
-      "presetPath": "/custom_milk_fixed/milk010.milk",
+      "presetPath": "/presets/custom/milk010.milk",
       "presetDisplayName": null,
-      "png": "/root/Project-M/screenshots/custom_milk_baseline/milk010.png",
+      "png": "/home/user/Project-M/screenshots/custom_milk_baseline/milk010.png",
       "ok": true,
-      "frames": 65,
+      "frames": 124,
       "canvasMeanRgb": {
-        "r": 1.3770149739583333,
-        "g": 1.28240234375,
-        "b": 1.0233365885416668,
-        "mean": 1.2275846354166668
+        "r": 9.640719401041666,
+        "g": 9.640719401041666,
+        "b": 32.37318359375,
+        "mean": 17.218207465277775
       },
-      "meanRgb": 1.2275846354166668,
-      "nonBlackFraction": 0.025397135416666668,
-      "consoleErrors": [
-        "[error] JS Stream Init: AudioContext or audio element not found.",
-        "[error] CompositingBlendShader: initialized successfully.",
-        "[unhandledrejection] AbortError: Unable to load a worklet's module."
-      ],
+      "meanRgb": 17.218207465277775,
+      "nonBlackFraction": 0.999990234375,
+      "consoleErrors": [],
       "presetSwitchFailed": false,
       "error": null
     },
     {
       "preset": "milk011.milk",
-      "presetPath": "/custom_milk_fixed/milk011.milk",
+      "presetPath": "/presets/custom/milk011.milk",
       "presetDisplayName": null,
-      "png": "/root/Project-M/screenshots/custom_milk_baseline/milk011.png",
+      "png": "/home/user/Project-M/screenshots/custom_milk_baseline/milk011.png",
       "ok": true,
-      "frames": 65,
+      "frames": 124,
       "canvasMeanRgb": {
-        "r": 2.77630859375,
-        "g": 2.5758072916666666,
-        "b": 2.353359375,
-        "mean": 2.5684917534722222
+        "r": 51.544306640625,
+        "g": 29.77294921875,
+        "b": 43.624361979166665,
+        "mean": 41.647205946180556
       },
-      "meanRgb": 2.5684917534722222,
-      "nonBlackFraction": 0.10769205729166667,
-      "consoleErrors": [
-        "[error] JS Stream Init: AudioContext or audio element not found.",
-        "[error] CompositingBlendShader: initialized successfully.",
-        "[unhandledrejection] AbortError: Unable to load a worklet's module."
-      ],
-      "presetSwitchFailed": false,
-      "error": null
-    },
-    {
-      "preset": "milk011_optimized.milk",
-      "presetPath": "/custom_milk_fixed/milk011_optimized.milk",
-      "presetDisplayName": null,
-      "png": "/root/Project-M/screenshots/custom_milk_baseline/milk011_optimized.png",
-      "ok": true,
-      "frames": 65,
-      "canvasMeanRgb": {
-        "r": 7.811194661458333,
-        "g": 7.330983072916666,
-        "b": 8.235530598958333,
-        "mean": 7.792569444444443
-      },
-      "meanRgb": 7.792569444444443,
-      "nonBlackFraction": 0.3575260416666667,
-      "consoleErrors": [
-        "[error] JS Stream Init: AudioContext or audio element not found.",
-        "[error] CompositingBlendShader: initialized successfully.",
-        "[unhandledrejection] AbortError: Unable to load a worklet's module."
-      ],
+      "meanRgb": 41.647205946180556,
+      "nonBlackFraction": 0.986669921875,
+      "consoleErrors": [],
       "presetSwitchFailed": false,
       "error": null
     },
     {
       "preset": "milk012.milk",
-      "presetPath": "/custom_milk_fixed/milk012.milk",
+      "presetPath": "/presets/custom/milk012.milk",
       "presetDisplayName": "Liquid Mercury",
-      "png": "/root/Project-M/screenshots/custom_milk_baseline/milk012.png",
+      "png": "/home/user/Project-M/screenshots/custom_milk_baseline/milk012.png",
       "ok": true,
-      "frames": 65,
+      "frames": 124,
       "canvasMeanRgb": {
-        "r": 51.89816080729167,
-        "g": 53.887275390625,
-        "b": 60.234554036458334,
-        "mean": 55.33999674479167
+        "r": 45.91879231770833,
+        "g": 47.81413411458333,
+        "b": 53.52671223958333,
+        "mean": 49.08654622395833
       },
-      "meanRgb": 55.33999674479167,
+      "meanRgb": 49.08654622395833,
       "nonBlackFraction": 1,
-      "consoleErrors": [
-        "[error] JS Stream Init: AudioContext or audio element not found.",
-        "[error] CompositingBlendShader: initialized successfully.",
-        "[unhandledrejection] AbortError: Unable to load a worklet's module."
-      ],
+      "consoleErrors": [],
+      "presetSwitchFailed": false,
+      "error": null
+    },
+    {
+      "preset": "milk013.milk",
+      "presetPath": "/presets/custom/milk013.milk",
+      "presetDisplayName": "Solar Corona",
+      "png": "/home/user/Project-M/screenshots/custom_milk_baseline/milk013.png",
+      "ok": true,
+      "frames": 124,
+      "canvasMeanRgb": {
+        "r": 242.23978515625,
+        "g": 70.06911783854167,
+        "b": 18.83884765625,
+        "mean": 110.3825835503472
+      },
+      "meanRgb": 110.3825835503472,
+      "nonBlackFraction": 1,
+      "consoleErrors": [],
+      "presetSwitchFailed": false,
+      "error": null
+    },
+    {
+      "preset": "milk014.milk",
+      "presetPath": "/presets/custom/milk014.milk",
+      "presetDisplayName": "Ice Lattice",
+      "png": "/home/user/Project-M/screenshots/custom_milk_baseline/milk014.png",
+      "ok": true,
+      "frames": 124,
+      "canvasMeanRgb": {
+        "r": 61.4446484375,
+        "g": 85.4707421875,
+        "b": 122.982626953125,
+        "mean": 89.966005859375
+      },
+      "meanRgb": 89.966005859375,
+      "nonBlackFraction": 1,
+      "consoleErrors": [],
+      "presetSwitchFailed": false,
+      "error": null
+    },
+    {
+      "preset": "milk015.milk",
+      "presetPath": "/presets/custom/milk015.milk",
+      "presetDisplayName": "Accretion Disk",
+      "png": "/home/user/Project-M/screenshots/custom_milk_baseline/milk015.png",
+      "ok": true,
+      "frames": 124,
+      "canvasMeanRgb": {
+        "r": 95.07619140625,
+        "g": 64.71913736979167,
+        "b": 60.20521809895833,
+        "mean": 73.333515625
+      },
+      "meanRgb": 73.333515625,
+      "nonBlackFraction": 0.9925260416666667,
+      "consoleErrors": [],
       "presetSwitchFailed": false,
       "error": null
     },
     {
       "preset": "milk016.milk",
-      "presetPath": "/custom_milk_fixed/milk016.milk",
+      "presetPath": "/presets/custom/milk016.milk",
       "presetDisplayName": null,
-      "png": "/root/Project-M/screenshots/custom_milk_baseline/milk016.png",
+      "png": "/home/user/Project-M/screenshots/custom_milk_baseline/milk016.png",
       "ok": true,
-      "frames": 65,
+      "frames": 124,
       "canvasMeanRgb": {
-        "r": 68.71730143229166,
-        "g": 62.80685546875,
-        "b": 58.02833658854167,
-        "mean": 63.18416449652778
+        "r": 11.184928385416667,
+        "g": 17.234996744791665,
+        "b": 22.330719401041666,
+        "mean": 16.91688151041667
       },
-      "meanRgb": 63.18416449652778,
-      "nonBlackFraction": 0.9644270833333334,
-      "consoleErrors": [
-        "[error] JS Stream Init: AudioContext or audio element not found.",
-        "[error] CompositingBlendShader: initialized successfully.",
-        "[unhandledrejection] AbortError: Unable to load a worklet's module."
-      ],
+      "meanRgb": 16.91688151041667,
+      "nonBlackFraction": 1,
+      "consoleErrors": [],
+      "presetSwitchFailed": false,
+      "error": null
+    },
+    {
+      "preset": "milk017.milk",
+      "presetPath": "/presets/custom/milk017.milk",
+      "presetDisplayName": "Aurora Borealis",
+      "png": "/home/user/Project-M/screenshots/custom_milk_baseline/milk017.png",
+      "ok": true,
+      "frames": 124,
+      "canvasMeanRgb": {
+        "r": 106.93240885416667,
+        "g": 139.28197265625,
+        "b": 127.67033854166667,
+        "mean": 124.62824001736112
+      },
+      "meanRgb": 124.62824001736112,
+      "nonBlackFraction": 1,
+      "consoleErrors": [],
+      "presetSwitchFailed": false,
+      "error": null
+    },
+    {
+      "preset": "milk018.milk",
+      "presetPath": "/presets/custom/milk018.milk",
+      "presetDisplayName": "Crystal Lattice",
+      "png": "/home/user/Project-M/screenshots/custom_milk_baseline/milk018.png",
+      "ok": true,
+      "frames": 124,
+      "canvasMeanRgb": {
+        "r": 49.10626953125,
+        "g": 68.90169270833333,
+        "b": 71.68404296875,
+        "mean": 63.23066840277778
+      },
+      "meanRgb": 63.23066840277778,
+      "nonBlackFraction": 0.9903385416666667,
+      "consoleErrors": [],
+      "presetSwitchFailed": false,
+      "error": null
+    },
+    {
+      "preset": "orbital_rave_aurora.milk",
+      "presetPath": "/presets/custom/orbital_rave_aurora.milk",
+      "presetDisplayName": "Orbital Rave Aurora",
+      "png": "/home/user/Project-M/screenshots/custom_milk_baseline/orbital_rave_aurora.png",
+      "ok": true,
+      "frames": 124,
+      "canvasMeanRgb": {
+        "r": 4.100904947916667,
+        "g": 19.245462239583333,
+        "b": 28.693961588541665,
+        "mean": 17.346776258680553
+      },
+      "meanRgb": 17.346776258680553,
+      "nonBlackFraction": 0.870673828125,
+      "consoleErrors": [],
+      "presetSwitchFailed": false,
+      "error": null
+    },
+    {
+      "preset": "orbital_rave_beatlock.milk",
+      "presetPath": "/presets/custom/orbital_rave_beatlock.milk",
+      "presetDisplayName": "Orbital Rave Beatlock",
+      "png": "/home/user/Project-M/screenshots/custom_milk_baseline/orbital_rave_beatlock.png",
+      "ok": true,
+      "frames": 124,
+      "canvasMeanRgb": {
+        "r": 10.742125651041667,
+        "g": 15.902900390625,
+        "b": 22.965367838541667,
+        "mean": 16.536797960069446
+      },
+      "meanRgb": 16.536797960069446,
+      "nonBlackFraction": 1,
+      "consoleErrors": [],
+      "presetSwitchFailed": false,
+      "error": null
+    },
+    {
+      "preset": "orbital_rave_neon.milk",
+      "presetPath": "/presets/custom/orbital_rave_neon.milk",
+      "presetDisplayName": "Orbital Rave Neon",
+      "png": "/home/user/Project-M/screenshots/custom_milk_baseline/orbital_rave_neon.png",
+      "ok": true,
+      "frames": 124,
+      "canvasMeanRgb": {
+        "r": 19.534573567708332,
+        "g": 16.170804036458332,
+        "b": 73.41307942708333,
+        "mean": 36.37281901041666
+      },
+      "meanRgb": 36.37281901041666,
+      "nonBlackFraction": 1,
+      "consoleErrors": [],
+      "presetSwitchFailed": false,
+      "error": null
+    },
+    {
+      "preset": "orbital_rave_pulsar.milk",
+      "presetPath": "/presets/custom/orbital_rave_pulsar.milk",
+      "presetDisplayName": "Orbital Rave Pulsar",
+      "png": "/home/user/Project-M/screenshots/custom_milk_baseline/orbital_rave_pulsar.png",
+      "ok": true,
+      "frames": 124,
+      "canvasMeanRgb": {
+        "r": 5.053587239583333,
+        "g": 11.233753255208333,
+        "b": 21.836276041666668,
+        "mean": 12.707872178819443
+      },
+      "meanRgb": 12.707872178819443,
+      "nonBlackFraction": 1,
+      "consoleErrors": [],
+      "presetSwitchFailed": false,
+      "error": null
+    },
+    {
+      "preset": "orbital_rave_zephyr.milk",
+      "presetPath": "/presets/custom/orbital_rave_zephyr.milk",
+      "presetDisplayName": "Orbital Rave Zephyr",
+      "png": "/home/user/Project-M/screenshots/custom_milk_baseline/orbital_rave_zephyr.png",
+      "ok": true,
+      "frames": 124,
+      "canvasMeanRgb": {
+        "r": 41.8816796875,
+        "g": 4.6037890625,
+        "b": 43.161240234375,
+        "mean": 29.882236328125
+      },
+      "meanRgb": 29.882236328125,
+      "nonBlackFraction": 0.5503190104166666,
+      "consoleErrors": [],
+      "presetSwitchFailed": false,
+      "error": null
+    },
+    {
+      "preset": "redwood_dreams_canopy.milk",
+      "presetPath": "/presets/custom/redwood_dreams_canopy.milk",
+      "presetDisplayName": "Redwood Dreams Canopy",
+      "png": "/home/user/Project-M/screenshots/custom_milk_baseline/redwood_dreams_canopy.png",
+      "ok": true,
+      "frames": 124,
+      "canvasMeanRgb": {
+        "r": 18.150436197916665,
+        "g": 41.34760416666666,
+        "b": 21.6975,
+        "mean": 27.065180121527778
+      },
+      "meanRgb": 27.065180121527778,
+      "nonBlackFraction": 1,
+      "consoleErrors": [],
+      "presetSwitchFailed": false,
+      "error": null
+    },
+    {
+      "preset": "redwood_dreams_firefly.milk",
+      "presetPath": "/presets/custom/redwood_dreams_firefly.milk",
+      "presetDisplayName": "Redwood Dreams Firefly",
+      "png": "/home/user/Project-M/screenshots/custom_milk_baseline/redwood_dreams_firefly.png",
+      "ok": true,
+      "frames": 124,
+      "canvasMeanRgb": {
+        "r": 7.837578125,
+        "g": 25.899443359375,
+        "b": 19.086129557291667,
+        "mean": 17.607717013888887
+      },
+      "meanRgb": 17.607717013888887,
+      "nonBlackFraction": 0.9804361979166667,
+      "consoleErrors": [],
+      "presetSwitchFailed": false,
+      "error": null
+    },
+    {
+      "preset": "redwood_dreams_fog.milk",
+      "presetPath": "/presets/custom/redwood_dreams_fog.milk",
+      "presetDisplayName": "Redwood Dreams Fog",
+      "png": "/home/user/Project-M/screenshots/custom_milk_baseline/redwood_dreams_fog.png",
+      "ok": true,
+      "frames": 124,
+      "canvasMeanRgb": {
+        "r": 58.807506510416665,
+        "g": 76.25178385416666,
+        "b": 65.797373046875,
+        "mean": 66.95222113715278
+      },
+      "meanRgb": 66.95222113715278,
+      "nonBlackFraction": 1,
+      "consoleErrors": [],
+      "presetSwitchFailed": false,
+      "error": null
+    },
+    {
+      "preset": "redwood_dreams_stream.milk",
+      "presetPath": "/presets/custom/redwood_dreams_stream.milk",
+      "presetDisplayName": "Redwood Dreams Stream",
+      "png": "/home/user/Project-M/screenshots/custom_milk_baseline/redwood_dreams_stream.png",
+      "ok": true,
+      "frames": 124,
+      "canvasMeanRgb": {
+        "r": 54.053782552083334,
+        "g": 66.58853190104166,
+        "b": 40.439928385416664,
+        "mean": 53.694080946180556
+      },
+      "meanRgb": 53.694080946180556,
+      "nonBlackFraction": 0.92169921875,
+      "consoleErrors": [],
+      "presetSwitchFailed": false,
+      "error": null
+    },
+    {
+      "preset": "shader_swarm_candy.milk",
+      "presetPath": "/presets/custom/shader_swarm_candy.milk",
+      "presetDisplayName": "Shader Swarm Candy",
+      "png": "/home/user/Project-M/screenshots/custom_milk_baseline/shader_swarm_candy.png",
+      "ok": true,
+      "frames": 124,
+      "canvasMeanRgb": {
+        "r": 58.76484049479166,
+        "g": 40.58029296875,
+        "b": 55.82700520833333,
+        "mean": 51.72404622395833
+      },
+      "meanRgb": 51.72404622395833,
+      "nonBlackFraction": 0.9674088541666667,
+      "consoleErrors": [],
+      "presetSwitchFailed": false,
+      "error": null
+    },
+    {
+      "preset": "shader_swarm_galaxy.milk",
+      "presetPath": "/presets/custom/shader_swarm_galaxy.milk",
+      "presetDisplayName": "Shader Swarm Galaxy",
+      "png": "/home/user/Project-M/screenshots/custom_milk_baseline/shader_swarm_galaxy.png",
+      "ok": true,
+      "frames": 124,
+      "canvasMeanRgb": {
+        "r": 16.932841796875,
+        "g": 15.756315104166667,
+        "b": 34.79790364583334,
+        "mean": 22.495686848958332
+      },
+      "meanRgb": 22.495686848958332,
+      "nonBlackFraction": 0.6943880208333333,
+      "consoleErrors": [],
+      "presetSwitchFailed": false,
+      "error": null
+    },
+    {
+      "preset": "shader_swarm_onsets.milk",
+      "presetPath": "/presets/custom/shader_swarm_onsets.milk",
+      "presetDisplayName": "Shader Swarm Onsets",
+      "png": "/home/user/Project-M/screenshots/custom_milk_baseline/shader_swarm_onsets.png",
+      "ok": true,
+      "frames": 123,
+      "canvasMeanRgb": {
+        "r": 69.07145182291667,
+        "g": 27.958251953125,
+        "b": 50.37800455729167,
+        "mean": 49.13590277777778
+      },
+      "meanRgb": 49.13590277777778,
+      "nonBlackFraction": 0.5497395833333333,
+      "consoleErrors": [],
+      "presetSwitchFailed": false,
+      "error": null
+    },
+    {
+      "preset": "shader_swarm_reactive.milk",
+      "presetPath": "/presets/custom/shader_swarm_reactive.milk",
+      "presetDisplayName": "Shader Swarm Reactive",
+      "png": "/home/user/Project-M/screenshots/custom_milk_baseline/shader_swarm_reactive.png",
+      "ok": true,
+      "frames": 124,
+      "canvasMeanRgb": {
+        "r": 26.932783203125,
+        "g": 6.956552734375,
+        "b": 20.818313802083335,
+        "mean": 18.235883246527777
+      },
+      "meanRgb": 18.235883246527777,
+      "nonBlackFraction": 0.9932259114583334,
+      "consoleErrors": [],
+      "presetSwitchFailed": false,
+      "error": null
+    },
+    {
+      "preset": "shader_swarm_sugar.milk",
+      "presetPath": "/presets/custom/shader_swarm_sugar.milk",
+      "presetDisplayName": "Shader Swarm Sugar",
+      "png": "/home/user/Project-M/screenshots/custom_milk_baseline/shader_swarm_sugar.png",
+      "ok": true,
+      "frames": 124,
+      "canvasMeanRgb": {
+        "r": 56.291012369791666,
+        "g": 20.2774609375,
+        "b": 42.925670572916665,
+        "mean": 39.83138129340278
+      },
+      "meanRgb": 39.83138129340278,
+      "nonBlackFraction": 1,
+      "consoleErrors": [],
       "presetSwitchFailed": false,
       "error": null
     }
-  ],
-  "note": "Pruned stale broken entries (quarantined or pending re-capture after shader-cache #148)."
+  ]
 }

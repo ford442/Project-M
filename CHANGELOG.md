@@ -264,7 +264,9 @@ Presets
 - **Sixteen `presets/weeks` presets do less per-vertex work** (`docs/GPU_PERPIXEL_EVAL.md`). Weeks presets evaluated
   on the CPU drop from 12 to 5, and CPU slices from 7 to 4. In ten presets, `per_pixel_*` statements with the same
   value at every mesh vertex moved to `per_frame_*`, with identical per-vertex and per-frame output in projectm-eval.
-  The audit's `heavy` tier drops from 44 to 41. `presets/weeks` is copied from `ford442/weeks_on_fire`; re-syncing it
+  The audit's `heavy` tier drops from 44 to 41.
+  The beat latches that moved to `per_frame_*` are not bit-exact: on beat frames, the first mesh rows no longer keep
+  the previous beat's value. `presets/weeks` is copied from `ford442/weeks_on_fire`; re-syncing it
   would undo these edits unless they are made there too.
 - **Four curated presets no longer wash out to white:** `fractal_tunnel_grok`, `custom_fractal_echo_gemini`, `milk002`
   and `milk013` have more feedback decay or less composite gain.

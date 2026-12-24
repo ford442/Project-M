@@ -391,6 +391,9 @@ function runDiff(dirA, dirB, opts) {
   console.log(`\nDiff report: ${diffReportPath}`);
 }
 
+/** Engine log lines for a preset shader that did not load or compile. */
+const SHADER_ERROR = /\[(PerPixelMesh|FinalComposite)\] Error (loading|compiling) .*shader/;
+
 const opts = parseArgs(process.argv);
 
 if (opts.diff) {
@@ -441,7 +444,15 @@ async function runCaptureMode(opts) {
 
   try {
     const page = await browser.newPage({ viewport: { width: 640, height: 520 } });
-    page.on('console', (msg) => console.log(`[browser:${msg.type()}] ${msg.text()}`));
+    // A preset whose warp or composite shader fails still renders: the engine drops that
+    // shader and draws without it, so the capture looks "ok". The engine says so only on the
+    // console, and capture.html cannot see those lines (the module binds console first).
+    let shaderErrors = [];
+    page.on('console', (msg) => {
+      const text = msg.text();
+      console.log(`[browser:${msg.type()}] ${text}`);
+      if (SHADER_ERROR.test(text)) shaderErrors.push(text.split('\n')[0]);
+    });
     page.on('pageerror', (error) => console.error('[browser:pageerror]', error));
 
     for (const presetPath of presets) {
@@ -464,6 +475,7 @@ async function runCaptureMode(opts) {
         error: null
       };
       console.log(`Capturing ${basename(presetPath)}…`);
+      shaderErrors = [];
 
       try {
         await page.goto(pageUrl, { waitUntil: 'load', timeout: 60000 });
@@ -484,6 +496,10 @@ async function runCaptureMode(opts) {
         entry.consoleErrors = result.consoleErrors || [];
         if (entry.presetSwitchFailed) {
           throw new Error('preset switch failed');
+        }
+        if (shaderErrors.length > 0) {
+          entry.consoleErrors = [...entry.consoleErrors, ...shaderErrors];
+          throw new Error(`preset shader failed: ${shaderErrors[0]}`);
         }
 
         // Visual sanity gate: a passing capture can still be an all-black

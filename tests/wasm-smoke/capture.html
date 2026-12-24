@@ -327,7 +327,10 @@
       Module.FS.writeFile(vfsPath, presetBytes);
       setStat('preset in MEMFS: ' + vfsPath);
 
-      Module.ccall('load_preset_file', null, ['string'], [vfsPath]);
+      // A hard cut: the host's soft cut lasts 17 s, far longer than the frame budget, so a
+      // smooth load captured a blend with the idle preset. A preset that drew nothing still
+      // showed the idle picture and passed.
+      Module.ccall('load_preset_file_hard', null, ['string'], [vfsPath]);
       setStat('preset loaded');
 
       // Wait for the shader compile/link to finish and for the dual-FBO

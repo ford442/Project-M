@@ -50,7 +50,7 @@ auto ToGl(TextureFormat format, PixelOrder order) -> GlTextureFormat
         case TextureFormat::RGBA32F:
             return {GL_RGBA32F, GL_RGBA, GL_FLOAT};
         case TextureFormat::Depth24:
-            return {GL_DEPTH_COMPONENT24, GL_DEPTH_COMPONENT, GL_FLOAT};
+            return {GL_DEPTH_COMPONENT24, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT}; // ES 3.0 takes GL_FLOAT for 32F only.
         case TextureFormat::Stencil8:
             return {GL_STENCIL_INDEX8, GL_STENCIL_INDEX, GL_UNSIGNED_BYTE};
         case TextureFormat::Depth24Stencil8:

@@ -4,7 +4,9 @@
 // file name, Milkdrop's `rand` textures) find them under the engine's `textures`
 // search path, i.e. the VFS directory `/textures`. Something has to put the files
 // there; this module fetches the page's texture directory and writes each image
-// in.
+// in, and with them the glTF files that a preset's [pm_ext] mesh layers name
+// (docs/MILK_PRESET_GUIDE.md "Mesh layers"): the engine looks for both in the
+// same place.
 //
 // This used to be EM_JS in src/wasm/WasmJsBindings.cpp: it read `#textureDir`
 // with innerHTML, listed the directory with XMLHttpRequest and wrote `#stat`.
@@ -24,11 +26,27 @@ const logger = createLogger('textures');
 /** File extensions the engine's texture loader can decode. */
 export const TEXTURE_EXTENSIONS = Object.freeze(['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp', 'tga', 'dds']);
 
+/**
+ * glTF files, which mesh layers read. Only self-contained ones work: the engine
+ * never opens a second file, so a `.gltf` has its buffers as data URIs.
+ */
+export const MESH_EXTENSIONS = Object.freeze(['glb', 'gltf']);
+
 /** Used when the page has no `#textureDir` element. Relative to the page. */
 export const DEFAULT_TEXTURE_DIRECTORY = 'textures/';
 
 /** The engine's texture search path (`projectm_set_texture_search_paths`). */
 export const TEXTURE_VFS_DIRECTORY = '/textures';
+
+/**
+ * @param {string} href
+ * @param {readonly string[]} extensions
+ */
+function hasExtension(href, extensions) {
+    const path = href.split('?')[0];
+    const dot = path.lastIndexOf('.');
+    return dot !== -1 && extensions.includes(path.slice(dot + 1).toLowerCase());
+}
 
 /**
  * Whether a link in a directory index points at a texture image. Keyed on the
@@ -39,20 +57,27 @@ export const TEXTURE_VFS_DIRECTORY = '/textures';
  * @param {string} href
  */
 export function isTextureFile(href) {
-    const path = href.split('?')[0];
-    const dot = path.lastIndexOf('.');
-    return dot !== -1 && TEXTURE_EXTENSIONS.includes(path.slice(dot + 1).toLowerCase());
+    return hasExtension(href, TEXTURE_EXTENSIONS);
 }
 
 /**
- * Absolute URLs of the texture images linked from a directory index page.
+ * Whether a link in a directory index points at a glTF file.
+ *
+ * @param {string} href
+ */
+export function isMeshFile(href) {
+    return hasExtension(href, MESH_EXTENSIONS);
+}
+
+/**
+ * Absolute URLs of the texture images and glTF files linked from a directory index page.
  *
  * @param {string} html
  * @param {string} baseUrl
  * @returns {string[]}
  */
 export function parseTextureListing(html, baseUrl) {
-    return parseDirectoryListing(html, baseUrl, { filter: (_name, href) => isTextureFile(href) });
+    return parseDirectoryListing(html, baseUrl, { filter: (_name, href) => isTextureFile(href) || isMeshFile(href) });
 }
 
 /**
@@ -128,13 +153,13 @@ export function isCaptureMode(windowRef) {
 
 /**
  * @typedef {object} TextureLoadResult
- * @property {string[]} urls Every texture the directory listing linked.
+ * @property {string[]} urls Every texture and glTF file the directory listing linked.
  * @property {number} loaded Written to the VFS.
  * @property {number} failed Fetched or written unsuccessfully (each warned about).
  */
 
 /**
- * List a texture directory and hand every image in it to `writeFile`. A missing
+ * List a texture directory and hand every image and glTF file in it to `writeFile`. A missing
  * or unlistable directory is "no textures", not an error: a page that ships
  * none is normal. A single texture that fails does not stop the others.
  *

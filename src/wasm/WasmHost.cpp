@@ -570,7 +570,7 @@ int debug_emit_events(WasmHost& H)
         raised = intact() ? raised + 1 : -1;
     };
     raise([&] { js_perf_hud_set_enabled(host, H.perfHudEnabled ? 1 : 0); });
-    raise([&] { js_perf_report_frame(host, 1.0, 0, 0, 0, 0, 0, 0, -1.0, 60.0, 0, 0, 0, -1.0); });
+    raise([&] { js_perf_report_frame(host, 1.0, 0, 0, 0, 0, 0, 0, -1.0, 60.0, 0, 0, 0, -1.0, 0, 0.0, 0, 0, 0, 0, 0, 0); });
     raise([&] { js_governor_report_tier(host, H.qualityTier); });
     raise([&] { js_governor_report_render_scale(host, 1.0); });
     raise([&] { js_governor_report_blur_cap(host, -1); });

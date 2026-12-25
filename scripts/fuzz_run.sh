@@ -31,7 +31,7 @@ shift 3
 
 REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 FUZZ_SRC="$REPO/tests/fuzz"
-ALL_TARGETS=(fuzz_preset_parser fuzz_hlsl_transpile fuzz_eval_compile fuzz_shader_passes fuzz_preset_ext)
+ALL_TARGETS=(fuzz_preset_parser fuzz_hlsl_transpile fuzz_eval_compile fuzz_shader_passes fuzz_preset_ext fuzz_gltf_mesh)
 TARGETS=("$@")
 if [[ ${#TARGETS[@]} -eq 0 ]]; then
     TARGETS=("${ALL_TARGETS[@]}")
@@ -41,6 +41,7 @@ dictionary_for() {
     case $1 in
         fuzz_preset_parser | fuzz_shader_passes) echo milk ;;
         fuzz_preset_ext) echo ext ;;
+        fuzz_gltf_mesh) echo gltf ;;
         fuzz_hlsl_transpile) echo hlsl ;;
         fuzz_eval_compile) echo eval ;;
         *) return 1 ;;

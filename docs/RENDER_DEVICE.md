@@ -127,7 +127,7 @@ m_mesh.Draw();                                                  // DrawIndexed()
   `DestroyProgram()` drops the program's pipelines. Ids are not reused, so a stale
   handle is unknown, never another pipeline. `Device::SetPipeline(desc)` creates or
   finds the pipeline and makes it current.
-- Draws take no primitive: `Draw(first, count)` and `DrawIndexed(count)` use the
+- Draws take no primitive: `Draw(first, count)`, `DrawIndexed(count)` and `DrawInstanced(first, count, instances)` use the
   current pipeline's topology. A draw without a current pipeline is skipped, with one
   `[RenderDevice] Draw() without a pipeline` warning. A program is only ever current as
   part of a pipeline: there is no `SetProgram()` (D0.5).

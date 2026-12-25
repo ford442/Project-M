@@ -79,6 +79,11 @@ TEST(CApiNullArgument, NullHandleReturnsFallbacks)
     EXPECT_EQ(projectm_get_max_blur_level(nullptr), 0);
     projectm_set_blur_resolution_scale(nullptr, 0);
     EXPECT_EQ(projectm_get_blur_resolution_scale(nullptr), 0.0f);
+    projectm_set_max_feedback_buffers(nullptr, 1);
+    EXPECT_EQ(projectm_get_max_feedback_buffers(nullptr), 0);
+    EXPECT_FALSE(projectm_get_extension_stats(nullptr, nullptr));
+    projectm_set_raymarch_resolution_scale(nullptr, 0.5f);
+    EXPECT_FLOAT_EQ(projectm_get_raymarch_resolution_scale(nullptr), 0.0f);
     projectm_set_texel_offset(nullptr, 0, 0);
     projectm_get_texel_offset(nullptr, nullptr, nullptr);
     projectm_set_fps(nullptr, 0);

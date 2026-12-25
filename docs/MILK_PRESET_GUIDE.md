@@ -1051,7 +1051,7 @@ a future Milkdrop key, and a typo in it would be silently ignored. projectM read
 other header (`[preset00]` too) goes back to the preset's keys, as before.
 
 **Degrading.** A preset with a `[pm_ext]` section must still be a complete preset without it:
-that is what Milkdrop, older projectM builds and the blocks this build does not render show.
+that is what Milkdrop, and older projectM builds show.
 Write the base preset first, then add the extension on top.
 
 ### Rules
@@ -1078,26 +1078,25 @@ Write the base preset first, then add the extension on top.
 |-----|--------|------------------------|
 | `pm_ext_version` | `1` | - |
 | `audio_tex` | `0`/`1`: `sampler_pm_fft`, `sampler_pm_wave`, `sampler_pm_history` | **yes** (phase 1) |
-| `feedback_count` | 1-4 (clamped): feedback buffers, Milkdrop's own included | no (phase 5) |
-| `particles_N_count` | N = 0-3; 1-1048576 (clamped) sprites; required for the block | no (phase 2) |
-| `particles_N_emitter` | `point` (default), `ring`, `screen` | no |
-| `particles_N_life` | seconds, 0.01-60 (clamped), default 2 | no |
-| `particles_N_blend` | `additive` (default), `alpha` | no |
-| `particles_N_layer` | `feedback` (default: drawn into the feedback image like waves, so it leaves trails), `overlay` (over the composite output) | no |
-| `particles_N_texture` | a texture name, 1-64 of `A-Z a-z 0-9 _` | no |
-| `particles_N_init_1..` | equations, run when a particle is born | no |
-| `particles_N_per_particle_1..` | equations, run every frame per particle | no |
-| `mesh_N_file` | N = 0-3; a `.glb`/`.gltf` base name (no directory, no `..`, 1-128 of `A-Z a-z 0-9 _ - .`, not starting with `.`), looked up in the texture and preset directories; required for the block | no (phase 3) |
-| `mesh_N_material` | `flat` (default), `shader` (needs `mesh_N_shader_1..`; flat without it) | no |
-| `mesh_N_per_frame_1..` | equations: `rx`, `ry`, `rz`, `tx`, `ty`, `tz`, `scale` | no |
-| `mesh_N_shader_1..` | HLSL pixel shader | no |
-| `raymarch_shader_1..` | HLSL: a full-screen raymarch/SDF pass; required for the block | no (phase 4) |
-| `raymarch_layer` | `warp` (default: blended in before the warp, so it feeds back), `composite` | no |
-| `raymarch_steps` | 1-256 (clamped), default 64: the loop bound the shader is compiled with | no |
+| `feedback_count` | 1-4 (clamped): feedback buffers, Milkdrop's own included; the warp shader writes `ret1`..`ret3`, every shader reads `sampler_pm_fb1`..`sampler_pm_fb3` | **yes** (phase 5) |
+| `particles_N_count` | N = 0-3; 1-1048576 (clamped) sprites; required for the block | **yes** (phase 2) |
+| `particles_N_emitter` | `point` (default), `ring`, `screen` | **yes** |
+| `particles_N_life` | seconds, 0.01-60 (clamped), default 2 | **yes** |
+| `particles_N_blend` | `additive` (default), `alpha` | **yes** |
+| `particles_N_layer` | `feedback` (default: drawn into the feedback image like waves, so it leaves trails), `overlay` (over the composite output) | **yes** |
+| `particles_N_texture` | a texture name, 1-64 of `A-Z a-z 0-9 _` | **yes** |
+| `particles_N_init_1..` | equations, run when a particle is born | **yes** |
+| `particles_N_per_particle_1..` | equations, run every frame per particle | **yes** |
+| `mesh_N_file` | N = 0-3; a `.glb`/`.gltf` base name (no directory, no `..`, 1-128 of `A-Z a-z 0-9 _ - .`, not starting with `.`), looked up in the texture and preset directories; required for the block | **yes** (phase 3) |
+| `mesh_N_material` | `flat` (default), `shader` (needs `mesh_N_shader_1..`; flat without it) | **yes** |
+| `mesh_N_per_frame_1..` | equations: `rx`, `ry`, `rz`, `tx`, `ty`, `tz`, `scale` | **yes** |
+| `mesh_N_shader_1..` | HLSL pixel shader | **yes** |
+| `raymarch_shader_1..` | HLSL: a full-screen raymarch/SDF pass; required for the block | **yes** (phase 4) |
+| `raymarch_layer` | `warp` (default: blended in before the warp, so it feeds back), `composite` | **yes** |
+| `raymarch_steps` | 1-256 (clamped), default 64: the loop bound, `RAYMARCH_STEPS` in the shader | **yes** |
 
-A block this build reads but does not render is logged at load as "`particles_0` is not rendered
-by this build: the preset renders without it." Its keys are still checked, so a preset written
-today keeps working when the block is rendered. `docs/schemas/pm_ext.schema.json` describes the
+A block that cannot be rendered (a mesh file that is missing, equations or a shader that do not compile)
+is a `[pm_ext]` warning in the log, and the preset renders without it. `docs/schemas/pm_ext.schema.json` describes the
 same keys as a JSON object (key -> value as text), for editors such as Preset Studio.
 
 ### Audio textures (`audio_tex=1`)
@@ -1160,5 +1159,244 @@ warp_5=`    ret = tex2D(sampler_main, uv + (uv - 0.5) * kick * 0.02).xyz * 0.98;
 warp_6=`}
 ```
 
-Each ring of the ripple is an older frame's bass, so beats travel outwards. `presets/tests/ext/`
-holds a minimal preset for each texture and for each block.
+Each ring of the ripple is an older frame's bass, so beats travel outwards.
+
+### Feedback buffers (`feedback_count=2` to `4`)
+
+Milkdrop has one image that feeds back into the next frame. `feedback_count=N` adds N - 1 more, so
+a preset can keep state next to its picture: a reaction-diffusion field, a velocity or height map, a
+second image that decays at its own rate.
+
+**Writing.** The preset's warp shader (`warp_1..`) gets `ret1` to `ret(N-1)` next to `ret`. Each is
+a `float3` that starts at 0, exactly like `ret`, and is written once per pixel, clamped to 0..1 and
+stored at 8 bits per channel, like the main image. What the shader does not set is black: to keep a buffer, read
+it and write it back.
+
+**Reading.** Every shader of the preset (warp, composite, their extra passes and the other
+`[pm_ext]` shaders) can sample `sampler_pm_fb1` to `sampler_pm_fb(N-1)`:
+
+- They hold what the warp shader wrote **in the previous frame**, in every shader of the frame. The
+  composite shader sees the same images as the warp shader, not the ones the warp has just written.
+- They have the orientation and size of `sampler_main`, so the same `uv` addresses the same place.
+- Unprefixed names filter bilinearly and wrap, like `sampler_main`; Milkdrop's prefixes pick other
+  modes (`sampler_pc_pm_fb1`: point filtering, clamped).
+- `texsize_pm_fb1`.. hold `(width, height, 1/width, 1/height)`.
+- The first frame after a load or a resize reads black.
+
+**What does not reach them.** Waves, shapes, borders, motion vectors and the raymarch, particle and
+mesh layers are drawn into the main image only.
+
+**Degrading.** Without the extension `ret1` is not declared, and a warp shader that sets it does not
+compile. `PM_FEEDBACK_COUNT` is defined (as the number of buffers) only where the extension works, so
+put the writes behind it. Reading needs no guard: an unknown `sampler_pm_fb1` is a black texture.
+
+**Limits.**
+
+- Without a warp shader nothing can write the buffers: they stay black, and the log says so.
+- Only the warp shader itself writes them. An extra warp pass (`warp_pass1_`...) can read them.
+- A buffer number the preset did not ask for is not an extension: with `feedback_count=2`,
+  `sampler_pm_fb2` is an ordinary texture name, and a shader that sets `ret2` does not compile.
+- **`feedback_count=4` has no motion vectors.** They need the warp's coordinates in a render target
+  of their own, and WebGL 2 guarantees four. With 4 the three buffers and the main image use all of them.
+- Each buffer costs two full-resolution images (the one being written and the previous frame's) and
+  a copy per frame: at 1920x1080 about 16 MB each. Under load the adaptive quality governor can drop
+  to `feedback_count=1` ([`PERFORMANCE.md`](PERFORMANCE.md)): `sampler_pm_fb1`.. read black until it
+  recovers, and the buffers then start from black again. Write shaders that recover from black.
+
+### Example: a trail that decays on its own
+
+```
+warp_1=`shader_body
+warp_2=`{
+warp_3=`    ret = tex2D(sampler_main, uv).xyz * 0.9;
+warp_4=`#ifdef PM_FEEDBACK_COUNT
+warp_5=`    ret1 = max(tex2D(sampler_pm_fb1, uv_orig + float2(0, 0.004)).xyz * 0.99, ret - 0.2);
+warp_6=`#endif
+warp_7=`}
+comp_1=`shader_body
+comp_2=`{
+comp_3=`    ret = tex2D(sampler_main, uv).xyz + tex2D(sampler_pm_fb1, uv).xyz * float3(0.2, 0.5, 1.0);
+comp_4=`}
+
+[pm_ext]
+pm_ext_version=1
+feedback_count=2
+```
+
+### Raymarch pass (`raymarch_shader_1..`)
+
+A pixel shader over the whole screen that runs besides the warp and composite shaders, for a
+raymarched scene (signed distance fields) or any other image that should not be part of either. It is
+written like a composite shader, `shader_body` and helper functions before it included, and sees the
+same inputs: `uv`, `rad`, `ang`, `time`, `bass`, `q1`..`q32`, `rot_*`, `aspect`, `sampler_*`, `GetBlur1()`
+and so on, plus
+
+- `RAYMARCH_STEPS`: the preset's `raymarch_steps` as a constant, for the loop bound;
+- `ret`: the colour, clamped to 0..1, as in the other shaders;
+- `ret_alpha`: how much of the picture the colour covers, 0..1. It starts at 1, so a shader that
+  never sets it replaces the picture. Set it to 0 where the ray misses.
+
+`raymarch_layer` says what it is blended into:
+
+| | `warp` (default) | `composite` |
+|---|---|---|
+| Blended into | the previous frame, just before the warp | the image the composite reads, after waves and shapes |
+| The next frame sees it | yes: the warp moves it and `decay` fades it, so motion leaves trails | no |
+| `sampler_main` in the shader | the previous frame | this frame, without the pass |
+| Blur textures | the previous frame's | this frame's, without the pass |
+
+**Resolution.** The pass draws into a target of its own and is scaled up bilinearly, so a host can render it at
+less than the window's size (`projectm_set_raymarch_resolution_scale()`; the browser's quality governor uses
+1/2 and 1/4). Work in `uv`, not in pixels: `texsize` is still the window's size. Cost and step counts
+are in [`PERFORMANCE.md`](PERFORMANCE.md) "Raymarch budget".
+
+A raymarch shader that does not compile is a warning in the log, and the preset renders without the pass.
+Milkdrop and other players show the preset without it too.
+
+### Example: a sphere that leaves a trail
+
+```
+[pm_ext]
+pm_ext_version=1
+raymarch_layer=warp
+raymarch_steps=48
+raymarch_shader_1=`float map(float3 p) { return length(p) - 0.6 - 0.2 * bass_att; }
+raymarch_shader_2=`shader_body
+raymarch_shader_3=`{
+raymarch_shader_4=`    float3 dir = normalize(float3((uv - 0.5) * float2(2, -2) * aspect.xy, 1.5));
+raymarch_shader_5=`    float3 p = float3(0, 0, -2.5);
+raymarch_shader_6=`    float d = 1;
+raymarch_shader_7=`    for (int i = 0; i < RAYMARCH_STEPS; i++)
+raymarch_shader_8=`    {
+raymarch_shader_9=`        d = map(p);
+raymarch_shader_10=`        if (d < 0.002 || p.z > 3) break;
+raymarch_shader_11=`        p += dir * d;
+raymarch_shader_12=`    }
+raymarch_shader_13=`    ret = 0.5 + 0.5 * normalize(p);
+raymarch_shader_14=`    ret_alpha = d < 0.01 ? 1 : 0;
+raymarch_shader_15=`}
+```
+
+### Particles (`particles_N_...`)
+
+Up to four systems of sprites, each with its own equations. A particle is born at the emitter, lives
+`particles_N_life` seconds and is born again at once. Births are spread evenly: after a load the
+system fills up over the first life, then `count / life` particles are born per second.
+
+**Equations.** `init_` runs once when a particle is born, before its first frame; `per_particle_` runs
+for every particle in every frame, that first one included. Nothing moves by itself: write the motion.
+
+| Variable | | Start value |
+|---|---|---|
+| `x`, `y` | position. The centre is 0.5, 0.5 and `y` grows upwards, as for custom waves and shapes; on both axes 1 is the canvas's longer side | the emitter |
+| `vx`, `vy` | two numbers of the particle's own, meant for a velocity | 0 |
+| `r`, `g`, `b`, `a` | colour and opacity | 1 |
+| `size` | the sprite's width and height in the unit of `x`, drawn at least 2 pixels large | 0.01 |
+
+Those nine are what a particle keeps from frame to frame, and what is drawn. The rest is read-only: it
+can be changed, but starts over in the next program.
+
+- `id` (0 to `count` - 1), `count`, `angle` (0..2 pi, random, the same for the particle's whole life), `age` and
+  `life` in seconds, and `dt`, the seconds since the last frame (at most 0.1).
+- What per-pixel equations read: `time`, `frame`, `fps`, `progress`, `bass`/`mid`/`treb` and `_att`, `pm_*`, and
+  `q1` to `q32` as the per-frame code left them.
+
+**Emitters.** `point`: the centre. `ring`: a circle of radius 0.25 around it, at `angle`. `screen`: anywhere
+on the canvas. To emit from elsewhere set `x` and `y` in `init_`.
+
+**`rand(n)`** gives a number from 0 to `n` like everywhere else, but not from the preset's random
+stream: it is a hash of the engine's seed, the particle, which of its lives this is, and which `rand()`
+call in the code it is. So it is the same number in every frame of the particle's life (use `time` or
+`age` for a flicker), it does not change what the base preset draws, and offline renders with a
+fixed seed repeat exactly. A program may have at most 32 `rand()` calls.
+
+**On the GPU.** The equations are compiled to GLSL ([`GPU_PERPIXEL_EVAL.md`](GPU_PERPIXEL_EVAL.md)) and run in a
+pass over float textures that hold the particles, which is what makes counts beyond a few thousand
+practical. That is only possible when the particles are independent: code that uses `megabuf`, `gmegabuf` or
+`reg00`..`reg99`, or a variable that carries a value from one particle to the next, is refused with a warning, and
+the block is not rendered.
+Where the GPU cannot run them (no float render targets, the WebGPU device, `perPixelEval=cpu`, a build
+with a system projectM-Eval) the evaluator runs the same equations on the CPU for at most **4096**
+particles per system, which the log says; the picture is the same but for the count. The perf HUD shows the number
+of particles and where they run.
+
+**Drawing.** A sprite is a soft round dot, or `particles_N_texture` (looked up like a shape's image)
+multiplied by the particle's colour. `additive` adds colour times opacity, `alpha` covers. With
+`layer=feedback` the particles are drawn on top of the waves and shapes into the image that feeds back, so the
+warp moves them on and they leave trails; with `overlay` they are drawn over the finished composite and leave none. The cost of drawing
+is the area covered: many large sprites are slow on any GPU.
+
+### Example: sparks that rise and cool down
+
+```
+[pm_ext]
+pm_ext_version=1
+particles_0_count=20000
+particles_0_life=2.5
+particles_0_layer=overlay
+particles_0_init_1=x = 0.3 + 0.4 * rand(1000) / 1000; y = 0.3;
+particles_0_init_2=vx = 0.1 * cos(angle); vy = 0.15 + 0.2 * bass_att * rand(100) / 100;
+particles_0_init_3=size = 0.003 + 0.004 * rand(100) / 100;
+particles_0_per_particle_1=x = x + vx * dt; y = y + vy * dt; vy = vy - 0.08 * dt;
+particles_0_per_particle_2=g = 1 - 0.7 * age / life; b = 0.6 - age; a = 1 - age / life;
+```
+
+### Mesh layers (`mesh_N_...`)
+
+Up to four 3D models from glTF files. They are drawn over the warped image and under the waves, shapes
+and particles, into the image that feeds back, so a turning mesh leaves trails. They share a depth buffer:
+nearer parts hide farther ones, whichever block they are in.
+
+**The file.** `mesh_N_file` is a `.glb`, or a `.gltf` with its buffers embedded as data URIs. It is looked
+up in the texture directories first (subdirectories too, any case), then next to the preset. In the browser
+the page fetches it with the textures, so it goes into the site's `textures/` directory. Every
+mesh the default scene places is read, with its positions, normals, first texture coordinates and
+base colour; faces without normals are flat. The whole is centred and scaled into a sphere of radius 1, so units and
+origin do not matter.
+
+Not read: image textures, vertex colours, skins, morph targets, animations, points and lines. Not accepted:
+files that need another file, sparse accessors, Draco and meshopt compression, more than 16 MiB, 65,536 vertices or
+131,072 triangles. A file that is refused is a warning that says why.
+
+**Placement.** `mesh_N_per_frame_` runs once a frame and sets:
+
+| Variable | Meaning | Starts each frame at |
+|---|---|---|
+| `ry` | turn around the mesh's own vertical axis, in radians; applied first. Positive brings the front to the right | 0 |
+| `rx` | tip the top towards the viewer; applied second | 0 |
+| `rz` | roll counter-clockwise; applied last | 0 |
+| `tx`, `ty` | right and up. 1 is about the edge of the picture's shorter side | 0 |
+| `tz` | towards the viewer, who is at 3 | 0 |
+| `scale` | 1 just fills the shorter side. 0 draws nothing | 1 |
+
+It reads `time`, `frame`, `fps`, `progress`, the audio variables (`bass`..`treb_att`, `vol`, the `pm_*` rhythm ones)
+and `q1`..`q32` as the preset's per-frame code left them. Variables of its own keep their value from frame to
+frame (`angle = angle + 0.02 * bass_att; ry = angle;`), and it changes none of the preset's.
+
+**Material.** `flat` is the file's base colour under a light from the upper left. `shader` runs
+`mesh_N_shader_1..`, HLSL like a composite shader (the same samplers, `q` variables, `time`, `GetBlur1()`), with:
+
+- `uv`: the mesh's texture coordinate; `normal`: the surface's direction, unit length, `x` right, `y` up, `z` towards
+  the viewer; `mesh_color`: the base colour;
+- `uv_orig`: the pixel's place on the picture, and `rad`, `ang` for it. `tex2D(sampler_main, uv_orig)` is the previous frame
+  behind the mesh.
+
+`ret` is the colour, and the mesh is opaque. A shader that does not compile is a warning, and `flat` is used.
+
+### Example: a glass crystal
+
+```
+[pm_ext]
+pm_ext_version=1
+mesh_0_file=crystal.glb
+mesh_0_material=shader
+mesh_0_per_frame_1=angle = angle + 0.01 + 0.03 * bass_att;
+mesh_0_per_frame_2=ry = angle; rx = 0.4; scale = 0.5 + 0.05 * bass_att;
+mesh_0_shader_1=`shader_body
+mesh_0_shader_2=`{
+mesh_0_shader_3=`    float3 behind = GetPixel(frac(uv_orig + normal.xy * float2(0.2, -0.2)));
+mesh_0_shader_4=`    ret = behind * 0.8 + pow(saturate(normal.z), 4) * float3(0.1, 0.2, 0.3);
+mesh_0_shader_5=`}
+```
+
+`presets/tests/ext/` holds a minimal preset for each texture and for each block.

@@ -29,9 +29,9 @@ namespace {
  *        declaring sampler_main and the given extra samplers like the engine does.
  */
 auto Transpile(ShaderTranspiler::ShaderType type, std::string code, ShaderTranspiler::WgslShader& shader, std::string& error,
-               const std::set<std::string>& extraSamplers = {}) -> bool
+               const std::set<std::string>& extraSamplers = {}, const ShaderTranspiler::ShaderOptions& options = {}) -> bool
 {
-    ShaderTranspiler::PreprocessPresetShader(type, code);
+    ShaderTranspiler::PreprocessPresetShader(type, code, options);
     std::set<std::string> samplers{"uniform sampler2D sampler_main;\n"};
     std::set<std::string> texSizes{"uniform float4 texsize_main;\n"};
     for (const auto& name : extraSamplers)
@@ -201,6 +201,37 @@ TEST(WgslGenerator, WarpEntryPointWritesBothRenderTargets)
     EXPECT_EQ(shader.reflection.inputs[2].location, 1);
     EXPECT_TRUE(Contains(shader.code, "@fragment\nfn fs_main(pmw_in: PmwFragmentInput) -> PmwFragmentOutput"));
     EXPECT_EQ(NagaErrors(shader.code), "");
+}
+
+// [pm_ext] feedback_count (#417 phase 5): ret1..ret3 are more fragment outputs. The reflection must
+// name each one's location, which is the render target it goes to.
+TEST(WgslGenerator, FeedbackBuffersAreMoreRenderTargets)
+{
+    const std::string code = "shader_body { ret = tex2D(sampler_main, uv).xyz; ret1 = tex2D(sampler_pm_fb1, uv).xyz * 0.5; }";
+    for (const auto& [feedbackCount, locations] : {std::pair{2, std::vector<int>{0, 1, 2}},
+                                                   std::pair{3, std::vector<int>{0, 1, 2, 3}},
+                                                   std::pair{4, std::vector<int>{0, 1, 2, 3}}})
+    {
+        SCOPED_TRACE(feedbackCount);
+        const ShaderTranspiler::ShaderOptions options{.feedbackCount = feedbackCount};
+        ShaderTranspiler::WgslShader shader;
+        std::string error;
+        ASSERT_TRUE(Transpile(ShaderTranspiler::ShaderType::WarpShader, code, shader, error, {"pm_fb1"}, options)) << error;
+
+        std::vector<int> outputs;
+        for (const auto& output : shader.reflection.outputs)
+        {
+            outputs.push_back(output.location);
+        }
+        EXPECT_EQ(outputs, locations);
+        EXPECT_EQ(NagaErrors(shader.code), "");
+
+        // An extra warp pass reads the buffers but has no outputs for them.
+        ASSERT_TRUE(Transpile(ShaderTranspiler::ShaderType::WarpShader, "shader_body { ret = tex2D(sampler_pm_fb1, uv).xyz; }", shader, error, {"pm_fb1"},
+                              {.feedbackCount = feedbackCount, .writesFeedback = false}))
+            << error;
+        EXPECT_EQ(shader.reflection.outputs.size(), 2u);
+    }
 }
 
 TEST(WgslGenerator, AssignmentToASwizzleOfTheUvMacroIsLowered)

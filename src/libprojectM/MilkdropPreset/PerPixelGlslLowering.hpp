@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -290,7 +291,50 @@ public:
      */
     static auto ClassifyEvaluationOrder(projectm_eval_code* code) -> EvaluationOrder;
 
+    /** @brief A particle system's equations as GLSL, see LowerParticles(). */
+    struct ParticleResult {
+        bool lowered{false}; //!< True if @c glsl holds a usable translation.
+        std::string reason;  //!< Which program was refused, and why. Empty on success.
+        std::string glsl;    //!< Helpers, the _pm_per_pixel block and the two entry points.
+    };
+
+    /** @brief Entry point of a particle system's lowered init_ code: void, no parameters. */
+    static constexpr const char* ParticleInitName = "prjm_particle_init";
+    /** @brief Entry point of a particle system's lowered per_particle_ code: void, no parameters. */
+    static constexpr const char* ParticleUpdateName = "prjm_particle_update";
+
+    using ParticleVariableName = char[6]; //!< Characters, not pointers: a table of those would be writable data.
+
+    /**
+     * @brief The variables a particle's equations start with a value in, every time they run.
+     *        In GLSL they are the globals <tt>pp_NAME</tt>, which the caller declares and fills.
+     *
+     * The persistent ones first (x, y, vx, vy, r, g, b, a, size), then the inputs.
+     */
+    static auto ParticleVariables() -> std::span<const ParticleVariableName>;
+    static constexpr int PersistentParticleVariables = 9; //!< How many of ParticleVariables() a particle keeps.
+
+    /**
+     * @brief Prefix of the variables that stand for the equations' rand() calls: number N of a
+     *        program is <tt>pmrandN</tt>, a value from 0 to 1 (ParticleSystem replaces the calls).
+     */
+    static constexpr const char* ParticleRandPrefix = "pmrand";
+
+    /**
+     * @brief Translates a particle system's equations for the shader that runs them once per particle.
+     *
+     * Unlike Lower() there is no CPU slice: a program with a statement the GPU cannot run
+     * (memory, registers, a variable that carries over from another particle) is refused.
+     *
+     * @param initCode The compiled init_ code, or null for none.
+     * @param perParticleCode The compiled per_particle_ code, or null for none.
+     */
+    static auto LowerParticles(projectm_eval_code* initCode, projectm_eval_code* perParticleCode) -> ParticleResult;
+
 private:
+    /** @brief LowerParticles() without its safety net for internal errors. */
+    static auto LowerParticlePrograms(projectm_eval_code* initCode, projectm_eval_code* perParticleCode) -> ParticleResult;
+
     /** @brief Lower() without its safety net for internal errors. */
     static auto LowerProgram(projectm_eval_code* code) -> Result;
 

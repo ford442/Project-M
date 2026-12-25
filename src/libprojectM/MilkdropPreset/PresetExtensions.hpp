@@ -3,10 +3,12 @@
  * @brief The typed contents of a preset's <tt>[pm_ext]</tt> section (#398, docs/MILK_PRESET_GUIDE.md "The [pm_ext] section").
  *
  * Milkdrop+ presets keep their extensions in a section of their own, so Milkdrop and other players
- * load them without the extensions. This build renders the audio textures; the other blocks are
- * read, checked and clamped, so their keys are fixed and fuzzed, and reported as not rendered yet.
+ * load them without the extensions. This is only what the section says, checked and clamped: the
+ * blocks are rendered by AudioTextures, FeedbackBuffers, ParticleSystem, MeshLayers and RaymarchPass.
  */
 #pragma once
+
+#include "ShaderTranspiler.hpp"
 
 #include <optional>
 #include <string>
@@ -18,7 +20,7 @@ namespace MilkdropPreset {
 class PresetFileParser;
 
 /**
- * @brief A GPU particle system, <tt>particles_N_*</tt> (#398 phase 2). Read, not rendered yet.
+ * @brief A GPU particle system, <tt>particles_N_*</tt> (#398 phase 2), see ParticleSystem.
  */
 struct ParticleSystemDesc {
     enum class Emitter : int
@@ -50,12 +52,12 @@ struct ParticleSystemDesc {
 };
 
 /**
- * @brief A glTF mesh layer, <tt>mesh_N_*</tt> (#398 phase 3). Read, not rendered yet.
+ * @brief A glTF mesh layer, <tt>mesh_N_*</tt> (#398 phase 3), see MeshLayers.
  */
 struct MeshLayerDesc {
     enum class Material : int
     {
-        Flat,   //!< The mesh's own base color.
+        Flat,   //!< The mesh's own base color, lit.
         Shader, //!< mesh_N_shader_1..: an HLSL pixel shader.
     };
 
@@ -67,7 +69,7 @@ struct MeshLayerDesc {
 };
 
 /**
- * @brief The full-screen raymarch/SDF pass, <tt>raymarch_*</tt> (#398 phase 4). Read, not rendered yet.
+ * @brief The full-screen raymarch/SDF pass, <tt>raymarch_*</tt> (#398 phase 4), rendered by RaymarchPass.
  */
 struct RaymarchPassDesc {
     enum class Layer : int
@@ -116,15 +118,13 @@ public:
     [[nodiscard]] auto Any() const -> bool;
 
     /**
-     * @brief The blocks this build reads but does not render yet, e.g. "particles_0", "feedback_count=2".
-     *
-     * A preset that uses them renders without them (on Milkdrop too); the load log says so.
+     * @brief What the extensions change about the preset's shaders.
      */
-    [[nodiscard]] auto UnrenderedBlocks() const -> std::vector<std::string>;
+    [[nodiscard]] auto ShaderOptions() const -> ShaderTranspiler::ShaderOptions;
 
     int version{0};                            //!< pm_ext_version as declared; 0: no usable [pm_ext] section.
     bool audioTextures{false};                 //!< audio_tex=1: sampler_pm_fft, sampler_pm_wave, sampler_pm_history.
-    int feedbackCount{1};                      //!< feedback_count, 1..MaxFeedbackBuffers (phase 5, not rendered yet).
+    int feedbackCount{1};                      //!< feedback_count, 1..MaxFeedbackBuffers (FeedbackBuffers).
     std::vector<ParticleSystemDesc> particles; //!< By index, each at most once.
     std::vector<MeshLayerDesc> meshes;         //!< By index, each at most once.
     std::optional<RaymarchPassDesc> raymarch;  //!< The raymarch pass, if the preset has one.

@@ -511,8 +511,13 @@ void WgpuCommandList::DrawIndexed(int count)
     DrawVertices("DrawIndexed", 0, count, true);
 }
 
+void WgpuCommandList::DrawInstanced(int first, int count, int instances)
+{
+    DrawVertices("DrawInstanced", first, count, false, instances);
+}
+
 auto WgpuCommandList::SetVertexBuffers(const PipelineDesc& pipeline, const VertexInputDesc& input, const ProgramRecord& program,
-                                       uint32_t validSlots, int first, int count, bool indexed) -> bool
+                                       uint32_t validSlots, int first, int count, bool indexed, int instances) -> bool
 {
     uint32_t slot = 0;
     uint32_t provided = 0;
@@ -535,7 +540,8 @@ auto WgpuCommandList::SetVertexBuffers(const PipelineDesc& pipeline, const Verte
         auto& record = *m_context.Buffer(input.vertexBuffers.at(buffer));
         const bool instanced = pipeline.vertexLayout.stepModes.at(buffer) == VertexStepMode::Instance;
         const size_t stride = pipeline.vertexLayout.strides.at(buffer);
-        if (!indexed && !instanced && (static_cast<size_t>(first) + count) * stride > record.bytes)
+        const size_t elements = instanced ? static_cast<size_t>(instances) : static_cast<size_t>(first) + count;
+        if ((instanced ? instances > 1 : !indexed) && elements * stride > record.bytes)
         {
             WarnOnce("Draw past the end of a vertex buffer; skipped.");
             return false;
@@ -551,7 +557,7 @@ auto WgpuCommandList::SetVertexBuffers(const PipelineDesc& pipeline, const Verte
     return true;
 }
 
-void WgpuCommandList::DrawVertices(const char* call, int first, int count, bool indexed)
+void WgpuCommandList::DrawVertices(const char* call, int first, int count, bool indexed, int instances)
 {
     const auto* pipeline = m_device.Pipeline(m_pipeline);
     if (pipeline == nullptr)
@@ -567,7 +573,7 @@ void WgpuCommandList::DrawVertices(const char* call, int first, int count, bool 
     }
     m_tracker.OnDraw();
     const auto* program = m_context.Program(pipeline->shader);
-    if (!m_pass || count <= 0 || program == nullptr || !program->linked || m_passArea.width <= 0 || m_passArea.height <= 0)
+    if (!m_pass || count <= 0 || instances <= 0 || program == nullptr || !program->linked || m_passArea.width <= 0 || m_passArea.height <= 0)
     {
         return;
     }
@@ -656,7 +662,7 @@ void WgpuCommandList::DrawVertices(const char* call, int first, int count, bool 
         m_encoder.SetPipeline(renderPipeline);
         m_setPipeline = renderPipeline;
     }
-    if (!SetVertexBuffers(*pipeline, *input, *program, variant.vertexSlots, first, count, indexed))
+    if (!SetVertexBuffers(*pipeline, *input, *program, variant.vertexSlots, first, count, indexed, instances))
     {
         return;
     }
@@ -687,7 +693,7 @@ void WgpuCommandList::DrawVertices(const char* call, int first, int count, bool 
         m_encoder.DrawIndexed(indexCount, 1, 0, indexed ? 0 : first);
         return;
     }
-    m_encoder.Draw(static_cast<uint32_t>(count), 1, static_cast<uint32_t>(first));
+    m_encoder.Draw(static_cast<uint32_t>(count), static_cast<uint32_t>(instances), static_cast<uint32_t>(first));
 }
 
 // ---- Copies and readback --------------------------------------------------------------------

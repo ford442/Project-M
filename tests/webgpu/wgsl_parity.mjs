@@ -341,7 +341,7 @@ async function runModule({ wgsl, glsl, reflection, size, tolerance }) {
         const glslType = (type) => ({ f32: 'float', vec2f: 'vec2', vec3f: 'vec3', vec4f: 'vec4' })[type];
         const varyings = [];
         const assignments = [];
-        for (const semantic of ['COLOR', 'TEXCOORD0', 'TEXCOORD1']) {
+        for (const semantic of ['COLOR', 'TEXCOORD0', 'TEXCOORD1', 'TEXCOORD2']) {
             const type = inputType(semantic);
             if (!type) {
                 continue;
@@ -609,7 +609,7 @@ async function main() {
     const presets = new Map();
     const measured = new Map();
     for (const r of results) {
-        const preset = r.id.replace(/\.(warp|comp)(\.pass\d+)?$/, '.milk');
+        const preset = r.id.replace(/\.(warp|comp|raymarch|mesh\d)(\.pass\d+)?$/, '.milk');
         const failed = r.status !== 'ok' && r.status !== 'webgl-error' && r.status !== 'timeout';
         presets.set(preset, (presets.get(preset) ?? true) && !failed);
         measured.set(preset, (measured.get(preset) ?? true) && r.status === 'ok');

@@ -139,6 +139,12 @@ DEPLOY_PRESET_DIRS: dict = {
     "presets/weeks": "weeks_presets",
 }
 
+# The glTF files those presets' [pm_ext] mesh layers name. The page writes the
+# files of its texture directory into the engine (html/projectm-textures.js), so
+# they go there, not next to the presets.
+DEPLOY_MESH_FOLDER: str = "textures"
+MESH_SUFFIXES: tuple = (".glb", ".gltf")
+
 # Deploy under this remote folder (empty = use PROJECT_NAME).
 # Matches the original SFTP remote target: projectm.1ink.us/
 DEPLOY_FOLDER: str = "projectm.1ink.us"
@@ -188,6 +194,7 @@ def collect_deploy_files(with_presets: bool = False) -> list[Path]:
     if with_presets:
         for folder in DEPLOY_PRESET_DIRS:
             matched.extend(HERE.glob(f"{folder}/**/*.milk"))
+            matched.extend(path for path in HERE.glob(f"{folder}/**/*") if path.suffix in MESH_SUFFIXES)
 
     # `**` globs include directories (html/flac-player, html/flac-player/vendor,
     # empty song folders). Zip only files — Path.read_bytes() on a dir is
@@ -210,6 +217,8 @@ def zip_entry_name(file: Path) -> str:
     for folder, deployed in DEPLOY_PRESET_DIRS.items():
         prefix = tuple(Path(folder).parts)
         if relative.parts[: len(prefix)] == prefix:
+            if relative.suffix in MESH_SUFFIXES:
+                return str(Path(DEPLOY_MESH_FOLDER, relative.name))
             return str(Path(deployed, *relative.parts[len(prefix):]))
     return str(relative)
 

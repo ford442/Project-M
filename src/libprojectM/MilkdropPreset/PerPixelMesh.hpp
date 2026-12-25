@@ -59,7 +59,8 @@ public:
      * @return The analysed source, or nullopt if the preset uses no warp shader or its code fails
      *         to preprocess (the preset then runs without one, as in LoadWarpShader()).
      */
-    static auto SelectWarpShaderSource(int warpShaderVersion, const std::string& warpShader) -> std::optional<MilkdropShaderSource>;
+    static auto SelectWarpShaderSource(int warpShaderVersion, const std::string& warpShader,
+                                       const ShaderTranspiler::ShaderOptions& options) -> std::optional<MilkdropShaderSource>;
 
     /**
      * @brief Loads the extra warp passes (PresetState::warpPassShaders, #229). Call after LoadWarpShader().
@@ -121,6 +122,12 @@ public:
      */
     auto HasCustomWarpShader() const -> bool;
 
+
+    /**
+     * @brief The per-frame values generated per-pixel and per-particle code reads: the seeds of the
+     *        ten transform channels, q1..q32 and the read-only scalars after the per-frame code.
+     */
+    static auto PerFrameValues(const PresetState& presetState, const PerFrameContext& perFrameContext) -> PerPixelUniforms;
 
 private:
     Renderer::UniformBlockWriter m_uniforms; //!< Writes this object's uniform blocks (UniformBlocks.hpp).

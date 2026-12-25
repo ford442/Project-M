@@ -28,8 +28,36 @@ namespace ShaderTranspiler {
  */
 enum class ShaderType
 {
-    WarpShader,     //!< Warp shader
-    CompositeShader //!< Composite shader
+    WarpShader,      //!< Warp shader
+    CompositeShader, //!< Composite shader
+    RaymarchShader,  //!< [pm_ext] raymarch_shader_: a full-screen pass with a blend factor (RaymarchPass)
+    MeshShader       //!< [pm_ext] mesh_N_shader_: the surface of a glTF mesh (MeshLayers)
+};
+
+/**
+ * @brief How a shader type is named in messages: "warp", "composite", "raymarch", "mesh".
+ */
+auto ShaderTypeName(ShaderType type) -> const char*;
+
+/**
+ * @brief Whether shader code can read the main texture: any spelling, macros included.
+ *
+ * For passes that run where the image is not in the orientation shaders read, and have it copied
+ * only if this says so. A wrong yes costs that copy.
+ */
+auto MentionsMainTexture(const std::string& code) -> bool;
+
+/**
+ * @brief What a preset's [pm_ext] section changes about how its shaders are wrapped and compiled.
+ */
+struct ShaderOptions {
+    //! feedback_count. Above 1, shaders see it as the macro PM_FEEDBACK_COUNT and the warp shader
+    //! writes ret1..ret(N-1) (FeedbackBuffers).
+    int feedbackCount{1};
+    //! False for an extra warp pass, which can read the buffers but not write them.
+    bool writesFeedback{true};
+    //! raymarch_steps: the constant RAYMARCH_STEPS of a raymarch shader.
+    int raymarchSteps{64};
 };
 
 /**
@@ -99,9 +127,18 @@ auto TexSizeBlockMembers(const std::string& glsl) -> std::vector<std::string>;
  * adding the standard preset shader header and entry point signature.
  * @param type The type of shader being processed.
  * @param program The preset shader code. Modified in place.
+ * @param options What the preset's extensions add.
  * @throws Renderer::ShaderException if the shader code is empty or missing required markers.
  */
-void PreprocessPresetShader(ShaderType type, std::string& program);
+void PreprocessPresetShader(ShaderType type, std::string& program, const ShaderOptions& options = {});
+
+/**
+ * @brief Whether transpiled GLSL has the fragment outputs of a warp shader with these options.
+ *
+ * For GLSL from the transpile cache: an engine that did not know feedback_count stored a shader
+ * without the extra outputs.
+ */
+auto HasFeedbackOutputs(const std::string& glsl, const ShaderOptions& options) -> bool;
 
 /**
  * @brief Transpiles a preprocessed HLSL preset shader into GLSL.

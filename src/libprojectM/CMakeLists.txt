@@ -25,6 +25,7 @@ set(PROJECTM_C_API_SOURCES
         CApiOfflineRender.cpp
         CApiParameters.cpp
         CApiPerf.cpp
+        CApiPresetExtensions.cpp
         CApiPresetPrepare.cpp
         CApiRhythm.cpp
         CApiTextureReload.cpp
@@ -120,6 +121,7 @@ add_library(projectM
         $<TARGET_OBJECTS:UserSprites>
         $<TARGET_OBJECTS:hlslparser>
         $<TARGET_OBJECTS:stb_image>
+        $<TARGET_OBJECTS:cgltf>
         $<TARGET_OBJECTS:projectM_main>
         $<TARGET_OBJECTS:projectM::Eval>
         $<TARGET_OBJECTS:glad_obj>

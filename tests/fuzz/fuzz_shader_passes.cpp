@@ -11,6 +11,7 @@
 
 #include <MilkdropPreset/ExperimentalDepthSampler.hpp>
 #include <MilkdropPreset/MilkdropPresetExceptions.hpp>
+#include <MilkdropPreset/PresetExtensions.hpp>
 #include <MilkdropPreset/PresetFileParser.hpp>
 #include <MilkdropPreset/PresetState.hpp>
 
@@ -48,6 +49,12 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
     const auto warpShader = ExperimentalDepthSampler::ShaderCode(parser, "warp_");
     const auto compositeShader = ExperimentalDepthSampler::ShaderCode(parser, "comp_");
 
+    // [pm_ext] feedback_count: the warp shader's ret1.. outputs and the PM_FEEDBACK_COUNT macro.
+    const auto extensions = libprojectM::MilkdropPreset::PresetExtensions::Read(parser);
+    const auto options = extensions.ShaderOptions();
+    auto passOptions = options;
+    passOptions.writesFeedback = false;
+
     const auto runStage = [&](const char* stage, ShaderType type, int shaderVersion, const std::string& stageShader) {
         std::vector<std::string> passes;
         try
@@ -58,13 +65,13 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
         {
             return; // The engine refuses the preset here.
         }
-        if (!ProjectMFuzz::TranspilePresetShader(type, stageShader))
+        if (!ProjectMFuzz::TranspilePresetShader(type, stageShader, options))
         {
             return;
         }
         for (const auto& pass : passes)
         {
-            if (!ProjectMFuzz::TranspilePresetShader(type, pass))
+            if (!ProjectMFuzz::TranspilePresetShader(type, pass, passOptions))
             {
                 return;
             }
@@ -73,5 +80,19 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
 
     runStage("warp", ShaderType::WarpShader, warpShaderVersion, warpShader);
     runStage("comp", ShaderType::CompositeShader, compositeShaderVersion, compositeShader);
+
+    // [pm_ext] raymarch_shader_ (RaymarchPass): one that does not transpile only turns the pass off.
+    if (extensions.raymarch)
+    {
+        (void) ProjectMFuzz::TranspilePresetShader(ShaderType::RaymarchShader, extensions.raymarch->shader, options);
+    }
+    // And mesh_N_shader_ (MeshLayers), whose mesh is then drawn with material=flat.
+    for (const auto& mesh : extensions.meshes)
+    {
+        if (!mesh.shader.empty())
+        {
+            (void) ProjectMFuzz::TranspilePresetShader(ShaderType::MeshShader, mesh.shader, options);
+        }
+    }
     return 0;
 }

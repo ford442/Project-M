@@ -149,7 +149,7 @@ function ensureHud() {
 
     // eslint-disable-next-line no-restricted-syntax -- built only from the constant ROWS table
     hudEl.innerHTML = `
-        <h3 class="pm-perf-hud-title">Perf: <span data-key="fps">0</span> fps / <span data-key="totalMs">0.0</span>ms<span data-key="topology"></span><span data-key="linkPending"></span><span data-key="flashClamped"></span><span data-key="governor"></span></h3>
+        <h3 class="pm-perf-hud-title">Perf: <span data-key="fps">0</span> fps / <span data-key="totalMs">0.0</span>ms<span data-key="topology"></span><span data-key="linkPending"></span><span data-key="flashClamped"></span><span data-key="extensions"></span><span data-key="governor"></span></h3>
         <div class="pm-perf-hud-row pm-perf-hud-head">
             <span class="pm-perf-hud-label">stage</span>
             <span class="pm-perf-hud-bar-track" style="background:none">CPU bar / GPU bar</span>
@@ -216,6 +216,32 @@ export function formatGovernorTier(tier, renderScale) {
 }
 
 /**
+ * What the preset's `[pm_ext]` blocks use: empty for a preset without them, and
+ * for bundles that do not report it.
+ *
+ * @param {PerfFrameStats} stats
+ * @returns {string}
+ */
+export function formatExtensionStats(stats) {
+    const parts = [];
+    if (stats.feedbackBuffers) {
+        const megabytes = (stats.feedbackBytes ?? 0) / 1e6;
+        parts.push(`+${stats.feedbackBuffers} feedback ${megabytes.toFixed(1)}MB`);
+    }
+    if (stats.raymarchSteps && stats.raymarchWidth) {
+        parts.push(`raymarch ${stats.raymarchWidth}x${stats.raymarchHeight} ${stats.raymarchSteps} steps`);
+    }
+    if (stats.particles) {
+        const onCpu = stats.particles - (stats.particlesOnGpu ?? 0);
+        parts.push(`${stats.particles} particles${onCpu > 0 ? ` (${onCpu} cpu)` : ''}`);
+    }
+    if (stats.meshTriangles) {
+        parts.push(`${stats.meshTriangles} mesh triangles`);
+    }
+    return parts.map((part) => ` · ${part}`).join('');
+}
+
+/**
  * @param {PerfFrameStats} stats
  * @param {Pick<import('./projectm-perf.js').PerfSource, 'topology' | 'backend' | 'governor'>} source
  *   The engine the frame came from. Its functions are only called on a repaint.
@@ -248,6 +274,12 @@ export function updateHud(stats, { topology, backend, governor }) {
     if (flashEl) {
         const clamped = stats.flashClampedFrames;
         flashEl.textContent = typeof clamped === 'number' && clamped >= 0 ? ` · flash-limited ${clamped}` : '';
+    }
+
+    // What the preset's [pm_ext] blocks use (docs/MILK_PRESET_GUIDE.md).
+    const extensionsEl = el.querySelector('[data-key="extensions"]');
+    if (extensionsEl) {
+        extensionsEl.textContent = formatExtensionStats(stats);
     }
 
     // The governor's tier: a lower frame time at tier 2 is half the pixels.

@@ -38,9 +38,10 @@ public:
     /**
      * @brief Analyses the passes' code (PresetState::warpPassShaders or compositePassShaders).
      * @param passCode One entry per extra pass, in order. Empty: no extra passes.
+     * @param options What the preset's extensions add to its shaders; a pass never writes the feedback buffers.
      * @throws Renderer::ShaderException if a pass fails to preprocess.
      */
-    void Load(const std::vector<std::string>& passCode);
+    void Load(const std::vector<std::string>& passCode, ShaderTranspiler::ShaderOptions options);
 
     /**
      * @brief Removes all passes, e.g. after one failed and the stage fell back to its default shader.

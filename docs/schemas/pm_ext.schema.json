@@ -18,19 +18,19 @@
       "default": 0
     },
     "feedback_count": {
-      "description": "Feedback buffers, Milkdrop's own included (phase 5, not rendered yet).",
+      "description": "Feedback buffers, Milkdrop's own included. The warp shader writes ret1 to ret(N-1) (float3, like ret); every shader reads the previous frame's as sampler_pm_fb1 to sampler_pm_fb(N-1). Shaders can test for it with #ifdef PM_FEEDBACK_COUNT. 4 turns motion vectors off. Rendered.",
       "type": "integer",
       "minimum": 1,
       "maximum": 4,
       "default": 1
     },
     "raymarch_layer": {
-      "description": "warp: blended in before the warp, so it feeds back. composite: this frame only (phase 4, not rendered yet).",
+      "description": "warp: blended in before the warp, so it feeds back. composite: this frame only. Rendered.",
       "enum": ["warp", "composite"],
       "default": "warp"
     },
     "raymarch_steps": {
-      "description": "The raymarch loop bound the shader is compiled with.",
+      "description": "The raymarch loop bound the shader is compiled with: the constant RAYMARCH_STEPS. Rendered.",
       "type": "integer",
       "minimum": 1,
       "maximum": 256,
@@ -39,7 +39,7 @@
   },
   "patternProperties": {
     "^particles_[0-3]_count$": {
-      "description": "Sprites in particle system N (phase 2, not rendered yet). Required for the block.",
+      "description": "Sprites in particle system N. Required for the block. The CPU fallback simulates at most 4096.",
       "type": "integer",
       "minimum": 1,
       "maximum": 1048576
@@ -75,26 +75,26 @@
       "type": "string"
     },
     "^mesh_[0-3]_file$": {
-      "description": "A .glb/.gltf base name, looked up in the texture and preset directories (phase 3, not rendered yet). Required for the block.",
+      "description": "A .glb/.gltf base name, looked up in the texture directories, then next to the preset. The file is self-contained: its buffers are the .glb's own chunk or data URIs. Required for the block. Rendered.",
       "type": "string",
       "maxLength": 128,
       "pattern": "^(?!\\.)(?!.*\\.\\.)[A-Za-z0-9_.-]*\\.([gG][lL][bB]|[gG][lL][tT][fF])$"
     },
     "^mesh_[0-3]_material$": {
-      "description": "flat: the mesh's base color. shader: mesh_N_shader_ lines (flat without them).",
+      "description": "flat: the mesh's base color, lit. shader: mesh_N_shader_ lines (flat without them).",
       "enum": ["flat", "shader"],
       "default": "flat"
     },
     "^mesh_[0-3]_per_frame_[1-9][0-9]{0,4}$": {
-      "description": "Equation lines setting rx, ry, rz, tx, ty, tz, scale.",
+      "description": "Equation lines setting rx, ry, rz (radians), tx, ty, tz and scale, which start every frame at 0, and 1 for scale.",
       "type": "string"
     },
     "^mesh_[0-3]_shader_[1-9][0-9]{0,4}$": {
-      "description": "HLSL pixel shader lines, each starting with a backtick.",
+      "description": "HLSL pixel shader lines, each starting with a backtick. uv is the mesh's texture coordinate, normal the surface normal, mesh_color the base color, uv_orig the place on the picture.",
       "type": "string"
     },
     "^raymarch_shader_[1-9][0-9]{0,4}$": {
-      "description": "HLSL lines of the full-screen raymarch/SDF pass, each starting with a backtick. Required for the pass.",
+      "description": "HLSL lines of the full-screen raymarch/SDF pass, each starting with a backtick. Required for the pass. ret is the color, ret_alpha (1 unless set) its coverage. Rendered.",
       "type": "string"
     },
     "^(//|;)": {

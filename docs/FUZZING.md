@@ -2,7 +2,7 @@
 
 Preset files are untrusted input (AGENTS.md, "Security Considerations"). They come from preset
 packs, drag-and-drop and the network, and libprojectM parses them, transpiles their HLSL and
-compiles and runs their equations. `tests/fuzz/` holds libFuzzer targets for each of those stages, plus one for the `[pm_ext]` section.
+compiles and runs their equations. `tests/fuzz/` holds libFuzzer targets for each of those stages, plus one for the `[pm_ext]` section and one for the glTF files it can name.
 CI runs them on every push and every night (#351).
 
 ## Targets
@@ -12,8 +12,9 @@ CI runs them on every push and every night (#351).
 | `fuzz_preset_parser` | a whole `.milk` file | `PresetFileParser::Read()`, then `GetCode()` for the code prefixes and the typed getters for common keys | `presets/tests/`, the parser and compat fixtures in `tests/libprojectM/data/` | `milk.dict` |
 | `fuzz_hlsl_transpile` | one preset shader, as `GetCode("warp_")` returns it (`shader_body { ... }`) | `ShaderTranspiler::PreprocessPresetShader()` + `TranspileToGlsl()` (hlslparser), as a warp shader and as a composite shader. This is the path PresetCompat checks | the warp/comp shaders of the presets above, plus `tests/fuzz/seeds/fuzz_hlsl_transpile/` | `hlsl.dict` |
 | `fuzz_eval_compile` | Milkdrop equation code | `projectm_eval_code_compile()` in a fresh context with the per-frame and per-pixel variables registered, then one `projectm_eval_code_execute()` | the equation blocks of the presets above, plus `tests/fuzz/seeds/fuzz_eval_compile/` | `eval.dict` |
-| `fuzz_shader_passes` | a whole `.milk` file | reads the file the way `PresetState` does (shader versions, `ExperimentalDepthSampler::ShaderCode()`, `PresetState::ReadShaderPasses()` for `warp_nPasses`/`comp_nPasses`, #229), then transpiles every stage and pass shader | as `fuzz_preset_parser` (`310`/`311` are the pass fixtures) | `milk.dict` |
+| `fuzz_shader_passes` | a whole `.milk` file | reads the file the way `PresetState` does (shader versions, `ExperimentalDepthSampler::ShaderCode()`, `PresetState::ReadShaderPasses()` for `warp_nPasses`/`comp_nPasses`, and the `[pm_ext]` `feedback_count` outputs and `raymarch_shader_`, #229), then transpiles every stage and pass shader | as `fuzz_preset_parser` (`310`/`311` are the pass fixtures) | `milk.dict` |
 | `fuzz_preset_ext` | a whole `.milk` file | `PresetFileParser` splits off the `[pm_ext]` section (#398) and `PresetExtensions::Read()` reads it into typed blocks; the harness **aborts if a result breaks a clamp** below. For `audio_tex=1` it runs the audio-texture name lookup on every sampler the stage shaders reference | `presets/tests/ext/`, `tests/fuzz/seeds/fuzz_preset_ext/` | `ext.dict` |
+| `fuzz_gltf_mesh` | a whole `.glb` or `.gltf` file | `GltfMesh::Parse()` (cgltf, then projectM's own range checks), as a preset's `mesh_N_file` is read; the harness **aborts if the mesh breaks a bound** below | `presets/tests/ext/*.glb`, `tests/fuzz/seeds/fuzz_gltf_mesh/` | `gltf.dict` |
 
 A harness catches only the exceptions the engine itself handles at that point:
 `Renderer::ShaderException` from preprocessing, which `MilkdropShader` catches, and
@@ -39,7 +40,7 @@ finding (an `abort()` with the line's text).
 | `pm_ext_version` | 0 (no usable section: nothing enabled) or the declared version, from 1 on |
 | `feedback_count` | 1..4 |
 | particle systems | at most 4, indices 0..3, each once |
-| `particles_N_count` | 1..1048576 (a particle renderer may cap lower) |
+| `particles_N_count` | 1..1048576 (the CPU path simulates at most 4096) |
 | `particles_N_life` | finite, 0.01..60 s |
 | `particles_N_texture` | empty, or 1..64 of `[A-Za-z0-9_]` |
 | mesh layers | at most 4, indices 0..3, each once |
@@ -47,6 +48,22 @@ finding (an `abort()` with the line's text).
 | `mesh_N_material=shader` | only with a non-empty `mesh_N_shader_` |
 | raymarch pass | only with a non-empty `raymarch_shader_`; `raymarch_steps` 1..256 |
 | warnings | at most 33 (32 and an "... and N more" line) |
+
+### glTF meshes
+
+`GltfMesh::Parse()` refuses a file or returns a mesh that the renderer can upload and draw without
+looking at it again. `fuzz_gltf_mesh` checks that on every input:
+
+| Value | Bound |
+|---|---|
+| vertices | 1..65536; positions, normals, texture coordinates and colors finite |
+| positions | inside the unit sphere |
+| normals | unit length |
+| colors | 0..1 |
+| indices | 3..393216, a multiple of 3, each below the vertex count |
+
+The memory behind it is bounded too: a file is at most 16 MiB and cgltf may hold at most 64 MiB for
+it, so a few bytes of JSON that ask for gigabytes are refused. Files the glTF names are never opened.
 
 ## Two builds of the same targets
 
@@ -72,7 +89,7 @@ cmake -G Ninja -S . -B cmake-build-fuzz \
 ```
 
 ```bash
-cmake --build cmake-build-fuzz --parallel --target fuzz_preset_parser fuzz_hlsl_transpile fuzz_eval_compile fuzz_shader_passes fuzz_preset_ext
+cmake --build cmake-build-fuzz --parallel --target fuzz_preset_parser fuzz_hlsl_transpile fuzz_eval_compile fuzz_shader_passes fuzz_preset_ext fuzz_gltf_mesh
 ```
 
 ```bash
@@ -80,7 +97,7 @@ ctest --test-dir cmake-build-fuzz -L fuzz --output-on-failure
 ```
 
 ```bash
-scripts/fuzz_run.sh cmake-build-fuzz 300 fuzz-work            # all five, 5 min each, in parallel
+scripts/fuzz_run.sh cmake-build-fuzz 300 fuzz-work            # all six, 5 min each, in parallel
 ```
 
 ```bash
@@ -130,6 +147,7 @@ thread or the WASM prepare thread.
 | `fuzz_hlsl_transpile` | A `#define` that failed to parse (e.g. a bare `#define` before a NUL) stayed registered with a null value, which the next pass passed to `strlen()`: a segfault | the macro gets an empty value when it is registered |
 | `fuzz_hlsl_transpile` | **Hang.** A macro whose value names itself (`#define t (t + 1)`), or a cycle of macros, was re-expanded forever, growing each round. (`c779916` only caught the exact `#define t t` case) | the preprocessor gives up after 64 expansion rounds or a 64 KiB value |
 | `fuzz_hlsl_transpile` | **Uncaught exception** (8 nightly crashes, one cause). A macro body's `#<n>#` argument placeholder was read with `std::stoi`, so `#` followed by anything but a number threw `std::invalid_argument` out of the preprocessor, which only `ShaderException` is caught from | the placeholder is parsed with `std::from_chars`; one that does not name an argument expands to nothing (`vendor/hlslparser/src/HLSLParser.cpp`). Inputs: `regressions/fuzz_hlsl_transpile/macro-argument-placeholder-not-a-number-1..8` |
+| `fuzz_gltf_mesh` | Before release: a mesh normal with one NaN component stayed NaN, because `std::max()` returns or drops a NaN depending on where it is | `GltfMesh.cpp` replaces such a normal by (0, 0, 1). Input: `regressions/fuzz_gltf_mesh/normal-with-one-nan.glb` |
 
 The projectm-eval findings were fixed in the fork `ford442/projectm-eval` (see
 `docs/UPSTREAM_SYNC.md` "projectm-eval fork"): `8e330d1` (leak, integer conversions) and `82a3e8d`

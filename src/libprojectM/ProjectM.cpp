@@ -1283,6 +1283,51 @@ void ProjectM::SetBlurResolutionScale(float scale)
     m_blurResolutionScale = (scale > 0.0f && scale <= 1.0f) ? scale : 1.0f;
 }
 
+auto ProjectM::MaxFeedbackBuffers() const -> int32_t
+{
+    return m_maxFeedbackBuffers;
+}
+
+void ProjectM::SetMaxFeedbackBuffers(int32_t count)
+{
+    m_maxFeedbackBuffers = std::clamp(count, 1, 4);
+}
+
+auto ProjectM::RaymarchResolutionScale() const -> float
+{
+    return m_raymarchResolutionScale;
+}
+
+void ProjectM::SetRaymarchResolutionScale(float scale)
+{
+    // Not a number: full size.
+    m_raymarchResolutionScale = scale >= 0.0f ? std::clamp(scale, 0.25f, 1.0f) : 1.0f;
+}
+
+auto ProjectM::ExtensionStats() const -> PresetExtensionStats
+{
+    PresetExtensionStats total;
+    for (const auto* preset : {m_activePreset.get(), m_transitioningPreset.get()})
+    {
+        if (preset != nullptr)
+        {
+            const auto stats = preset->ExtensionStats();
+            total.feedbackBuffers += stats.feedbackBuffers;
+            total.feedbackBytes += stats.feedbackBytes;
+            total.particles += stats.particles;
+            total.particlesOnGpu += stats.particlesOnGpu;
+            total.meshTriangles += stats.meshTriangles;
+            if (stats.raymarchWidth * stats.raymarchSteps > total.raymarchWidth * total.raymarchSteps)
+            {
+                total.raymarchWidth = stats.raymarchWidth;
+                total.raymarchHeight = stats.raymarchHeight;
+                total.raymarchSteps = stats.raymarchSteps;
+            }
+        }
+    }
+    return total;
+}
+
 void ProjectM::TexelOffsets(float& texelOffsetX, float& texelOffsetY) const
 {
     texelOffsetX = m_texelOffsetX;
@@ -1338,6 +1383,8 @@ auto ProjectM::GetRenderContext() -> Renderer::RenderContext
     ctx.perPixelMeshY = static_cast<int>(m_meshY);
     ctx.maxBlurLevel = m_maxBlurLevel;
     ctx.blurResolutionScale = m_blurResolutionScale;
+    ctx.maxFeedbackBuffers = m_maxFeedbackBuffers;
+    ctx.raymarchResolutionScale = m_raymarchResolutionScale;
 
     ctx.texelOffsetX = m_texelOffsetX;
     ctx.texelOffsetY = m_texelOffsetY;

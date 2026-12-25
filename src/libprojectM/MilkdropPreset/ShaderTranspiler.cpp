@@ -1,5 +1,6 @@
 #include "ShaderTranspiler.hpp"
 
+#include "FeedbackBuffers.hpp"
 #include "Utils.hpp"
 
 #include <MilkdropStaticShaders.hpp>
@@ -8,6 +9,8 @@
 #include <HLSLParser.h>
 #include <Renderer/Shader.hpp>
 
+#include <algorithm>
+#include <array>
 #include <cctype>
 #include <regex>
 
@@ -106,13 +109,55 @@ auto HdrOutputFunctions(ToneMap toneMap, OutputGamut gamut) -> std::string
     return source;
 }
 
-void PreprocessPresetShader(ShaderType type, std::string& program)
+auto MentionsMainTexture(const std::string& code) -> bool
 {
-    std::string shaderTypeString = "composite";
-    if (type == ShaderType::WarpShader)
+    const auto lowerCase = Utils::ToLower(Utils::StripComments(code));
+    constexpr std::array<const char*, 4> names{"_main", "getmain", "getpixel", "lastpass"};
+    return std::any_of(names.begin(), names.end(), [&lowerCase](const char* name) { return lowerCase.find(name) != std::string::npos; });
+}
+
+auto ShaderTypeName(ShaderType type) -> const char*
+{
+    switch (type)
     {
-        shaderTypeString = "warp";
+        case ShaderType::WarpShader:
+            return "warp";
+        case ShaderType::RaymarchShader:
+            return "raymarch";
+        case ShaderType::MeshShader:
+            return "mesh";
+        case ShaderType::CompositeShader:
+        default:
+            return "composite";
     }
+}
+
+namespace {
+
+// rad and ang per pixel, as the composite mesh has them at its vertices, for shaders without that
+// mesh. They are used through macros, so a shader that does not use them pays nothing.
+constexpr char ScreenPolarFunctions[] =
+    "float _pm_rad(float2 p) { p = (p * 2.0 - 1.0) * _c0.xy; return length(p) / length(_c0.xy); }\n"
+    "float _pm_ang(float2 p) { p = (p * 2.0 - 1.0) * _c0.xy; float a = atan2(p.y, p.x); return a < 0.0 ? a + 6.2831853 : a; }\n";
+
+} // namespace
+
+auto HasFeedbackOutputs(const std::string& glsl, const ShaderOptions& options) -> bool
+{
+    if (options.feedbackCount <= 1)
+    {
+        return true;
+    }
+    const int outputs = FeedbackBuffers::FirstOutput(options.feedbackCount) + options.feedbackCount - 1;
+    return glsl.find("out vec4 rast_FragData[" + std::to_string(outputs) + "]") != std::string::npos;
+}
+
+void PreprocessPresetShader(ShaderType type, std::string& program, const ShaderOptions& options)
+{
+    const std::string shaderTypeString = ShaderTypeName(type);
+    // The warp shader writes ret1..ret(writtenBuffers - 1) besides ret.
+    const int writtenBuffers = options.writesFeedback ? options.feedbackCount : 1;
+    const bool motionVectorOutput = FeedbackBuffers::HasMotionVectorOutput(writtenBuffers);
 
     if (program.length() <= 0)
     {
@@ -157,12 +202,31 @@ void PreprocessPresetShader(ShaderType type, std::string& program)
     {
         if (type == ShaderType::WarpShader)
         {
-            program.replace(int(found), 11, R"(
+            std::string signature = R"(
 void PS(float4 _vDiffuse : COLOR,
         float4 _uv : TEXCOORD0,
         float2 _rad_ang : TEXCOORD1,
-        out float4 _return_value : COLOR0,
-        out float4 _mv_tex_coords : COLOR1)
+        out float4 _return_value : COLOR0)";
+            if (motionVectorOutput)
+            {
+                signature.append(",\n        out float4 _mv_tex_coords : COLOR1");
+            }
+            for (int buffer = 1; buffer < writtenBuffers; buffer++)
+            {
+                const int output = FeedbackBuffers::FirstOutput(writtenBuffers) + buffer - 1;
+                signature.append(",\n        out float4 _return_value" + std::to_string(buffer) + " : COLOR" + std::to_string(output));
+            }
+            signature.append(")\n");
+            program.replace(int(found), 11, signature);
+        }
+        else if (type == ShaderType::MeshShader)
+        {
+            program.replace(int(found), 11, R"(
+void PS(float4 _vDiffuse : COLOR,
+        float2 _uv : TEXCOORD0,
+        float3 _normal : TEXCOORD1,
+        float3 _screen : TEXCOORD2,
+        out float4 _return_value : COLOR)
 )");
         }
         else
@@ -187,7 +251,19 @@ void PS(float4 _vDiffuse : COLOR,
         std::string progMain = "{\nfloat3 ret = 0;\n";
         if (type == ShaderType::WarpShader)
         {
-            progMain.append("_mv_tex_coords.xy = _uv.xy;\n");
+            for (int buffer = 1; buffer < writtenBuffers; buffer++)
+            {
+                progMain.append("float3 ret" + std::to_string(buffer) + " = 0;\n");
+            }
+            if (motionVectorOutput)
+            {
+                progMain.append("_mv_tex_coords.xy = _uv.xy;\n");
+            }
+        }
+        else if (type == ShaderType::RaymarchShader)
+        {
+            // How much of the picture behind the pass its colour covers.
+            progMain.append("float ret_alpha = 1;\n");
         }
         program.replace(int(found), 1, progMain);
     }
@@ -212,8 +288,22 @@ void PS(float4 _vDiffuse : COLOR,
         else
 #endif
         {
-            program.replace(int(found), 1, "_return_value = float4(ret.xyz, 1.0);\n"
-                                           "}\n");
+            std::string progEnd = "_return_value = float4(ret.xyz, 1.0);\n";
+            if (type == ShaderType::RaymarchShader)
+            {
+                // Premultiplied, so the bilinear upscale of a low-resolution pass has clean edges.
+                progEnd = "ret_alpha = saturate(ret_alpha);\n"
+                          "_return_value = float4(saturate(ret.xyz) * ret_alpha, ret_alpha);\n";
+            }
+            if (type == ShaderType::WarpShader)
+            {
+                for (int buffer = 1; buffer < writtenBuffers; buffer++)
+                {
+                    const auto number = std::to_string(buffer);
+                    progEnd.append("_return_value").append(number).append(" = float4(ret").append(number).append(".xyz, 1.0);\n");
+                }
+            }
+            program.replace(int(found), 1, progEnd + "}\n");
         }
     }
     else
@@ -278,12 +368,39 @@ void PS(float4 _vDiffuse : COLOR,
     // to unwrap the packed 4-element uniforms into single values.
     fullSource.append(MilkdropStaticShaders::Get()->GetPresetShaderHeader());
 
+    if (options.feedbackCount > 1)
+    {
+        // Undefined in a player without the extension: a shader can test it with #ifdef.
+        fullSource.append("#define PM_FEEDBACK_COUNT " + std::to_string(options.feedbackCount) + "\n");
+    }
+
     if (type == ShaderType::WarpShader)
     {
         fullSource.append("#define rad _rad_ang.x\n"
                           "#define ang _rad_ang.y\n"
                           "#define uv _uv.xy\n"
                           "#define uv_orig _uv.zw\n");
+    }
+    else if (type == ShaderType::MeshShader)
+    {
+        // The vertex shader sends the pixel's place on the picture as x * w, y * w, w.
+        fullSource.append(ScreenPolarFunctions)
+            .append("#define uv _uv.xy\n"
+                    "#define uv_orig (_screen.xy / _screen.z)\n"
+                    "#define rad _pm_rad(_screen.xy / _screen.z)\n"
+                    "#define ang _pm_ang(_screen.xy / _screen.z)\n"
+                    "#define normal normalize(_normal)\n"
+                    "#define mesh_color _vDiffuse.xyz\n");
+    }
+    else if (type == ShaderType::RaymarchShader)
+    {
+        fullSource.append("#define RAYMARCH_STEPS " + std::to_string(options.raymarchSteps) + "\n")
+            .append(ScreenPolarFunctions)
+            .append("#define rad _pm_rad(_uv.xy)\n"
+                    "#define ang _pm_ang(_uv.xy)\n"
+                    "#define uv _uv.xy\n"
+                    "#define uv_orig _uv.xy\n"
+                    "#define hue_shader _vDiffuse.xyz\n");
     }
     else
     {

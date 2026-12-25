@@ -169,7 +169,6 @@ TEST(PresetExtensions, AudioTextures)
 
     auto const extensions = ReadExtensions(std::string(PresetHead) + "[pm_ext]\npm_ext_version=1\naudio_tex=1\n");
     EXPECT_TRUE(extensions.Any());
-    EXPECT_TRUE(extensions.UnrenderedBlocks().empty()); // Rendered by this build.
     EXPECT_TRUE(extensions.warnings.empty());
 }
 
@@ -189,8 +188,8 @@ TEST(PresetExtensions, FeedbackCountIsClamped)
     EXPECT_EQ(text.feedbackCount, 1);
     EXPECT_TRUE(HasWarningContaining(text, "not a number"));
 
-    EXPECT_EQ(ReadExtensions(std::string(PresetHead) + "[pm_ext]\npm_ext_version=1\nfeedback_count=2\n").UnrenderedBlocks(),
-              std::vector<std::string>{"feedback_count=2"});
+    auto const two = ReadExtensions(std::string(PresetHead) + "[pm_ext]\npm_ext_version=1\nfeedback_count=2\n");
+    EXPECT_EQ(two.ShaderOptions().feedbackCount, 2);
 }
 
 // ---- particles_N_ ---------------------------------------------------------------------------
@@ -219,7 +218,6 @@ TEST(PresetExtensions, ParticleSystem)
     EXPECT_EQ(system.initCode, "vx = 0.01\n");
     EXPECT_EQ(system.perParticleCode, "px = px + vx;\n");
     EXPECT_TRUE(extensions.warnings.empty()) << extensions.warnings.front();
-    EXPECT_EQ(extensions.UnrenderedBlocks(), std::vector<std::string>{"particles_1"});
 }
 
 TEST(PresetExtensions, ParticleClampsAndDefaults)
@@ -335,6 +333,7 @@ TEST(PresetExtensions, RaymarchPass)
     EXPECT_EQ(extensions.raymarch->layer, RaymarchPassDesc::Layer::Composite);
     EXPECT_EQ(extensions.raymarch->steps, PresetExtensions::MaxRaymarchSteps);
     EXPECT_TRUE(HasWarningContaining(extensions, "raymarch_steps=100000 clamped to 256"));
+    EXPECT_EQ(extensions.ShaderOptions().raymarchSteps, PresetExtensions::MaxRaymarchSteps);
 }
 
 TEST(PresetExtensions, RaymarchWithoutShader)

@@ -396,6 +396,31 @@ don't fight each other.
 Full multi-subsystem governance (blur passes, FBO resolution, etc.) is out of scope for v1 — see
 `html/projectm-fps-governor.js` and `UpdateQualityGovernor()` for where to extend it.
 
+### Raymarch budget (`[pm_ext]`)
+
+A `raymarch_shader_` pass (`docs/MILK_PRESET_GUIDE.md` "Raymarch pass") costs its worst case in
+distance-field evaluations: **pixels x `raymarch_steps`** (plus 3 to 6 more per pixel for a normal).
+The governor cannot see the shader, only the frame time, so the preset author sets the step count and the
+governor sets the pixels. Evaluations per frame, in millions, by window size, steps and scale:
+
+| Window | Steps | scale 1 | scale 0.5 | scale 0.25 |
+|--------|-------|---------|-----------|------------|
+| 1280x720 | 32 | 29 | 7.4 | 1.8 |
+| 1280x720 | 64 | 59 | 15 | 3.7 |
+| 1280x720 | 128 | 118 | 29 | 7.4 |
+| 1920x1080 | 32 | 66 | 17 | 4.1 |
+| 1920x1080 | 64 | 133 | 33 | 8.3 |
+| 1920x1080 | 128 | 265 | 66 | 17 |
+| 1920x1080 | 256 | 531 | 133 | 33 |
+
+These are counts, not measurements. To turn them into a budget: a distance field of 2 or 3 primitives is
+about 20 to 40 shader operations, so a GPU that sustains 1 TFLOPS on such code has room for about 130
+million evaluations in 4 ms, a quarter of a 60 fps frame: 1920x1080 at 64 steps. An integrated or phone GPU
+with a tenth of that has room for 13 million: 1280x720 at 64 steps and scale 0.5. **Aim for 64 steps or fewer**,
+leave the loop as soon as the ray hits or passes the scene (`break`), and check the pass with the perf HUD,
+which shows its size and steps; its GPU time is in the warp (`raymarch_layer=warp`) or composite stage.
+No hardware numbers are recorded in this repository yet (`benchmark-results/` is software GL).
+
 ### Adaptive quality governor (WASM, v2)
 
 v2 (issue #178, see [`GRAPHICS_PERF_RECOVERY_PLAN.md`](GRAPHICS_PERF_RECOVERY_PLAN.md)) replaces
@@ -407,11 +432,23 @@ fill-rate cost, and `perPixelEvalMs` is the only trustworthy per-stage bucket (s
 hysteresis (over/under-budget frame thresholds, post-load grace) is unchanged from v1 — only what
 a "step down" / "step up" applies has changed.
 
-| Tier | Mesh | Blur cap | Internal render scale | Blur-texture resolution scale |
-|------|------|----------|------------------------|--------------------------------|
-| 0 (high) | 80×60 | uncapped | 1.0 | 1.0 |
-| 1 (regular) | 64×48 | Blur2 | 0.75 | 0.6 |
-| 2 (low) | 48×36 | Blur1 | 0.5 | 0.4 |
+| Tier | Mesh | Blur cap | Internal render scale | Blur-texture resolution scale | Raymarch scale | Feedback buffers |
+|------|------|----------|------------------------|--------------------------------|----------------|------------------|
+| 0 (high) | 80×60 | uncapped | 1.0 | 1.0 | 1.0 | 4 |
+| 1 (regular) | 64×48 | Blur2 | 0.75 | 0.6 | 0.5 | 4 |
+| 2 (low) | 48×36 | Blur1 | 0.5 | 0.4 | 0.25 | 1 |
+
+**Raymarch scale** (`kQualityTiers[].raymarchResolutionScale`) is the resolution of the `[pm_ext]`
+raymarch pass relative to the (already scaled) render size; the pass is scaled up bilinearly. See
+[Raymarch budget](#raymarch-budget-pm_ext). Public C API: `projectm_set_raymarch_resolution_scale()`.
+
+**Feedback buffers** (`kQualityTiers[].maxFeedbackBuffers`) caps the `[pm_ext]` `feedback_count` of the
+few presets that have one (#417). Each buffer beyond Milkdrop's own is two full-size RGBA8 images, one
+more render target in the warp pass and one flip pass per frame: 16.6 MB per buffer at 1920x1080. Tier 2
+drops them all: their memory is freed and `sampler_pm_fbN` reads black, and they start from black again
+when the tier rises. They hold the preset's state, so tier 1 keeps them. The perf HUD shows the count
+and the memory. Public C API: `projectm_set_max_feedback_buffers()` and `projectm_get_extension_stats()`
+(`preset_extensions.h`).
 
 **Blur-texture resolution scale** (`kQualityTiers[].blurResolutionScale`) is issue #177's
 "optionally downscale early blur levels more aggressively when governor v2 requests a blur

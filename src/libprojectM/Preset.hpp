@@ -6,11 +6,26 @@
 #include <Renderer/RenderContext.hpp>
 #include <Renderer/Texture.hpp>
 
+#include <cstdint>
 #include <memory>
 #include <optional>
 #include <string>
 
 namespace libprojectM {
+
+/**
+ * @brief What a preset's [pm_ext] blocks use at the moment.
+ */
+struct PresetExtensionStats {
+    int feedbackBuffers{0};    //!< Extra feedback buffers allocated.
+    uint64_t feedbackBytes{0}; //!< Their memory.
+    int raymarchWidth{0};      //!< What the raymarch pass renders at, 0 without one.
+    int raymarchHeight{0};
+    int raymarchSteps{0};  //!< The step count its shader is compiled with.
+    int particles{0};      //!< Particles simulated.
+    int particlesOnGpu{0}; //!< Those whose equations run on the GPU.
+    int meshTriangles{0};  //!< Triangles of the mesh layers.
+};
 
 class Preset
 {
@@ -99,6 +114,14 @@ public:
      */
     virtual void FinishShaderCompile()
     {
+    }
+
+    /**
+     * @brief What the preset's [pm_ext] blocks use now (projectm_get_extension_stats()).
+     */
+    [[nodiscard]] virtual auto ExtensionStats() const -> PresetExtensionStats
+    {
+        return {};
     }
 
     inline void SetFilename(const std::string& filename)

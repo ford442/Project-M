@@ -149,10 +149,6 @@ void PresetState::Initialize(PresetFileParser& parsedFile)
     {
         LOG_WARN("[MilkdropPreset] " + warning);
     }
-    for (const auto& block : extensions.UnrenderedBlocks())
-    {
-        LOG_INFO("[MilkdropPreset] [pm_ext] " + block + " is not rendered by this build: the preset renders without it.");
-    }
 
     // Shader code (pm_depth is rewritten only in presets marked "// pm:experimental depth...").
     warpShader = ExperimentalDepthSampler::ShaderCode(parsedFile, "warp_");

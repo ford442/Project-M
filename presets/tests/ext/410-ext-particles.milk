@@ -3,18 +3,18 @@ PSVERSION=2
 PSVERSION_WARP=2
 PSVERSION_COMP=2
 [preset00]
-per_frame_1000=// [pm_ext] particles_N_ (#398 phase 2): read and checked, not rendered by this build
+per_frame_1000=// [pm_ext] particles_N_ (#417 phase 2): sparks that drift out from a ring
 
 // The base preset is a slow zoom with a dot wave, which is all a player without particle
-// support shows. The particle block declares 4096 sprites born on a ring that drift
-// outwards; the load log lists it as "not rendered by this build".
+// support shows. The particle block adds 4096 sprites born on a ring that drift outwards
+// and fade, drawn into the feedback image, so the zoom stretches them into trails.
 fDecay=0.96
 zoom=1.02
 rot=0.01
 warp=0
 nWaveMode=0
 bWaveDots=1
-wave_a=1
+fWaveAlpha=1
 wave_r=0.4
 wave_g=0.8
 wave_b=1

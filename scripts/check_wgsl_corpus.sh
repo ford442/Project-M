@@ -7,7 +7,7 @@
 #
 #   1. runs PresetCompatWgsl (tests/libprojectM/PresetCompatTest.cpp), which transpiles
 #      every preset of presets/tests, presets/custom and presets/weeks to WGSL and writes
-#      the modules to <out-dir>/<corpus>/<preset>.{warp,comp}[.passN].wgsl;
+#      the modules to <out-dir>/<corpus>/<preset>.{warp,comp,raymarch,meshN}[.passN].wgsl;
 #   2. validates every module with naga (WGSL front end + validator, the same checks a
 #      browser's WebGPU implementation makes before createShaderModule() succeeds);
 #   3. compares the presets naga rejects with the "validate" lines of
@@ -97,7 +97,7 @@ export NAGA OUT_DIR ERRORS_DIR
 
 # Module path -> preset id: "weeks/foo.comp.pass1.wgsl" -> "weeks/foo.milk".
 preset_id() {
-    sed -E 's/\.(warp|comp)(\.pass[0-9]+)?\.wgsl$/.milk/'
+    sed -E 's/\.(warp|comp|raymarch|mesh[0-9])(\.pass[0-9]+)?\.wgsl$/.milk/'
 }
 
 modules=$(wc -l < "${VALIDATION}")

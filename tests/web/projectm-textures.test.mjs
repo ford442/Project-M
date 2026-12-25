@@ -2,9 +2,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+    MESH_EXTENSIONS,
     TEXTURE_EXTENSIONS,
     bundleScansAssets,
     isCaptureMode,
+    isMeshFile,
     isTextureFile,
     loadPageTextures,
     loadTextureDirectory,
@@ -60,6 +62,30 @@ test('isTextureFile keys on the extension, ignoring case and query strings', () 
     assert.equal(isTextureFile('sub/'), false);
     assert.equal(isTextureFile('png'), false, 'no extension');
     assert.equal(isTextureFile('?C=N;O=D'), false);
+});
+
+test('isMeshFile takes glTF files only, and they are no textures', () => {
+    for (const ext of MESH_EXTENSIONS) {
+        assert.equal(isMeshFile(`a.${ext}`), true, ext);
+        assert.equal(isMeshFile(`a.${ext.toUpperCase()}?v=1`), true, ext);
+        assert.equal(isTextureFile(`a.${ext}`), false, ext);
+    }
+    assert.equal(isMeshFile('clouds.png'), false);
+    assert.equal(isMeshFile('glb'), false, 'no extension');
+});
+
+test('loadTextureDirectory writes the meshes of [pm_ext] presets next to the textures', async () => {
+    const fetchImpl = fakeFetch({
+        [BASE]: '<a href="crystal.glb">crystal.glb</a> <a href="crystal.bin">crystal.bin</a> <a href="a.png">a.png</a>',
+        [`${BASE}crystal.glb`]: new Uint8Array([0x67, 0x6c, 0x54, 0x46]),
+        [`${BASE}a.png`]: new Uint8Array([1]),
+    });
+    const written = new Map();
+    const result = await loadTextureDirectory({ baseUrl: BASE, writeFile: (name, bytes) => written.set(name, [...bytes]), fetchImpl });
+    assert.equal(result.loaded, 2);
+    assert.deepEqual(written.get('crystal.glb'), [0x67, 0x6c, 0x54, 0x46]);
+    assert.deepEqual([...written.keys()].sort(), ['a.png', 'crystal.glb']);
+    assert.equal(fetchImpl.requested.includes(`${BASE}crystal.bin`), false);
 });
 
 test('parseTextureListing returns each texture once, as an absolute URL', () => {

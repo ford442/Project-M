@@ -173,3 +173,43 @@ a capture that switches into the preset can show the previous preset's picture i
 - `cinematic_pedal_steel_first_light` — dawn variant of Dusk
 - `redwood_dreams_rainfall` — drops on the Stream's water
 - `shader_swarm_fizz` — rising soda bubbles
+
+---
+
+## cinematic_pedal_steel_ripples (Milkdrop+)
+
+- **Lane:** Watershed
+- **Music:** pedal steel, slow ballads
+- **Look:** a lake at sunset, clouds and sun reflected; rings spread, cross and fade
+- **Audio:** each `bass` hit drops something into the water; `mid_att` lights the clouds, `treb_att` the glints
+- **Block:** `feedback_count=3` (height now, height one frame ago)
+
+---
+
+## orbital_rave_gyroid (Milkdrop+)
+
+- **Lane:** Zephyr Orbital
+- **Music:** techno, neon club
+- **Look:** a latticed ring with moons, turning, dragging its light into the wormhole behind it
+- **Audio:** `bass_att` turns it, `bass` hits swell and flash it, `treb_att` grows the moons
+- **Block:** `raymarch_shader_`, 48 steps, warp layer
+
+---
+
+## shader_swarm_confetti (Milkdrop+)
+
+- **Lane:** Candy World
+- **Music:** bubblegum pop, hyperpop
+- **Look:** a confetti fountain over a turning lollipop, sugar dust with trails around it
+- **Audio:** `bass` hits throw the confetti higher, `treb_att` brightens the dust
+- **Block:** `particles_0_` (overlay), `particles_1_` (feedback)
+
+---
+
+## redwood_dreams_grove (Milkdrop+)
+
+- **Lane:** Redwood
+- **Music:** ambient folk, field recordings
+- **Look:** low-poly redwoods at four depths in drifting morning mist, sun behind them
+- **Audio:** `bass_att` sways the trees, `mid_att` warms the sun, `treb_att` lights the motes
+- **Block:** four `mesh_N_` layers

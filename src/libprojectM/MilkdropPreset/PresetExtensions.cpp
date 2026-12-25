@@ -391,7 +391,7 @@ auto PresetExtensions::Read(const PresetFileParser& parsedFile) -> PresetExtensi
         result.particles.push_back(std::move(particles));
     }
 
-    // mesh_N_ (phase 3).
+    // mesh_N_.
     for (int const index : meshIndices)
     {
         const std::string prefix = std::string(MeshPrefix) + std::to_string(index) + "_";
@@ -429,7 +429,7 @@ auto PresetExtensions::Read(const PresetFileParser& parsedFile) -> PresetExtensi
         result.meshes.push_back(std::move(mesh));
     }
 
-    // raymarch_ (phase 4).
+    // raymarch_.
     if (raymarchKeys)
     {
         auto shader = ext->GetCode("raymarch_shader_");
@@ -485,27 +485,9 @@ auto PresetExtensions::Any() const -> bool
     return audioTextures || feedbackCount > 1 || !particles.empty() || !meshes.empty() || raymarch.has_value();
 }
 
-auto PresetExtensions::UnrenderedBlocks() const -> std::vector<std::string>
+auto PresetExtensions::ShaderOptions() const -> ShaderTranspiler::ShaderOptions
 {
-    std::vector<std::string> blocks;
-    blocks.reserve(particles.size() + meshes.size() + 2);
-    for (const auto& system : particles)
-    {
-        blocks.push_back("particles_" + std::to_string(system.index));
-    }
-    for (const auto& mesh : meshes)
-    {
-        blocks.push_back("mesh_" + std::to_string(mesh.index));
-    }
-    if (raymarch)
-    {
-        blocks.emplace_back("raymarch");
-    }
-    if (feedbackCount > 1)
-    {
-        blocks.push_back("feedback_count=" + std::to_string(feedbackCount));
-    }
-    return blocks;
+    return {.feedbackCount = feedbackCount, .raymarchSteps = raymarch ? raymarch->steps : ShaderTranspiler::ShaderOptions{}.raymarchSteps};
 }
 
 } // namespace MilkdropPreset

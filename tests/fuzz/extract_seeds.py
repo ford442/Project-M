@@ -3,7 +3,7 @@
 
     tests/fuzz/extract_seeds.py <out-dir> [<preset-dir> ...]
 
-Writes <out-dir>/<target>/ for each of the five targets:
+Writes <out-dir>/<target>/ for each of the six targets:
 
   fuzz_preset_parser, fuzz_shader_passes,  every .milk file, copied whole
   fuzz_preset_ext
@@ -11,6 +11,7 @@ Writes <out-dir>/<target>/ for each of the five targets:
                                            way PresetFileParser::GetCode() joins it
   fuzz_eval_compile                        each per_frame_ / per_frame_init_ / per_pixel_ /
                                            wavecode / shapecode equation block
+  fuzz_gltf_mesh                           every .glb / .gltf file next to the presets
 
 plus the checked-in tests/fuzz/seeds/<target>/ files. Preset dirs default to presets/tests
 and the parser/compat fixtures under tests/libprojectM/data. Only the standard library is
@@ -30,7 +31,7 @@ DEFAULT_PRESET_DIRS = [
     REPO / "tests" / "libprojectM" / "data" / "PresetFileParser",
     REPO / "tests" / "libprojectM" / "data" / "PresetCompat",
 ]
-TARGETS = ["fuzz_preset_parser", "fuzz_shader_passes", "fuzz_preset_ext", "fuzz_hlsl_transpile", "fuzz_eval_compile"]
+TARGETS = ["fuzz_preset_parser", "fuzz_shader_passes", "fuzz_preset_ext", "fuzz_hlsl_transpile", "fuzz_eval_compile", "fuzz_gltf_mesh"]
 
 # A code key is <prefix><index>; GetCode() walks index = 1, 2, ... until one is missing.
 CODE_KEY = re.compile(r"^(?P<prefix>.*?)(?P<index>\d+)$")
@@ -108,6 +109,10 @@ def main(argv):
             for prefix, code in code_blocks(values, EQUATION_PREFIX):
                 write_unique(out / "fuzz_eval_compile", preset.stem + "-" + prefix.rstrip("_"), code.encode("latin-1"))
                 counts["fuzz_eval_compile"] += 1
+
+        for mesh in sorted(p for p in preset_dir.iterdir() if p.suffix in (".glb", ".gltf")):
+            shutil.copyfile(mesh, out / "fuzz_gltf_mesh" / mesh.name)
+            counts["fuzz_gltf_mesh"] += 1
 
     for target in TARGETS:
         print(f"{target}: {counts[target]} seeds from presets -> {out / target}")

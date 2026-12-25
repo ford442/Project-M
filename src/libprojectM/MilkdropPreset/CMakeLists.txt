@@ -55,13 +55,19 @@ add_library(MilkdropPreset OBJECT
         ExperimentalDepthSampler.hpp
         Factory.cpp
         Factory.hpp
+        FeedbackBuffers.cpp
+        FeedbackBuffers.hpp
         Filters.cpp
         Filters.hpp
         FinalComposite.cpp
         FinalComposite.hpp
+        GltfMesh.cpp
+        GltfMesh.hpp
         HostVariables.hpp
         IdlePreset.cpp
         IdlePreset.hpp
+        MeshLayers.cpp
+        MeshLayers.hpp
         MilkdropPreparedPreset.cpp
         MilkdropPreparedPreset.hpp
         MilkdropPreset.cpp
@@ -73,6 +79,8 @@ add_library(MilkdropPreset OBJECT
         MilkdropStaticShaders.hpp.in
         MotionVectors.cpp
         MotionVectors.hpp
+        ParticleSystem.cpp
+        ParticleSystem.hpp
         PerFrameContext.cpp
         PerFrameContext.hpp
         PerPixelContext.cpp
@@ -88,6 +96,8 @@ add_library(MilkdropPreset OBJECT
         PresetState.cpp
         PresetState.hpp
         RhythmVariables.hpp
+        RaymarchPass.cpp
+        RaymarchPass.hpp
         ShaderPassChain.cpp
         ShaderPassChain.hpp
         ShaderTranspiler.cpp
@@ -154,6 +164,7 @@ target_link_libraries(MilkdropPreset
         projectM::Eval
         libprojectM::API # For export header
         PUBLIC
+        cgltf
         hlslparser
         glm::glm
         )

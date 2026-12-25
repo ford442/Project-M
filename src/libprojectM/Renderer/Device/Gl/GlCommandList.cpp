@@ -757,6 +757,17 @@ void GlCommandList::DrawIndexed(int count)
     ReportGlErrors("DrawIndexed");
 }
 
+void GlCommandList::DrawInstanced(int first, int count, int instances)
+{
+    if (!CheckPipeline("DrawInstanced") || !PrepareVertexInput())
+    {
+        return;
+    }
+    glDrawArraysInstanced(ToGl(m_topology), first, count, instances);
+    m_tracker.OnDraw();
+    ReportGlErrors("DrawInstanced");
+}
+
 void GlCommandList::Blit(RenderTargetHandle source, AttachmentPoint sourceAttachment, const Rect& sourceRect,
                          RenderTargetHandle destination, const Rect& destinationRect, FilterMode filter)
 {

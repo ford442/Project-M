@@ -300,6 +300,28 @@ export interface PerfFrameStats {
      * that predate the limiter.
      */
     flashClampedFrames?: number;
+    /**
+     * Feedback buffers allocated besides Milkdrop's own (`[pm_ext]` `feedback_count`), 0 while the
+     * governor caps them. Absent from older bundles.
+     */
+    feedbackBuffers?: number;
+    /** Memory of those buffers in bytes. Absent from older bundles. */
+    feedbackBytes?: number;
+    /**
+     * What the preset's raymarch pass (`[pm_ext]` `raymarch_shader_`) renders at, which the governor
+     * scales, and its loop bound; 0 without a pass. Absent from older bundles.
+     */
+    raymarchWidth?: number;
+    raymarchHeight?: number;
+    raymarchSteps?: number;
+    /**
+     * Particles the preset's particle systems (`[pm_ext]` `particles_N_`) simulate, and those whose
+     * equations run on the GPU. Absent from older bundles.
+     */
+    particles?: number;
+    particlesOnGpu?: number;
+    /** Triangles the preset's mesh layers (`[pm_ext]` `mesh_N_`) draw. */
+    meshTriangles?: number;
     fps: number;
     /** Absent from bundles that predate KHR_parallel_shader_compile support. */
     shaderLinkPending?: boolean;

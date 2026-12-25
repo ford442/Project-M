@@ -212,6 +212,15 @@ public:
      */
     virtual void DrawIndexed(int count) = 0;
 
+    /**
+     * @brief Draws @a count vertices @a instances times. Attributes from instance-step buffers
+     *        (VertexLayout::AddInstanceBuffer()) read element n in instance n, which the shader
+     *        sees as gl_InstanceID / instance_index.
+     *
+     * Not for points, line loops and triangle fans: a backend may draw those in ways of its own.
+     */
+    virtual void DrawInstanced(int first, int count, int instances) = 0;
+
     // ---- Copies and readback ----------------------------------------------------------
 
     /**

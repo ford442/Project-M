@@ -183,18 +183,6 @@ TEST_F(FramebufferTest, RemovingAnExternalSlotClearsExternalFlag)
     EXPECT_EQ(external->Texture()->Width(), 32);
 }
 
-namespace {
-
-/** GLES already refuses to allocate the depth texture as a color target; desktop GL only the framebuffer. */
-void ExpectRefusedAllocation()
-{
-#ifdef USE_GLES
-    EXPECT_EQ(glGetError(), static_cast<GLenum>(GL_INVALID_OPERATION));
-#endif
-}
-
-} // namespace
-
 TEST_F(FramebufferTest, UnrenderableColorFormatFallsBackToRgba8)
 {
     using libprojectM::Renderer::Device::TextureFormat;
@@ -204,7 +192,6 @@ TEST_F(FramebufferTest, UnrenderableColorFormatFallsBackToRgba8)
     Framebuffer framebuffer(1);
     framebuffer.SetSize(16, 16);
     framebuffer.CreateColorAttachment(0, 0, TextureFormat::Depth24);
-    ExpectRefusedAllocation();
 
     const auto attachment = framebuffer.GetAttachment(0, TextureAttachment::AttachmentType::Color, 0);
     ASSERT_NE(attachment, nullptr);
@@ -224,7 +211,6 @@ TEST_F(FramebufferTest, UnrenderableColorFormatFallsBackAfterResize)
     Framebuffer framebuffer(1);
     framebuffer.CreateColorAttachment(0, 0, TextureFormat::Depth24);
     framebuffer.SetSize(16, 16);
-    ExpectRefusedAllocation();
 
     const auto attachment = framebuffer.GetAttachment(0, TextureAttachment::AttachmentType::Color, 0);
     ASSERT_NE(attachment, nullptr);

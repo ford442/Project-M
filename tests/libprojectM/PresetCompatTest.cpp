@@ -5,6 +5,7 @@
 
 #include <MilkdropPreset/ExperimentalDepthSampler.hpp>
 #include <MilkdropPreset/MilkdropShader.hpp>
+#include <MilkdropPreset/PresetExtensions.hpp>
 #include <MilkdropPreset/PresetFileParser.hpp>
 #include <MilkdropPreset/PresetState.hpp>
 #include <MilkdropPreset/ShaderTranspiler.hpp>
@@ -190,7 +191,8 @@ auto ReflectionJson(const M4::WGSLGenerator::Reflection& reflection) -> std::str
  */
 auto TranspilePresetShader(ShaderTranspiler::ShaderType type, std::string code,
                            TranspileTarget target = TranspileTarget::Glsl,
-                           const TranspiledShaderSink& sink = {}, int pass = 0) -> std::string
+                           const TranspiledShaderSink& sink = {}, int pass = 0,
+                           const ShaderTranspiler::ShaderOptions& options = {}) -> std::string
 {
     // Empty shader code means the preset doesn't override this shader, and the built-in
     // default shader is used instead. This is not an error.
@@ -222,7 +224,7 @@ auto TranspilePresetShader(ShaderTranspiler::ShaderType type, std::string code,
 
     try
     {
-        ShaderTranspiler::PreprocessPresetShader(type, code);
+        ShaderTranspiler::PreprocessPresetShader(type, code, options);
     }
     catch (const std::exception& ex)
     {
@@ -307,10 +309,14 @@ auto CheckPreset(const std::string& filePath, TranspileTarget target = Transpile
 
     // Read like PresetState does, so an experimental preset's pm_depth is declared here too.
     using libprojectM::MilkdropPreset::ExperimentalDepthSampler;
+    const auto extensions = libprojectM::MilkdropPreset::PresetExtensions::Read(parser);
+    const auto options = extensions.ShaderOptions();
+    auto passOptions = options;
+    passOptions.writesFeedback = false;
     const auto warpCode = ExperimentalDepthSampler::ShaderCode(parser, "warp_");
     const auto compositeCode = ExperimentalDepthSampler::ShaderCode(parser, "comp_");
-    result.warpError = TranspilePresetShader(ShaderTranspiler::ShaderType::WarpShader, warpCode, target, sink);
-    result.compositeError = TranspilePresetShader(ShaderTranspiler::ShaderType::CompositeShader, compositeCode, target, sink);
+    result.warpError = TranspilePresetShader(ShaderTranspiler::ShaderType::WarpShader, warpCode, target, sink, 0, options);
+    result.compositeError = TranspilePresetShader(ShaderTranspiler::ShaderType::CompositeShader, compositeCode, target, sink, 0, options);
 
     // Extra shader passes (warp_nPasses / comp_nPasses, #229), declared and transpiled like the stage shader.
     using libprojectM::MilkdropPreset::PresetState;
@@ -320,7 +326,7 @@ auto CheckPreset(const std::string& filePath, TranspileTarget target = Transpile
             const auto passes = PresetState::ReadShaderPasses(parser, stage, !stageCode.empty());
             for (size_t pass = 0; pass < passes.size() && result.passError.empty(); pass++)
             {
-                auto error = TranspilePresetShader(type, passes.at(pass), target, sink, static_cast<int>(pass + 1));
+                auto error = TranspilePresetShader(type, passes.at(pass), target, sink, static_cast<int>(pass + 1), passOptions);
                 if (!error.empty())
                 {
                     result.passError = stage + "_pass" + std::to_string(pass + 1) + "_: " + error;
@@ -336,6 +342,28 @@ auto CheckPreset(const std::string& filePath, TranspileTarget target = Transpile
     if (result.passError.empty())
     {
         checkPasses("comp", ShaderTranspiler::ShaderType::CompositeShader, compositeCode);
+    }
+
+    // The shaders of the [pm_ext] blocks (#417).
+    if (result.passError.empty() && extensions.raymarch)
+    {
+        result.passError = TranspilePresetShader(ShaderTranspiler::ShaderType::RaymarchShader, extensions.raymarch->shader, target, sink, 0, options);
+        if (!result.passError.empty())
+        {
+            result.passError = "raymarch_shader_: " + result.passError;
+        }
+    }
+    for (const auto& mesh : extensions.meshes)
+    {
+        if (!result.passError.empty() || mesh.shader.empty())
+        {
+            continue;
+        }
+        result.passError = TranspilePresetShader(ShaderTranspiler::ShaderType::MeshShader, mesh.shader, target, sink, mesh.index, options);
+        if (!result.passError.empty())
+        {
+            result.passError = "mesh_" + std::to_string(mesh.index) + "_shader_: " + result.passError;
+        }
     }
 
     return result;
@@ -1301,8 +1329,12 @@ TEST(PresetCompatWgsl, CorporaTranspileExceptTheLedger)
                 const auto corpusDir = outDir / corpus.name;
                 std::filesystem::create_directories(corpusDir);
                 sink = [corpusDir, stem](const TranspiledShader& shader) {
-                    std::string name = stem + (shader.type == ShaderTranspiler::ShaderType::WarpShader ? ".warp" : ".comp");
-                    if (shader.pass > 0)
+                    std::string name = stem + (shader.type == ShaderTranspiler::ShaderType::CompositeShader ? std::string(".comp") : "." + std::string(ShaderTranspiler::ShaderTypeName(shader.type)));
+                    if (shader.type == ShaderTranspiler::ShaderType::MeshShader)
+                    {
+                        name += std::to_string(shader.pass); // mesh0: the block's number.
+                    }
+                    else if (shader.pass > 0)
                     {
                         name += ".pass" + std::to_string(shader.pass);
                     }

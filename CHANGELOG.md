@@ -35,6 +35,40 @@ whose registration commit comes after it on `main`: "in the tree when that bundl
 ## Unreleased (after 039, up to 2026-11-08; the next bundle is not cut)
 
 Engine and C API
+- **Milkdrop+ feedback buffers: `feedback_count=2` to `4`** (#417 phase 5; `docs/MILK_PRESET_GUIDE.md` "Feedback
+  buffers"). The warp shader writes up to three more images, `ret1` to `ret3`, and every shader reads the previous
+  frame's as `sampler_pm_fb1` to `sampler_pm_fb3`, with Milkdrop's filter and wrap prefixes and `texsize_pm_fbN`.
+  `PM_FEEDBACK_COUNT` is defined for the preset's shaders, so they can guard the writes for players without the
+  extension. Four images take every render target WebGL 2 guarantees, so motion vectors are off at 4. Each buffer is a
+  full-size pair of textures; the browser's quality governor drops them at its lowest tier, and the perf HUD shows them.
+  New C API header `preset_extensions.h`: `projectm_get_extension_stats()`, `projectm_set_max_feedback_buffers()`.
+  GL and WebGPU. Presets without `feedback_count` render as before.
+- **Milkdrop+ raymarch pass** (#417 phase 4; `docs/MILK_PRESET_GUIDE.md` "Raymarch pass"). `raymarch_shader_1..` is a
+  full-screen HLSL shader with `RAYMARCH_STEPS` (`raymarch_steps`) as a constant loop bound and `ret_alpha` as its coverage,
+  blended into the image before the warp (`raymarch_layer=warp`, it feeds back) or into the one the composite reads
+  (`composite`). It draws into its own target and is scaled up bilinearly: `projectm_set_raymarch_resolution_scale()`,
+  which the browser's quality governor sets to 1/2 and 1/4. A step-count and resolution budget is in
+  `docs/PERFORMANCE.md`. A shader that does not compile only turns the pass off.
+- **Milkdrop+ particles** (#417 phase 2; `docs/MILK_PRESET_GUIDE.md` "Particles"). Up to four `particles_N_` systems of
+  up to 1,048,576 sprites, whose `init_` and `per_particle_` equations are compiled to GLSL and run over float
+  textures. Point, ring and screen emitters, additive or alpha blending, a texture or a soft dot, drawn into the feedback
+  image (`layer=feedback`) or over the composite (`overlay`). Equations that need the CPU (`megabuf`, registers,
+  a value carried from particle to particle) are refused with a warning. Without float render targets, on
+  the WebGPU device and in builds with a system projectM-Eval the evaluator runs them for at most 4096 particles.
+  `rand()` there is a hash of the seed, the particle and its birth, so renders with a fixed seed repeat.
+  `projectm_get_extension_stats()` and the perf HUD report `particles` and `particles_on_gpu`.
+- **Milkdrop+ mesh layers** (#417 phase 3; `docs/MILK_PRESET_GUIDE.md` "Mesh layers"). Up to four `mesh_N_` blocks draw
+  the triangles of a self-contained `.glb`/`.gltf` file into the feedback image, with a shared depth buffer. `per_frame`
+  equations set rotation, position and scale; the material is the file's base colour, lit, or an HLSL shader with the
+  mesh's `uv`, `normal` and `mesh_color`. Files come from the texture directories or the preset's own; the browser host fetches
+  `.glb`/`.gltf` files with the textures. They are untrusted: parsed from memory with cgltf (`vendor/cgltf`, MIT), sizes
+  capped, every range checked, no other file ever opened, and fuzzed by the new sixth target, `fuzz_gltf_mesh`.
+  `projectm_get_extension_stats()` and the perf HUD report `mesh_triangles`. Every `[pm_ext]` block is now rendered.
+- **Four Milkdrop+ showcase presets**, one per block (`docs/SIGNATURE_SERIES_MILKDROP_PLUS.md`):
+  `cinematic_pedal_steel_ripples` (feedback buffers), `orbital_rave_gyroid` (raymarch pass), `shader_swarm_confetti`
+  (particles) and `redwood_dreams_grove` (meshes). `deploy.py --with-presets` uploads a preset's `.glb` to `textures/`.
+- **Depth attachments work on OpenGL ES and WebGL 2.** `TextureFormat::Depth24` was allocated with a pixel type ES
+  refuses, so a target with a depth texture had none. Nothing used one there before the mesh layers.
 - **A WebGPU render device, natively on Dawn** (part of #416, phase D of ADR 0002; `docs/RENDER_DEVICE.md` "The WebGPU
   backend"). `-DENABLE_WEBGPU=ON` (default off) builds it next to the GL one, and a host picks it per instance with the new
   `render_webgpu.h`: `projectm_webgpu_context_create()` on its own `WGPUDevice` or one projectM makes,
@@ -63,8 +97,7 @@ Engine and C API
   `sampler_pm_wave` (512x2: left and right channel) and `sampler_pm_history` (512x128: the last 128 spectra, newest
   first). They are computed and uploaded only while a loaded shader samples one, once per frame per instance. The
   particle (`particles_N_*`), glTF mesh (`mesh_N_*`), raymarch (`raymarch_*`) and feedback-buffer (`feedback_count`)
-  blocks are read, checked and clamped, and logged as not rendered by this build: such a preset renders as its base
-  preset, as on Milkdrop. Presets without `audio_tex=1` render bit-identically: all 2048 `scripts/render_hash_corpus.sh`
+  blocks were only read, checked and clamped at that point; #417, above, renders them. Presets without `audio_tex=1` render bit-identically: all 2048 `scripts/render_hash_corpus.sh`
   renders are unchanged. `presets/tests/ext/` has a minimal preset for each texture and block, and
   `docs/schemas/pm_ext.schema.json` describes the keys for editors.
 - **Host integrations: the host kit, frame readback and a host transport lock** (ADR 0003, `docs/HOST_KIT.md`).

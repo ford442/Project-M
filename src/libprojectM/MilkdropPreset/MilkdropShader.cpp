@@ -1,6 +1,8 @@
 #include "MilkdropShader.hpp"
 
 #include "AudioTextures.hpp"
+#include "FeedbackBuffers.hpp"
+#include "MeshLayers.hpp"
 #include "PerFrameContext.hpp"
 #include "PerPixelGlslLowering.hpp"
 #include "PresetState.hpp"
@@ -142,9 +144,9 @@ auto TranspileToWgsl(const std::string& program, const std::set<std::string>& sa
 
 } // namespace
 
-void MilkdropShader::LoadCode(const std::string& presetShaderCode)
+void MilkdropShader::LoadCode(const std::string& presetShaderCode, const ShaderTranspiler::ShaderOptions& options)
 {
-    LoadSource(AnalyzeCode(m_type, presetShaderCode));
+    LoadSource(AnalyzeCode(m_type, presetShaderCode, options));
 }
 
 void MilkdropShader::LoadSource(MilkdropShaderSource source)
@@ -164,14 +166,14 @@ void MilkdropShader::LoadPrepared(PreparedMilkdropShader prepared)
     }
 }
 
-auto MilkdropShader::AnalyzeCode(ShaderType type, const std::string& presetShaderCode) -> MilkdropShaderSource
+auto MilkdropShader::AnalyzeCode(ShaderType type, const std::string& presetShaderCode, const ShaderTranspiler::ShaderOptions& options) -> MilkdropShaderSource
 {
     MilkdropShaderSource source;
     source.fragmentShaderCode = presetShaderCode;
     source.preprocessedCode = presetShaderCode;
 
     GetReferencedSamplers(source.preprocessedCode, source);
-    PreprocessPresetShader(type, source.preprocessedCode);
+    PreprocessPresetShader(type, source.preprocessedCode, options);
 
     return source;
 }
@@ -210,6 +212,14 @@ void MilkdropShader::PrepareTranspile(ShaderType type, PreparedMilkdropShader& s
                 texSizeDeclarations.insert(Renderer::TextureSamplerDescriptor::TexSizeDeclarationFor(std::string(AudioTextures::Name(*kind))));
                 continue;
             }
+        }
+
+        // And these from its FeedbackBuffers.
+        if (const auto buffer = FeedbackBuffers::Find(name, shader.feedbackCount))
+        {
+            samplerDeclarations.insert(Renderer::TextureSamplerDescriptor::SamplerDeclarationFor(name, false));
+            texSizeDeclarations.insert(Renderer::TextureSamplerDescriptor::TexSizeDeclarationFor(FeedbackBuffers::Name(*buffer)));
+            continue;
         }
 
         // The main texture is the preset framebuffer's color attachment, always a 2D texture.
@@ -350,6 +360,14 @@ void MilkdropShader::LoadTexturesAndCompile(PresetState& presetState)
             AudioTextures::Find(name))
         {
             m_textureSamplerDescriptors.push_back(presetState.renderContext.audioTextures->Descriptor(name, *presetState.renderContext.textureManager));
+            continue;
+        }
+
+        // The preset's extra feedback buffers ([pm_ext] feedback_count, #398 phase 5).
+        if (const auto buffer = FeedbackBuffers::Find(name, presetState.extensions.feedbackCount))
+        {
+            m_feedbackDescriptors.push_back({*buffer, FeedbackBuffers::Descriptor(name, *buffer, presetState.feedbackTextures.at(*buffer - 1),
+                                                                                  *presetState.renderContext.textureManager)});
             continue;
         }
 
@@ -511,6 +529,10 @@ auto MilkdropShader::TextureLayout() const -> Renderer::Device::BindGroupLayoutD
     {
         layout.AddTexture("sampler_blur" + std::to_string(level), unit);
         unit++;
+    }
+    for (const auto& feedback : m_feedbackDescriptors)
+    {
+        add(feedback.descriptor);
     }
     for (const auto& descriptor : m_textureSamplerDescriptors)
     {
@@ -724,6 +746,11 @@ void MilkdropShader::LoadVariables(const PresetState& presetState, const PerFram
         add(desc);
     }
     presetState.blurTexture.AddBindings(textureUnit, m_source.maxBlurLevelRequired, group, m_emptyUnits);
+    for (auto& feedback : m_feedbackDescriptors)
+    {
+        feedback.descriptor.Texture(presetState.feedbackTextures.at(feedback.buffer - 1));
+        add(feedback.descriptor);
+    }
     for (auto& desc : m_textureSamplerDescriptors)
     {
         if (desc.Empty())
@@ -809,19 +836,26 @@ auto MilkdropShader::FindOrCreateBindGroup(const Renderer::Device::BindGroupDesc
             }
         }
     };
+    const auto setSizesOf = [&setSize](const Renderer::TextureSamplerDescriptor& descriptor) {
+        if (const auto size = descriptor.TextureSize())
+        {
+            setSize(descriptor.SizeUniform(), *size);
+            if (!descriptor.ShortSizeUniform().empty())
+            {
+                setSize(descriptor.ShortSizeUniform(), *size);
+            }
+        }
+    };
     for (const auto* descriptors : {&m_mainTextureDescriptors, &m_lastPassDescriptors, &m_textureSamplerDescriptors})
     {
         for (const auto& descriptor : *descriptors)
         {
-            if (const auto size = descriptor.TextureSize())
-            {
-                setSize(descriptor.SizeUniform(), *size);
-                if (!descriptor.ShortSizeUniform().empty())
-                {
-                    setSize(descriptor.ShortSizeUniform(), *size);
-                }
-            }
+            setSizesOf(descriptor);
         }
+    }
+    for (const auto& feedback : m_feedbackDescriptors)
+    {
+        setSizesOf(feedback.descriptor);
     }
 
     auto groupDesc = desc;
@@ -880,15 +914,15 @@ void MilkdropShader::SetLastPassTexture(std::shared_ptr<Renderer::Texture> textu
     m_lastPassTexture = std::move(texture);
 }
 
-void MilkdropShader::PreprocessPresetShader(ShaderType type, std::string& program)
+void MilkdropShader::PreprocessPresetShader(ShaderType type, std::string& program, const ShaderTranspiler::ShaderOptions& options)
 {
     try
     {
-        ShaderTranspiler::PreprocessPresetShader(type, program);
+        ShaderTranspiler::PreprocessPresetShader(type, program, options);
     }
     catch (const Renderer::ShaderException&)
     {
-        LOG_DEBUG(std::string("[MilkdropShader] Failed ") + ((type == ShaderType::WarpShader) ? "warp" : "composite") + " shader code:\n" + program);
+        LOG_DEBUG(std::string("[MilkdropShader] Failed ") + ShaderTranspiler::ShaderTypeName(type) + " shader code:\n" + program);
         throw;
     }
 }
@@ -1012,11 +1046,7 @@ void MilkdropShader::TranspileHLSLShader(const PresetState& presetState, std::st
     std::vector<std::string> wgslTexSizeMembers;
 #endif
 
-    std::string shaderTypeString = "composite";
-    if (m_type == ShaderType::WarpShader)
-    {
-        shaderTypeString = "warp";
-    }
+    const std::string shaderTypeString = ShaderTranspiler::ShaderTypeName(m_type);
 
     // Collect unique samplers and texsize uniforms
     std::set<std::string> samplerDeclarations;
@@ -1036,6 +1066,11 @@ void MilkdropShader::TranspileHLSLShader(const PresetState& presetState, std::st
         samplerDeclarations.insert(desc.SamplerDeclaration());
         // No texsize_blur1 etc.
     }
+    for (const auto& feedback : m_feedbackDescriptors)
+    {
+        samplerDeclarations.insert(feedback.descriptor.SamplerDeclaration());
+        texSizeDeclarations.insert(feedback.descriptor.TexSizeDeclaration());
+    }
     for (const auto& desc : m_textureSamplerDescriptors)
     {
         samplerDeclarations.insert(desc.SamplerDeclaration());
@@ -1045,8 +1080,10 @@ void MilkdropShader::TranspileHLSLShader(const PresetState& presetState, std::st
     // A prepared load uses the key and cached GLSL captured when it began: the host may have ended
     // its cache load (and cleared the key) since. Only a load prepared and initialized in one call
     // reads the key now.
-    // The cache holds one shader per preset and type: the main one, never an extra pass.
-    const std::string cacheKey = m_extraPass ? std::string()
+    // The cache holds one shader per preset and type: the warp and the composite shader, never an
+    // extra pass or a [pm_ext] shader.
+    const bool cacheable = !m_extraPass && (m_type == ShaderType::WarpShader || m_type == ShaderType::CompositeShader);
+    const std::string cacheKey = !cacheable ? std::string()
 #ifdef PROJECTM_WEBGPU
                                  : wgsl ? std::string() // It holds GLSL.
 #endif
@@ -1058,9 +1095,9 @@ void MilkdropShader::TranspileHLSLShader(const PresetState& presetState, std::st
         m_texSizeMembers = ShaderTranspiler::TexSizeBlockMembers(glslCode);
         // The warp vertex shader carries this preset's per-pixel code when it was
         // compiled to GLSL, so it has to be composed rather than taken as-is.
-        std::string vertexShader = m_type == ShaderType::WarpShader
-                                       ? PerPixelGlslLowering::ComposeWarpVertexShader(presetState.perPixelGpuGlsl)
-                                       : MilkdropStaticShaders::Get()->GetPresetCompVertexShader();
+        std::string vertexShader = m_type == ShaderType::WarpShader   ? PerPixelGlslLowering::ComposeWarpVertexShader(presetState.perPixelGpuGlsl)
+                                   : m_type == ShaderType::MeshShader ? MeshLayers::VertexShader()
+                                                                      : MilkdropStaticShaders::Get()->GetPresetCompVertexShader();
         if (m_extraPass && m_type == ShaderType::CompositeShader)
         {
             // The composite mesh is in clip space already (the warp pass flips with
@@ -1110,6 +1147,12 @@ void MilkdropShader::TranspileHLSLShader(const PresetState& presetState, std::st
         if (cachedGlsl && (cachedGlsl->find(MilkdropFrameUniforms::BlockName) == std::string::npos || (cachedGlsl->find("texsize_") != std::string::npos && ShaderTranspiler::TexSizeBlockMembers(*cachedGlsl).empty())))
         {
             LOG_DEBUG("[MilkdropShader] Cached transpiled GLSL " + shaderTypeString + " shader predates the per-frame or texsize uniform block; re-transpiling");
+            cachedGlsl.reset();
+        }
+        // Or by one that did not know feedback_count: it lacks the outputs for ret1 & co.
+        if (cachedGlsl && m_type == ShaderType::WarpShader && !ShaderTranspiler::HasFeedbackOutputs(*cachedGlsl, presetState.ShaderOptions()))
+        {
+            LOG_DEBUG("[MilkdropShader] Cached transpiled GLSL warp shader has no feedback buffer outputs; re-transpiling");
             cachedGlsl.reset();
         }
         if (cachedGlsl)

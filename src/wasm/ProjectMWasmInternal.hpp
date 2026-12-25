@@ -191,7 +191,9 @@ void js_perf_hud_set_enabled(double host, int enabled);
 void js_perf_report_frame(double host, double totalMs, double audioMs, double perFrameEvalMs,
                           double perPixelEvalMs, double blurMs, double waveformsShapesMs,
                           double compositeMs, double gpuMs, double fps, int shaderLinkPending,
-                          int perPixelEvalPath, double rhythmMs, double flashClampedFrames);
+                          int perPixelEvalPath, double rhythmMs, double flashClampedFrames,
+                          int feedbackBuffers, double feedbackBytes, int raymarchWidth, int raymarchHeight, int raymarchSteps,
+                          int particles, int particlesOnGpu, int meshTriangles);
 
 // JS glue + host-page notifications (WasmJsBindings.cpp); no DOM, no network
 void js_update_preset_name(double host, const char* name);

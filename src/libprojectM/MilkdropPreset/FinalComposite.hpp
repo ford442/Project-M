@@ -46,7 +46,7 @@ public:
      * @return The analysed source: the preset's own code, or the default composite shader if it
      *         has none or its code fails to preprocess.
      */
-    static auto SelectCompositeShaderSource(const std::string& compositeShader) -> MilkdropShaderSource;
+    static auto SelectCompositeShaderSource(const std::string& compositeShader, const ShaderTranspiler::ShaderOptions& options) -> MilkdropShaderSource;
 
     /**
      * @brief Loads the required textures and compiles the composite shader.

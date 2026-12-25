@@ -66,6 +66,7 @@ class AudioTextures;
 
 class EngineContext;
 class Preset;
+struct PresetExtensionStats;
 class PresetFactoryManager;
 class PresetPrepareJob;
 struct PresetPrepareContext;
@@ -517,6 +518,35 @@ public:
      */
     void SetBlurResolutionScale(float scale);
 
+    /**
+     * @brief Returns the governor's cap on feedback buffers (SetMaxFeedbackBuffers()).
+     */
+    auto MaxFeedbackBuffers() const -> int32_t;
+
+    /**
+     * @brief Caps the feedback buffers of presets with [pm_ext] feedback_count, Milkdrop's own included.
+     *
+     * Buffers above the cap are freed; their samplers read black until the cap is lifted.
+     * @param count 1 (only Milkdrop's own) to 4 (default, whatever the preset asks for); clamped.
+     */
+    void SetMaxFeedbackBuffers(int32_t count);
+
+    /**
+     * @brief Returns the size of the raymarch pass relative to the window (SetRaymarchResolutionScale()).
+     */
+    auto RaymarchResolutionScale() const -> float;
+
+    /**
+     * @brief Sets the resolution presets' [pm_ext] raymarch passes render at, before the bilinear upscale.
+     * @param scale 0.25 to 1 (default, the window's size); clamped.
+     */
+    void SetRaymarchResolutionScale(float scale);
+
+    /**
+     * @brief What the [pm_ext] blocks of the active preset, and during a transition of the next one, use.
+     */
+    auto ExtensionStats() const -> PresetExtensionStats;
+
     void TexelOffsets(float& texelOffsetX, float& texelOffsetY) const;
 
     void SetTexelOffsets(float texelOffsetX, float texelOffsetY);
@@ -745,6 +775,9 @@ private:
 
     // Governor blur-level cap (see SetMaxBlurLevel()). -1 = uncapped.
     int32_t m_maxBlurLevel{-1};
+
+    int32_t m_maxFeedbackBuffers{4};       //!< See SetMaxFeedbackBuffers().
+    float m_raymarchResolutionScale{1.0f}; //!< See SetRaymarchResolutionScale().
 
     // Governor blur-texture resolution scale (see SetBlurResolutionScale()). 1.0 = uncapped.
     float m_blurResolutionScale{1.0f};

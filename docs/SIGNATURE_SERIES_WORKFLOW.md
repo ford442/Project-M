@@ -176,6 +176,24 @@ Release notes: [`SIGNATURE_SERIES_BATCH3.md`](SIGNATURE_SERIES_BATCH3.md). The s
 reworked the twelve batch 1 and 2 presets above, which did not render their briefs from a
 clean start.
 
+## Milkdrop+ batch (2026-12)
+
+One showcase per `[pm_ext]` block ([`MILK_PRESET_GUIDE.md`](MILK_PRESET_GUIDE.md#the-pm_ext-section)). Each is a complete preset without its
+block, which is what Milkdrop and older builds show.
+
+| File | Lane | Block | Status |
+|------|------|-------|--------|
+| `cinematic_pedal_steel_ripples.milk` | Watershed | `feedback_count=3`: a wave equation, 16 bits per height | curated (capture pending) |
+| `orbital_rave_gyroid.milk` | Zephyr Orbital | `raymarch_shader_` in the warp layer | curated (capture pending) |
+| `shader_swarm_confetti.milk` | Candy World | two `particles_N_` systems, one per layer | curated (capture pending) |
+| `redwood_dreams_grove.milk` | Redwood | four `mesh_N_` layers of one glTF file | curated (capture pending) |
+
+Release notes: [`SIGNATURE_SERIES_MILKDROP_PLUS.md`](SIGNATURE_SERIES_MILKDROP_PLUS.md)
+
+A mesh a preset names goes next to it in `presets/custom/` (`git add -f`), written by
+`scripts/generate_preset_meshes.py` so that its origin is known. `deploy.py --with-presets` uploads it to `textures/`,
+where the page looks for it.
+
 ## Promotion criteria (draft → presets/custom)
 
 `scripts/promote_preset.mjs` enforces:

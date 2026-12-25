@@ -52,7 +52,7 @@ void FinalComposite::LoadCompositeShader(const PresetState& presetState, std::op
         if (!prepared)
         {
             prepared.emplace();
-            prepared->source = SelectCompositeShaderSource(presetState.compositeShader);
+            prepared->source = SelectCompositeShaderSource(presetState.compositeShader, presetState.ShaderOptions());
         }
         m_compositeShader = std::make_unique<MilkdropShader>(MilkdropShader::ShaderType::CompositeShader);
         m_compositeShader->LoadPrepared(std::move(*prepared));
@@ -71,7 +71,7 @@ void FinalComposite::LoadCompositeShader(const PresetState& presetState, std::op
     }
 }
 
-auto FinalComposite::SelectCompositeShaderSource(const std::string& compositeShader) -> MilkdropShaderSource
+auto FinalComposite::SelectCompositeShaderSource(const std::string& compositeShader, const ShaderTranspiler::ShaderOptions& options) -> MilkdropShaderSource
 {
     if (compositeShader.empty())
     {
@@ -81,7 +81,7 @@ auto FinalComposite::SelectCompositeShaderSource(const std::string& compositeSha
 
     try
     {
-        auto source = MilkdropShader::AnalyzeCode(MilkdropShader::ShaderType::CompositeShader, compositeShader);
+        auto source = MilkdropShader::AnalyzeCode(MilkdropShader::ShaderType::CompositeShader, compositeShader, options);
         LOG_DEBUG("[FinalComposite] Successfully loaded composite shader code.");
         return source;
     }
@@ -110,7 +110,7 @@ void FinalComposite::LoadCompositePasses(const PresetState& presetState)
 
     try
     {
-        m_compositePasses.Load(presetState.compositePassShaders);
+        m_compositePasses.Load(presetState.compositePassShaders, presetState.ShaderOptions());
     }
     catch (const Renderer::ShaderException& ex)
     {

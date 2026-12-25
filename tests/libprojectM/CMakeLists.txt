@@ -15,6 +15,7 @@ set(INCLUDE_FILES
         ${CMAKE_SOURCE_DIR}/src/api/include/projectM-4/live_input.h
         ${CMAKE_SOURCE_DIR}/src/api/include/projectM-4/memory.h
         ${CMAKE_SOURCE_DIR}/src/api/include/projectM-4/parameters.h
+        ${CMAKE_SOURCE_DIR}/src/api/include/projectM-4/preset_extensions.h
         ${CMAKE_SOURCE_DIR}/src/api/include/projectM-4/preset_prepare.h
         ${CMAKE_SOURCE_DIR}/src/api/include/projectM-4/projectm_perf.h
         ${CMAKE_SOURCE_DIR}/src/api/include/projectM-4/render_opengl.h
@@ -46,15 +47,18 @@ add_executable(projectM-unittest
         ExperimentalDepthSamplerTest.cpp
         FinalCompositeMeshTest.cpp
         FloatLiteralTest.cpp
+        FeedbackBuffersTest.cpp
         FlashLimiterTest.cpp
         FramebufferTest.cpp
         FrameReadbackTest.cpp
+        GltfMeshTest.cpp
         HeadlessGlContext.cpp
         HLSLParserTest.cpp
         HLSLModuloTest.cpp
         IdleTexturesTest.cpp
         LiveInputTest.cpp
         LoggingTest.cpp
+        MeshLayersTest.cpp
         MilkdropShaderCommentParsingTest.cpp
         OpenMPBenchTest.cpp
         PresetPerfBenchTest.cpp
@@ -69,8 +73,10 @@ add_executable(projectM-unittest
         PCMAudioBenchTest.cpp
         PerfGpuStageTest.cpp
         PerPixelEvaluationOrderTest.cpp
+        ParticleSystemTest.cpp
         PerPixelGlslLoweringTest.cpp
         PerPixelGpuRenderTest.cpp
+        RaymarchPassTest.cpp
         RenderDeviceTest.cpp
         RenderGraphTest.cpp
         RhythmAnalyzerTest.cpp
@@ -96,6 +102,7 @@ add_executable(projectM-unittest
         $<TARGET_OBJECTS:UserSprites>
         $<TARGET_OBJECTS:hlslparser>
         $<TARGET_OBJECTS:stb_image>
+        $<TARGET_OBJECTS:cgltf>
         $<TARGET_OBJECTS:projectM_main>
         )
 
@@ -153,7 +160,7 @@ endif()
 if(ENABLE_WEBGPU)
     add_test(NAME WgpuDeviceSuites
             COMMAND projectM-unittest
-            --gtest_filter=RenderDeviceTest.*:FlashLimiterTest.*:FrameReadbackTest.*:PerfGpuStageRenderTest.*:ShaderPassTest.*:TransitionLooks*)
+            --gtest_filter=RenderDeviceTest.*:FlashLimiterTest.*:FrameReadbackTest.*:PerfGpuStageRenderTest.*:ShaderPassTest.*:TransitionLooks*:FeedbackBuffers*:MeshLayers*:RaymarchPass*:ParticleSystem*)
     # The device's own tests, most of which compare it with the GL one.
     if(XVFB_RUN_EXECUTABLE AND NOT DEFINED ENV{DISPLAY})
         add_test(NAME WgpuDevice COMMAND ${XVFB_RUN_EXECUTABLE} -a $<TARGET_FILE:projectM-unittest> --gtest_filter=Wgpu*)

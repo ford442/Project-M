@@ -31,6 +31,7 @@ set(PROJECTM_PUBLIC_HEADERS
         "${CMAKE_CURRENT_SOURCE_DIR}/include/projectM-4/memory.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/projectM-4/offline_render.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/projectM-4/parameters.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/include/projectM-4/preset_extensions.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/projectM-4/preset_prepare.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/projectM-4/projectM.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/projectM-4/projectm_perf.h"

@@ -1,5 +1,6 @@
 #include "ShaderTranspiler.hpp"
 
+#include "FeedbackBuffers.hpp"
 #include "Utils.hpp"
 
 #include <MilkdropStaticShaders.hpp>
@@ -106,13 +107,26 @@ auto HdrOutputFunctions(ToneMap toneMap, OutputGamut gamut) -> std::string
     return source;
 }
 
-void PreprocessPresetShader(ShaderType type, std::string& program)
+auto HasFeedbackOutputs(const std::string& glsl, const ShaderOptions& options) -> bool
+{
+    if (options.feedbackCount <= 1)
+    {
+        return true;
+    }
+    const int outputs = FeedbackBuffers::FirstOutput(options.feedbackCount) + options.feedbackCount - 1;
+    return glsl.find("out vec4 rast_FragData[" + std::to_string(outputs) + "]") != std::string::npos;
+}
+
+void PreprocessPresetShader(ShaderType type, std::string& program, const ShaderOptions& options)
 {
     std::string shaderTypeString = "composite";
     if (type == ShaderType::WarpShader)
     {
         shaderTypeString = "warp";
     }
+    // The warp shader writes ret1..ret(writtenBuffers - 1) besides ret.
+    const int writtenBuffers = options.writesFeedback ? options.feedbackCount : 1;
+    const bool motionVectorOutput = FeedbackBuffers::HasMotionVectorOutput(writtenBuffers);
 
     if (program.length() <= 0)
     {
@@ -157,13 +171,22 @@ void PreprocessPresetShader(ShaderType type, std::string& program)
     {
         if (type == ShaderType::WarpShader)
         {
-            program.replace(int(found), 11, R"(
+            std::string signature = R"(
 void PS(float4 _vDiffuse : COLOR,
         float4 _uv : TEXCOORD0,
         float2 _rad_ang : TEXCOORD1,
-        out float4 _return_value : COLOR0,
-        out float4 _mv_tex_coords : COLOR1)
-)");
+        out float4 _return_value : COLOR0)";
+            if (motionVectorOutput)
+            {
+                signature.append(",\n        out float4 _mv_tex_coords : COLOR1");
+            }
+            for (int buffer = 1; buffer < writtenBuffers; buffer++)
+            {
+                const int output = FeedbackBuffers::FirstOutput(writtenBuffers) + buffer - 1;
+                signature.append(",\n        out float4 _return_value" + std::to_string(buffer) + " : COLOR" + std::to_string(output));
+            }
+            signature.append(")\n");
+            program.replace(int(found), 11, signature);
         }
         else
         {
@@ -187,7 +210,14 @@ void PS(float4 _vDiffuse : COLOR,
         std::string progMain = "{\nfloat3 ret = 0;\n";
         if (type == ShaderType::WarpShader)
         {
-            progMain.append("_mv_tex_coords.xy = _uv.xy;\n");
+            for (int buffer = 1; buffer < writtenBuffers; buffer++)
+            {
+                progMain.append("float3 ret" + std::to_string(buffer) + " = 0;\n");
+            }
+            if (motionVectorOutput)
+            {
+                progMain.append("_mv_tex_coords.xy = _uv.xy;\n");
+            }
         }
         program.replace(int(found), 1, progMain);
     }
@@ -212,8 +242,16 @@ void PS(float4 _vDiffuse : COLOR,
         else
 #endif
         {
-            program.replace(int(found), 1, "_return_value = float4(ret.xyz, 1.0);\n"
-                                           "}\n");
+            std::string progEnd = "_return_value = float4(ret.xyz, 1.0);\n";
+            if (type == ShaderType::WarpShader)
+            {
+                for (int buffer = 1; buffer < writtenBuffers; buffer++)
+                {
+                    const auto number = std::to_string(buffer);
+                    progEnd.append("_return_value" + number + " = float4(ret" + number + ".xyz, 1.0);\n");
+                }
+            }
+            program.replace(int(found), 1, progEnd + "}\n");
         }
     }
     else
@@ -277,6 +315,12 @@ void PS(float4 _vDiffuse : COLOR,
     // First copy the generic "header" into the shader. Includes uniforms and some defines
     // to unwrap the packed 4-element uniforms into single values.
     fullSource.append(MilkdropStaticShaders::Get()->GetPresetShaderHeader());
+
+    if (options.feedbackCount > 1)
+    {
+        // Undefined in a player without the extension: a shader can test it with #ifdef.
+        fullSource.append("#define PM_FEEDBACK_COUNT " + std::to_string(options.feedbackCount) + "\n");
+    }
 
     if (type == ShaderType::WarpShader)
     {

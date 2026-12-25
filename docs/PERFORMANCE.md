@@ -407,11 +407,19 @@ fill-rate cost, and `perPixelEvalMs` is the only trustworthy per-stage bucket (s
 hysteresis (over/under-budget frame thresholds, post-load grace) is unchanged from v1 — only what
 a "step down" / "step up" applies has changed.
 
-| Tier | Mesh | Blur cap | Internal render scale | Blur-texture resolution scale |
-|------|------|----------|------------------------|--------------------------------|
-| 0 (high) | 80×60 | uncapped | 1.0 | 1.0 |
-| 1 (regular) | 64×48 | Blur2 | 0.75 | 0.6 |
-| 2 (low) | 48×36 | Blur1 | 0.5 | 0.4 |
+| Tier | Mesh | Blur cap | Internal render scale | Blur-texture resolution scale | Feedback buffers |
+|------|------|----------|------------------------|--------------------------------|------------------|
+| 0 (high) | 80×60 | uncapped | 1.0 | 1.0 | 4 |
+| 1 (regular) | 64×48 | Blur2 | 0.75 | 0.6 | 4 |
+| 2 (low) | 48×36 | Blur1 | 0.5 | 0.4 | 1 |
+
+**Feedback buffers** (`kQualityTiers[].maxFeedbackBuffers`) caps the `[pm_ext]` `feedback_count` of the
+few presets that have one (#417). Each buffer beyond Milkdrop's own is two full-size RGBA8 images, one
+more render target in the warp pass and one flip pass per frame: 16.6 MB per buffer at 1920x1080. Tier 2
+drops them all: their memory is freed and `sampler_pm_fbN` reads black, and they start from black again
+when the tier rises. They hold the preset's state, so tier 1 keeps them. The perf HUD shows the count
+and the memory. Public C API: `projectm_set_max_feedback_buffers()` and `projectm_get_extension_stats()`
+(`preset_extensions.h`).
 
 **Blur-texture resolution scale** (`kQualityTiers[].blurResolutionScale`) is issue #177's
 "optionally downscale early blur levels more aggressively when governor v2 requests a blur

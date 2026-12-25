@@ -49,6 +49,10 @@ public:
     //! overall internal render scale. (0, 1.0]; 1.0 = no extra downscale.
     float blurResolutionScale{1.0f};
 
+    //! Governor cap on a preset's feedback buffers ([pm_ext] feedback_count), Milkdrop's own
+    //! included: 1 = only that one, 4 = as many as the preset asks for.
+    int maxFeedbackBuffers{4};
+
     /**
      * If true, preset shader programs are linked without waiting for the result
      * (KHR_parallel_shader_compile); Preset::ShaderCompilePending() then reports it

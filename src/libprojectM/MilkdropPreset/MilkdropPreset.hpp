@@ -104,6 +104,8 @@ public:
 
     void FinishShaderCompile() override;
 
+    auto ExtensionStats() const -> PresetExtensionStats override;
+
 private:
     void PerFrameUpdate();
 
@@ -172,6 +174,7 @@ private:
     DarkenCenter m_darkenCenter;                                                        //!< Center darkening effect.
     Border m_border;                                                                    //!< Inner/outer borders.
     Renderer::RenderGraph m_frameGraph;                                                 //!< The frame's passes, declared each frame (B2).
+    FeedbackBuffers m_feedbackBuffers;                                                  //!< The extra buffers of [pm_ext] feedback_count (#398 phase 5).
     Renderer::CopyTexture m_flipTexture;                                                //!< Texture flip filter
 
     FinalComposite m_finalComposite; //!< Final composite shader or filters.

@@ -59,7 +59,8 @@ public:
      * @return The analysed source, or nullopt if the preset uses no warp shader or its code fails
      *         to preprocess (the preset then runs without one, as in LoadWarpShader()).
      */
-    static auto SelectWarpShaderSource(int warpShaderVersion, const std::string& warpShader) -> std::optional<MilkdropShaderSource>;
+    static auto SelectWarpShaderSource(int warpShaderVersion, const std::string& warpShader,
+                                       const ShaderTranspiler::ShaderOptions& options) -> std::optional<MilkdropShaderSource>;
 
     /**
      * @brief Loads the extra warp passes (PresetState::warpPassShaders, #229). Call after LoadWarpShader().

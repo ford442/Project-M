@@ -83,7 +83,8 @@ void MilkdropPreparedPreset::Prepare(const PresetPrepareContext& context)
     PresetState::ReadShaderPasses(*m_parser, "warp", warpShaderVersion > 0 && !warpCode.empty());
     PresetState::ReadShaderPasses(*m_parser, "comp", compositeShaderVersion > 0 && !compositeCode.empty());
 
-    if (auto source = PerPixelMesh::SelectWarpShaderSource(warpShaderVersion, warpCode))
+    const auto extensions = PresetExtensions::Read(*m_parser);
+    if (auto source = PerPixelMesh::SelectWarpShaderSource(warpShaderVersion, warpCode, extensions.ShaderOptions()))
     {
         m_warpShader.emplace();
         m_warpShader->source = std::move(*source);
@@ -92,18 +93,16 @@ void MilkdropPreparedPreset::Prepare(const PresetPrepareContext& context)
     if (compositeShaderVersion > 0)
     {
         m_compositeShader.emplace();
-        m_compositeShader->source = FinalComposite::SelectCompositeShaderSource(compositeCode);
+        m_compositeShader->source = FinalComposite::SelectCompositeShaderSource(compositeCode, extensions.ShaderOptions());
     }
 
-    // The audio textures declare texsize_pm_* rather than a file texture's size (#398).
-    if (PresetExtensions::Read(*m_parser).audioTextures)
+    // The audio textures and feedback buffers declare texsize_pm_* rather than a file texture's size (#398).
+    for (auto* shader : {m_warpShader ? &*m_warpShader : nullptr, m_compositeShader ? &*m_compositeShader : nullptr})
     {
-        for (auto* shader : {m_warpShader ? &*m_warpShader : nullptr, m_compositeShader ? &*m_compositeShader : nullptr})
+        if (shader != nullptr)
         {
-            if (shader != nullptr)
-            {
-                shader->audioTextures = true;
-            }
+            shader->audioTextures = extensions.audioTextures;
+            shader->feedbackCount = extensions.feedbackCount;
         }
     }
 

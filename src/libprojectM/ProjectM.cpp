@@ -1283,6 +1283,31 @@ void ProjectM::SetBlurResolutionScale(float scale)
     m_blurResolutionScale = (scale > 0.0f && scale <= 1.0f) ? scale : 1.0f;
 }
 
+auto ProjectM::MaxFeedbackBuffers() const -> int32_t
+{
+    return m_maxFeedbackBuffers;
+}
+
+void ProjectM::SetMaxFeedbackBuffers(int32_t count)
+{
+    m_maxFeedbackBuffers = std::clamp(count, 1, 4);
+}
+
+auto ProjectM::ExtensionStats() const -> PresetExtensionStats
+{
+    PresetExtensionStats total;
+    for (const auto* preset : {m_activePreset.get(), m_transitioningPreset.get()})
+    {
+        if (preset != nullptr)
+        {
+            const auto stats = preset->ExtensionStats();
+            total.feedbackBuffers += stats.feedbackBuffers;
+            total.feedbackBytes += stats.feedbackBytes;
+        }
+    }
+    return total;
+}
+
 void ProjectM::TexelOffsets(float& texelOffsetX, float& texelOffsetY) const
 {
     texelOffsetX = m_texelOffsetX;
@@ -1338,6 +1363,7 @@ auto ProjectM::GetRenderContext() -> Renderer::RenderContext
     ctx.perPixelMeshY = static_cast<int>(m_meshY);
     ctx.maxBlurLevel = m_maxBlurLevel;
     ctx.blurResolutionScale = m_blurResolutionScale;
+    ctx.maxFeedbackBuffers = m_maxFeedbackBuffers;
 
     ctx.texelOffsetX = m_texelOffsetX;
     ctx.texelOffsetY = m_texelOffsetY;

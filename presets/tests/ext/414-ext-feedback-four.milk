@@ -1,0 +1,36 @@
+MILKDROP_PRESET_VERSION=201
+PSVERSION=3
+PSVERSION_WARP=3
+PSVERSION_COMP=3
+[preset00]
+per_frame_1000=// [pm_ext] feedback_count=4 (#417 phase 5): the most there are
+
+// Three delayed copies of the picture, each fed by the one before. Four images take every render
+// target WebGL 2 guarantees, so motion vectors (mv_a) are not drawn.
+fDecay=0.9
+zoom=1.01
+warp=0
+wave_a=1
+fWaveScale=2
+mv_a=1
+ob_size=0
+ib_size=0
+warp_1=`shader_body
+warp_2=`{
+warp_3=`    ret = tex2D(sampler_main, uv).xyz * 0.9;
+warp_4=`#ifdef PM_FEEDBACK_COUNT
+warp_5=`    ret1 = tex2D(sampler_main, uv_orig).xyz;
+warp_6=`    ret2 = lerp(tex2D(sampler_pm_fb1, uv_orig).xyz, tex2D(sampler_pm_fb2, uv).xyz, 0.7);
+warp_7=`    ret3 = lerp(tex2D(sampler_pm_fb2, uv_orig).xyz, tex2D(sampler_pm_fb3, uv).xyz, 0.9);
+warp_8=`#endif
+warp_9=`}
+comp_1=`shader_body
+comp_2=`{
+comp_3=`    ret = tex2D(sampler_main, uv).xyz * float3(1, 0.2, 0.2);
+comp_4=`    ret += tex2D(sampler_pm_fb2, uv).xyz * float3(0.2, 1, 0.2);
+comp_5=`    ret += tex2D(sampler_pm_fb3, uv).xyz * float3(0.2, 0.2, 1);
+comp_6=`}
+
+[pm_ext]
+pm_ext_version=1
+feedback_count=4

@@ -67,6 +67,7 @@ struct PreparedMilkdropShader {
     std::optional<std::string> transpileCacheKey; //!< PresetPrepareContext::transpileCacheKey; nullopt: read the key at compile time.
     std::optional<std::string> cachedGlsl;        //!< The cached GLSL for this shader when the load began, if any.
     bool audioTextures{false};                    //!< The preset has [pm_ext] audio_tex=1: pm_fft & co. are the engine's audio textures.
+    int feedbackCount{1};                         //!< [pm_ext] feedback_count: pm_fb1 & co. are the engine's feedback buffers.
 };
 
 /**
@@ -127,8 +128,9 @@ public:
     /**
      * @brief Translates and compiles the shader code.
      * @param presetShaderCode The preset shader code.
+     * @param options What the preset's extensions add to the shader.
      */
-    void LoadCode(const std::string& presetShaderCode);
+    void LoadCode(const std::string& presetShaderCode, const ShaderTranspiler::ShaderOptions& options = {});
 
     /**
      * @brief Loads already analysed shader code, as returned by AnalyzeCode().
@@ -149,9 +151,10 @@ public:
      * @throws Renderer::ShaderException if preprocessing fails.
      * @param type The shader type.
      * @param presetShaderCode The preset shader code.
+     * @param options What the preset's extensions add to the shader.
      * @return The analysed source.
      */
-    static auto AnalyzeCode(ShaderType type, const std::string& presetShaderCode) -> MilkdropShaderSource;
+    static auto AnalyzeCode(ShaderType type, const std::string& presetShaderCode, const ShaderTranspiler::ShaderOptions& options = {}) -> MilkdropShaderSource;
 
     /**
      * @brief Speculatively transpiles a prepared shader to GLSL. Safe to call from any thread.
@@ -210,8 +213,8 @@ public:
 
     /**
      * @brief The unit each of the shader's samplers reads (its program's layout): the main
-     *        texture's samplers, sampler_lastpass, sampler_blur1 to the shader's blur level, then
-     *        the preset's own textures, one unit each, in that order.
+     *        texture's samplers, sampler_lastpass, sampler_blur1 to the shader's blur level, the
+     *        feedback buffers, then the preset's own textures, one unit each, in that order.
      */
     [[nodiscard]] auto TextureLayout() const -> Renderer::Device::BindGroupLayoutDesc;
 
@@ -275,8 +278,9 @@ private:
      * @brief Prepares the shader code to be translated into GLSL.
      * @param type The shader type.
      * @param program The program code to work on.
+     * @param options What the preset's extensions add to the shader.
      */
-    static void PreprocessPresetShader(ShaderType type, std::string& program);
+    static void PreprocessPresetShader(ShaderType type, std::string& program, const ShaderTranspiler::ShaderOptions& options);
 
     /**
      * @brief Searches for sampler references in the program and stores them in source.samplerNames.
@@ -315,6 +319,15 @@ private:
     std::vector<Renderer::TextureSamplerDescriptor> m_mainTextureDescriptors;    //!< Descriptors for all main texture references.
     std::vector<Renderer::TextureSamplerDescriptor> m_lastPassDescriptors;       //!< Descriptors for all sampler_lastpass references.
     std::vector<Renderer::TextureSamplerDescriptor> m_textureSamplerDescriptors; //!< Descriptors of all referenced samplers in the shader code.
+
+    /**
+     * @brief A sampler_pm_fbN reference, whose texture PresetState::feedbackTextures holds.
+     */
+    struct FeedbackDescriptor {
+        int buffer{1}; //!< N.
+        Renderer::TextureSamplerDescriptor descriptor;
+    };
+    std::vector<FeedbackDescriptor> m_feedbackDescriptors; //!< Descriptors for all feedback buffer references.
 
     std::array<float, 4> m_randValues{};               //!< Random values which don't change every frame.
     std::array<glm::vec3, 20> m_randTranslation{};     //!< Random translation vectors which don't change every frame.

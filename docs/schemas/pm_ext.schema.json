@@ -18,7 +18,7 @@
       "default": 0
     },
     "feedback_count": {
-      "description": "Feedback buffers, Milkdrop's own included (phase 5, not rendered yet).",
+      "description": "Feedback buffers, Milkdrop's own included. The warp shader writes ret1 to ret(N-1) (float3, like ret); every shader reads the previous frame's as sampler_pm_fb1 to sampler_pm_fb(N-1). Shaders can test for it with #ifdef PM_FEEDBACK_COUNT. 4 turns motion vectors off. Rendered.",
       "type": "integer",
       "minimum": 1,
       "maximum": 4,

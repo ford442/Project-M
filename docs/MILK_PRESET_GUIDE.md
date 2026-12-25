@@ -1078,7 +1078,7 @@ Write the base preset first, then add the extension on top.
 |-----|--------|------------------------|
 | `pm_ext_version` | `1` | - |
 | `audio_tex` | `0`/`1`: `sampler_pm_fft`, `sampler_pm_wave`, `sampler_pm_history` | **yes** (phase 1) |
-| `feedback_count` | 1-4 (clamped): feedback buffers, Milkdrop's own included | no (phase 5) |
+| `feedback_count` | 1-4 (clamped): feedback buffers, Milkdrop's own included; the warp shader writes `ret1`..`ret3`, every shader reads `sampler_pm_fb1`..`sampler_pm_fb3` | **yes** (phase 5) |
 | `particles_N_count` | N = 0-3; 1-1048576 (clamped) sprites; required for the block | no (phase 2) |
 | `particles_N_emitter` | `point` (default), `ring`, `screen` | no |
 | `particles_N_life` | seconds, 0.01-60 (clamped), default 2 | no |
@@ -1160,5 +1160,68 @@ warp_5=`    ret = tex2D(sampler_main, uv + (uv - 0.5) * kick * 0.02).xyz * 0.98;
 warp_6=`}
 ```
 
-Each ring of the ripple is an older frame's bass, so beats travel outwards. `presets/tests/ext/`
-holds a minimal preset for each texture and for each block.
+Each ring of the ripple is an older frame's bass, so beats travel outwards.
+
+### Feedback buffers (`feedback_count=2` to `4`)
+
+Milkdrop has one image that feeds back into the next frame. `feedback_count=N` adds N - 1 more, so
+a preset can keep state next to its picture: a reaction-diffusion field, a velocity or height map, a
+second image that decays at its own rate.
+
+**Writing.** The preset's warp shader (`warp_1..`) gets `ret1` to `ret(N-1)` next to `ret`. Each is
+a `float3` that starts at 0, exactly like `ret`, and is written once per pixel, clamped to 0..1 and
+stored at 8 bits per channel, like the main image. What the shader does not set is black: to keep a buffer, read
+it and write it back.
+
+**Reading.** Every shader of the preset (warp, composite, their extra passes and the other
+`[pm_ext]` shaders) can sample `sampler_pm_fb1` to `sampler_pm_fb(N-1)`:
+
+- They hold what the warp shader wrote **in the previous frame**, in every shader of the frame. The
+  composite shader sees the same images as the warp shader, not the ones the warp has just written.
+- They have the orientation and size of `sampler_main`, so the same `uv` addresses the same place.
+- Unprefixed names filter bilinearly and wrap, like `sampler_main`; Milkdrop's prefixes pick other
+  modes (`sampler_pc_pm_fb1`: point filtering, clamped).
+- `texsize_pm_fb1`.. hold `(width, height, 1/width, 1/height)`.
+- The first frame after a load or a resize reads black.
+
+**What does not reach them.** Waves, shapes, borders, motion vectors and the raymarch, particle and
+mesh layers are drawn into the main image only.
+
+**Degrading.** Without the extension `ret1` is not declared, and a warp shader that sets it does not
+compile. `PM_FEEDBACK_COUNT` is defined (as the number of buffers) only where the extension works, so
+put the writes behind it. Reading needs no guard: an unknown `sampler_pm_fb1` is a black texture.
+
+**Limits.**
+
+- Without a warp shader nothing can write the buffers: they stay black, and the log says so.
+- Only the warp shader itself writes them. An extra warp pass (`warp_pass1_`...) can read them.
+- A buffer number the preset did not ask for is not an extension: with `feedback_count=2`,
+  `sampler_pm_fb2` is an ordinary texture name, and a shader that sets `ret2` does not compile.
+- **`feedback_count=4` has no motion vectors.** They need the warp's coordinates in a render target
+  of their own, and WebGL 2 guarantees four. With 4 the three buffers and the main image use all of them.
+- Each buffer costs two full-resolution images (the one being written and the previous frame's) and
+  a copy per frame: at 1920x1080 about 16 MB each. Under load the adaptive quality governor can drop
+  to `feedback_count=1` ([`PERFORMANCE.md`](PERFORMANCE.md)): `sampler_pm_fb1`.. read black until it
+  recovers, and the buffers then start from black again. Write shaders that recover from black.
+
+### Example: a trail that decays on its own
+
+```
+warp_1=`shader_body
+warp_2=`{
+warp_3=`    ret = tex2D(sampler_main, uv).xyz * 0.9;
+warp_4=`#ifdef PM_FEEDBACK_COUNT
+warp_5=`    ret1 = max(tex2D(sampler_pm_fb1, uv_orig + float2(0, 0.004)).xyz * 0.99, ret - 0.2);
+warp_6=`#endif
+warp_7=`}
+comp_1=`shader_body
+comp_2=`{
+comp_3=`    ret = tex2D(sampler_main, uv).xyz + tex2D(sampler_pm_fb1, uv).xyz * float3(0.2, 0.5, 1.0);
+comp_4=`}
+
+[pm_ext]
+pm_ext_version=1
+feedback_count=2
+```
+
+`presets/tests/ext/` holds a minimal preset for each texture and for each block.

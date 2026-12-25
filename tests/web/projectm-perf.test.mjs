@@ -641,6 +641,16 @@ test('a main-thread transport gets the module-based tools', () => {
     }
 });
 
+test("the HUD shows what the preset's [pm_ext] blocks use", async () => {
+    const { formatExtensionStats } = await import('../../html/projectm-perf-hud.js');
+    assert.equal(formatExtensionStats(frame()), '', 'older bundles do not report it');
+    assert.equal(formatExtensionStats({ ...frame(), feedbackBuffers: 0, feedbackBytes: 0 }), '');
+    assert.equal(
+        formatExtensionStats({ ...frame(), feedbackBuffers: 2, feedbackBytes: 33_177_600 }),
+        ' · +2 feedback 33.2MB',
+    );
+});
+
 test('the HUD shows the quality governor tier and its render scale', async () => {
     const { formatGovernorTier } = await import('../../html/projectm-perf-hud.js');
     assert.equal(formatGovernorTier(0, 1), ' · tier 0');

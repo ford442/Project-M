@@ -293,6 +293,13 @@ export interface PerfFrameStats {
      * that predate the limiter.
      */
     flashClampedFrames?: number;
+    /**
+     * Feedback buffers allocated besides Milkdrop's own (`[pm_ext]` `feedback_count`), 0 while the
+     * governor caps them. Absent from older bundles.
+     */
+    feedbackBuffers?: number;
+    /** Memory of those buffers in bytes. Absent from older bundles. */
+    feedbackBytes?: number;
     fps: number;
     /** Absent from bundles that predate KHR_parallel_shader_compile support. */
     shaderLinkPending?: boolean;

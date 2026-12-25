@@ -189,8 +189,9 @@ TEST(PresetExtensions, FeedbackCountIsClamped)
     EXPECT_EQ(text.feedbackCount, 1);
     EXPECT_TRUE(HasWarningContaining(text, "not a number"));
 
-    EXPECT_EQ(ReadExtensions(std::string(PresetHead) + "[pm_ext]\npm_ext_version=1\nfeedback_count=2\n").UnrenderedBlocks(),
-              std::vector<std::string>{"feedback_count=2"});
+    auto const two = ReadExtensions(std::string(PresetHead) + "[pm_ext]\npm_ext_version=1\nfeedback_count=2\n");
+    EXPECT_TRUE(two.UnrenderedBlocks().empty()); // Rendered by this build.
+    EXPECT_EQ(two.ShaderOptions().feedbackCount, 2);
 }
 
 // ---- particles_N_ ---------------------------------------------------------------------------

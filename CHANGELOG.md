@@ -35,6 +35,14 @@ whose registration commit comes after it on `main`: "in the tree when that bundl
 ## Unreleased (after 039, up to 2026-11-08; the next bundle is not cut)
 
 Engine and C API
+- **Milkdrop+ feedback buffers: `feedback_count=2` to `4`** (#417 phase 5; `docs/MILK_PRESET_GUIDE.md` "Feedback
+  buffers"). The warp shader writes up to three more images, `ret1` to `ret3`, and every shader reads the previous
+  frame's as `sampler_pm_fb1` to `sampler_pm_fb3`, with Milkdrop's filter and wrap prefixes and `texsize_pm_fbN`.
+  `PM_FEEDBACK_COUNT` is defined for the preset's shaders, so they can guard the writes for players without the
+  extension. Four images take every render target WebGL 2 guarantees, so motion vectors are off at 4. Each buffer is a
+  full-size pair of textures; the browser's quality governor drops them at its lowest tier, and the perf HUD shows them.
+  New C API header `preset_extensions.h`: `projectm_get_extension_stats()`, `projectm_set_max_feedback_buffers()`.
+  GL and WebGPU. Presets without `feedback_count` render as before.
 - **A WebGPU render device, natively on Dawn** (part of #416, phase D of ADR 0002; `docs/RENDER_DEVICE.md` "The WebGPU
   backend"). `-DENABLE_WEBGPU=ON` (default off) builds it next to the GL one, and a host picks it per instance with the new
   `render_webgpu.h`: `projectm_webgpu_context_create()` on its own `WGPUDevice` or one projectM makes,
@@ -54,8 +62,7 @@ Engine and C API
   `sampler_pm_wave` (512x2: left and right channel) and `sampler_pm_history` (512x128: the last 128 spectra, newest
   first). They are computed and uploaded only while a loaded shader samples one, once per frame per instance. The
   particle (`particles_N_*`), glTF mesh (`mesh_N_*`), raymarch (`raymarch_*`) and feedback-buffer (`feedback_count`)
-  blocks are read, checked and clamped, and logged as not rendered by this build: such a preset renders as its base
-  preset, as on Milkdrop. Presets without `audio_tex=1` render bit-identically: all 2048 `scripts/render_hash_corpus.sh`
+  blocks were only read, checked and clamped at that point; #417, above, renders them. Presets without `audio_tex=1` render bit-identically: all 2048 `scripts/render_hash_corpus.sh`
   renders are unchanged. `presets/tests/ext/` has a minimal preset for each texture and block, and
   `docs/schemas/pm_ext.schema.json` describes the keys for editors.
 - **Host integrations: the host kit, frame readback and a host transport lock** (ADR 0003, `docs/HOST_KIT.md`).

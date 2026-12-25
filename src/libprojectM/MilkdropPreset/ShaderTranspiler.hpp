@@ -33,6 +33,17 @@ enum class ShaderType
 };
 
 /**
+ * @brief What a preset's [pm_ext] section changes about how its shaders are wrapped and compiled.
+ */
+struct ShaderOptions {
+    //! feedback_count. Above 1, shaders see it as the macro PM_FEEDBACK_COUNT and the warp shader
+    //! writes ret1..ret(N-1) (FeedbackBuffers).
+    int feedbackCount{1};
+    //! False for an extra warp pass, which can read the buffers but not write them.
+    bool writesFeedback{true};
+};
+
+/**
  * @brief Tone curve of the HDR composite output (see HdrOutputFunctions()).
  */
 enum class ToneMap
@@ -99,9 +110,18 @@ auto TexSizeBlockMembers(const std::string& glsl) -> std::vector<std::string>;
  * adding the standard preset shader header and entry point signature.
  * @param type The type of shader being processed.
  * @param program The preset shader code. Modified in place.
+ * @param options What the preset's extensions add.
  * @throws Renderer::ShaderException if the shader code is empty or missing required markers.
  */
-void PreprocessPresetShader(ShaderType type, std::string& program);
+void PreprocessPresetShader(ShaderType type, std::string& program, const ShaderOptions& options = {});
+
+/**
+ * @brief Whether transpiled GLSL has the fragment outputs of a warp shader with these options.
+ *
+ * For GLSL from the transpile cache: an engine that did not know feedback_count stored a shader
+ * without the extra outputs.
+ */
+auto HasFeedbackOutputs(const std::string& glsl, const ShaderOptions& options) -> bool;
 
 /**
  * @brief Transpiles a preprocessed HLSL preset shader into GLSL.

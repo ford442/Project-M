@@ -55,6 +55,8 @@ add_library(MilkdropPreset OBJECT
         ExperimentalDepthSampler.hpp
         Factory.cpp
         Factory.hpp
+        FeedbackBuffers.cpp
+        FeedbackBuffers.hpp
         Filters.cpp
         Filters.hpp
         FinalComposite.cpp

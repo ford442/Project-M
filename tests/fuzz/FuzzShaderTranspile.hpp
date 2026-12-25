@@ -70,7 +70,8 @@ inline auto Sampler3DNames(const std::string& program) -> std::set<std::string>
  * @brief Preprocesses and transpiles one preset shader (warp_ or comp_ code) like PresetCompat.
  * @return true if it transpiled, false if the engine would refuse it (an expected outcome).
  */
-inline auto TranspilePresetShader(ShaderTranspiler::ShaderType type, std::string code) -> bool
+inline auto TranspilePresetShader(ShaderTranspiler::ShaderType type, std::string code,
+                                  const ShaderTranspiler::ShaderOptions& options = {}) -> bool
 {
     bool hasContent = false;
     for (char c : code)
@@ -105,7 +106,7 @@ inline auto TranspilePresetShader(ShaderTranspiler::ShaderType type, std::string
 
     try
     {
-        ShaderTranspiler::PreprocessPresetShader(type, code);
+        ShaderTranspiler::PreprocessPresetShader(type, code, options);
     }
     catch (const libprojectM::Renderer::ShaderException&)
     {

@@ -202,7 +202,9 @@ EM_JS(void, js_perf_report_frame, (
     int shaderLinkPending,
     int perPixelEvalPath,
     double rhythmMs,
-    double flashClampedFrames
+    double flashClampedFrames,
+    int feedbackBuffers,
+    double feedbackBytes
 ), {
     // The GPU readings belong to the context current now (this host's); the
     // handler runs after the frame, when another host's may be.
@@ -247,6 +249,10 @@ EM_JS(void, js_perf_report_frame, (
             // Frames this engine's flash limiter clamped since it was enabled
             // (refreshed about twice a second), -1 while the limiter is off.
             flashClampedFrames: flashClampedFrames,
+            // Feedback buffers allocated besides Milkdrop's own ([pm_ext] feedback_count)
+            // and their memory. 0 while the governor caps them.
+            feedbackBuffers: feedbackBuffers,
+            feedbackBytes: feedbackBytes,
         });
     };
     const queue = Module['pmEventQueue'];
@@ -303,6 +309,7 @@ struct QualityTierSettings {
     int32_t maxBlurLevel;       //!< -1 = uncapped, else BlurTexture::BlurLevel (0-3). See ProjectM::SetMaxBlurLevel().
     double renderScale;         //!< Internal render scale applied by the JS host (1.0 = full resolution).
     double blurResolutionScale; //!< Extra blur-texture downscale (issue #177 item 3), see ProjectM::SetBlurResolutionScale().
+    int32_t maxFeedbackBuffers; //!< Cap on [pm_ext] feedback_count, see ProjectM::SetMaxFeedbackBuffers().
 };
 
 // Ordered high -> low quality. Mesh, blur cap, render scale, and blur resolution scale
@@ -314,10 +321,13 @@ struct QualityTierSettings {
 // tier: blur is a low-frequency effect, so it tolerates more downscaling than the main
 // scene without a visible quality loss (issue #177's "downscale early blur levels more
 // aggressively" coordination point with this governor).
+//
+// maxFeedbackBuffers only drops at the lowest tier: a preset's extra buffers hold its state, and
+// they start from black again when they come back.
 constexpr QualityTierSettings kQualityTiers[kMaxQualityTier + 1] = {
-    {80, 60, -1, 1.00, 1.00}, // tier 0: high    - uncapped blur, full resolution
-    {64, 48, 2, 0.75, 0.60},  // tier 1: regular - cap at Blur2, 0.75x render / 0.6x blur-texture scale
-    {48, 36, 1, 0.50, 0.40},  // tier 2: low     - cap at Blur1, 0.5x render / 0.4x blur-texture scale
+    {80, 60, -1, 1.00, 1.00, 4}, // tier 0: high    - uncapped blur, full resolution
+    {64, 48, 2, 0.75, 0.60, 4},  // tier 1: regular - cap at Blur2, 0.75x render / 0.6x blur-texture scale
+    {48, 36, 1, 0.50, 0.40, 1},  // tier 2: low     - cap at Blur1, 0.5x render / 0.4x blur-texture scale, only Milkdrop's feedback buffer
 };
 
 // Notifies the host page when the governor changes the quality tier, so the
@@ -366,6 +376,14 @@ EM_JS(void, js_governor_report_blur_cap, (double host, int cap), {
 });
 // clang-format on
 
+// The tier's limits inside the engine: no page involvement, and to be set again on a new engine.
+static void ApplyEngineLimits(projectm_handle pm, const QualityTierSettings& settings)
+{
+    projectm_set_max_blur_level(pm, settings.maxBlurLevel);
+    projectm_set_blur_resolution_scale(pm, static_cast<float>(settings.blurResolutionScale));
+    projectm_set_max_feedback_buffers(pm, settings.maxFeedbackBuffers);
+}
+
 static void ApplyQualityTier(WasmHost& H, int tier)
 {
     auto& pm = H.appData.projectm_engine;
@@ -376,8 +394,7 @@ static void ApplyQualityTier(WasmHost& H, int tier)
     projectm_set_mesh_size(pm, settings.meshWidth, settings.meshHeight);
     // The tier now owns the mesh size; a re-created engine should get it back.
     H.engineSettings.meshSize = std::make_pair(settings.meshWidth, settings.meshHeight);
-    projectm_set_max_blur_level(pm, settings.maxBlurLevel);
-    projectm_set_blur_resolution_scale(pm, static_cast<float>(settings.blurResolutionScale));
+    ApplyEngineLimits(pm, settings);
     const double host = EventHostHandle(H);
     PostEvent([&] {
         js_governor_report_tier(host, tier);
@@ -393,9 +410,7 @@ void ReapplyQualityTierLimits(WasmHost& H)
     {
         return;
     }
-    const QualityTierSettings& settings = kQualityTiers[std::max(0, std::min(kMaxQualityTier, H.qualityTier))];
-    projectm_set_max_blur_level(pm, settings.maxBlurLevel);
-    projectm_set_blur_resolution_scale(pm, static_cast<float>(settings.blurResolutionScale));
+    ApplyEngineLimits(pm, kQualityTiers[std::max(0, std::min(kMaxQualityTier, H.qualityTier))]);
 }
 
 // Resets the consecutive over/under-budget frame counters. Called whenever

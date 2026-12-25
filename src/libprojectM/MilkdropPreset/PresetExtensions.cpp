@@ -485,10 +485,15 @@ auto PresetExtensions::Any() const -> bool
     return audioTextures || feedbackCount > 1 || !particles.empty() || !meshes.empty() || raymarch.has_value();
 }
 
+auto PresetExtensions::ShaderOptions() const -> ShaderTranspiler::ShaderOptions
+{
+    return {.feedbackCount = feedbackCount};
+}
+
 auto PresetExtensions::UnrenderedBlocks() const -> std::vector<std::string>
 {
     std::vector<std::string> blocks;
-    blocks.reserve(particles.size() + meshes.size() + 2);
+    blocks.reserve(particles.size() + meshes.size() + 1);
     for (const auto& system : particles)
     {
         blocks.push_back("particles_" + std::to_string(system.index));
@@ -500,10 +505,6 @@ auto PresetExtensions::UnrenderedBlocks() const -> std::vector<std::string>
     if (raymarch)
     {
         blocks.emplace_back("raymarch");
-    }
-    if (feedbackCount > 1)
-    {
-        blocks.push_back("feedback_count=" + std::to_string(feedbackCount));
     }
     return blocks;
 }

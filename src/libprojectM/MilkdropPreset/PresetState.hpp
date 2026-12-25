@@ -8,6 +8,7 @@
 #include "Constants.hpp"
 
 #include "BlurTexture.hpp"
+#include "FeedbackBuffers.hpp"
 #include "PerPixelGlslLowering.hpp"
 #include "PresetExtensions.hpp"
 
@@ -196,6 +197,14 @@ public:
 
     PresetExtensions extensions; //!< The [pm_ext] section (#398): audio textures and the blocks read for later phases.
 
+    /**
+     * @brief What the extensions change about the preset's shaders.
+     */
+    [[nodiscard]] auto ShaderOptions() const -> ShaderTranspiler::ShaderOptions
+    {
+        return extensions.ShaderOptions();
+    }
+
     std::vector<std::string> warpPassShaders;      //!< Extra warp passes before warpShader (warp_nPasses), in order.
     std::vector<std::string> compositePassShaders; //!< Extra composite passes before compositeShader (comp_nPasses), in order.
 
@@ -224,7 +233,9 @@ public:
     std::weak_ptr<Renderer::Shader> texturedShader;   //!< Shader used to draw textured primitives, e.g. textured shapes and the warp mesh.
 
     std::weak_ptr<Renderer::Texture> mainTexture; //!< A weak reference to the main texture in the preset framebuffer.
-    BlurTexture blurTexture;                      //!< The blur textures used in this preset. Contents depend on the shader code using GetBlurX().
+    //! What sampler_pm_fb1.. read this frame ([pm_ext] feedback_count); set by MilkdropPreset.
+    FeedbackBuffers::Textures feedbackTextures;
+    BlurTexture blurTexture; //!< The blur textures used in this preset. Contents depend on the shader code using GetBlurX().
 
     std::map<int, Renderer::TextureSamplerDescriptor> randomTextureDescriptors; //!< Descriptors for random texture IDs. Should be the same across both warp and comp shaders.
 

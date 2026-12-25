@@ -1,19 +1,37 @@
 MILKDROP_PRESET_VERSION=201
-PSVERSION=2
-PSVERSION_WARP=2
-PSVERSION_COMP=2
+PSVERSION=3
+PSVERSION_WARP=3
+PSVERSION_COMP=3
 [preset00]
-per_frame_1000=// [pm_ext] feedback_count (#398 phase 5): read and checked, not rendered by this build
+per_frame_1000=// [pm_ext] feedback_count=3 (#417 phase 5): two more feedback buffers
 
-// Three feedback buffers requested; this build keeps Milkdrop's one, so the preset renders
-// as a single-buffer zoom.
-fDecay=0.97
+// The warp writes the wave's slow blue trail to ret1 and its rising red one to ret2; the
+// composite adds both. Motion vectors stay available with three buffers.
+fDecay=0.95
 zoom=0.98
 rot=-0.01
 warp=0.5
 wave_a=1
+fWaveScale=1.5
+nMotionVectorsX=8
+nMotionVectorsY=6
+mv_a=0.4
 ob_size=0
 ib_size=0
+warp_1=`shader_body
+warp_2=`{
+warp_3=`    ret = tex2D(sampler_main, uv).xyz * 0.95;
+warp_4=`#ifdef PM_FEEDBACK_COUNT
+warp_5=`    ret1 = max(tex2D(sampler_pm_fb1, uv).xyz * 0.99, ret - 0.1);
+warp_6=`    ret2 = max(tex2D(sampler_fc_pm_fb2, uv_orig + float2(0, 4 * texsize_pm_fb2.w)).xyz * 0.97, ret - 0.3);
+warp_7=`#endif
+warp_8=`}
+comp_1=`shader_body
+comp_2=`{
+comp_3=`    ret = tex2D(sampler_main, uv).xyz;
+comp_4=`    ret += tex2D(sampler_pm_fb1, uv).xyz * float3(0.1, 0.4, 1.0);
+comp_5=`    ret += tex2D(sampler_pm_fb2, uv).xyz * float3(1.0, 0.2, 0.0);
+comp_6=`}
 
 [pm_ext]
 pm_ext_version=1

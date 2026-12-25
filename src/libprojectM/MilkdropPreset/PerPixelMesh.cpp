@@ -44,7 +44,7 @@ PerPixelMesh::PerPixelMesh()
 
 void PerPixelMesh::LoadWarpShader(const PresetState& presetState)
 {
-    auto source = SelectWarpShaderSource(presetState.warpShaderVersion, presetState.warpShader);
+    auto source = SelectWarpShaderSource(presetState.warpShaderVersion, presetState.warpShader, presetState.ShaderOptions());
     if (!source)
     {
         LoadWarpShader(std::nullopt);
@@ -66,7 +66,8 @@ void PerPixelMesh::LoadWarpShader(std::optional<PreparedMilkdropShader> prepared
     m_warpShader->LoadPrepared(std::move(*prepared));
 }
 
-auto PerPixelMesh::SelectWarpShaderSource(int warpShaderVersion, const std::string& warpShader) -> std::optional<MilkdropShaderSource>
+auto PerPixelMesh::SelectWarpShaderSource(int warpShaderVersion, const std::string& warpShader,
+                                          const ShaderTranspiler::ShaderOptions& options) -> std::optional<MilkdropShaderSource>
 {
     // Compile warp shader if preset specifies one.
     if (warpShaderVersion <= 0 || warpShader.empty())
@@ -76,7 +77,7 @@ auto PerPixelMesh::SelectWarpShaderSource(int warpShaderVersion, const std::stri
 
     try
     {
-        auto source = MilkdropShader::AnalyzeCode(MilkdropShader::ShaderType::WarpShader, warpShader);
+        auto source = MilkdropShader::AnalyzeCode(MilkdropShader::ShaderType::WarpShader, warpShader, options);
         LOG_DEBUG("[PerPixelMesh] Successfully loaded preset warp shader code.");
         return source;
     }
@@ -104,7 +105,7 @@ void PerPixelMesh::LoadWarpPasses(const PresetState& presetState)
 
     try
     {
-        m_warpPasses.Load(presetState.warpPassShaders);
+        m_warpPasses.Load(presetState.warpPassShaders, presetState.ShaderOptions());
     }
     catch (Renderer::ShaderException& ex)
     {

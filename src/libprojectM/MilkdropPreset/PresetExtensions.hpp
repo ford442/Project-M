@@ -8,6 +8,8 @@
  */
 #pragma once
 
+#include "ShaderTranspiler.hpp"
+
 #include <optional>
 #include <string>
 #include <vector>
@@ -116,7 +118,12 @@ public:
     [[nodiscard]] auto Any() const -> bool;
 
     /**
-     * @brief The blocks this build reads but does not render yet, e.g. "particles_0", "feedback_count=2".
+     * @brief What the extensions change about the preset's shaders.
+     */
+    [[nodiscard]] auto ShaderOptions() const -> ShaderTranspiler::ShaderOptions;
+
+    /**
+     * @brief The blocks this build reads but does not render yet, e.g. "particles_0", "raymarch".
      *
      * A preset that uses them renders without them (on Milkdrop too); the load log says so.
      */
@@ -124,7 +131,7 @@ public:
 
     int version{0};                            //!< pm_ext_version as declared; 0: no usable [pm_ext] section.
     bool audioTextures{false};                 //!< audio_tex=1: sampler_pm_fft, sampler_pm_wave, sampler_pm_history.
-    int feedbackCount{1};                      //!< feedback_count, 1..MaxFeedbackBuffers (phase 5, not rendered yet).
+    int feedbackCount{1};                      //!< feedback_count, 1..MaxFeedbackBuffers (FeedbackBuffers).
     std::vector<ParticleSystemDesc> particles; //!< By index, each at most once.
     std::vector<MeshLayerDesc> meshes;         //!< By index, each at most once.
     std::optional<RaymarchPassDesc> raymarch;  //!< The raymarch pass, if the preset has one.

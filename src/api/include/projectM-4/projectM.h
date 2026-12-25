@@ -35,6 +35,7 @@
 #include "projectM-4/memory.h"
 #include "projectM-4/offline_render.h"
 #include "projectM-4/parameters.h"
+#include "projectM-4/preset_extensions.h"
 #include "projectM-4/preset_prepare.h"
 #include "projectM-4/render_opengl.h"
 #include "projectM-4/rhythm.h"

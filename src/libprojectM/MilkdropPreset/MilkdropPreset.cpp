@@ -98,8 +98,20 @@ void MilkdropPreset::Initialize(const Renderer::RenderContext& renderContext)
         m_state.mainTexture = m_framebuffer.GetColorAttachmentTexture(1, 0);
     }
 
+    // Black until the warp has written them. The shaders are declared with these textures.
+    if (m_state.extensions.feedbackCount > 1)
+    {
+        m_state.feedbackTextures = m_feedbackBuffers.SampledTextures();
+    }
+
     m_perPixelMesh.CompileWarpShader(m_state);
     m_finalComposite.CompileCompositeShader(m_state);
+
+    if (m_state.extensions.feedbackCount > 1 && !m_perPixelMesh.HasCustomWarpShader())
+    {
+        LOG_WARN("[MilkdropPreset] [pm_ext] feedback_count=" + std::to_string(m_state.extensions.feedbackCount) +
+                 " without a warp shader that writes the buffers: they stay black.");
+    }
 }
 
 auto MilkdropPreset::ShaderCompilePending() const -> bool
@@ -167,6 +179,16 @@ void MilkdropPreset::RenderFrame(const libprojectM::Audio::FrameAudioData& audio
     const auto warpTargets = passTargets(m_perPixelMesh.WarpPassCount(), "warp pass target A", "warp pass target B");
     const auto compositeTargets = passTargets(m_finalComposite.CompositePassCount(), "composite pass target A", "composite pass target B");
 
+    // The extra feedback buffers ([pm_ext] feedback_count), as many as the governor allows. Only a
+    // custom warp shader writes them.
+    const int feedbackCount = m_perPixelMesh.HasCustomWarpShader() ? m_state.extensions.feedbackCount : 1;
+    if (m_state.extensions.feedbackCount > 1)
+    {
+        m_feedbackBuffers.Update(feedbackCount, std::min(feedbackCount, renderContext.maxFeedbackBuffers) - 1, renderContext.viewportSizeX, renderContext.viewportSizeY);
+        m_state.feedbackTextures = m_feedbackBuffers.SampledTextures();
+    }
+    const auto feedback = graph.Import("feedback buffers", {});
+
     // The copy path (PROJECTM_COPY_SHADER_PATH, ?copyPath=shader) is a different declaration.
     const auto copyPath = Renderer::CopyTexture::DefaultPath();
     m_flipTexture.SetPath(copyPath);
@@ -174,8 +196,9 @@ void MilkdropPreset::RenderFrame(const libprojectM::Audio::FrameAudioData& audio
 
     // Motion vector field. Drawn to the previous frame texture before warping it.
     // Only do it after drawing one frame after init or resize.
+    const bool drawMotionVectors = FeedbackBuffers::HasMotionVectorOutput(feedbackCount);
     auto motionVectors = [&](RenderGraph::PassContext&) {
-        if (!m_isFirstFrame)
+        if (!m_isFirstFrame && drawMotionVectors)
         {
             PROJECTM_PERF_GPU_STAGE(Warp);
             m_motionVectors.Draw(m_perFrameContext, m_motionVectorUVMap->Texture());
@@ -206,10 +229,26 @@ void MilkdropPreset::RenderFrame(const libprojectM::Audio::FrameAudioData& audio
         m_state.mainTexture = m_framebuffer.GetColorAttachmentTexture(m_previousFrameBuffer, 0);
     }
 
+    // The feedback buffers the last warp wrote, for every shader of this frame.
+    auto flipFeedback = [&](RenderGraph::PassContext&) {
+        PROJECTM_PERF_GPU_STAGE(Copy);
+        m_feedbackBuffers.Flip(*renderContext.shaderCache, copyPath);
+        m_state.feedbackTextures = m_feedbackBuffers.SampledTextures();
+    };
+    if (m_feedbackBuffers.Count() > 0)
+    {
+        graph.AddPass(shaderCopies ? "flip feedback buffers (shader)" : "flip feedback buffers (blit)",
+                      {.kind = PassKind::Encoder, .writes = {feedback}}, flipFeedback);
+    }
+
     // Add motion vector u/v texture for the warp mesh draw and clean both buffers. Before the
     // pass: its attachments are fixed while it is open.
     auto attachMotionUv = [&](RenderGraph::PassContext&) {
-        m_framebuffer.SetAttachment(m_currentFrameBuffer, 1, m_motionVectorUVMap);
+        if (drawMotionVectors)
+        {
+            m_framebuffer.SetAttachment(m_currentFrameBuffer, 1, m_motionVectorUVMap);
+        }
+        m_feedbackBuffers.Attach(m_framebuffer, m_currentFrameBuffer);
     };
     graph.AddPass("attach motion vector u/v", {.kind = PassKind::Encoder, .writes = {current}}, attachMotionUv);
 
@@ -227,12 +266,16 @@ void MilkdropPreset::RenderFrame(const libprojectM::Audio::FrameAudioData& audio
         m_perPixelMesh.Draw(m_state, m_perFrameContext, m_perPixelContext, m_perPixelContextPool);
         m_state.warpPassTargets = {};
     };
-    graph.AddPass("warp", {.target = current, .viewport = viewport, .reads = {customWarp ? flipped : previous, blur}, .writes = {warpTargets[0], warpTargets[1], motionUv}},
+    graph.AddPass("warp", {.target = current, .viewport = viewport, .reads = {customWarp ? flipped : previous, blur, feedback}, .writes = {warpTargets[0], warpTargets[1], motionUv}},
                   warp);
 
     // Remove the u/v texture from the framebuffer.
     auto detachMotionUv = [&](RenderGraph::PassContext&) {
-        m_framebuffer.RemoveColorAttachment(m_currentFrameBuffer, 1);
+        if (drawMotionVectors)
+        {
+            m_framebuffer.RemoveColorAttachment(m_currentFrameBuffer, 1);
+        }
+        m_feedbackBuffers.Detach(m_framebuffer, m_currentFrameBuffer);
     };
     graph.AddPass("detach motion vector u/v", {.kind = PassKind::Encoder, .writes = {current}}, detachMotionUv);
 
@@ -287,7 +330,7 @@ void MilkdropPreset::RenderFrame(const libprojectM::Audio::FrameAudioData& audio
         m_finalComposite.Draw(m_state, m_perFrameContext);
         m_state.compositePassTargets = {};
     };
-    graph.AddPass("composite", {.target = previous, .viewport = viewport, .reads = {flipped, blur}, .writes = {compositeTargets[0], compositeTargets[1]}},
+    graph.AddPass("composite", {.target = previous, .viewport = viewport, .reads = {flipped, blur, feedback}, .writes = {compositeTargets[0], compositeTargets[1]}},
                   composite);
 
     // Flip texture again in "previous" framebuffer as old-school effects are still upside down.
@@ -346,6 +389,14 @@ auto MilkdropPreset::OutputRenderTarget() const -> std::optional<Renderer::Devic
     // OutputTexture() returns GetColorAttachmentTexture(m_currentFrameBuffer, 0), so the target
     // holding it is the same index's.
     return m_framebuffer.Target(m_currentFrameBuffer);
+}
+
+auto MilkdropPreset::ExtensionStats() const -> PresetExtensionStats
+{
+    PresetExtensionStats stats;
+    stats.feedbackBuffers = m_feedbackBuffers.Count();
+    stats.feedbackBytes = m_feedbackBuffers.MemoryBytes();
+    return stats;
 }
 
 void MilkdropPreset::PerFrameUpdate()

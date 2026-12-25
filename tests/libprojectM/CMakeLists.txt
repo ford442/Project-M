@@ -15,6 +15,7 @@ set(INCLUDE_FILES
         ${CMAKE_SOURCE_DIR}/src/api/include/projectM-4/live_input.h
         ${CMAKE_SOURCE_DIR}/src/api/include/projectM-4/memory.h
         ${CMAKE_SOURCE_DIR}/src/api/include/projectM-4/parameters.h
+        ${CMAKE_SOURCE_DIR}/src/api/include/projectM-4/preset_extensions.h
         ${CMAKE_SOURCE_DIR}/src/api/include/projectM-4/preset_prepare.h
         ${CMAKE_SOURCE_DIR}/src/api/include/projectM-4/projectm_perf.h
         ${CMAKE_SOURCE_DIR}/src/api/include/projectM-4/render_opengl.h
@@ -46,6 +47,7 @@ add_executable(projectM-unittest
         ExperimentalDepthSamplerTest.cpp
         FinalCompositeMeshTest.cpp
         FloatLiteralTest.cpp
+        FeedbackBuffersTest.cpp
         FlashLimiterTest.cpp
         FramebufferTest.cpp
         FrameReadbackTest.cpp

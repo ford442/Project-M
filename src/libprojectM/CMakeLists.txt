@@ -25,6 +25,7 @@ set(PROJECTM_C_API_SOURCES
         CApiOfflineRender.cpp
         CApiParameters.cpp
         CApiPerf.cpp
+        CApiPresetExtensions.cpp
         CApiPresetPrepare.cpp
         CApiRhythm.cpp
         CApiTextureReload.cpp

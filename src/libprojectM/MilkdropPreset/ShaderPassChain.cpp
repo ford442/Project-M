@@ -12,15 +12,16 @@ ShaderPassChain::ShaderPassChain(MilkdropShader::ShaderType type)
 {
 }
 
-void ShaderPassChain::Load(const std::vector<std::string>& passCode)
+void ShaderPassChain::Load(const std::vector<std::string>& passCode, ShaderTranspiler::ShaderOptions options)
 {
+    options.writesFeedback = false;
     m_passes.clear();
     for (const auto& code : passCode)
     {
         auto pass = std::make_unique<MilkdropShader>(m_type);
         pass->SetExtraPass();
         pass->SetPassIndex(static_cast<int>(m_passes.size()));
-        pass->LoadCode(code);
+        pass->LoadCode(code, options);
         m_passes.push_back(std::move(pass));
     }
 }

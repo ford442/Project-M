@@ -170,6 +170,46 @@ PROJECTM_EXPORT bool projectm_webgpu_target_read(projectm_webgpu_context_handle 
  */
 PROJECTM_EXPORT bool projectm_webgpu_present(projectm_webgpu_context_handle context, uint32_t target, struct WGPUTextureImpl* texture);
 
+#ifdef __EMSCRIPTEN__
+
+/**
+ * @brief Creates a context that draws into an HTML canvas (browser builds only).
+ *
+ * The page requests the adapter and the device, because C++ cannot wait for them, and stores the
+ * GPUDevice on the canvas before calling: canvas[Symbol.for('projectm.webgpuDevice')] = device.
+ * When that device is lost, the page tells the host, which calls
+ * projectm_webgpu_context_notify_lost(). Configure the canvas before the first present.
+ *
+ * @param selector The canvas: a CSS selector, or a name registered in Emscripten's
+ *                 specialHTMLTargets (an OffscreenCanvas in a worker).
+ * @return The context, or NULL if the canvas has no device or no 'webgpu' context (the reason is logged).
+ * @since 4.2.0
+ */
+PROJECTM_EXPORT projectm_webgpu_context_handle projectm_webgpu_context_create_for_canvas(const char* selector);
+
+/**
+ * @brief Sets the size of the context's canvas and how the page shows through it.
+ * @param context A context from projectm_webgpu_context_create_for_canvas().
+ * @param width The width in pixels.
+ * @param height The height in pixels.
+ * @param premultiplied_alpha Whether the canvas has an alpha channel (premultiplied) or is opaque.
+ * @since 4.2.0
+ */
+PROJECTM_EXPORT void projectm_webgpu_canvas_configure(projectm_webgpu_context_handle context, uint32_t width, uint32_t height,
+                                                      bool premultiplied_alpha);
+
+/**
+ * @brief projectm_webgpu_present() into the context's canvas. The browser shows the frame when the
+ *        caller returns to the event loop.
+ * @param context A context from projectm_webgpu_context_create_for_canvas().
+ * @param target The target to show.
+ * @return true if the target was drawn.
+ * @since 4.2.0
+ */
+PROJECTM_EXPORT bool projectm_webgpu_canvas_present(projectm_webgpu_context_handle context, uint32_t target);
+
+#endif
+
 #ifdef __cplusplus
 } // extern "C"
 #endif

@@ -37,7 +37,7 @@ export const CONTEXT_POWER_PREFERENCE_NAMES = /** @type {const} */ (['default', 
 /** FboPrecision names in their numbering: preferred dual-FBO format (FboFloatFormat: RGBA16F, RGBA32F, RGBA8); the snapshot reports the active one. */
 export const CONTEXT_FBO_PRECISION_NAMES = /** @type {const} */ (['half', 'high', 'byte']);
 
-/** Backend names in their numbering: rendering backend; only webgl exists until #370. */
+/** Backend names in their numbering: rendering backend: what the bundle was built for, not a request. */
 export const CONTEXT_BACKEND_NAMES = /** @type {const} */ (['webgl', 'webgpu']);
 
 /** Each enum field: its default and its snapshot slot. */

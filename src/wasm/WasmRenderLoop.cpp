@@ -112,6 +112,10 @@ void start_render(WasmHost& H, int width, int height)
     auto& commands = RenderDevice::Commands();
     RenderDevice::RenderPassDesc canvasClear; // The canvas (default framebuffer).
     canvasClear.label = "start_render clear";
+#ifdef PROJECTM_WEBGPU
+    WasmWebGpuResizeCanvas(H, width, height);
+#endif
+    DrawToCanvas(H, canvasClear);
     commands.BeginRenderPass(canvasClear);
     commands.Clear(RenderDevice::ClearColor | RenderDevice::ClearDepth | RenderDevice::ClearStencil);
     commands.EndRenderPass();
@@ -228,6 +232,7 @@ static void FillAlphaOfOpaqueFrame(const WasmHost& H, projectm_handle pm)
     auto& commands = RenderDevice::Commands();
     RenderDevice::RenderPassDesc canvas; // The canvas (default framebuffer), contents kept.
     canvas.label = "opaque alpha fill";
+    DrawToCanvas(H, canvas);
     commands.BeginRenderPass(canvas); // No scissor: the whole canvas.
     // Alpha only: the colour is the frame.
     commands.ClearColorAttachment(0, {0.0f, 0.0f, 0.0f, 1.0f}, {false, false, false, true});
@@ -290,7 +295,7 @@ void render_frame(WasmHost& H)
     // createShader() return null on a lost context, and Emscripten's
     // glCreateProgram() then throws ("Cannot set properties of null (setting
     // 'name')") out of whatever compiled a shader that frame.
-    if (H.glCtx != 0 && emscripten_is_webgl_context_lost(H.glCtx))
+    if (HostContextLost(H))
     {
         return;
     }
@@ -338,7 +343,11 @@ void render_frame(WasmHost& H)
         // Direct-to-canvas path (steady state, startup, or compositor unavailable).
         ReleaseDualFboIfIdle(H);
         RenderStateGuard guard(H.glBaseline ? &*H.glBaseline : nullptr);
+#ifdef PROJECTM_WEBGPU
+        projectm_opengl_render_frame_fbo(pm, H.webgpu.canvas.id);
+#else
         projectm_opengl_render_frame(pm);
+#endif
         FillAlphaOfOpaqueFrame(H, pm);
         CollectRhythmEvents(H);
         FlushRhythmEvents(H);
@@ -379,6 +388,9 @@ void render_frame(WasmHost& H)
     // Timed as the Present stage, like libprojectM's own output blit: with the
     // perf HUD on, this is the soft-cut cost gpuPresentMs carries.
     const projectm_perf_gpu_stage previousStage = projectm_perf_enter_gpu_stage(PROJECTM_PERF_GPU_STAGE_PRESENT);
+#ifdef PROJECTM_WEBGPU
+    g_compositorShader.SetCanvas(H.webgpu.canvas);
+#endif
     g_compositorShader.Draw(g_dualFbo.GetAReadTex(), g_dualFbo.GetBReadTex(), g_dualFbo.GetFilter(),
                             g_transitionBlend, w, h, ditherOutput,
                             transparencyMode, transparencyThreshold);

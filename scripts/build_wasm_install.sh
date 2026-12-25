@@ -94,6 +94,14 @@ else
     cmake_args+=(-DPROJECTM_WASM_DEBUG_INFO=OFF)
 fi
 
+# The webgpu flavor (scripts/build_wasm.sh --flavor webgpu): the WebGPU device and the WGSL
+# generator in the libraries, which the WebGL 2 bundle does not carry.
+if [[ "${PROJECTM_WASM_WEBGPU:-0}" == "1" ]]; then
+    cmake_args+=(-DENABLE_WEBGPU=ON -DENABLE_WGSL_EMIT=ON)
+else
+    cmake_args+=(-DENABLE_WEBGPU=OFF -DENABLE_WGSL_EMIT=OFF)
+fi
+
 if [[ -n "$GTEST_DIR" ]]; then
     cmake_args+=(-DGTest_DIR="$GTEST_DIR")
 fi

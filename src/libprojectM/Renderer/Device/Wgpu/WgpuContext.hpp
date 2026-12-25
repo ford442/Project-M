@@ -268,6 +268,12 @@ public:
     /// first. Zeros and false if there are none.
     auto FinishRead(PixelRead& read, uint8_t* destination) -> bool;
 
+#ifdef __EMSCRIPTEN__
+    /// A synchronous read where nothing can wait: starts reading @a area, and stores what the
+    /// previous call for the same area started, zeros the first time. For values polled now and then.
+    void PollRead(TextureRecord& source, const Rect& area, uint8_t* destination);
+#endif
+
     // ---- Programs -----------------------------------------------------------------------
 
     auto CreateProgram() -> ProgramHandle;
@@ -358,6 +364,13 @@ private:
     std::map<std::pair<uint64_t, uint64_t>, std::vector<GpuBuffer>> m_freeBuffers; //!< By usage and capacity.
     std::vector<GpuBuffer> m_retiredBuffers;                                        //!< Free after the next submission.
     std::vector<std::shared_ptr<PixelRead>> m_recordedReads;                        //!< To map after the next submission.
+#ifdef __EMSCRIPTEN__
+    struct PolledRead {
+        std::shared_ptr<PixelRead> read;
+        std::vector<uint8_t> pixels; //!< Of the last read that finished.
+    };
+    std::map<std::array<int, 4>, PolledRead> m_polledReads; //!< By area, see PollRead().
+#endif
 
     struct CachedBindGroup {
         wgpu::BindGroup group;

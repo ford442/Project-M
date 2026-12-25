@@ -62,7 +62,7 @@ void set_context_config(int antialias, int preserveDrawingBuffer, int depth, int
     // Host() lazily allocates the compat default host when none exists; the
     // next create_host*() adopts that host, so this does not spend a slot.
     WasmHost& H = Host();
-    if (H.glCtx == 0)
+    if (HostLacksContext(H))
     {
         H.contextConfig = cfg;
         H.hasLegacyPendingContextConfig = false;
@@ -86,7 +86,7 @@ void pm_handle_context_loss()
     for (int i = 0; i < slots; ++i)
     {
         WasmHost* host = HostSlot(i);
-        if (host == nullptr || host->glCtx == 0 || !emscripten_is_webgl_context_lost(host->glCtx))
+        if (host == nullptr || !HostContextLost(*host))
         {
             continue;
         }

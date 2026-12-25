@@ -170,14 +170,22 @@ static void ReleaseGraphicsAndContext(WasmHost& H)
     WasmWebGLDestroyContext(H);
 }
 
-// init()'s return code while the host's WebGL context is lost: the engine
-// cannot be rebuilt until the browser fires "webglcontextrestored".
-constexpr int kInitContextLost = 5;
-
 // The active host's context exists and is not lost.
 static bool HostContextIsLive(const WasmHost& host)
 {
-    return host.glCtx != 0 && !emscripten_is_webgl_context_lost(host.glCtx);
+    return !HostLacksContext(host) && !HostContextLost(host);
+}
+
+// Makes the host's live context the one the next draws are for. False if it cannot be.
+static bool MakeHostContextCurrent(WasmHost& host)
+{
+#ifdef PROJECTM_WEBGPU
+    BindHost(host);
+    return true;
+#else
+    return emscripten_webgl_get_current_context() == host.glCtx ||
+           emscripten_webgl_make_context_current(host.glCtx) == EMSCRIPTEN_RESULT_SUCCESS;
+#endif
 }
 
 // Puts back the engine settings the page applied to this host's previous
@@ -388,9 +396,7 @@ int InitHost(WasmHost& H)
         // Already initialized — but only if the engine's context is still the
         // live one. An engine left on a lost context holds GL names that no
         // longer exist; rebuild it rather than report success.
-        if (HostContextIsLive(H) &&
-            (emscripten_webgl_get_current_context() == H.glCtx ||
-             emscripten_webgl_make_context_current(H.glCtx) == EMSCRIPTEN_RESULT_SUCCESS))
+        if (HostContextIsLive(H) && MakeHostContextCurrent(H))
         {
             ReportInitSuccess(H);
             return 0;
@@ -404,7 +410,7 @@ int InitHost(WasmHost& H)
     // the canvas would hand the same dead context straight back, and an engine
     // made on it would be left holding GL names that vanish on restore. The
     // context-loss overlay's "tap to restore" can call this early.
-    if (H.glCtx != 0 && emscripten_is_webgl_context_lost(H.glCtx))
+    if (HostContextLost(H))
     {
         WASM_LOG_WARN("init: refused – the WebGL context is lost; retry after webglcontextrestored.");
         ReportInitError(H, kInitContextLost, "WebGL context is lost; waiting for the browser to restore it");
@@ -490,8 +496,19 @@ int InitHost(WasmHost& H)
 void TearDownHostForContextLoss(WasmHost& H)
 {
     H.renderLoopStarted = false;
+#ifdef PROJECTM_WEBGPU
+    if (H.webgpu.context != nullptr)
+    {
+        projectm_webgpu_context_notify_lost(H.webgpu.context);
+    }
+#endif
     DestroyEngineAndPlaylist(H);
     ReleaseGraphics(H);
+#ifdef PROJECTM_WEBGPU
+    // A lost device never comes back: the next init() needs the new one the page asked for.
+    WasmWebGpuDestroyContext(H);
+    H.webgpu.lost = true;
+#endif
 }
 
 namespace WasmApi {

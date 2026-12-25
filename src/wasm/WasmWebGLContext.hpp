@@ -112,7 +112,10 @@ const WasmContextConfig& WasmWebGLGetContextConfig(const WasmHost& host);
 // init() / create_host() failure codes for the context stage. Reported through
 // ReportInitError() and readable afterwards with get_last_init_error().
 // See docs/EMSCRIPTEN.md "Init Error Codes".
-constexpr int kInitContextCreateFailed = 2;     //!< emscripten_webgl_create_context returned 0 (no WebGL 2).
+constexpr int kInitContextCreateFailed = 2; //!< emscripten_webgl_create_context returned 0 (no WebGL 2).
+//! The host's context is lost: the engine cannot be rebuilt until the browser fires
+//! "webglcontextrestored" (or, on WebGPU, until the page has a new device).
+constexpr int kInitContextLost = 5;
 constexpr int kInitCanvasMissing = 6;           //!< Primary canvas selector resolves to nothing.
 constexpr int kInitMakeCurrentFailed = 7;       //!< Context created but could not be made current.
 constexpr int kInitPerformanceCaveat = 8;       //!< failIfMajorPerformanceCaveat refused a software context.

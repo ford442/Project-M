@@ -27,6 +27,7 @@
 #   explicit-swap  PROJECTM_WASM_EXPLICIT_SWAP
 #   dlmalloc       PROJECTM_WASM_MALLOC=dlmalloc
 #   lto            PROJECTM_WASM_LTO (--lto)
+#   webgpu         ENABLE_WEBGPU + ENABLE_WGSL_EMIT (--flavor webgpu)
 #
 # Needs cmake and ninja; emsdk only in the sense that the build dir was
 # configured with it (the compiler is not run).
@@ -56,7 +57,7 @@ cache_value() {
 
 # The cache options a flavor sets; every flavor sets all of them.
 FLAVOR_OPTIONS=(PROJECTM_WASM_PROFILE PROJECTM_WASM_DEBUG_INFO PROJECTM_WASM_DEBUG PROJECTM_WASM_GL_DEBUG
-    PROJECTM_WASM_EXPLICIT_SWAP PROJECTM_WASM_LTO)
+    PROJECTM_WASM_EXPLICIT_SWAP PROJECTM_WASM_LTO ENABLE_WEBGPU ENABLE_WGSL_EMIT)
 saved=()
 for option in "${FLAVOR_OPTIONS[@]}" PROJECTM_WASM_MALLOC PROJECTM_WASM_EXTRA_LINK_FLAGS PROJECTM_WASM_WERROR; do
     saved+=("-D$option=$(cache_value "$option")")
@@ -76,6 +77,7 @@ flavor_args() {
         explicit-swap) on=(PROJECTM_WASM_EXPLICIT_SWAP) ;;
         dlmalloc) ;;
         lto) on=(PROJECTM_WASM_LTO) ;;
+        webgpu) on=(ENABLE_WEBGPU ENABLE_WGSL_EMIT) ;;
         *) echo "unknown flavor $1" >&2; return 1 ;;
     esac
     local option value
@@ -172,7 +174,7 @@ render_flavor() {
     normalize "$link"
 }
 
-FLAVORS=(release profile debug gl-debug explicit-swap dlmalloc lto)
+FLAVORS=(release profile debug gl-debug explicit-swap dlmalloc lto webgpu)
 mkdir -p "$SNAPSHOT_DIR"
 failed=0
 for flavor in "${FLAVORS[@]}"; do

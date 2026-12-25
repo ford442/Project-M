@@ -47,13 +47,19 @@ export function loadPlaywright(root) {
  * Serves `root` read-only over loopback with cross-origin isolation enabled.
  *
  * @param {string} root Absolute path to serve.
+ * @param {object} [options]
+ * @param {boolean} [options.smokeSiblings] The page's module loader asks for a smoke-tagged bundle's
+ *   (v.030) sibling files under the deployed version's name; answer those with the v.030 file.
  * @returns {import('node:http').Server}
  */
-export function createStaticServer(root) {
+export function createStaticServer(root, { smokeSiblings = false } = {}) {
     return createServer((request, response) => {
         try {
             const url = new URL(request.url, 'http://127.0.0.1');
-            const filePath = resolve(root, '.' + decodeURIComponent(url.pathname));
+            let filePath = resolve(root, '.' + decodeURIComponent(url.pathname));
+            if (smokeSiblings && !existsSync(filePath)) {
+                filePath = filePath.replace(/projectm-v\.\d+-thread(\.[^/\\]+)$/, 'projectm-v.030-thread$1');
+            }
             if (!filePath.startsWith(root + sep) || !existsSync(filePath) || !statSync(filePath).isFile()) {
                 response.writeHead(404).end('Not found');
                 return;
@@ -100,7 +106,7 @@ export function rootRelative(root, path) {
 }
 
 /**
- * Chromium arguments for the two runner kinds.
+ * Chromium arguments for the runner kinds.
  *
  * `software`: ANGLE over SwiftShader. Reproducible pixel-for-pixel on any
  * machine and free on a hosted runner, which is what a golden-image gate needs.
@@ -109,7 +115,9 @@ export function rootRelative(root, path) {
  * `gpu`: whatever GL the machine actually has. The only mode whose timings mean
  * anything, and the reason the perf job wants a self-hosted or nightly runner.
  *
- * @param {'software' | 'gpu'} mode
+ * `webgpu`: `software`, with a WebGPU adapter on SwiftShader's Vulkan.
+ *
+ * @param {'software' | 'gpu' | 'webgpu'} mode
  * @returns {string[]}
  */
 export function chromiumArgs(mode) {
@@ -126,6 +134,19 @@ export function chromiumArgs(mode) {
     if (mode === 'gpu') {
         return [...shared, '--ignore-gpu-blocklist', '--enable-gpu-rasterization'];
     }
+    if (mode === 'webgpu') {
+        // --use-vulkan=swiftshader gives older Chromium (Playwright 1.49) its adapter, newer
+        // Chromium wants --enable-unsafe-swiftshader; tests/webgpu/wgsl_parity.mjs passes the same.
+        return [
+            ...shared,
+            '--enable-unsafe-webgpu',
+            '--enable-unsafe-swiftshader',
+            '--enable-features=Vulkan',
+            '--use-vulkan=swiftshader',
+            '--use-angle=swiftshader',
+            '--use-webgpu-adapter=swiftshader',
+        ];
+    }
     return [
         ...shared,
         '--use-gl=angle',
@@ -137,7 +158,7 @@ export function chromiumArgs(mode) {
 }
 
 /**
- * Launches Chromium for one of the two runner kinds.
+ * Launches Chromium for one of the runner kinds.
  *
  * `PROJECTM_CHROMIUM_EXECUTABLE` overrides the browser binary. Playwright pins
  * a browser build per package version, and pre-provisioned environments (CI
@@ -145,7 +166,7 @@ export function chromiumArgs(mode) {
  * the harness refuses to start on a machine that has a perfectly good Chromium.
  *
  * @param {any} chromium The playwright `chromium` export.
- * @param {'software' | 'gpu'} mode
+ * @param {'software' | 'gpu' | 'webgpu'} mode
  * @param {object} [options] Extra playwright launch options.
  * @returns {Promise<any>} The browser.
  */

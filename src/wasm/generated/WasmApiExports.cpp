@@ -1574,7 +1574,7 @@ int get_context_snapshot()
     return pm_get_context_snapshot(ActiveHostHandle());
 }
 
-// The context snapshot's version-2 word (0 before init): bits 28-31 the version (2), bits 0-15 every attribute flag the context has, bits 16-19 the backend (0 webgl). Present when get_context_snapshot() has bit 30. Decoded into ProjectMContext.contextSnapshot
+// The context snapshot's version-2 word (0 before init): bits 28-31 the version (2), bits 0-15 every attribute flag the context has, bits 16-19 the backend (0 webgl, 1 webgpu). Present when get_context_snapshot() has bit 30. Decoded into ProjectMContext.contextSnapshot
 EMSCRIPTEN_KEEPALIVE
 int pm_get_context_snapshot_ext(uintptr_t host)
 {

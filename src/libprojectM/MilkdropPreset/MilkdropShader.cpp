@@ -11,6 +11,7 @@
 
 #include <PreparedPreset.hpp>
 
+#include <Renderer/ShaderPrelude.hpp>
 #include <Renderer/ShaderTranspileCache.hpp>
 #include <Renderer/TextureManager.hpp>
 #include <Renderer/UniformBlocks.hpp>
@@ -107,6 +108,37 @@ auto PredictRandomTexture(const std::string& randomName, const PresetPrepareCont
 
     return prediction;
 }
+
+#ifdef PROJECTM_WEBGPU
+auto IsWgsl(Renderer::Device::IRenderDevice& device) -> bool
+{
+    return device.ShadingLanguage().language == Renderer::Device::ShaderLanguage::Wgsl;
+}
+
+// ShaderTranspiler::TranspileToWgsl(), plus the members of the texsize block in its order.
+auto TranspileToWgsl(const std::string& program, const std::set<std::string>& samplerDeclarations, const std::set<std::string>& texSizeDeclarations,
+                     std::string& code, std::vector<std::string>& texSizeMembers, std::string& error) -> bool
+{
+    ShaderTranspiler::WgslShader shader;
+    if (!ShaderTranspiler::TranspileToWgsl(program, samplerDeclarations, texSizeDeclarations, shader, error))
+    {
+        return false;
+    }
+    code = std::move(shader.code);
+    texSizeMembers.clear();
+    for (const auto& binding : shader.reflection.bindings)
+    {
+        if (binding.sourceName == ShaderTranspiler::TexSizeBlockName)
+        {
+            for (const auto& member : binding.members)
+            {
+                texSizeMembers.push_back(member.name);
+            }
+        }
+    }
+    return true;
+}
+#endif
 
 } // namespace
 
@@ -268,6 +300,14 @@ void MilkdropShader::PrepareTranspile(ShaderType type, PreparedMilkdropShader& s
     shader.samplerDeclarations = std::move(samplerDeclarations);
     shader.texSizeDeclarations = std::move(texSizeDeclarations);
     shader.transpiled = true;
+#ifdef PROJECTM_WEBGPU
+    if (context.wgsl)
+    {
+        shader.transpileSucceeded = TranspileToWgsl(shader.source.preprocessedCode, shader.samplerDeclarations, shader.texSizeDeclarations,
+                                                    shader.glsl, shader.texSizeMembers, shader.transpileError);
+        return;
+    }
+#endif
     shader.transpileSucceeded = ShaderTranspiler::TranspileToGlsl(shader.source.preprocessedCode,
                                                                   shader.samplerDeclarations, shader.texSizeDeclarations,
                                                                   MilkdropStaticShaders::Get()->GetGlslGeneratorVersion(),
@@ -967,6 +1007,11 @@ void MilkdropShader::TranspileHLSLShader(const PresetState& presetState, std::st
     // Consumed here whichever path compiles the shader, so the prepared GLSL is not kept alive.
     const std::unique_ptr<PreparedMilkdropShader> prepared = std::move(m_prepared);
 
+#ifdef PROJECTM_WEBGPU
+    const bool wgsl = IsWgsl(*m_device);
+    std::vector<std::string> wgslTexSizeMembers;
+#endif
+
     std::string shaderTypeString = "composite";
     if (m_type == ShaderType::WarpShader)
     {
@@ -1001,7 +1046,10 @@ void MilkdropShader::TranspileHLSLShader(const PresetState& presetState, std::st
     // its cache load (and cleared the key) since. Only a load prepared and initialized in one call
     // reads the key now.
     // The cache holds one shader per preset and type: the main one, never an extra pass.
-    const std::string cacheKey = m_extraPass                               ? std::string()
+    const std::string cacheKey = m_extraPass ? std::string()
+#ifdef PROJECTM_WEBGPU
+                                 : wgsl ? std::string() // It holds GLSL.
+#endif
                                  : prepared && prepared->transpileCacheKey ? *prepared->transpileCacheKey
                                                                            : Renderer::GetTranspiledGlslCacheKey();
     const int shaderTypeInt = static_cast<int>(m_type);
@@ -1024,6 +1072,22 @@ void MilkdropShader::TranspileHLSLShader(const PresetState& presetState, std::st
                 vertexShader.replace(pos, clipSpace.size(), "gl_Position = vec4(position.x, -position.y, position.zw);");
             }
         }
+#ifdef PROJECTM_WEBGPU
+        if (wgsl)
+        {
+            // The vertex shader is a built-in one, which the device knows by its GLSL.
+            Renderer::Device::ShaderModuleDesc module;
+            module.sources = {{Renderer::kShaderLanguage, vertexShader, {}}, {Renderer::Device::ShaderLanguage::Wgsl, {}, glslCode}};
+            module.layout = TextureLayout();
+            m_texSizeMembers = std::move(wgslTexSizeMembers);
+            m_shader.BeginCompileProgram(std::move(module));
+            if (!deferLink)
+            {
+                m_shader.FinishCompileProgram();
+            }
+            return;
+        }
+#endif
         if (deferLink)
         {
             // Errors surface in FinishCompile().
@@ -1077,7 +1141,17 @@ void MilkdropShader::TranspileHLSLShader(const PresetState& presetState, std::st
         glslCode = std::move(prepared->glsl);
         errorMessage = std::move(prepared->transpileError);
         transpiled = prepared->transpileSucceeded;
+#ifdef PROJECTM_WEBGPU
+        wgslTexSizeMembers = std::move(prepared->texSizeMembers);
+#endif
     }
+#ifdef PROJECTM_WEBGPU
+    else if (wgsl)
+    {
+        g_renderThreadTranspiles++;
+        transpiled = TranspileToWgsl(program, samplerDeclarations, texSizeDeclarations, glslCode, wgslTexSizeMembers, errorMessage);
+    }
+#endif
     else
     {
         if (prepared && prepared->transpiled)

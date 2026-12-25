@@ -2,8 +2,8 @@
  * @file main.cpp
  * @brief projectm-render: renders a preset over an audio file, headless, frame by frame.
  *
- * Decodes FLAC, WAV or MP3 with dr_libs, creates a surfaceless EGL context, and drives
- * projectm_render_offline_frame() on a virtual clock. Writes raw RGBA frames (for ffmpeg) and/or
+ * Decodes FLAC, WAV or MP3 with dr_libs, creates a surfaceless EGL context (or, with
+ * --device wgpu, a WebGPU device), and drives projectm_render_offline_frame() on a virtual clock. Writes raw RGBA frames (for ffmpeg) and/or
  * prints a hash of every pixel, so two runs can be compared. See docs/OFFLINE_RENDER.md.
  */
 
@@ -24,6 +24,9 @@
 #include <EGL/eglext.h>
 
 #include <projectM-4/projectM.h>
+#ifdef PROJECTM_WEBGPU
+#include <projectM-4/render_webgpu.h>
+#endif
 
 #include <algorithm>
 #include <cmath>
@@ -31,6 +34,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -43,6 +47,7 @@ struct Options
     std::string audio;
     std::string output;
     std::string texturePath;
+    std::string device{"gl"};
     int width{1280};
     int height{720};
     int fps{60};
@@ -63,6 +68,7 @@ void PrintUsage()
                  "  --fps N            frames per second (default 60)\n"
                  "  --seed N           random seed (default 0)\n"
                  "  --texture-path DIR where presets find their textures\n"
+                 "  --device NAME      gl (default) or wgpu (ENABLE_WEBGPU builds)\n"
                  "  --then FILE.milk   soft-cut to this preset halfway through (a quarter of the\n"
                  "                     duration long), to render a transition\n"
                  "  --output FILE      write raw RGBA frames, bottom row first ('-' for stdout)\n"
@@ -112,6 +118,10 @@ auto ParseOptions(int argc, char** argv, Options& options) -> bool
         else if (arg == "--texture-path")
         {
             options.texturePath = value;
+        }
+        else if (arg == "--device")
+        {
+            options.device = value;
         }
         else if (arg == "--width")
         {
@@ -333,6 +343,159 @@ private:
     bool m_valid{false};
 };
 
+/// What the frames are rendered with and into.
+class FrameTarget
+{
+public:
+    FrameTarget() = default;
+    virtual ~FrameTarget() = default;
+    FrameTarget(const FrameTarget&) = delete;
+    auto operator=(const FrameTarget&) -> FrameTarget& = delete;
+
+    virtual auto CreateInstance() -> projectm_handle = 0;
+    virtual auto Framebuffer() const -> uint32_t = 0;
+
+    /// Reads the image as RGBA8, bottom row first.
+    virtual auto Read(std::vector<unsigned char>& pixels) -> bool = 0;
+};
+
+/// A framebuffer object in a headless GL context.
+class GlFrameTarget : public FrameTarget
+{
+public:
+    static auto Create(int width, int height) -> std::unique_ptr<FrameTarget>
+    {
+        auto target = std::unique_ptr<GlFrameTarget>(new GlFrameTarget(width, height));
+        if (!target->m_egl.Valid())
+        {
+            std::fprintf(stderr, "projectm-render: could not create a headless EGL OpenGL context\n");
+            return nullptr;
+        }
+        glGenTextures(1, &target->m_texture);
+        glBindTexture(GL_TEXTURE_2D, target->m_texture);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+        glGenFramebuffers(1, &target->m_framebuffer);
+        glBindFramebuffer(GL_FRAMEBUFFER, target->m_framebuffer);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, target->m_texture, 0);
+        const bool complete = glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        if (!complete)
+        {
+            std::fprintf(stderr, "projectm-render: could not create a %dx%d framebuffer\n", width, height);
+            return nullptr;
+        }
+        return target;
+    }
+
+    ~GlFrameTarget() override
+    {
+        if (m_egl.Valid())
+        {
+            glDeleteFramebuffers(1, &m_framebuffer);
+            glDeleteTextures(1, &m_texture);
+        }
+    }
+
+    auto CreateInstance() -> projectm_handle override
+    {
+        return projectm_create();
+    }
+
+    auto Framebuffer() const -> uint32_t override
+    {
+        return m_framebuffer;
+    }
+
+    auto Read(std::vector<unsigned char>& pixels) -> bool override
+    {
+        glBindFramebuffer(GL_FRAMEBUFFER, m_framebuffer);
+        glPixelStorei(GL_PACK_ALIGNMENT, 1);
+        glReadPixels(0, 0, m_width, m_height, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        return true;
+    }
+
+private:
+    GlFrameTarget(int width, int height)
+        : m_width(width)
+        , m_height(height)
+    {
+    }
+
+    HeadlessEgl m_egl;
+    int m_width;
+    int m_height;
+    GLuint m_texture{0};
+    GLuint m_framebuffer{0};
+};
+
+#ifdef PROJECTM_WEBGPU
+/// A render target of a WebGPU context on the default adapter.
+class WebGpuFrameTarget : public FrameTarget
+{
+public:
+    static auto Create(int width, int height) -> std::unique_ptr<FrameTarget>
+    {
+        auto target = std::unique_ptr<WebGpuFrameTarget>(new WebGpuFrameTarget());
+        target->m_context = projectm_webgpu_context_create(nullptr, nullptr);
+        if (target->m_context == nullptr)
+        {
+            std::fprintf(stderr, "projectm-render: could not create a WebGPU device\n");
+            return nullptr;
+        }
+        target->m_target = projectm_webgpu_target_create(target->m_context, static_cast<uint32_t>(width), static_cast<uint32_t>(height));
+        if (target->m_target == 0)
+        {
+            std::fprintf(stderr, "projectm-render: could not create a %dx%d render target\n", width, height);
+            return nullptr;
+        }
+        return target;
+    }
+
+    ~WebGpuFrameTarget() override
+    {
+        projectm_webgpu_context_destroy(m_context);
+    }
+
+    auto CreateInstance() -> projectm_handle override
+    {
+        return projectm_create_webgpu(m_context);
+    }
+
+    auto Framebuffer() const -> uint32_t override
+    {
+        return m_target;
+    }
+
+    auto Read(std::vector<unsigned char>& pixels) -> bool override
+    {
+        return projectm_webgpu_target_read(m_context, m_target, pixels.data(), pixels.size());
+    }
+
+private:
+    WebGpuFrameTarget() = default;
+
+    projectm_webgpu_context_handle m_context{nullptr};
+    uint32_t m_target{0};
+};
+#endif
+
+auto CreateFrameTarget(const Options& options) -> std::unique_ptr<FrameTarget>
+{
+    if (options.device == "gl")
+    {
+        return GlFrameTarget::Create(options.width, options.height);
+    }
+#ifdef PROJECTM_WEBGPU
+    if (options.device == "wgpu")
+    {
+        return WebGpuFrameTarget::Create(options.width, options.height);
+    }
+#endif
+    std::fprintf(stderr, "projectm-render: this build has no device '%s'\n", options.device.c_str());
+    return nullptr;
+}
+
 /// FNV-1a, 64 bit. Not cryptographic: it only has to tell two renders apart.
 class Fnv1a
 {
@@ -378,41 +541,26 @@ int main(int argc, char** argv)
     }
     const auto frameCount = static_cast<uint64_t>(std::floor(duration * options.fps));
 
-    HeadlessEgl egl;
-    if (!egl.Valid())
+    if (options.log)
     {
-        std::fprintf(stderr, "projectm-render: could not create a headless EGL OpenGL context\n");
+        // Also what goes wrong before there is an instance.
+        projectm_set_log_callback(&LogToStderr, false, nullptr);
+        projectm_set_log_level(PROJECTM_LOG_LEVEL_WARN, false);
+    }
+    const auto target = CreateFrameTarget(options);
+    if (!target)
+    {
         return 1;
     }
-
-    GLuint texture{0};
-    GLuint framebuffer{0};
-    glGenTextures(1, &texture);
-    glBindTexture(GL_TEXTURE_2D, texture);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, options.width, options.height, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
-    glGenFramebuffers(1, &framebuffer);
-    glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
-    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture, 0);
-    if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
-    {
-        std::fprintf(stderr, "projectm-render: could not create a %dx%d framebuffer\n", options.width, options.height);
-        return 1;
-    }
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
 
     // Noise textures and the time keeper draw their seeds while the engine is created, before
     // projectm_set_seed() can apply, so seed the process default first.
     projectm_set_deterministic_seed(options.seed);
-    projectm_handle instance = projectm_create();
+    projectm_handle instance = target->CreateInstance();
     if (instance == nullptr)
     {
-        std::fprintf(stderr, "projectm-render: projectm_create() failed\n");
+        std::fprintf(stderr, "projectm-render: could not create a projectM instance\n");
         return 1;
-    }
-    if (options.log)
-    {
-        projectm_set_instance_log_callback(instance, &LogToStderr, nullptr);
-        projectm_set_instance_log_level(instance, PROJECTM_LOG_LEVEL_WARN);
     }
     projectm_set_seed(instance, options.seed);
     projectm_set_window_size(instance, static_cast<size_t>(options.width), static_cast<size_t>(options.height));
@@ -461,16 +609,18 @@ int main(int argc, char** argv)
         const auto last = std::min<uint64_t>((frame + 1) * audio.sampleRate / options.fps, audio.Frames());
         const float* samples = last > first ? audio.samples.data() + first * 2 : nullptr;
         if (!projectm_render_offline_frame(instance, samples, static_cast<unsigned int>(last - first),
-                                           static_cast<double>(frame) / options.fps, framebuffer))
+                                           static_cast<double>(frame) / options.fps, target->Framebuffer()))
         {
             std::fprintf(stderr, "projectm-render: frame %llu failed\n", static_cast<unsigned long long>(frame));
             result = 1;
             break;
         }
-        glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
-        glPixelStorei(GL_PACK_ALIGNMENT, 1);
-        glReadPixels(0, 0, options.width, options.height, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
-        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        if (!target->Read(pixels))
+        {
+            std::fprintf(stderr, "projectm-render: could not read frame %llu\n", static_cast<unsigned long long>(frame));
+            result = 1;
+            break;
+        }
         hash.Add(pixels.data(), pixels.size());
         if (output != nullptr && std::fwrite(pixels.data(), 1, pixels.size(), output) != pixels.size())
         {
@@ -485,8 +635,6 @@ int main(int argc, char** argv)
         std::fclose(output);
     }
     projectm_destroy(instance);
-    glDeleteFramebuffers(1, &framebuffer);
-    glDeleteTextures(1, &texture);
 
     if (result == 0 && options.hash)
     {

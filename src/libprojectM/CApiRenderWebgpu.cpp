@@ -1,0 +1,144 @@
+/**
+ * @file CApiRenderWebgpu.cpp
+ * @brief The C API of projectM-4/render_webgpu.h (see CApiGuard.hpp for the split).
+ */
+#include "CApiGuard.hpp"
+
+#include "Renderer/Device/Wgpu/WgpuDevice.hpp"
+
+#include <projectM-4/render_webgpu.h>
+
+#include <memory>
+#include <optional>
+
+using namespace libprojectM::CApi;
+using namespace libprojectM::Renderer::Device;
+
+struct projectm_webgpu_context {
+    std::shared_ptr<Wgpu::WgpuContext> context;
+};
+
+namespace {
+
+auto Context(projectm_webgpu_context_handle handle) -> const std::shared_ptr<Wgpu::WgpuContext>&
+{
+    return Required(handle, "null projectm_webgpu_context_handle")->context;
+}
+
+auto CreateInstance(projectm_webgpu_context_handle handle, std::optional<uint32_t> seed) -> projectm_handle
+{
+    auto* instance = new libprojectM::projectMWrapper(seed, std::make_unique<Wgpu::WgpuDevice>(Context(handle)));
+    return reinterpret_cast<projectm_handle>(instance);
+}
+
+auto CreateTarget(Wgpu::WgpuContext& context, TextureHandle texture) -> uint32_t
+{
+    if (!texture.Valid())
+    {
+        return 0;
+    }
+    RenderTargetDesc desc;
+    desc.color.at(0) = texture;
+    return context.CreateRenderTarget(desc).id;
+}
+
+} // namespace
+
+projectm_webgpu_context_handle projectm_webgpu_context_create(WGPUInstanceImpl* instance, WGPUDeviceImpl* device)
+{
+    return CApiGuard(__func__, static_cast<projectm_webgpu_context_handle>(nullptr), [&]() -> projectm_webgpu_context_handle {
+        auto context = Wgpu::WgpuContext::Create(instance, device);
+        return context ? new projectm_webgpu_context{std::move(context)} : nullptr;
+    });
+}
+
+void projectm_webgpu_context_destroy(projectm_webgpu_context_handle context)
+{
+    CApiGuard(__func__, [&] {
+        delete context;
+    });
+}
+
+bool projectm_webgpu_context_is_lost(projectm_webgpu_context_handle context)
+{
+    return CApiGuard(__func__, true, [&]() -> bool {
+        Context(context)->Poll();
+        return Context(context)->Lost();
+    });
+}
+
+void projectm_webgpu_context_notify_lost(projectm_webgpu_context_handle context)
+{
+    CApiGuard(__func__, [&] {
+        Context(context)->NotifyLost();
+    });
+}
+
+projectm_handle projectm_create_webgpu(projectm_webgpu_context_handle context)
+{
+    return CApiGuard(__func__, static_cast<projectm_handle>(nullptr), [&]() -> projectm_handle {
+        return CreateInstance(context, std::nullopt);
+    });
+}
+
+projectm_handle projectm_create_webgpu_seeded(projectm_webgpu_context_handle context, uint32_t seed)
+{
+    return CApiGuard(__func__, static_cast<projectm_handle>(nullptr), [&]() -> projectm_handle {
+        return CreateInstance(context, seed);
+    });
+}
+
+uint32_t projectm_webgpu_target_create(projectm_webgpu_context_handle context, uint32_t width, uint32_t height)
+{
+    return CApiGuard(__func__, 0U, [&]() -> uint32_t {
+        constexpr uint32_t largest = 16384;
+        if (width == 0 || height == 0 || width > largest || height > largest)
+        {
+            return 0;
+        }
+        TextureDesc desc;
+        desc.width = static_cast<int>(width);
+        desc.height = static_cast<int>(height);
+        desc.format = TextureFormat::RGBA8;
+        return CreateTarget(*Context(context), Context(context)->CreateTexture(desc, nullptr));
+    });
+}
+
+uint32_t projectm_webgpu_target_import(projectm_webgpu_context_handle context, WGPUTextureImpl* texture)
+{
+    return CApiGuard(__func__, 0U, [&]() -> uint32_t {
+        return CreateTarget(*Context(context), Context(context)->ImportTexture(texture));
+    });
+}
+
+void projectm_webgpu_target_destroy(projectm_webgpu_context_handle context, uint32_t target)
+{
+    CApiGuard(__func__, [&] {
+        if (const auto* record = Context(context)->RenderTarget(RenderTargetHandle{target}))
+        {
+            Context(context)->DestroyTexture(record->desc.color.at(0));
+            Context(context)->DestroyRenderTarget(RenderTargetHandle{target});
+        }
+    });
+}
+
+bool projectm_webgpu_target_read(projectm_webgpu_context_handle context, uint32_t target, uint8_t* pixels, size_t size)
+{
+    return CApiGuard(__func__, false, [&]() -> bool {
+        auto* image = Context(context)->Attachment(RenderTargetHandle{target}, AttachmentPoint::Color0);
+        if (image == nullptr || pixels == nullptr || size < static_cast<size_t>(image->desc.width) * static_cast<size_t>(image->desc.height) * 4)
+        {
+            return false;
+        }
+        const auto read = Context(context)->RecordRead(*image, {0, 0, image->desc.width, image->desc.height});
+        return Context(context)->FinishRead(*read, pixels);
+    });
+}
+
+bool projectm_webgpu_present(projectm_webgpu_context_handle context, uint32_t target, WGPUTextureImpl* texture)
+{
+    return CApiGuard(__func__, false, [&]() -> bool {
+        auto* image = Context(context)->Attachment(RenderTargetHandle{target}, AttachmentPoint::Color0);
+        return image != nullptr && Context(context)->Present(*image, texture);
+    });
+}

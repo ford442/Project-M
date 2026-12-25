@@ -75,6 +75,21 @@ ProjectM::ProjectM(std::optional<uint32_t> seed)
     Initialize();
 }
 
+#ifdef PROJECTM_WEBGPU
+ProjectM::ProjectM(std::optional<uint32_t> seed, std::unique_ptr<Renderer::Device::IRenderDevice> device)
+    : m_switchScheduler(std::make_unique<PresetSwitchScheduler>())
+    , m_engineContext(std::make_shared<EngineContext>(std::move(device)))
+    , m_presetFactoryManager(std::make_shared<PresetFactoryManager>())
+{
+    if (seed)
+    {
+        m_engineContext->SetSeed(seed);
+    }
+    const ScopedEngineContext engineScope(*m_engineContext);
+    Initialize();
+}
+#endif
+
 ProjectM::~ProjectM()
 {
     // Can't use "=default" in the header due to unique_ptr requiring the actual type declarations.
@@ -184,6 +199,9 @@ auto ProjectM::CapturePresetPrepareContext() -> PresetPrepareContext
 {
     PresetPrepareContext context;
     context.transpileShaders = true;
+#ifdef PROJECTM_WEBGPU
+    context.wgsl = Renderer::Device::Current().ShadingLanguage().language == Renderer::Device::ShaderLanguage::Wgsl;
+#endif
     context.engineContext = m_engineContext;
     context.textureFiles = m_textureManager->ScannedTextureFileNames();
     context.volumeTextureNames = m_textureManager->VolumeTextureNames();
@@ -194,6 +212,12 @@ auto ProjectM::CapturePresetPrepareContext() -> PresetPrepareContext
     // key and the GLSL are kept, not just the answer: the host may end its cache load before this
     // load is activated, and the activation must still compile the cached GLSL then.
     context.transpileCacheKey = Renderer::GetTranspiledGlslCacheKey();
+#ifdef PROJECTM_WEBGPU
+    if (context.wgsl)
+    {
+        context.transpileCacheKey->clear();
+    }
+#endif
     if (!context.transpileCacheKey->empty())
     {
         for (size_t shaderType = 0; shaderType < context.cachedGlsl.size(); shaderType++)
@@ -600,6 +624,12 @@ void ProjectM::Initialize()
 void ProjectM::CheckGLSLVersion()
 {
     const auto glslVersion = Renderer::Device::Current().ShadingLanguage();
+#ifdef PROJECTM_WEBGPU
+    if (glslVersion.language == Renderer::Device::ShaderLanguage::Wgsl)
+    {
+        return;
+    }
+#endif
 
     if (glslVersion.major == 0)
     {

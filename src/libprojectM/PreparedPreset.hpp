@@ -36,6 +36,10 @@ struct PresetPrepareContext {
      */
     bool transpileShaders{false};
 
+#ifdef PROJECTM_WEBGPU
+    bool wgsl{false}; //!< The engine's device compiles WGSL: transpile to that instead of GLSL.
+#endif
+
     /**
      * The engine the preparation draws random numbers for. PresetPrepareJob::Run() installs it as
      * EngineContext::Current() on whichever thread runs it; shared so a job may outlive the engine.

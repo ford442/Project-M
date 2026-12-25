@@ -1,0 +1,175 @@
+/**
+ * @file render_webgpu.h
+ * @copyright 2003-2025 projectM Team
+ * @brief Rendering with WebGPU instead of OpenGL (fork extension, ENABLE_WEBGPU builds only).
+ * @since 4.2.0
+ *
+ * A WebGPU context takes the place of the GL context: it owns the device's resources, and every
+ * instance created with it draws through it. projectm_create() keeps creating GL instances.
+ *
+ * Render targets of a context have ids that work wherever the C API takes a framebuffer object:
+ * projectm_opengl_render_frame_fbo(), projectm_render_offline_frame(), projectm_readback_submit().
+ * Texture ids of projectm_opengl_burn_texture() and user sprites are the context's too. Images are
+ * stored bottom row first, exactly as on GL, until projectm_webgpu_present() flips them.
+ *
+ * One thread uses a context at a time, as with a GL context.
+ *
+ * projectM -- Milkdrop-esque visualisation SDK
+ * Copyright (C)2003-2025 projectM Team
+ *
+ * This library is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Lesser General Public
+ * License as published by the Free Software Foundation; either
+ * version 2.1 of the License, or (at your option) any later version.
+ *
+ * This library is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+ * Lesser General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public
+ * License along with this library; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
+ * See 'LICENSE.txt' included within this release
+ *
+ */
+
+#pragma once
+
+#include "projectM-4/types.h"
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* What webgpu.h's WGPUInstance, WGPUDevice and WGPUTexture point to; pass those as they are. */
+struct WGPUInstanceImpl;
+struct WGPUDeviceImpl;
+struct WGPUTextureImpl;
+
+/**
+ * @brief A WebGPU device and the resources projectM creates on it.
+ */
+typedef struct projectm_webgpu_context* projectm_webgpu_context_handle;
+
+/**
+ * @brief Creates a context on a device of the host, or on one of its own.
+ *
+ * @param instance The instance @a device came from. NULL with a NULL device: projectM requests an
+ *                 adapter and a device itself. That waits for both, so it is not possible in a
+ *                 browser, where a host has to pass a device.
+ * @param device The device to use. The context keeps references to both objects.
+ * @return The context, or NULL if there is no usable device (the reason is logged).
+ * @since 4.2.0
+ */
+PROJECTM_EXPORT projectm_webgpu_context_handle projectm_webgpu_context_create(struct WGPUInstanceImpl* instance,
+                                                                              struct WGPUDeviceImpl* device);
+
+/**
+ * @brief Releases a context. Instances created with it keep it alive until they are destroyed.
+ * @param context The context, may be NULL.
+ * @since 4.2.0
+ */
+PROJECTM_EXPORT void projectm_webgpu_context_destroy(projectm_webgpu_context_handle context);
+
+/**
+ * @brief Whether the context's device was lost. Nothing drawn afterwards arrives anywhere: create a
+ *        new context and new instances, as after a lost GL context.
+ * @param context The context.
+ * @return true once the device is lost.
+ * @since 4.2.0
+ */
+PROJECTM_EXPORT bool projectm_webgpu_context_is_lost(projectm_webgpu_context_handle context);
+
+/**
+ * @brief Tells the context that its device was lost.
+ *
+ * For hosts that passed a device: its device-lost callback was set when the host created it, so
+ * the host has to pass the news on.
+ *
+ * @param context The context.
+ * @since 4.2.0
+ */
+PROJECTM_EXPORT void projectm_webgpu_context_notify_lost(projectm_webgpu_context_handle context);
+
+/**
+ * @brief Creates a projectM instance that renders with WebGPU.
+ * @param context The context to render with.
+ * @return A projectM handle for the other functions of the API, or NULL if it failed.
+ * @since 4.2.0
+ */
+PROJECTM_EXPORT projectm_handle projectm_create_webgpu(projectm_webgpu_context_handle context);
+
+/**
+ * @brief projectm_create_webgpu() with a deterministic seed, see projectm_create_seeded().
+ * @param context The context to render with.
+ * @param seed The instance's random seed.
+ * @return A projectM handle for the other functions of the API, or NULL if it failed.
+ * @since 4.2.0
+ */
+PROJECTM_EXPORT projectm_handle projectm_create_webgpu_seeded(projectm_webgpu_context_handle context, uint32_t seed);
+
+/**
+ * @brief Creates a render target with an RGBA8 image.
+ * @param context The context.
+ * @param width The width in pixels.
+ * @param height The height in pixels.
+ * @return An id to pass as a framebuffer object, or 0 if it failed.
+ * @since 4.2.0
+ */
+PROJECTM_EXPORT uint32_t projectm_webgpu_target_create(projectm_webgpu_context_handle context, uint32_t width, uint32_t height);
+
+/**
+ * @brief Creates a render target from a texture of the host.
+ *
+ * projectM draws it bottom row first. To show an image in a surface, render into a target from
+ * projectm_webgpu_target_create() and use projectm_webgpu_present() instead.
+ *
+ * @param context The context.
+ * @param texture A 2D RGBA8, BGRA8 or RGBA16F texture of the context's device with the usages
+ *                TextureBinding, RenderAttachment, CopySrc and CopyDst. The target keeps a reference.
+ * @return An id to pass as a framebuffer object, or 0 if it failed.
+ * @since 4.2.0
+ */
+PROJECTM_EXPORT uint32_t projectm_webgpu_target_import(projectm_webgpu_context_handle context, struct WGPUTextureImpl* texture);
+
+/**
+ * @brief Destroys a render target.
+ * @param context The context.
+ * @param target An id from projectm_webgpu_target_create() or projectm_webgpu_target_import().
+ * @since 4.2.0
+ */
+PROJECTM_EXPORT void projectm_webgpu_target_destroy(projectm_webgpu_context_handle context, uint32_t target);
+
+/**
+ * @brief Reads a target's pixels, waiting for the GPU. In a browser, where nothing can wait, use
+ *        projectM-4/frame_readback.h.
+ *
+ * @param context The context.
+ * @param target The target.
+ * @param pixels Receives width * height * 4 bytes: RGBA, bottom row first, as glReadPixels() gives them.
+ * @param size The size of @a pixels in bytes.
+ * @return true if the pixels were read.
+ * @since 4.2.0
+ */
+PROJECTM_EXPORT bool projectm_webgpu_target_read(projectm_webgpu_context_handle context, uint32_t target, uint8_t* pixels, size_t size);
+
+/**
+ * @brief Draws a target into a surface's current texture, right way up, and submits the frame.
+ *
+ * @param context The context.
+ * @param target The target to show.
+ * @param texture The surface texture (or any texture with the RenderAttachment usage), of any
+ *                8-bit or 16-bit float RGBA or BGRA format. It should have the target's size.
+ * @return true if the target was drawn.
+ * @since 4.2.0
+ */
+PROJECTM_EXPORT bool projectm_webgpu_present(projectm_webgpu_context_handle context, uint32_t target, struct WGPUTextureImpl* texture);
+
+#ifdef __cplusplus
+} // extern "C"
+#endif

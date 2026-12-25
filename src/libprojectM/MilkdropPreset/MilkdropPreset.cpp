@@ -500,6 +500,14 @@ void MilkdropPreset::LowerPerPixelCodeToGlsl()
         return;
     }
 
+#ifdef PROJECTM_WEBGPU
+    if (Renderer::Device::Current().ShadingLanguage().language == Renderer::Device::ShaderLanguage::Wgsl)
+    {
+        m_state.perPixelGpuReason = "the WebGPU device evaluates per-pixel code on the CPU";
+        return;
+    }
+#endif
+
     const auto lowering = PerPixelGlslLowering::Lower(m_perPixelContext.perPixelCodeHandle);
     if (!lowering.lowered)
     {

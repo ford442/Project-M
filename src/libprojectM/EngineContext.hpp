@@ -50,6 +50,11 @@ public:
 
     EngineContext();
 
+#ifdef PROJECTM_WEBGPU
+    /// A context whose engine renders with @a device instead of a GlDevice of its own.
+    explicit EngineContext(std::unique_ptr<Renderer::Device::IRenderDevice> device);
+#endif
+
     EngineContext(const EngineContext&) = delete;
     auto operator=(const EngineContext&) -> EngineContext& = delete;
 

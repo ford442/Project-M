@@ -11,11 +11,9 @@
  * what the per-stage numbers are for (docs/GRAPHICS_PERF_RECOVERY_PLAN.md).
  */
 
-#include "HeadlessGlContext.hpp"
+#include "TestDevice.hpp"
 
 #include <PerfTimers.hpp>
-
-#include "TestGl.hpp"
 
 #include <gtest/gtest.h>
 
@@ -28,6 +26,8 @@
 #include <projectM-4/projectm_perf.h>
 
 using libprojectM::Perf::GpuStage;
+using libprojectM::Test::TestDevice;
+using libprojectM::Test::TestTarget;
 
 namespace {
 
@@ -134,19 +134,11 @@ constexpr int kHeight = 96;
  * The first frame after a load skips the motion vectors and may still be switching
  * presets, so only a steady-state frame is reported.
  */
-auto LastFrameStages(const std::string& path, int frames, std::string& error) -> std::vector<int>
+auto LastFrameStages(TestDevice& device, const std::string& path, int frames, std::string& error) -> std::vector<int>
 {
-    GLuint texture = 0;
-    GLuint framebuffer = 0;
-    glGenTextures(1, &texture);
-    glBindTexture(GL_TEXTURE_2D, texture);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, kWidth, kHeight, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
-    glGenFramebuffers(1, &framebuffer);
-    glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
-    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture, 0);
-
+    const TestTarget target(kWidth, kHeight);
     std::vector<int> stages;
-    auto* instance = projectm_create();
+    auto* instance = device.CreateInstance();
     if (instance == nullptr)
     {
         error = "projectm_create() failed";
@@ -163,7 +155,7 @@ auto LastFrameStages(const std::string& path, int frames, std::string& error) ->
         {
             g_stageLog.clear();
             projectm_set_frame_time(instance, static_cast<double>(frame) / 60.0);
-            projectm_opengl_render_frame_fbo(instance, framebuffer);
+            projectm_opengl_render_frame_fbo(instance, target.Id());
         }
         stages = g_stageLog;
         if (libprojectM::Perf::CurrentGpuStage() != GpuStage::Other)
@@ -173,9 +165,6 @@ auto LastFrameStages(const std::string& path, int frames, std::string& error) ->
         projectm_destroy(instance);
     }
 
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
-    glDeleteFramebuffers(1, &framebuffer);
-    glDeleteTextures(1, &texture);
     return stages;
 }
 
@@ -186,27 +175,19 @@ protected:
     // GL resolver pins its backend at the first projectm_create() in the process.
     static void SetUpTestSuite()
     {
-        if (!libprojectM::Test::HeadlessGlContext::IsAvailable())
-        {
-            return;
-        }
-        s_context = std::make_unique<libprojectM::Test::HeadlessGlContext>();
-        if (!s_context->Valid() || !s_context->InitializeGlad())
-        {
-            s_context.reset();
-        }
+        s_device = TestDevice::Create();
     }
 
     static void TearDownTestSuite()
     {
-        s_context.reset();
+        s_device.reset();
     }
 
     void SetUp() override
     {
-        if (s_context == nullptr || !s_context->MakeCurrent())
+        if (s_device == nullptr || !s_device->MakeCurrent())
         {
-            GTEST_SKIP() << "could not create a headless OpenGL context";
+            GTEST_SKIP() << "could not create a headless render device";
         }
     }
 
@@ -214,7 +195,7 @@ protected:
     auto Render(const std::string& path) -> std::vector<int>
     {
         std::string error;
-        auto stages = LastFrameStages(path, 4, error);
+        auto stages = LastFrameStages(*s_device, path, 4, error);
         if (error == "projectm_create() failed")
         {
             return {};
@@ -223,10 +204,10 @@ protected:
         return stages;
     }
 
-    static std::unique_ptr<libprojectM::Test::HeadlessGlContext> s_context;
+    static std::unique_ptr<TestDevice> s_device;
 };
 
-std::unique_ptr<libprojectM::Test::HeadlessGlContext> PerfGpuStageRenderTest::s_context;
+std::unique_ptr<TestDevice> PerfGpuStageRenderTest::s_device;
 
 } // namespace
 

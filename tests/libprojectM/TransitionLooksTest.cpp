@@ -16,18 +16,17 @@
  * two patterned stand-in presets as PPM files there (scripts/capture_transition_stills.sh
  * turns them into the GIFs in docs/images/transitions/).
  *
- * Needs a GL context (SDL2 + a display, or xvfb-run); skips without one.
+ * Runs on the device TestDevice picks: a GL context (SDL2 + a display, or xvfb-run; skips without
+ * one), or WebGPU with PROJECTM_TEST_DEVICE=wgpu.
  */
 
-#include "HeadlessGlContext.hpp"
+#include "TestDevice.hpp"
 
 #include <Renderer/PresetTransition.hpp>
 #include <Renderer/TextureManager.hpp>
 #include <Renderer/TransitionShaderManager.hpp>
 
 #include <Preset.hpp>
-
-#include "TestGl.hpp"
 
 #include <gtest/gtest.h>
 
@@ -49,7 +48,8 @@ using libprojectM::Renderer::Texture;
 using libprojectM::Renderer::TextureManager;
 using libprojectM::Renderer::TransitionBlendMode;
 using libprojectM::Renderer::TransitionShaderManager;
-using libprojectM::Test::HeadlessGlContext;
+using libprojectM::Test::TestDevice;
+using libprojectM::Test::TestTarget;
 
 constexpr int kWidth = 96;
 constexpr int kHeight = 64;
@@ -142,58 +142,14 @@ private:
     std::shared_ptr<Texture> m_texture;
 };
 
-/** @brief An RGBA8 framebuffer the transition draws into. */
-class Target
+/** @brief The output pass the transition draws in, as ProjectM's present step opens it. */
+auto OutputPass(const TestTarget& target) -> libprojectM::Renderer::Device::RenderPassDesc
 {
-public:
-    explicit Target(int width = kWidth, int height = kHeight)
-        : m_width(width)
-        , m_height(height)
-    {
-        glGenTextures(1, &m_texture);
-        glBindTexture(GL_TEXTURE_2D, m_texture);
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
-        glBindTexture(GL_TEXTURE_2D, 0);
-        glGenFramebuffers(1, &m_framebuffer);
-        glBindFramebuffer(GL_FRAMEBUFFER, m_framebuffer);
-        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, m_texture, 0);
-    }
-
-    ~Target()
-    {
-        glBindFramebuffer(GL_FRAMEBUFFER, 0);
-        glDeleteFramebuffers(1, &m_framebuffer);
-        glDeleteTextures(1, &m_texture);
-    }
-
-    Target(const Target&) = delete;
-    auto operator=(const Target&) -> Target& = delete;
-
-    /** @brief The output pass the transition draws in, as ProjectM's present step opens it. */
-    auto Pass() const -> libprojectM::Renderer::Device::RenderPassDesc
-    {
-        libprojectM::Renderer::Device::RenderPassDesc pass;
-        pass.target = {m_framebuffer};
-        pass.label = "test output";
-        return pass;
-    }
-
-    /** @return RGBA rows, bottom row first (glReadPixels order). */
-    auto Read() const -> std::vector<uint8_t>
-    {
-        std::vector<uint8_t> pixels(static_cast<size_t>(m_width) * m_height * 4);
-        glBindFramebuffer(GL_FRAMEBUFFER, m_framebuffer);
-        glPixelStorei(GL_PACK_ALIGNMENT, 1);
-        glReadPixels(0, 0, m_width, m_height, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
-        return pixels;
-    }
-
-private:
-    int m_width;
-    int m_height;
-    GLuint m_texture{};
-    GLuint m_framebuffer{};
-};
+    libprojectM::Renderer::Device::RenderPassDesc pass;
+    pass.target = target.Handle();
+    pass.label = "test output";
+    return pass;
+}
 
 auto IsColor(const uint8_t* pixel, int red, int green, int blue) -> bool
 {
@@ -237,21 +193,17 @@ class TransitionLooksTest : public ::testing::Test
 protected:
     void SetUp() override
     {
-        if (!HeadlessGlContext::IsAvailable())
+        m_device = TestDevice::Create();
+        if (m_device == nullptr)
         {
-            GTEST_SKIP() << "No OpenGL context on this platform.";
-        }
-        m_glContext = std::make_unique<HeadlessGlContext>();
-        if (!m_glContext->Valid() || !m_glContext->InitializeGlad())
-        {
-            GTEST_SKIP() << "Failed to create a headless OpenGL context.";
+            GTEST_SKIP() << "no render device";
         }
 
         m_shaders = std::make_unique<TransitionShaderManager>();
         m_textures = std::make_unique<TextureManager>(std::vector<std::string>{});
         m_oldPreset = std::make_unique<SolidPreset>(SolidTexture(255, 0, 0));
         m_newPreset = std::make_unique<SolidPreset>(SolidTexture(0, 255, 0));
-        m_target = std::make_unique<Target>();
+        m_target = std::make_unique<TestTarget>(kWidth, kHeight);
 
         m_context.viewportSizeX = kWidth;
         m_context.viewportSizeY = kHeight;
@@ -261,14 +213,12 @@ protected:
         m_context.invAspectY = 1.0f / m_context.aspectY;
         m_context.textureManager = m_textures.get();
 
-        while (glGetError() != GL_NO_ERROR)
-        {
-        }
+        m_device->TakeErrors();
     }
 
     void TearDown() override
     {
-        // GL objects go before the context.
+        // Device objects go before the device.
         m_target.reset();
         m_oldPreset.reset();
         m_newPreset.reset();
@@ -296,19 +246,19 @@ protected:
         transition.SetEasingType(EasingType::Linear);
 
         auto& commands = libprojectM::Renderer::Device::Commands();
-        commands.BeginRenderPass(m_target->Pass());
+        commands.BeginRenderPass(OutputPass(*m_target));
         transition.Draw(*m_oldPreset, *m_newPreset, m_context, audio, progress * duration);
         commands.EndRenderPass();
-        EXPECT_EQ(glGetError(), static_cast<GLenum>(GL_NO_ERROR));
+        EXPECT_EQ(m_device->TakeErrors(), 0U);
         return m_target->Read();
     }
 
-    std::unique_ptr<HeadlessGlContext> m_glContext;
+    std::unique_ptr<TestDevice> m_device;
     std::unique_ptr<TransitionShaderManager> m_shaders;
     std::unique_ptr<TextureManager> m_textures;
     std::unique_ptr<SolidPreset> m_oldPreset;
     std::unique_ptr<SolidPreset> m_newPreset;
-    std::unique_ptr<Target> m_target;
+    std::unique_ptr<TestTarget> m_target;
     RenderContext m_context;
 };
 
@@ -407,7 +357,7 @@ TEST_F(TransitionLooksTest, DumpStills)
     constexpr int width = 480;
     constexpr int height = 270;
     constexpr int frames = 36;
-    m_target = std::make_unique<Target>(width, height);
+    m_target = std::make_unique<TestTarget>(width, height);
     m_oldPreset = std::make_unique<SolidPreset>(PatternTexture(width, height, false));
     m_newPreset = std::make_unique<SolidPreset>(PatternTexture(width, height, true));
     m_context.viewportSizeX = width;

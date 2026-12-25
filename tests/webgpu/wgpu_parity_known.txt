@@ -1,0 +1,9 @@
+# Presets that scripts/check_wgpu_parity.py is known to find different on the WebGPU device, one
+# per line (its path from the repository root), with the reason after a '#'.
+#
+# The ledger only shrinks: the check fails on a preset that is not listed, and on a listed one that
+# is within tolerance again. Never add a line to make the check green without showing that the
+# device is not at fault, e.g. that the same preset moves as much between two GL runs of which only
+# one has GALLIVM_PERF=no_aos_sampling.
+
+presets/custom/milk013.milk # Feedback amplifies rounding: at most 5/255 in 1.7% of the pixels here, 9/255 in 9% between two GL runs.

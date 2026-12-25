@@ -10,6 +10,7 @@
 #include "HeadlessGlContext.hpp"
 #include "Renderer/OpenGL.h"
 #include "Renderer/Shader.hpp"
+#include "Renderer/ShaderPrelude.hpp"
 
 #include <Utils.hpp>
 
@@ -25,7 +26,7 @@ using libprojectM::Renderer::Shader;
 using libprojectM::Renderer::ShaderCache;
 using libprojectM::Test::HeadlessGlContext;
 
-constexpr const char* kVertexShader = R"(#version 330
+constexpr const char* kVertexShader = R"(
 layout(location = 0) in vec2 position;
 void main()
 {
@@ -33,7 +34,7 @@ void main()
 }
 )";
 
-constexpr const char* kFragmentShader = R"(#version 330
+constexpr const char* kFragmentShader = R"(
 out vec4 color;
 void main()
 {
@@ -44,7 +45,7 @@ void main()
 auto MakeShader() -> std::shared_ptr<Shader>
 {
     auto shader = std::make_shared<Shader>();
-    shader->CompileProgram(kVertexShader, kFragmentShader);
+    shader->CompileProgram(std::string{libprojectM::Renderer::kShaderPrelude} + kVertexShader, std::string{libprojectM::Renderer::kShaderPrelude} + kFragmentShader);
     return shader;
 }
 

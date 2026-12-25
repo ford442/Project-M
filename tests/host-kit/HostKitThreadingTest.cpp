@@ -1,6 +1,6 @@
 /**
  * @file HostKitThreadingTest.cpp
- * @brief Two hosts in one process, each on its own thread with its own GL context: every
+ * @brief Two hosts in one process, each on its own thread with its own graphics context: every
  *        instance, adapter, output and transport is created, used and destroyed on a thread
  *        that is not the one that loaded the libraries, at the same time as the other, and
  *        each renders exactly what it renders alone.
@@ -33,11 +33,11 @@ struct HostRun {
 };
 
 /// One complete host session: everything created, used and destroyed in this call.
-auto RunHost(uint32_t seed, uint32_t sampleRate) -> HostRun
+auto RunHost(HostKitTest::GraphicsContext& context, uint32_t seed, uint32_t sampleRate) -> HostRun
 {
     HostRun run;
-    HostKitTest::Framebuffer framebuffer(kWidth, kHeight);
-    projectm_handle instance = HostKitTest::CreateInstance(kWidth, kHeight, seed);
+    HostKitTest::Framebuffer framebuffer(context, kWidth, kHeight);
+    projectm_handle instance = context.CreateInstance(kWidth, kHeight, seed);
     if (instance == nullptr)
     {
         return run;
@@ -89,22 +89,18 @@ auto RunHost(uint32_t seed, uint32_t sampleRate) -> HostRun
 
 TEST(HostKitThreading, TwoHostsOnTwoThreadsRenderWhatTheyRenderAlone)
 {
-    if (!libprojectM::Test::HeadlessGlContext::IsAvailable())
+    HostKitTest::GraphicsContext contextA;
+    HostKitTest::GraphicsContext contextB;
+    if (!contextB.Valid() || !contextA.MakeCurrent() || !contextA.Valid())
     {
-        GTEST_SKIP() << "no headless OpenGL context";
-    }
-    libprojectM::Test::HeadlessGlContext contextA;
-    libprojectM::Test::HeadlessGlContext contextB;
-    if (!contextA.Valid() || !contextB.Valid() || !contextA.InitializeGlad())
-    {
-        GTEST_SKIP() << "could not create two headless OpenGL contexts";
+        GTEST_SKIP() << "could not create two headless graphics contexts";
     }
 
     // Alone, one after the other, on the main thread.
     ASSERT_TRUE(contextA.MakeCurrent());
-    const auto aloneA = RunHost(1, 48000);
+    const auto aloneA = RunHost(contextA, 1, 48000);
     ASSERT_TRUE(contextB.MakeCurrent());
-    const auto aloneB = RunHost(2, 96000);
+    const auto aloneB = RunHost(contextB, 2, 96000);
     contextB.ReleaseCurrent();
     if (!aloneA.ran)
     {
@@ -117,10 +113,10 @@ TEST(HostKitThreading, TwoHostsOnTwoThreadsRenderWhatTheyRenderAlone)
     // Together, each on its own worker thread with its own context.
     HostRun parallelA;
     HostRun parallelB;
-    const auto worker = [](libprojectM::Test::HeadlessGlContext& context, uint32_t seed, uint32_t rate, HostRun& out) {
+    const auto worker = [](HostKitTest::GraphicsContext& context, uint32_t seed, uint32_t rate, HostRun& out) {
         if (context.MakeCurrent())
         {
-            out = RunHost(seed, rate);
+            out = RunHost(context, seed, rate);
             context.ReleaseCurrent();
         }
         libprojectM::Test::HeadlessGlContext::ReleaseThreadResources();

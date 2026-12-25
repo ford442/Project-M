@@ -2,7 +2,7 @@
  * @file FlashLimiterTest.cpp
  * @brief The temporal flash limiter (Renderer::FlashLimiter, docs/FLASH_LIMITER.md).
  *
- * Two groups, both on a real GL context (SDL2 + a display, or xvfb-run):
+ * Two groups, both on a real render device (TestDevice):
  *
  *  - The limiter on its own, fed synthetic frames: a black-to-white step comes out as an
  *    intermediate grey and counts as one clamped frame; an unchanged frame is copied
@@ -14,11 +14,9 @@
  *    is presented byte for byte the same either way and clamps nothing.
  */
 
-#include "HeadlessGlContext.hpp"
+#include "TestDevice.hpp"
 
 #include <Renderer/FlashLimiter.hpp>
-
-#include "TestGl.hpp"
 
 #include <gtest/gtest.h>
 
@@ -33,57 +31,14 @@
 #include <vector>
 
 using libprojectM::Renderer::FlashLimiter;
+using libprojectM::Test::TestDevice;
+using libprojectM::Test::TestTarget;
+namespace Device = libprojectM::Renderer::Device;
 
 namespace {
 
 constexpr int kWidth = 64;
 constexpr int kHeight = 48;
-
-/** @brief An RGBA8 texture + framebuffer to present into, like a host's canvas FBO. */
-class TargetFramebuffer
-{
-public:
-    TargetFramebuffer()
-    {
-        glGenTextures(1, &m_texture);
-        glBindTexture(GL_TEXTURE_2D, m_texture);
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, kWidth, kHeight, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
-        glBindTexture(GL_TEXTURE_2D, 0);
-        glGenFramebuffers(1, &m_framebuffer);
-        glBindFramebuffer(GL_FRAMEBUFFER, m_framebuffer);
-        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, m_texture, 0);
-        glBindFramebuffer(GL_FRAMEBUFFER, 0);
-    }
-
-    ~TargetFramebuffer()
-    {
-        glDeleteFramebuffers(1, &m_framebuffer);
-        glDeleteTextures(1, &m_texture);
-    }
-
-    TargetFramebuffer(const TargetFramebuffer&) = delete;
-    auto operator=(const TargetFramebuffer&) -> TargetFramebuffer& = delete;
-
-    auto Id() const -> GLuint
-    {
-        return m_framebuffer;
-    }
-
-    auto Read() const -> std::vector<uint8_t>
-    {
-        std::vector<uint8_t> pixels(static_cast<size_t>(kWidth) * kHeight * 4);
-        glBindFramebuffer(GL_READ_FRAMEBUFFER, m_framebuffer);
-        glReadBuffer(GL_COLOR_ATTACHMENT0);
-        glPixelStorei(GL_PACK_ALIGNMENT, 1);
-        glReadPixels(0, 0, kWidth, kHeight, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
-        glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
-        return pixels;
-    }
-
-private:
-    GLuint m_texture{0};
-    GLuint m_framebuffer{0};
-};
 
 auto SrgbToLinear(double value) -> double
 {
@@ -103,15 +58,33 @@ auto MeanLuminance(const std::vector<uint8_t>& pixels) -> double
     return sum / static_cast<double>(pixels.size() / 4);
 }
 
+void ClearFrame(FlashLimiter& limiter, float grey)
+{
+    auto& commands = Device::Commands();
+    commands.BeginRenderPass(limiter.FramePass());
+    commands.Clear(Device::ClearColor, {grey, grey, grey, 1.0f});
+    commands.EndRenderPass();
+}
+
+/** @brief Vertical bands of different colours, so a copy has more than one value to get right. */
+void DrawBands(Device::RenderPassDesc pass)
+{
+    auto& commands = Device::Commands();
+    for (int band = 0; band < 8; band++)
+    {
+        const float value = static_cast<float>(band * 37 % 256) / 255.0f;
+        pass.scissor = Device::Rect{band * kWidth / 8, 0, kWidth / 8, kHeight};
+        commands.BeginRenderPass(pass);
+        commands.Clear(Device::ClearColor, {value, 1.0f - value, 0.25f, 1.0f});
+        commands.EndRenderPass();
+    }
+}
+
 /** @brief Clears the limiter's frame to one grey level and presents it. */
-void PresentSolidFrame(FlashLimiter& limiter, const TargetFramebuffer& target, float grey)
+void PresentSolidFrame(FlashLimiter& limiter, const TestTarget& target, float grey)
 {
     ASSERT_TRUE(limiter.BeginFrame(kWidth, kHeight));
-    auto& commands = libprojectM::Renderer::Device::Commands();
-    commands.BeginRenderPass(limiter.FramePass());
-    glClearColor(grey, grey, grey, 1.0f);
-    glClear(GL_COLOR_BUFFER_BIT);
-    commands.EndRenderPass();
+    ClearFrame(limiter, grey);
     limiter.EndFrame({target.Id()}, 1.0 / 60.0);
 }
 
@@ -122,34 +95,26 @@ protected:
     // GL resolver pins its backend at the first projectm_create() in the process.
     static void SetUpTestSuite()
     {
-        if (!libprojectM::Test::HeadlessGlContext::IsAvailable())
-        {
-            return;
-        }
-        s_context = std::make_unique<libprojectM::Test::HeadlessGlContext>();
-        if (!s_context->Valid() || !s_context->InitializeGlad())
-        {
-            s_context.reset();
-        }
+        s_device = TestDevice::Create();
     }
 
     static void TearDownTestSuite()
     {
-        s_context.reset();
+        s_device.reset();
     }
 
     void SetUp() override
     {
-        if (s_context == nullptr || !s_context->MakeCurrent())
+        if (s_device == nullptr || !s_device->MakeCurrent())
         {
-            GTEST_SKIP() << "could not create a headless OpenGL context";
+            GTEST_SKIP() << "could not create a headless render device";
         }
     }
 
-    static std::unique_ptr<libprojectM::Test::HeadlessGlContext> s_context;
+    static std::unique_ptr<TestDevice> s_device;
 };
 
-std::unique_ptr<libprojectM::Test::HeadlessGlContext> FlashLimiterTest::s_context;
+std::unique_ptr<TestDevice> FlashLimiterTest::s_device;
 
 } // namespace
 
@@ -164,7 +129,7 @@ TEST_F(FlashLimiterTest, DisabledAllocatesNothingAndDoesNotTakeTheFrame)
 
 TEST_F(FlashLimiterTest, BlackToWhiteStepIsClampedToTheThreshold)
 {
-    TargetFramebuffer target;
+    TestTarget target(kWidth, kHeight);
     FlashLimiter limiter;
     limiter.SetEnabled(true);
 
@@ -205,43 +170,23 @@ TEST_F(FlashLimiterTest, BlackToWhiteStepIsClampedToTheThreshold)
 
 TEST_F(FlashLimiterTest, UnchangedFrameIsCopiedExactly)
 {
-    TargetFramebuffer target;
+    TestTarget target(kWidth, kHeight);
     FlashLimiter limiter;
     limiter.SetEnabled(true);
 
     for (int frame = 0; frame < 4; frame++)
     {
         ASSERT_TRUE(limiter.BeginFrame(kWidth, kHeight));
-        auto& commands = libprojectM::Renderer::Device::Commands();
-        commands.BeginRenderPass(limiter.FramePass());
-        // A gradient, so "exactly" covers more than one value.
-        glEnable(GL_SCISSOR_TEST);
-        for (int band = 0; band < 8; band++)
-        {
-            glScissor(band * kWidth / 8, 0, kWidth / 8, kHeight);
-            const float value = static_cast<float>(band * 37 % 256) / 255.0f;
-            glClearColor(value, 1.0f - value, 0.25f, 1.0f);
-            glClear(GL_COLOR_BUFFER_BIT);
-        }
-        glDisable(GL_SCISSOR_TEST);
-        commands.EndRenderPass();
+        DrawBands(limiter.FramePass());
         limiter.EndFrame({target.Id()}, 1.0 / 60.0);
     }
     const auto presented = target.Read();
 
     // The same frame drawn straight into the target.
-    glBindFramebuffer(GL_FRAMEBUFFER, target.Id());
-    glViewport(0, 0, kWidth, kHeight);
-    glEnable(GL_SCISSOR_TEST);
-    for (int band = 0; band < 8; band++)
-    {
-        glScissor(band * kWidth / 8, 0, kWidth / 8, kHeight);
-        const float value = static_cast<float>(band * 37 % 256) / 255.0f;
-        glClearColor(value, 1.0f - value, 0.25f, 1.0f);
-        glClear(GL_COLOR_BUFFER_BIT);
-    }
-    glDisable(GL_SCISSOR_TEST);
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    Device::RenderPassDesc pass;
+    pass.target = target.Handle();
+    pass.viewport = Device::Rect{0, 0, kWidth, kHeight};
+    DrawBands(pass);
 
     EXPECT_EQ(presented, target.Read());
     EXPECT_EQ(limiter.ClampedFrames(), 0u);
@@ -249,7 +194,7 @@ TEST_F(FlashLimiterTest, UnchangedFrameIsCopiedExactly)
 
 TEST_F(FlashLimiterTest, ReEnablingRestartsTheCount)
 {
-    TargetFramebuffer target;
+    TestTarget target(kWidth, kHeight);
     FlashLimiter limiter;
     limiter.SetEnabled(true);
     PresentSolidFrame(limiter, target, 0.0f);
@@ -268,7 +213,7 @@ TEST_F(FlashLimiterTest, ReEnablingRestartsTheCount)
 
 TEST_F(FlashLimiterTest, ResizeReseedsTheHistoryButKeepsTheCount)
 {
-    TargetFramebuffer target;
+    TestTarget target(kWidth, kHeight);
     FlashLimiter limiter;
     limiter.SetEnabled(true);
     PresentSolidFrame(limiter, target, 0.0f);
@@ -277,11 +222,7 @@ TEST_F(FlashLimiterTest, ResizeReseedsTheHistoryButKeepsTheCount)
 
     // A smaller frame (the target is larger; only the lower-left corner is written).
     ASSERT_TRUE(limiter.BeginFrame(kWidth / 2, kHeight / 2));
-    auto& commands = libprojectM::Renderer::Device::Commands();
-    commands.BeginRenderPass(limiter.FramePass());
-    glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
-    glClear(GL_COLOR_BUFFER_BIT);
-    commands.EndRenderPass();
+    ClearFrame(limiter, 0.0f);
     limiter.EndFrame({target.Id()}, 1.0 / 60.0);
     EXPECT_EQ(limiter.ClampedFrames(), 1u) << "a frame after a resize is a new start";
 }
@@ -292,12 +233,12 @@ namespace {
  * @brief Renders @p frames frames of @p presetPath at 60 fps into a target and returns
  *        each frame's mean luminance, plus the clamp count after the last one.
  */
-auto RenderPreset(const std::string& presetPath, int frames, bool limit, uint32_t& clampedFrames,
+auto RenderPreset(TestDevice& device, const std::string& presetPath, int frames, bool limit, uint32_t& clampedFrames,
                   std::vector<std::vector<uint8_t>>* images = nullptr) -> std::vector<double>
 {
-    TargetFramebuffer target;
+    TestTarget target(kWidth, kHeight);
     std::vector<double> luminance;
-    auto* instance = projectm_create();
+    auto* instance = device.CreateInstance();
     if (instance == nullptr)
     {
         return luminance;
@@ -329,7 +270,7 @@ auto RenderPreset(const std::string& presetPath, int frames, bool limit, uint32_
 TEST_F(FlashLimiterTest, StrobePresetReachesTheTargetUntouchedWhileDisabled)
 {
     uint32_t clamped = 99;
-    const auto luminance = RenderPreset(std::string(PROJECTM_PRESET_TESTS_DIR) + "/290-compshader-strobe.milk", 24, false, clamped);
+    const auto luminance = RenderPreset(*s_device, std::string(PROJECTM_PRESET_TESTS_DIR) + "/290-compshader-strobe.milk", 24, false, clamped);
     if (luminance.empty())
     {
         GTEST_SKIP() << "projectm_create() is unavailable with this context";
@@ -353,7 +294,7 @@ TEST_F(FlashLimiterTest, StrobePresetReachesTheTargetUntouchedWhileDisabled)
 TEST_F(FlashLimiterTest, StrobePresetIsClampedWhileEnabled)
 {
     uint32_t clamped = 0;
-    const auto luminance = RenderPreset(std::string(PROJECTM_PRESET_TESTS_DIR) + "/290-compshader-strobe.milk", 24, true, clamped);
+    const auto luminance = RenderPreset(*s_device, std::string(PROJECTM_PRESET_TESTS_DIR) + "/290-compshader-strobe.milk", 24, true, clamped);
     if (luminance.empty())
     {
         GTEST_SKIP() << "projectm_create() is unavailable with this context";
@@ -381,11 +322,11 @@ TEST_F(FlashLimiterTest, CalmPresetIsPresentedIdenticallyAndNeverClamped)
     uint32_t clampedOn = 0;
     std::vector<std::vector<uint8_t>> off;
     std::vector<std::vector<uint8_t>> on;
-    if (RenderPreset(preset, 24, false, clampedOff, &off).empty())
+    if (RenderPreset(*s_device, preset, 24, false, clampedOff, &off).empty())
     {
         GTEST_SKIP() << "projectm_create() is unavailable with this context";
     }
-    RenderPreset(preset, 24, true, clampedOn, &on);
+    RenderPreset(*s_device, preset, 24, true, clampedOn, &on);
     EXPECT_EQ(clampedOn, 0u);
     ASSERT_EQ(off.size(), on.size());
     for (size_t frame = 0; frame < off.size(); frame++)

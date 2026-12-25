@@ -1,12 +1,11 @@
 /**
  * @file FrameReadbackTest.cpp
  * @brief projectm_readback_*(): frames read back through the pack-buffer ring are the frames a
- *        synchronous glReadPixels() sees, in submission order, and a full ring drops instead of
+ *        synchronous read sees, in submission order, and a full ring drops instead of
  *        waiting. Also projectm_set_rhythm_transport() through a real instance.
  */
 
-#include "HeadlessGlContext.hpp"
-#include "TestGl.hpp"
+#include "TestDevice.hpp"
 
 #include <gtest/gtest.h>
 
@@ -25,6 +24,9 @@
 #include <thread>
 #include <vector>
 
+using libprojectM::Test::TestDevice;
+using libprojectM::Test::TestTarget;
+
 namespace {
 
 constexpr int kWidth = 64;
@@ -36,24 +38,14 @@ class FrameReadbackTest : public ::testing::Test
 protected:
     void SetUp() override
     {
-        if (!libprojectM::Test::HeadlessGlContext::IsAvailable())
+        m_device = TestDevice::Create();
+        if (m_device == nullptr)
         {
-            GTEST_SKIP() << "no headless OpenGL context";
+            GTEST_SKIP() << "could not create a headless render device";
         }
-        m_context = std::make_unique<libprojectM::Test::HeadlessGlContext>();
-        if (!m_context->Valid() || !m_context->InitializeGlad())
-        {
-            GTEST_SKIP() << "could not create a headless OpenGL context";
-        }
-        glGenTextures(1, &m_texture);
-        glBindTexture(GL_TEXTURE_2D, m_texture);
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, kWidth, kHeight, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
-        glGenFramebuffers(1, &m_framebuffer);
-        glBindFramebuffer(GL_FRAMEBUFFER, m_framebuffer);
-        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, m_texture, 0);
-        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        m_target = std::make_unique<TestTarget>(kWidth, kHeight);
 
-        m_instance = projectm_create();
+        m_instance = m_device->CreateInstance();
         if (m_instance == nullptr)
         {
             GTEST_SKIP() << "projectm_create() is unavailable with this context";
@@ -70,11 +62,6 @@ protected:
         {
             projectm_destroy(m_instance);
         }
-        if (m_context && m_context->Valid())
-        {
-            glDeleteFramebuffers(1, &m_framebuffer);
-            glDeleteTextures(1, &m_texture);
-        }
     }
 
     void RenderFrame(int frame)
@@ -85,17 +72,12 @@ protected:
             samples[i * 2] = 0.7f * static_cast<float>(std::sin(0.03 * static_cast<double>(frame * 735 + static_cast<int>(i))));
             samples[i * 2 + 1] = samples[i * 2];
         }
-        ASSERT_TRUE(projectm_render_offline_frame(m_instance, samples.data(), 735, frame / 60.0, m_framebuffer));
+        ASSERT_TRUE(projectm_render_offline_frame(m_instance, samples.data(), 735, frame / 60.0, m_target->Id()));
     }
 
     auto ReadPixelsNow() -> std::vector<uint8_t>
     {
-        std::vector<uint8_t> pixels(kBytes);
-        glBindFramebuffer(GL_FRAMEBUFFER, m_framebuffer);
-        glPixelStorei(GL_PACK_ALIGNMENT, 1);
-        glReadPixels(0, 0, kWidth, kHeight, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
-        glBindFramebuffer(GL_FRAMEBUFFER, 0);
-        return pixels;
+        return m_target->Read();
     }
 
     /// Polls without waiting until the oldest frame arrives (the fence flushes itself).
@@ -115,9 +97,8 @@ protected:
         return false;
     }
 
-    std::unique_ptr<libprojectM::Test::HeadlessGlContext> m_context;
-    GLuint m_texture{0};
-    GLuint m_framebuffer{0};
+    std::unique_ptr<TestDevice> m_device;
+    std::unique_ptr<TestTarget> m_target;
     projectm_handle m_instance{nullptr};
 };
 
@@ -145,7 +126,7 @@ TEST_F(FrameReadbackTest, FramesArriveInOrderAndMatchASynchronousRead)
     {
         RenderFrame(frame);
         expected.push_back(ReadPixelsNow());
-        ASSERT_TRUE(projectm_readback_submit(m_instance, m_framebuffer, kWidth, kHeight, 100 + static_cast<uint64_t>(frame)));
+        ASSERT_TRUE(projectm_readback_submit(m_instance, m_target->Id(), kWidth, kHeight, 100 + static_cast<uint64_t>(frame)));
     }
     EXPECT_NE(expected[0], expected[2]) << "the preset should change between frames";
     EXPECT_EQ(projectm_readback_pending(m_instance), 3U);
@@ -178,10 +159,10 @@ TEST_F(FrameReadbackTest, AFullRingDropsInsteadOfWaiting)
 {
     ASSERT_TRUE(projectm_readback_set_depth(m_instance, 2));
     RenderFrame(0);
-    EXPECT_TRUE(projectm_readback_submit(m_instance, m_framebuffer, kWidth, kHeight, 1));
-    EXPECT_TRUE(projectm_readback_submit(m_instance, m_framebuffer, kWidth, kHeight, 2));
-    EXPECT_FALSE(projectm_readback_submit(m_instance, m_framebuffer, kWidth, kHeight, 3)) << "both slots busy";
-    EXPECT_FALSE(projectm_readback_submit(m_instance, m_framebuffer, kWidth, kHeight, 4));
+    EXPECT_TRUE(projectm_readback_submit(m_instance, m_target->Id(), kWidth, kHeight, 1));
+    EXPECT_TRUE(projectm_readback_submit(m_instance, m_target->Id(), kWidth, kHeight, 2));
+    EXPECT_FALSE(projectm_readback_submit(m_instance, m_target->Id(), kWidth, kHeight, 3)) << "both slots busy";
+    EXPECT_FALSE(projectm_readback_submit(m_instance, m_target->Id(), kWidth, kHeight, 4));
 
     std::vector<uint8_t> pixels(kBytes);
     projectm_readback_frame_info info{};
@@ -189,7 +170,7 @@ TEST_F(FrameReadbackTest, AFullRingDropsInsteadOfWaiting)
     ASSERT_TRUE(projectm_readback_acquire(m_instance, pixels.data(), pixels.size(), PROJECTM_READBACK_WAIT, &info));
     EXPECT_EQ(info.tag, 1U);
     EXPECT_EQ(info.dropped, 2U);
-    EXPECT_TRUE(projectm_readback_submit(m_instance, m_framebuffer, kWidth, kHeight, 5)) << "a slot is free again";
+    EXPECT_TRUE(projectm_readback_submit(m_instance, m_target->Id(), kWidth, kHeight, 5)) << "a slot is free again";
 }
 
 TEST_F(FrameReadbackTest, RefusesBadArgumentsAndKeepsTheFrame)
@@ -197,11 +178,11 @@ TEST_F(FrameReadbackTest, RefusesBadArgumentsAndKeepsTheFrame)
     EXPECT_FALSE(projectm_readback_set_depth(m_instance, 0));
     EXPECT_FALSE(projectm_readback_set_depth(m_instance, 9));
     EXPECT_EQ(projectm_readback_get_depth(m_instance), 3U);
-    EXPECT_FALSE(projectm_readback_submit(m_instance, m_framebuffer, 0, kHeight, 0));
-    EXPECT_FALSE(projectm_readback_submit(m_instance, m_framebuffer, kWidth, 20000, 0));
+    EXPECT_FALSE(projectm_readback_submit(m_instance, m_target->Id(), 0, kHeight, 0));
+    EXPECT_FALSE(projectm_readback_submit(m_instance, m_target->Id(), kWidth, 20000, 0));
 
     RenderFrame(0);
-    ASSERT_TRUE(projectm_readback_submit(m_instance, m_framebuffer, kWidth, kHeight, 9));
+    ASSERT_TRUE(projectm_readback_submit(m_instance, m_target->Id(), kWidth, kHeight, 9));
     std::vector<uint8_t> small(kBytes - 1);
     EXPECT_FALSE(projectm_readback_acquire(m_instance, small.data(), small.size(), PROJECTM_READBACK_WAIT, nullptr));
     EXPECT_FALSE(projectm_readback_acquire(m_instance, nullptr, kBytes, PROJECTM_READBACK_WAIT, nullptr));
@@ -223,10 +204,10 @@ TEST_F(FrameReadbackTest, RefusesBadArgumentsAndKeepsTheFrame)
     EXPECT_EQ(shortInfo.canary, 0xABCDEFU);
 
     // Changing the depth discards frames in flight; destroying the instance frees the ring.
-    ASSERT_TRUE(projectm_readback_submit(m_instance, m_framebuffer, kWidth, kHeight, 10));
+    ASSERT_TRUE(projectm_readback_submit(m_instance, m_target->Id(), kWidth, kHeight, 10));
     ASSERT_TRUE(projectm_readback_set_depth(m_instance, 4));
     EXPECT_EQ(projectm_readback_pending(m_instance), 0U);
-    ASSERT_TRUE(projectm_readback_submit(m_instance, m_framebuffer, kWidth, kHeight, 11));
+    ASSERT_TRUE(projectm_readback_submit(m_instance, m_target->Id(), kWidth, kHeight, 11));
 }
 
 // The C API end of the host transport: offline frames on a fixed tempo report exactly the

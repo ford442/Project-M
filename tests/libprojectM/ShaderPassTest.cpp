@@ -4,7 +4,7 @@
  *
  * Without GL: PresetState::ReadShaderPasses() accepts 1..3 passes and refuses the rest.
  *
- * On a GL context (SDL2 + a display, or xvfb-run), through the C API:
+ * On a render device (TestDevice), through the C API:
  *  - presets/tests/310-shaderpass-two-pass-warp.milk shows its pass's gradient, upright,
  *    with iPass 0 in the pass and 1 in the warp shader;
  *  - presets/tests/311-shaderpass-three-pass-comp.milk is the flat colour only all three
@@ -16,14 +16,12 @@
  *    same preset without them.
  */
 
-#include "HeadlessGlContext.hpp"
+#include "TestDevice.hpp"
 
 #include <MilkdropPreset/MilkdropPresetExceptions.hpp>
 #include <MilkdropPreset/PresetFileParser.hpp>
 #include <MilkdropPreset/PresetState.hpp>
 #include <Renderer/Framebuffer.hpp>
-
-#include "TestGl.hpp"
 
 #include <gtest/gtest.h>
 
@@ -40,6 +38,8 @@
 using libprojectM::MilkdropPreset::MilkdropPresetLoadException;
 using libprojectM::MilkdropPreset::PresetFileParser;
 using libprojectM::MilkdropPreset::PresetState;
+using libprojectM::Test::TestDevice;
+using libprojectM::Test::TestTarget;
 
 namespace {
 
@@ -123,59 +123,12 @@ TEST(ShaderPassParse, PassesWithoutAStageShaderAreRefused)
 
 namespace {
 
-/** @brief An RGBA8 texture + framebuffer to render into. */
-class TargetFramebuffer
-{
-public:
-    TargetFramebuffer()
-    {
-        glGenTextures(1, &m_texture);
-        glBindTexture(GL_TEXTURE_2D, m_texture);
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, kWidth, kHeight, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
-        glBindTexture(GL_TEXTURE_2D, 0);
-        glGenFramebuffers(1, &m_framebuffer);
-        glBindFramebuffer(GL_FRAMEBUFFER, m_framebuffer);
-        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, m_texture, 0);
-        glBindFramebuffer(GL_FRAMEBUFFER, 0);
-    }
-
-    ~TargetFramebuffer()
-    {
-        glDeleteFramebuffers(1, &m_framebuffer);
-        glDeleteTextures(1, &m_texture);
-    }
-
-    TargetFramebuffer(const TargetFramebuffer&) = delete;
-    auto operator=(const TargetFramebuffer&) -> TargetFramebuffer& = delete;
-
-    auto Id() const -> GLuint
-    {
-        return m_framebuffer;
-    }
-
-    /** @return RGBA, bottom row first. */
-    auto Read() const -> std::vector<uint8_t>
-    {
-        std::vector<uint8_t> pixels(static_cast<size_t>(kWidth) * kHeight * 4);
-        glBindFramebuffer(GL_READ_FRAMEBUFFER, m_framebuffer);
-        glReadBuffer(GL_COLOR_ATTACHMENT0);
-        glPixelStorei(GL_PACK_ALIGNMENT, 1);
-        glReadPixels(0, 0, kWidth, kHeight, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
-        glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
-        return pixels;
-    }
-
-private:
-    GLuint m_texture{};
-    GLuint m_framebuffer{};
-};
-
-/** @brief One engine rendering into a TargetFramebuffer, recording switch failures. */
+/** @brief One engine rendering into a TestTarget, recording switch failures. */
 class Engine
 {
 public:
-    Engine()
-        : m_instance(projectm_create())
+    explicit Engine(TestDevice& device)
+        : m_instance(device.CreateInstance())
     {
         if (m_instance == nullptr)
         {
@@ -242,7 +195,7 @@ public:
 
 private:
     projectm_handle m_instance{nullptr};
-    TargetFramebuffer m_target;
+    TestTarget m_target{kWidth, kHeight};
     std::vector<std::string> m_failures;
     int m_frame{0};
 };
@@ -259,27 +212,19 @@ protected:
     // projectm_create() in the process (see PerPixelGpuRenderTest).
     static void SetUpTestSuite()
     {
-        if (!libprojectM::Test::HeadlessGlContext::IsAvailable())
-        {
-            return;
-        }
-        s_context = std::make_unique<libprojectM::Test::HeadlessGlContext>();
-        if (!s_context->Valid() || !s_context->InitializeGlad())
-        {
-            s_context.reset();
-        }
+        s_device = TestDevice::Create();
     }
 
     static void TearDownTestSuite()
     {
-        s_context.reset();
+        s_device.reset();
     }
 
     void SetUp() override
     {
-        if (s_context == nullptr || !s_context->MakeCurrent())
+        if (s_device == nullptr || !s_device->MakeCurrent())
         {
-            GTEST_SKIP() << "could not create a headless OpenGL context";
+            GTEST_SKIP() << "could not create a headless render device";
         }
     }
 
@@ -288,10 +233,10 @@ protected:
         return ReadFile(std::string(PROJECTM_PRESET_TESTS_DIR) + "/" + name);
     }
 
-    static std::unique_ptr<libprojectM::Test::HeadlessGlContext> s_context;
+    static std::unique_ptr<TestDevice> s_device;
 };
 
-std::unique_ptr<libprojectM::Test::HeadlessGlContext> ShaderPassTest::s_context;
+std::unique_ptr<TestDevice> ShaderPassTest::s_device;
 
 /** @brief A plain single-pass preset: a flat colour from the composite shader. */
 const std::string kFlatPreset = R"(MILKDROP_PRESET_VERSION=201
@@ -313,7 +258,7 @@ comp_4=`}
 
 TEST_F(ShaderPassTest, TwoPassWarpShowsItsPassUpright)
 {
-    Engine engine;
+    Engine engine{*s_device};
     if (!engine.Valid())
     {
         GTEST_SKIP() << "projectm_create() is unavailable with this context";
@@ -338,7 +283,7 @@ TEST_F(ShaderPassTest, TwoPassWarpShowsItsPassUpright)
 
 TEST_F(ShaderPassTest, ThreePassCompositeRunsEveryPassInOrder)
 {
-    Engine engine;
+    Engine engine{*s_device};
     if (!engine.Valid())
     {
         GTEST_SKIP() << "projectm_create() is unavailable with this context";
@@ -361,7 +306,7 @@ TEST_F(ShaderPassTest, ThreePassCompositeRunsEveryPassInOrder)
 
 TEST_F(ShaderPassTest, InvalidPassDeclarationsFailTheLoadWithoutLeaking)
 {
-    Engine engine;
+    Engine engine{*s_device};
     if (!engine.Valid())
     {
         GTEST_SKIP() << "projectm_create() is unavailable with this context";
@@ -398,8 +343,8 @@ TEST_F(ShaderPassTest, PassBlocksWithoutNPassesChangeNothing)
 {
     // Both engines draw the same random numbers.
     projectm_set_deterministic_seed(229);
-    Engine plain;
-    Engine withBlocks;
+    Engine plain{*s_device};
+    Engine withBlocks{*s_device};
     projectm_clear_deterministic_seed();
     if (!plain.Valid() || !withBlocks.Valid())
     {
@@ -437,7 +382,7 @@ comp_4=`}
 
 TEST_F(ShaderPassTest, PreparedLoadRendersThePassesToo)
 {
-    Engine engine;
+    Engine engine{*s_device};
     if (!engine.Valid())
     {
         GTEST_SKIP() << "projectm_create() is unavailable with this context";

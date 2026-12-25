@@ -1,6 +1,8 @@
 name: WGSL corpus
 
 # The WebGPU backend's shader path (Phase C, docs/adr/0002-wgsl-shader-path.md):
+#   0. scripts/generate_builtin_wgsl.py --check: the committed WGSL of the built-in shaders is
+#      what their GLSL translates to;
 #   1. the WGSL generator's unit tests, with naga validating each fixture;
 #   2. scripts/check_wgsl_corpus.sh: every preset of presets/tests, presets/custom and
 #      presets/weeks transpiled to WGSL (PresetCompatWgsl) and validated by a pinned naga,
@@ -74,6 +76,10 @@ jobs:
         with:
           path: ~/.cargo/bin/naga
           key: naga-cli-${{ env.NAGA_VERSION }}-${{ runner.os }}
+
+      # The WebGPU device's WGSL for the built-in shaders is generated from their GLSL.
+      - name: Built-in Shader Twins
+        run: PROJECTM_NAGA="$HOME/.cargo/bin/naga" scripts/generate_builtin_wgsl.py --check
 
       - name: Configure
         run: |

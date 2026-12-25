@@ -28,6 +28,7 @@
 #include <MilkdropPreset/PerPixelGlslLowering.hpp>
 #include <MilkdropPreset/PresetFileParser.hpp>
 #include <MilkdropPreset/RhythmVariables.hpp>
+#include <Renderer/ShaderPrelude.hpp>
 
 #include "TestGl.hpp"
 
@@ -427,7 +428,7 @@ auto EvaluateOnGpu(LoweredProgram& lowered,
         }
     }
 
-    std::string source = "#version 330\n";
+    std::string source = libprojectM::Renderer::kShaderPrelude;
     source += lowering.glsl;
     source += R"(
 layout(location = 0) in vec4 a_vertex;
@@ -465,7 +466,7 @@ void main()
 
     const GLuint fragmentShader = CompileShader(
         GL_FRAGMENT_SHADER,
-        "#version 330\nout vec4 color;\nvoid main() { color = vec4(1.0); }\n", log);
+        std::string{libprojectM::Renderer::kShaderPrelude} + "out vec4 color;\nvoid main() { color = vec4(1.0); }\n", log);
     if (fragmentShader == 0)
     {
         glDeleteShader(vertexShader);

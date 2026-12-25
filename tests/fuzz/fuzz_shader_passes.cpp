@@ -50,7 +50,8 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
     const auto compositeShader = ExperimentalDepthSampler::ShaderCode(parser, "comp_");
 
     // [pm_ext] feedback_count: the warp shader's ret1.. outputs and the PM_FEEDBACK_COUNT macro.
-    const auto options = libprojectM::MilkdropPreset::PresetExtensions::Read(parser).ShaderOptions();
+    const auto extensions = libprojectM::MilkdropPreset::PresetExtensions::Read(parser);
+    const auto options = extensions.ShaderOptions();
     auto passOptions = options;
     passOptions.writesFeedback = false;
 
@@ -79,5 +80,11 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
 
     runStage("warp", ShaderType::WarpShader, warpShaderVersion, warpShader);
     runStage("comp", ShaderType::CompositeShader, compositeShaderVersion, compositeShader);
+
+    // [pm_ext] raymarch_shader_ (RaymarchPass): one that does not transpile only turns the pass off.
+    if (extensions.raymarch)
+    {
+        (void) ProjectMFuzz::TranspilePresetShader(ShaderType::RaymarchShader, extensions.raymarch->shader, options);
+    }
     return 0;
 }

@@ -107,6 +107,20 @@ auto HdrOutputFunctions(ToneMap toneMap, OutputGamut gamut) -> std::string
     return source;
 }
 
+auto ShaderTypeName(ShaderType type) -> const char*
+{
+    switch (type)
+    {
+        case ShaderType::WarpShader:
+            return "warp";
+        case ShaderType::RaymarchShader:
+            return "raymarch";
+        case ShaderType::CompositeShader:
+        default:
+            return "composite";
+    }
+}
+
 auto HasFeedbackOutputs(const std::string& glsl, const ShaderOptions& options) -> bool
 {
     if (options.feedbackCount <= 1)
@@ -119,11 +133,7 @@ auto HasFeedbackOutputs(const std::string& glsl, const ShaderOptions& options) -
 
 void PreprocessPresetShader(ShaderType type, std::string& program, const ShaderOptions& options)
 {
-    std::string shaderTypeString = "composite";
-    if (type == ShaderType::WarpShader)
-    {
-        shaderTypeString = "warp";
-    }
+    const std::string shaderTypeString = ShaderTypeName(type);
     // The warp shader writes ret1..ret(writtenBuffers - 1) besides ret.
     const int writtenBuffers = options.writesFeedback ? options.feedbackCount : 1;
     const bool motionVectorOutput = FeedbackBuffers::HasMotionVectorOutput(writtenBuffers);
@@ -219,6 +229,11 @@ void PS(float4 _vDiffuse : COLOR,
                 progMain.append("_mv_tex_coords.xy = _uv.xy;\n");
             }
         }
+        else if (type == ShaderType::RaymarchShader)
+        {
+            // How much of the picture behind the pass its colour covers.
+            progMain.append("float ret_alpha = 1;\n");
+        }
         program.replace(int(found), 1, progMain);
     }
     else
@@ -243,6 +258,12 @@ void PS(float4 _vDiffuse : COLOR,
 #endif
         {
             std::string progEnd = "_return_value = float4(ret.xyz, 1.0);\n";
+            if (type == ShaderType::RaymarchShader)
+            {
+                // Premultiplied, so the bilinear upscale of a low-resolution pass has clean edges.
+                progEnd = "ret_alpha = saturate(ret_alpha);\n"
+                          "_return_value = float4(saturate(ret.xyz) * ret_alpha, ret_alpha);\n";
+            }
             if (type == ShaderType::WarpShader)
             {
                 for (int buffer = 1; buffer < writtenBuffers; buffer++)
@@ -328,6 +349,19 @@ void PS(float4 _vDiffuse : COLOR,
                           "#define ang _rad_ang.y\n"
                           "#define uv _uv.xy\n"
                           "#define uv_orig _uv.zw\n");
+    }
+    else if (type == ShaderType::RaymarchShader)
+    {
+        // rad and ang per pixel, as the composite mesh has them at its vertices: the quad has only
+        // four. The names are macros, so a shader that does not use them pays nothing.
+        fullSource.append("#define RAYMARCH_STEPS " + std::to_string(options.raymarchSteps) + "\n" +
+                          "float _pm_rad(float2 p) { p = (p * 2.0 - 1.0) * _c0.xy; return length(p) / length(_c0.xy); }\n"
+                          "float _pm_ang(float2 p) { p = (p * 2.0 - 1.0) * _c0.xy; float a = atan2(p.y, p.x); return a < 0.0 ? a + 6.2831853 : a; }\n"
+                          "#define rad _pm_rad(_uv.xy)\n"
+                          "#define ang _pm_ang(_uv.xy)\n"
+                          "#define uv _uv.xy\n"
+                          "#define uv_orig _uv.xy\n"
+                          "#define hue_shader _vDiffuse.xyz\n");
     }
     else
     {

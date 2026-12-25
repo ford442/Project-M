@@ -532,6 +532,17 @@ public:
     void SetMaxFeedbackBuffers(int32_t count);
 
     /**
+     * @brief Returns the size of the raymarch pass relative to the window (SetRaymarchResolutionScale()).
+     */
+    auto RaymarchResolutionScale() const -> float;
+
+    /**
+     * @brief Sets the resolution presets' [pm_ext] raymarch passes render at, before the bilinear upscale.
+     * @param scale 0.25 to 1 (default, the window's size); clamped.
+     */
+    void SetRaymarchResolutionScale(float scale);
+
+    /**
      * @brief What the [pm_ext] blocks of the active preset, and during a transition of the next one, use.
      */
     auto ExtensionStats() const -> PresetExtensionStats;
@@ -765,7 +776,8 @@ private:
     // Governor blur-level cap (see SetMaxBlurLevel()). -1 = uncapped.
     int32_t m_maxBlurLevel{-1};
 
-    int32_t m_maxFeedbackBuffers{4}; //!< See SetMaxFeedbackBuffers().
+    int32_t m_maxFeedbackBuffers{4};       //!< See SetMaxFeedbackBuffers().
+    float m_raymarchResolutionScale{1.0f}; //!< See SetRaymarchResolutionScale().
 
     // Governor blur-texture resolution scale (see SetBlurResolutionScale()). 1.0 = uncapped.
     float m_blurResolutionScale{1.0f};

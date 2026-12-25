@@ -30,7 +30,7 @@
       "default": "warp"
     },
     "raymarch_steps": {
-      "description": "The raymarch loop bound the shader is compiled with.",
+      "description": "The raymarch loop bound the shader is compiled with: the constant RAYMARCH_STEPS. Rendered.",
       "type": "integer",
       "minimum": 1,
       "maximum": 256,
@@ -94,7 +94,7 @@
       "type": "string"
     },
     "^raymarch_shader_[1-9][0-9]{0,4}$": {
-      "description": "HLSL lines of the full-screen raymarch/SDF pass, each starting with a backtick. Required for the pass.",
+      "description": "HLSL lines of the full-screen raymarch/SDF pass, each starting with a backtick. Required for the pass. ret is the color, ret_alpha (1 unless set) its coverage. Rendered.",
       "type": "string"
     },
     "^(//|;)": {

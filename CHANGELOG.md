@@ -43,6 +43,12 @@ Engine and C API
   full-size pair of textures; the browser's quality governor drops them at its lowest tier, and the perf HUD shows them.
   New C API header `preset_extensions.h`: `projectm_get_extension_stats()`, `projectm_set_max_feedback_buffers()`.
   GL and WebGPU. Presets without `feedback_count` render as before.
+- **Milkdrop+ raymarch pass** (#417 phase 4; `docs/MILK_PRESET_GUIDE.md` "Raymarch pass"). `raymarch_shader_1..` is a
+  full-screen HLSL shader with `RAYMARCH_STEPS` (`raymarch_steps`) as a constant loop bound and `ret_alpha` as its coverage,
+  blended into the image before the warp (`raymarch_layer=warp`, it feeds back) or into the one the composite reads
+  (`composite`). It draws into its own target and is scaled up bilinearly: `projectm_set_raymarch_resolution_scale()`,
+  which the browser's quality governor sets to 1/2 and 1/4. A step-count and resolution budget is in
+  `docs/PERFORMANCE.md`. A shader that does not compile only turns the pass off.
 - **A WebGPU render device, natively on Dawn** (part of #416, phase D of ADR 0002; `docs/RENDER_DEVICE.md` "The WebGPU
   backend"). `-DENABLE_WEBGPU=ON` (default off) builds it next to the GL one, and a host picks it per instance with the new
   `render_webgpu.h`: `projectm_webgpu_context_create()` on its own `WGPUDevice` or one projectM makes,

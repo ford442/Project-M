@@ -921,7 +921,7 @@ void MilkdropShader::PreprocessPresetShader(ShaderType type, std::string& progra
     }
     catch (const Renderer::ShaderException&)
     {
-        LOG_DEBUG(std::string("[MilkdropShader] Failed ") + ((type == ShaderType::WarpShader) ? "warp" : "composite") + " shader code:\n" + program);
+        LOG_DEBUG(std::string("[MilkdropShader] Failed ") + ShaderTranspiler::ShaderTypeName(type) + " shader code:\n" + program);
         throw;
     }
 }
@@ -1045,11 +1045,7 @@ void MilkdropShader::TranspileHLSLShader(const PresetState& presetState, std::st
     std::vector<std::string> wgslTexSizeMembers;
 #endif
 
-    std::string shaderTypeString = "composite";
-    if (m_type == ShaderType::WarpShader)
-    {
-        shaderTypeString = "warp";
-    }
+    const std::string shaderTypeString = ShaderTranspiler::ShaderTypeName(m_type);
 
     // Collect unique samplers and texsize uniforms
     std::set<std::string> samplerDeclarations;
@@ -1083,8 +1079,10 @@ void MilkdropShader::TranspileHLSLShader(const PresetState& presetState, std::st
     // A prepared load uses the key and cached GLSL captured when it began: the host may have ended
     // its cache load (and cleared the key) since. Only a load prepared and initialized in one call
     // reads the key now.
-    // The cache holds one shader per preset and type: the main one, never an extra pass.
-    const std::string cacheKey = m_extraPass ? std::string()
+    // The cache holds one shader per preset and type: the warp and the composite shader, never an
+    // extra pass or a [pm_ext] shader.
+    const bool cacheable = !m_extraPass && (m_type == ShaderType::WarpShader || m_type == ShaderType::CompositeShader);
+    const std::string cacheKey = !cacheable ? std::string()
 #ifdef PROJECTM_WEBGPU
                                  : wgsl ? std::string() // It holds GLSL.
 #endif

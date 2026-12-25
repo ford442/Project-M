@@ -300,6 +300,13 @@ export interface PerfFrameStats {
     feedbackBuffers?: number;
     /** Memory of those buffers in bytes. Absent from older bundles. */
     feedbackBytes?: number;
+    /**
+     * What the preset's raymarch pass (`[pm_ext]` `raymarch_shader_`) renders at, which the governor
+     * scales, and its loop bound; 0 without a pass. Absent from older bundles.
+     */
+    raymarchWidth?: number;
+    raymarchHeight?: number;
+    raymarchSteps?: number;
     fps: number;
     /** Absent from bundles that predate KHR_parallel_shader_compile support. */
     shaderLinkPending?: boolean;

@@ -487,13 +487,13 @@ auto PresetExtensions::Any() const -> bool
 
 auto PresetExtensions::ShaderOptions() const -> ShaderTranspiler::ShaderOptions
 {
-    return {.feedbackCount = feedbackCount};
+    return {.feedbackCount = feedbackCount, .raymarchSteps = raymarch ? raymarch->steps : ShaderTranspiler::ShaderOptions{}.raymarchSteps};
 }
 
 auto PresetExtensions::UnrenderedBlocks() const -> std::vector<std::string>
 {
     std::vector<std::string> blocks;
-    blocks.reserve(particles.size() + meshes.size() + 1);
+    blocks.reserve(particles.size() + meshes.size());
     for (const auto& system : particles)
     {
         blocks.push_back("particles_" + std::to_string(system.index));
@@ -501,10 +501,6 @@ auto PresetExtensions::UnrenderedBlocks() const -> std::vector<std::string>
     for (const auto& mesh : meshes)
     {
         blocks.push_back("mesh_" + std::to_string(mesh.index));
-    }
-    if (raymarch)
-    {
-        blocks.emplace_back("raymarch");
     }
     return blocks;
 }

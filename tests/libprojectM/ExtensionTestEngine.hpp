@@ -32,7 +32,7 @@ namespace Test {
 inline auto ExtensionPresetHead() -> std::string
 {
     return "MILKDROP_PRESET_VERSION=201\nPSVERSION=3\nPSVERSION_WARP=3\nPSVERSION_COMP=3\n[preset00]\n"
-           "fDecay=1\nfGammaAdj=1\nzoom=1\nrot=0\nwarp=0\nwave_a=0\nob_size=0\nib_size=0\nmv_a=0\nbTexWrap=0\n";
+           "fDecay=1\nfGammaAdj=1\nzoom=1\nrot=0\nwarp=0\nfWaveAlpha=0\nob_size=0\nib_size=0\nmv_a=0\nbTexWrap=0\n";
 }
 
 /** @brief Numbered shader lines: PREFIX1=`line ... */

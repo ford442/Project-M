@@ -62,7 +62,8 @@ static void RenderHostFrame(WasmHost& H)
                 timings.per_pixel_eval_ms, timings.blur_ms, timings.waveforms_shapes_ms,
                 timings.composite_ms, js_perf_gpu_get_last_ms(), timings.fps, timings.shader_link_pending,
                 timings.per_pixel_eval_path, timings.rhythm_analysis_ms, FlashClampedFramesForHud(H),
-                static_cast<int>(extensions.feedback_buffers), static_cast<double>(extensions.feedback_bytes));
+                static_cast<int>(extensions.feedback_buffers), static_cast<double>(extensions.feedback_bytes),
+                static_cast<int>(extensions.raymarch_width), static_cast<int>(extensions.raymarch_height), static_cast<int>(extensions.raymarch_steps));
         });
     }
     UpdateQualityGovernor(H, emscripten_get_now() - frameStartMs);

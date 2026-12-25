@@ -309,7 +309,8 @@ auto CheckPreset(const std::string& filePath, TranspileTarget target = Transpile
 
     // Read like PresetState does, so an experimental preset's pm_depth is declared here too.
     using libprojectM::MilkdropPreset::ExperimentalDepthSampler;
-    const auto options = libprojectM::MilkdropPreset::PresetExtensions::Read(parser).ShaderOptions();
+    const auto extensions = libprojectM::MilkdropPreset::PresetExtensions::Read(parser);
+    const auto options = extensions.ShaderOptions();
     auto passOptions = options;
     passOptions.writesFeedback = false;
     const auto warpCode = ExperimentalDepthSampler::ShaderCode(parser, "warp_");
@@ -341,6 +342,16 @@ auto CheckPreset(const std::string& filePath, TranspileTarget target = Transpile
     if (result.passError.empty())
     {
         checkPasses("comp", ShaderTranspiler::ShaderType::CompositeShader, compositeCode);
+    }
+
+    // The shaders of the [pm_ext] blocks (#417).
+    if (result.passError.empty() && extensions.raymarch)
+    {
+        result.passError = TranspilePresetShader(ShaderTranspiler::ShaderType::RaymarchShader, extensions.raymarch->shader, target, sink, 0, options);
+        if (!result.passError.empty())
+        {
+            result.passError = "raymarch_shader_: " + result.passError;
+        }
     }
 
     return result;
@@ -1306,7 +1317,7 @@ TEST(PresetCompatWgsl, CorporaTranspileExceptTheLedger)
                 const auto corpusDir = outDir / corpus.name;
                 std::filesystem::create_directories(corpusDir);
                 sink = [corpusDir, stem](const TranspiledShader& shader) {
-                    std::string name = stem + (shader.type == ShaderTranspiler::ShaderType::WarpShader ? ".warp" : ".comp");
+                    std::string name = stem + (shader.type == ShaderTranspiler::ShaderType::CompositeShader ? std::string(".comp") : "." + std::string(ShaderTranspiler::ShaderTypeName(shader.type)));
                     if (shader.pass > 0)
                     {
                         name += ".pass" + std::to_string(shader.pass);

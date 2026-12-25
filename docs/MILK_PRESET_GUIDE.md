@@ -1091,9 +1091,9 @@ Write the base preset first, then add the extension on top.
 | `mesh_N_material` | `flat` (default), `shader` (needs `mesh_N_shader_1..`; flat without it) | no |
 | `mesh_N_per_frame_1..` | equations: `rx`, `ry`, `rz`, `tx`, `ty`, `tz`, `scale` | no |
 | `mesh_N_shader_1..` | HLSL pixel shader | no |
-| `raymarch_shader_1..` | HLSL: a full-screen raymarch/SDF pass; required for the block | no (phase 4) |
-| `raymarch_layer` | `warp` (default: blended in before the warp, so it feeds back), `composite` | no |
-| `raymarch_steps` | 1-256 (clamped), default 64: the loop bound the shader is compiled with | no |
+| `raymarch_shader_1..` | HLSL: a full-screen raymarch/SDF pass; required for the block | **yes** (phase 4) |
+| `raymarch_layer` | `warp` (default: blended in before the warp, so it feeds back), `composite` | **yes** |
+| `raymarch_steps` | 1-256 (clamped), default 64: the loop bound, `RAYMARCH_STEPS` in the shader | **yes** |
 
 A block this build reads but does not render is logged at load as "`particles_0` is not rendered
 by this build: the preset renders without it." Its keys are still checked, so a preset written
@@ -1222,6 +1222,60 @@ comp_4=`}
 [pm_ext]
 pm_ext_version=1
 feedback_count=2
+```
+
+### Raymarch pass (`raymarch_shader_1..`)
+
+A pixel shader over the whole screen that runs besides the warp and composite shaders, for a
+raymarched scene (signed distance fields) or any other image that should not be part of either. It is
+written like a composite shader, `shader_body` and helper functions before it included, and sees the
+same inputs: `uv`, `rad`, `ang`, `time`, `bass`, `q1`..`q32`, `rot_*`, `aspect`, `sampler_*`, `GetBlur1()`
+and so on, plus
+
+- `RAYMARCH_STEPS`: the preset's `raymarch_steps` as a constant, for the loop bound;
+- `ret`: the colour, clamped to 0..1, as in the other shaders;
+- `ret_alpha`: how much of the picture the colour covers, 0..1. It starts at 1, so a shader that
+  never sets it replaces the picture. Set it to 0 where the ray misses.
+
+`raymarch_layer` says what it is blended into:
+
+| | `warp` (default) | `composite` |
+|---|---|---|
+| Blended into | the previous frame, just before the warp | the image the composite reads, after waves and shapes |
+| The next frame sees it | yes: the warp moves it and `decay` fades it, so motion leaves trails | no |
+| `sampler_main` in the shader | the previous frame | this frame, without the pass |
+| Blur textures | the previous frame's | this frame's, without the pass |
+
+**Resolution.** The pass draws into a target of its own and is scaled up bilinearly, so a host can render it at
+less than the window's size (`projectm_set_raymarch_resolution_scale()`; the browser's quality governor uses
+1/2 and 1/4). Work in `uv`, not in pixels: `texsize` is still the window's size. Cost and step counts
+are in [`PERFORMANCE.md`](PERFORMANCE.md) "Raymarch budget".
+
+A raymarch shader that does not compile is a warning in the log, and the preset renders without the pass.
+Milkdrop and other players show the preset without it too.
+
+### Example: a sphere that leaves a trail
+
+```
+[pm_ext]
+pm_ext_version=1
+raymarch_layer=warp
+raymarch_steps=48
+raymarch_shader_1=`float map(float3 p) { return length(p) - 0.6 - 0.2 * bass_att; }
+raymarch_shader_2=`shader_body
+raymarch_shader_3=`{
+raymarch_shader_4=`    float3 dir = normalize(float3((uv - 0.5) * float2(2, -2) * aspect.xy, 1.5));
+raymarch_shader_5=`    float3 p = float3(0, 0, -2.5);
+raymarch_shader_6=`    float d = 1;
+raymarch_shader_7=`    for (int i = 0; i < RAYMARCH_STEPS; i++)
+raymarch_shader_8=`    {
+raymarch_shader_9=`        d = map(p);
+raymarch_shader_10=`        if (d < 0.002 || p.z > 3) break;
+raymarch_shader_11=`        p += dir * d;
+raymarch_shader_12=`    }
+raymarch_shader_13=`    ret = 0.5 + 0.5 * normalize(p);
+raymarch_shader_14=`    ret_alpha = d < 0.01 ? 1 : 0;
+raymarch_shader_15=`}
 ```
 
 `presets/tests/ext/` holds a minimal preset for each texture and for each block.

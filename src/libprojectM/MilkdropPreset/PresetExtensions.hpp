@@ -69,7 +69,7 @@ struct MeshLayerDesc {
 };
 
 /**
- * @brief The full-screen raymarch/SDF pass, <tt>raymarch_*</tt> (#398 phase 4). Read, not rendered yet.
+ * @brief The full-screen raymarch/SDF pass, <tt>raymarch_*</tt> (#398 phase 4), rendered by RaymarchPass.
  */
 struct RaymarchPassDesc {
     enum class Layer : int

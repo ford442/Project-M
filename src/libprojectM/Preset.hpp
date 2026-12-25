@@ -19,6 +19,9 @@ namespace libprojectM {
 struct PresetExtensionStats {
     int feedbackBuffers{0};    //!< Extra feedback buffers allocated.
     uint64_t feedbackBytes{0}; //!< Their memory.
+    int raymarchWidth{0};      //!< What the raymarch pass renders at, 0 without one.
+    int raymarchHeight{0};
+    int raymarchSteps{0}; //!< The step count its shader is compiled with.
 };
 
 class Preset

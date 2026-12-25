@@ -51,6 +51,11 @@ typedef struct {
     uint32_t feedback_buffers;
     /** Their memory in bytes: two full-size images each. */
     uint64_t feedback_bytes;
+    /** What the raymarch pass renders at, 0 without one. The larger pass during a transition. */
+    uint32_t raymarch_width;
+    uint32_t raymarch_height;
+    /** raymarch_steps: the loop bound its shader is compiled with, 0 without a pass. */
+    uint32_t raymarch_steps;
 } projectm_extension_stats;
 
 /**
@@ -81,6 +86,26 @@ PROJECTM_EXPORT void projectm_set_max_feedback_buffers(projectm_handle instance,
  * @since 4.2.0
  */
 PROJECTM_EXPORT int32_t projectm_get_max_feedback_buffers(projectm_handle instance);
+
+/**
+ * @brief Sets the resolution of the raymarch pass relative to the window.
+ *
+ * The pass renders at this fraction of the window's width and height and is scaled up bilinearly, so
+ * 0.5 costs a quarter of the shader work. Presets without a raymarch pass are not affected.
+ *
+ * @param instance The projectM instance handle.
+ * @param scale 0.25 to 1 (default). Clamped.
+ * @since 4.2.0
+ */
+PROJECTM_EXPORT void projectm_set_raymarch_resolution_scale(projectm_handle instance, float scale);
+
+/**
+ * @brief Returns the scale set with projectm_set_raymarch_resolution_scale().
+ * @param instance The projectM instance handle.
+ * @return 0.25 to 1.
+ * @since 4.2.0
+ */
+PROJECTM_EXPORT float projectm_get_raymarch_resolution_scale(projectm_handle instance);
 
 #ifdef __cplusplus
 } // extern "C"

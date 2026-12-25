@@ -106,6 +106,11 @@ void MilkdropPreset::Initialize(const Renderer::RenderContext& renderContext)
 
     m_perPixelMesh.CompileWarpShader(m_state);
     m_finalComposite.CompileCompositeShader(m_state);
+    if (m_raymarchPass)
+    {
+        // Last, so random textures and rand_preset fall as in the preset without the pass.
+        m_raymarchPass->Compile(m_state);
+    }
 
     if (m_state.extensions.feedbackCount > 1 && !m_perPixelMesh.HasCustomWarpShader())
     {
@@ -116,12 +121,14 @@ void MilkdropPreset::Initialize(const Renderer::RenderContext& renderContext)
 
 auto MilkdropPreset::ShaderCompilePending() const -> bool
 {
-    return m_perPixelMesh.IsWarpShaderCompilePending() || m_finalComposite.IsCompositeShaderCompilePending();
+    return m_perPixelMesh.IsWarpShaderCompilePending() || m_finalComposite.IsCompositeShaderCompilePending() ||
+           (m_raymarchPass && m_raymarchPass->IsCompilePending());
 }
 
 auto MilkdropPreset::ShaderCompileComplete() const -> bool
 {
-    return m_perPixelMesh.IsWarpShaderCompileComplete() && m_finalComposite.IsCompositeShaderCompileComplete();
+    return m_perPixelMesh.IsWarpShaderCompileComplete() && m_finalComposite.IsCompositeShaderCompileComplete() &&
+           (!m_raymarchPass || m_raymarchPass->IsCompileComplete());
 }
 
 void MilkdropPreset::FinishShaderCompile()
@@ -131,6 +138,10 @@ void MilkdropPreset::FinishShaderCompile()
     m_state.renderContext.deferShaderLink = false;
     m_perPixelMesh.FinishWarpShader(m_state);
     m_finalComposite.FinishCompositeShader(m_state);
+    if (m_raymarchPass)
+    {
+        m_raymarchPass->FinishCompile(m_state);
+    }
 }
 
 void MilkdropPreset::RenderFrame(const libprojectM::Audio::FrameAudioData& audioData, const Renderer::RenderContext& renderContext)
@@ -168,6 +179,7 @@ void MilkdropPreset::RenderFrame(const libprojectM::Audio::FrameAudioData& audio
     const auto flipped = graph.Import("flipped image", {});
     const auto motionUv = graph.Import("motion vector u/v", {});
     const auto blur = graph.Import("blur levels", {});
+    const auto raymarch = graph.Import("raymarch image", {});
 
     // Extra shader passes (#229) alternate between two viewport-sized targets. The warp and the
     // composite passes never run at once, so their transients share the pool's targets.
@@ -205,6 +217,32 @@ void MilkdropPreset::RenderFrame(const libprojectM::Audio::FrameAudioData& audio
         }
     };
     graph.AddPass("motion vectors", {.target = previous, .reads = {motionUv}}, motionVectors);
+
+    // The raymarch pass ([pm_ext] raymarch_layer=warp): blended into the previous frame, so the
+    // warp moves it and it feeds back. It reads that frame as it was before the blend.
+    const bool raymarchWarp = m_raymarchPass && m_raymarchPass->Enabled() && m_raymarchPass->Layer() == RaymarchPassDesc::Layer::Warp;
+    const bool raymarchComposite = m_raymarchPass && m_raymarchPass->Enabled() && m_raymarchPass->Layer() == RaymarchPassDesc::Layer::Composite;
+    auto raymarchBeforeWarp = [&](RenderGraph::PassContext&) {
+        const auto main = m_state.mainTexture;
+        if (m_raymarchPass->ReadsMainTexture())
+        {
+            PROJECTM_PERF_GPU_STAGE(Copy);
+            m_flipTexture.Draw(*renderContext.shaderCache, m_framebuffer.GetColorAttachmentTexture(m_previousFrameBuffer, 0), nullptr, true, false);
+            m_state.mainTexture = m_flipTexture.Texture();
+        }
+        PROJECTM_PERF_GPU_STAGE(Warp);
+        m_raymarchPass->Render(m_state, m_perFrameContext);
+        m_state.mainTexture = main;
+    };
+    auto blendRaymarchBeforeWarp = [&](RenderGraph::PassContext&) {
+        PROJECTM_PERF_GPU_STAGE(Warp);
+        m_raymarchPass->Blend(*renderContext.shaderCache, false);
+    };
+    if (raymarchWarp)
+    {
+        graph.AddPass("raymarch", {.kind = PassKind::Encoder, .reads = {previous, blur, feedback}, .writes = {flipped, raymarch}}, raymarchBeforeWarp);
+        graph.AddPass("blend raymarch", {.target = previous, .viewport = viewport, .reads = {raymarch}}, blendRaymarchBeforeWarp);
+    }
 
     // y-flip the previous frame and assign the flipped texture as "main".
     // When the preset uses only the default warp shader the fragment shader
@@ -323,6 +361,19 @@ void MilkdropPreset::RenderFrame(const libprojectM::Audio::FrameAudioData& audio
     graph.AddPass(shaderCopies ? "flip for composite (shader)" : "flip for composite (blit)",
                   {.kind = PassKind::Encoder, .reads = {current}, .writes = {flipped}}, flipForComposite);
 
+    // The raymarch pass ([pm_ext] raymarch_layer=composite): blended into the image the composite
+    // reads, which the next frame does not see.
+    auto raymarchBeforeComposite = [&](RenderGraph::PassContext&) {
+        PROJECTM_PERF_SCOPE(Composite);
+        PROJECTM_PERF_GPU_STAGE(Composite);
+        m_raymarchPass->Render(m_state, m_perFrameContext);
+        m_flipTexture.DrawOnto("blend raymarch", [&] { m_raymarchPass->Blend(*renderContext.shaderCache, true); });
+    };
+    if (raymarchComposite)
+    {
+        graph.AddPass("raymarch", {.kind = PassKind::Encoder, .reads = {flipped, blur, feedback}, .writes = {flipped, raymarch}}, raymarchBeforeComposite);
+    }
+
     auto composite = [&](RenderGraph::PassContext& context) {
         PROJECTM_PERF_SCOPE(Composite);
         PROJECTM_PERF_GPU_STAGE(Composite);
@@ -396,6 +447,12 @@ auto MilkdropPreset::ExtensionStats() const -> PresetExtensionStats
     PresetExtensionStats stats;
     stats.feedbackBuffers = m_feedbackBuffers.Count();
     stats.feedbackBytes = m_feedbackBuffers.MemoryBytes();
+    if (m_raymarchPass)
+    {
+        stats.raymarchWidth = m_raymarchPass->Width();
+        stats.raymarchHeight = m_raymarchPass->Height();
+        stats.raymarchSteps = m_raymarchPass->Steps();
+    }
     return stats;
 }
 
@@ -646,6 +703,14 @@ void MilkdropPreset::LoadShaderCode(MilkdropPreparedPreset* prepared)
     // declare them have any, and they are analysed here and transpiled at compile time.
     m_perPixelMesh.LoadWarpPasses(m_state);
     m_finalComposite.LoadCompositePasses(m_state);
+
+    // The [pm_ext] raymarch pass, likewise, and after the others: its shader takes from the
+    // engine's random stream too.
+    if (m_state.extensions.raymarch)
+    {
+        m_raymarchPass = std::make_unique<RaymarchPass>();
+        m_raymarchPass->Load(*m_state.extensions.raymarch, m_state.ShaderOptions());
+    }
 }
 
 auto MilkdropPreset::ParseFilename(const std::string& filename) -> std::string

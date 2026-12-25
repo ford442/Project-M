@@ -11,7 +11,7 @@ fDecay=0.98
 zoom=1
 rot=0.02
 warp=0
-wave_a=0.6
+fWaveAlpha=0.6
 ob_size=0
 ib_size=0
 

@@ -1293,6 +1293,17 @@ void ProjectM::SetMaxFeedbackBuffers(int32_t count)
     m_maxFeedbackBuffers = std::clamp(count, 1, 4);
 }
 
+auto ProjectM::RaymarchResolutionScale() const -> float
+{
+    return m_raymarchResolutionScale;
+}
+
+void ProjectM::SetRaymarchResolutionScale(float scale)
+{
+    // Not a number: full size.
+    m_raymarchResolutionScale = scale >= 0.0f ? std::clamp(scale, 0.25f, 1.0f) : 1.0f;
+}
+
 auto ProjectM::ExtensionStats() const -> PresetExtensionStats
 {
     PresetExtensionStats total;
@@ -1303,6 +1314,12 @@ auto ProjectM::ExtensionStats() const -> PresetExtensionStats
             const auto stats = preset->ExtensionStats();
             total.feedbackBuffers += stats.feedbackBuffers;
             total.feedbackBytes += stats.feedbackBytes;
+            if (stats.raymarchWidth * stats.raymarchSteps > total.raymarchWidth * total.raymarchSteps)
+            {
+                total.raymarchWidth = stats.raymarchWidth;
+                total.raymarchHeight = stats.raymarchHeight;
+                total.raymarchSteps = stats.raymarchSteps;
+            }
         }
     }
     return total;
@@ -1364,6 +1381,7 @@ auto ProjectM::GetRenderContext() -> Renderer::RenderContext
     ctx.maxBlurLevel = m_maxBlurLevel;
     ctx.blurResolutionScale = m_blurResolutionScale;
     ctx.maxFeedbackBuffers = m_maxFeedbackBuffers;
+    ctx.raymarchResolutionScale = m_raymarchResolutionScale;
 
     ctx.texelOffsetX = m_texelOffsetX;
     ctx.texelOffsetY = m_texelOffsetY;

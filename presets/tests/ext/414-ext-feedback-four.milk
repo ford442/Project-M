@@ -10,7 +10,7 @@ per_frame_1000=// [pm_ext] feedback_count=4 (#417 phase 5): the most there are
 fDecay=0.9
 zoom=1.01
 warp=0
-wave_a=1
+fWaveAlpha=1
 fWaveScale=2
 mv_a=1
 ob_size=0

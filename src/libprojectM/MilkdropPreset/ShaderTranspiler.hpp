@@ -28,9 +28,15 @@ namespace ShaderTranspiler {
  */
 enum class ShaderType
 {
-    WarpShader,     //!< Warp shader
-    CompositeShader //!< Composite shader
+    WarpShader,      //!< Warp shader
+    CompositeShader, //!< Composite shader
+    RaymarchShader   //!< [pm_ext] raymarch_shader_: a full-screen pass with a blend factor (RaymarchPass)
 };
+
+/**
+ * @brief How a shader type is named in messages: "warp", "composite", "raymarch".
+ */
+auto ShaderTypeName(ShaderType type) -> const char*;
 
 /**
  * @brief What a preset's [pm_ext] section changes about how its shaders are wrapped and compiled.
@@ -41,6 +47,8 @@ struct ShaderOptions {
     int feedbackCount{1};
     //! False for an extra warp pass, which can read the buffers but not write them.
     bool writesFeedback{true};
+    //! raymarch_steps: the constant RAYMARCH_STEPS of a raymarch shader.
+    int raymarchSteps{64};
 };
 
 /**

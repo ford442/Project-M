@@ -273,6 +273,35 @@ void CopyTexture::Draw(ShaderCache& shaderCache,
     m_height = oldHeight;
 }
 
+void CopyTexture::DrawPremultiplied(ShaderCache& shaderCache, const std::shared_ptr<class Texture>& source, bool flipVertical)
+{
+    if (source == nullptr || source->Empty())
+    {
+        return;
+    }
+    if (!m_linearSampler)
+    {
+        m_linearSampler.emplace(Device::WrapMode::ClampToEdge, Device::FilterMode::Linear);
+    }
+
+    glm::mat4x4 flipMatrix(1.0);
+    flipMatrix[1][1] = flipVertical ? -1.0 : 1.0;
+
+    using Device::BlendFactor;
+    BindShader(shaderCache, {true, {BlendFactor::One, BlendFactor::OneMinusSourceAlpha, BlendFactor::Zero, BlendFactor::One}});
+    m_uniforms.Write(CopyUniforms{flipMatrix, 0, 0.01f});
+    BindSource(source->Handle(), *m_linearSampler);
+
+    m_mesh.Draw();
+}
+
+void CopyTexture::DrawOnto(const char* label, const std::function<void()>& draw)
+{
+    m_framebuffer.BeginRenderPass(0, label, Device::Rect{0, 0, m_width, m_height});
+    draw();
+    Framebuffer::EndRenderPass();
+}
+
 auto CopyTexture::Texture() -> std::shared_ptr<class Texture>
 {
     return m_framebuffer.GetColorAttachmentTexture(0, 0);
@@ -372,7 +401,7 @@ void CopyTexture::Copy(ShaderCache& shaderCache, Device::TextureHandle source,
 
     BindShader(shaderCache);
     m_uniforms.Write(CopyUniforms{flipMatrix, transparencyMode ? 1 : 0, transparencyThreshold});
-    BindSource(source);
+    BindSource(source, m_sampler);
 
     m_mesh.Draw();
 }
@@ -389,20 +418,20 @@ void CopyTexture::Copy(ShaderCache& shaderCache, Device::TextureHandle source,
 
     BindShader(shaderCache);
     m_uniforms.Write(CopyUniforms{translationMatrix, 0, 0.01f});
-    BindSource(source);
+    BindSource(source, m_sampler);
 
     m_mesh.Draw();
 }
 
-void CopyTexture::BindSource(Device::TextureHandle source)
+void CopyTexture::BindSource(Device::TextureHandle source, const Sampler& sampler)
 {
-    // texture_sampler (unit 0) reads the source with the copy's own sampler.
+    // texture_sampler (unit 0) reads the source.
     Device::BindGroupDesc group;
-    group.AddTexture({0, Device::TextureTarget::Texture2D, source, m_sampler.Handle()});
+    group.AddTexture({0, Device::TextureTarget::Texture2D, source, sampler.Handle()});
     m_device->Commands().SetBindGroup(group, {});
 }
 
-std::shared_ptr<Shader> CopyTexture::BindShader(ShaderCache& shaderCache)
+std::shared_ptr<Shader> CopyTexture::BindShader(ShaderCache& shaderCache, const Device::BlendState& blend)
 {
     auto shader = m_shader.lock();
 
@@ -425,8 +454,7 @@ std::shared_ptr<Shader> CopyTexture::BindShader(ShaderCache& shaderCache)
         shaderCache.Insert("copy_texture", shader);
     }
 
-    // Copies replace the target: no blending.
-    Device::SetPipeline(*m_device, m_mesh.Pipeline(*shader, Device::BlendState::Replace()));
+    Device::SetPipeline(*m_device, m_mesh.Pipeline(*shader, blend));
 
     return shader;
 }

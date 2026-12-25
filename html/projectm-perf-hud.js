@@ -228,6 +228,9 @@ export function formatExtensionStats(stats) {
         const megabytes = (stats.feedbackBytes ?? 0) / 1e6;
         parts.push(`+${stats.feedbackBuffers} feedback ${megabytes.toFixed(1)}MB`);
     }
+    if (stats.raymarchSteps && stats.raymarchWidth) {
+        parts.push(`raymarch ${stats.raymarchWidth}x${stats.raymarchHeight} ${stats.raymarchSteps} steps`);
+    }
     return parts.map((part) => ` · ${part}`).join('');
 }
 

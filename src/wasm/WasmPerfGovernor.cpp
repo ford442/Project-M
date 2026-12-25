@@ -204,7 +204,10 @@ EM_JS(void, js_perf_report_frame, (
     double rhythmMs,
     double flashClampedFrames,
     int feedbackBuffers,
-    double feedbackBytes
+    double feedbackBytes,
+    int raymarchWidth,
+    int raymarchHeight,
+    int raymarchSteps
 ), {
     // The GPU readings belong to the context current now (this host's); the
     // handler runs after the frame, when another host's may be.
@@ -253,6 +256,10 @@ EM_JS(void, js_perf_report_frame, (
             // and their memory. 0 while the governor caps them.
             feedbackBuffers: feedbackBuffers,
             feedbackBytes: feedbackBytes,
+            // The raymarch pass's size and loop bound ([pm_ext] raymarch_shader_), 0 without one.
+            raymarchWidth: raymarchWidth,
+            raymarchHeight: raymarchHeight,
+            raymarchSteps: raymarchSteps,
         });
     };
     const queue = Module['pmEventQueue'];
@@ -306,10 +313,11 @@ constexpr int kMaxQualityTier = 2;             //!< Highest (lowest-quality) tie
 struct QualityTierSettings {
     size_t meshWidth;
     size_t meshHeight;
-    int32_t maxBlurLevel;       //!< -1 = uncapped, else BlurTexture::BlurLevel (0-3). See ProjectM::SetMaxBlurLevel().
-    double renderScale;         //!< Internal render scale applied by the JS host (1.0 = full resolution).
-    double blurResolutionScale; //!< Extra blur-texture downscale (issue #177 item 3), see ProjectM::SetBlurResolutionScale().
-    int32_t maxFeedbackBuffers; //!< Cap on [pm_ext] feedback_count, see ProjectM::SetMaxFeedbackBuffers().
+    int32_t maxBlurLevel;           //!< -1 = uncapped, else BlurTexture::BlurLevel (0-3). See ProjectM::SetMaxBlurLevel().
+    double renderScale;             //!< Internal render scale applied by the JS host (1.0 = full resolution).
+    double blurResolutionScale;     //!< Extra blur-texture downscale (issue #177 item 3), see ProjectM::SetBlurResolutionScale().
+    double raymarchResolutionScale; //!< Size of the [pm_ext] raymarch pass, see ProjectM::SetRaymarchResolutionScale().
+    int32_t maxFeedbackBuffers;     //!< Cap on [pm_ext] feedback_count, see ProjectM::SetMaxFeedbackBuffers().
 };
 
 // Ordered high -> low quality. Mesh, blur cap, render scale, and blur resolution scale
@@ -325,9 +333,9 @@ struct QualityTierSettings {
 // maxFeedbackBuffers only drops at the lowest tier: a preset's extra buffers hold its state, and
 // they start from black again when they come back.
 constexpr QualityTierSettings kQualityTiers[kMaxQualityTier + 1] = {
-    {80, 60, -1, 1.00, 1.00, 4}, // tier 0: high    - uncapped blur, full resolution
-    {64, 48, 2, 0.75, 0.60, 4},  // tier 1: regular - cap at Blur2, 0.75x render / 0.6x blur-texture scale
-    {48, 36, 1, 0.50, 0.40, 1},  // tier 2: low     - cap at Blur1, 0.5x render / 0.4x blur-texture scale, only Milkdrop's feedback buffer
+    {80, 60, -1, 1.00, 1.00, 1.00, 4}, // tier 0: high    - uncapped blur, full resolution
+    {64, 48, 2, 0.75, 0.60, 0.50, 4},  // tier 1: regular - cap at Blur2, 0.75x render / 0.6x blur-texture / 0.5x raymarch scale
+    {48, 36, 1, 0.50, 0.40, 0.25, 1},  // tier 2: low     - cap at Blur1, 0.5x render / 0.4x blur-texture / 0.25x raymarch scale, only Milkdrop's feedback buffer
 };
 
 // Notifies the host page when the governor changes the quality tier, so the
@@ -382,6 +390,7 @@ static void ApplyEngineLimits(projectm_handle pm, const QualityTierSettings& set
     projectm_set_max_blur_level(pm, settings.maxBlurLevel);
     projectm_set_blur_resolution_scale(pm, static_cast<float>(settings.blurResolutionScale));
     projectm_set_max_feedback_buffers(pm, settings.maxFeedbackBuffers);
+    projectm_set_raymarch_resolution_scale(pm, static_cast<float>(settings.raymarchResolutionScale));
 }
 
 static void ApplyQualityTier(WasmHost& H, int tier)

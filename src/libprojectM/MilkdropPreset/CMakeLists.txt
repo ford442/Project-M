@@ -90,6 +90,8 @@ add_library(MilkdropPreset OBJECT
         PresetState.cpp
         PresetState.hpp
         RhythmVariables.hpp
+        RaymarchPass.cpp
+        RaymarchPass.hpp
         ShaderPassChain.cpp
         ShaderPassChain.hpp
         ShaderTranspiler.cpp

@@ -336,6 +336,8 @@ TEST(PresetExtensions, RaymarchPass)
     EXPECT_EQ(extensions.raymarch->layer, RaymarchPassDesc::Layer::Composite);
     EXPECT_EQ(extensions.raymarch->steps, PresetExtensions::MaxRaymarchSteps);
     EXPECT_TRUE(HasWarningContaining(extensions, "raymarch_steps=100000 clamped to 256"));
+    EXPECT_EQ(extensions.ShaderOptions().raymarchSteps, PresetExtensions::MaxRaymarchSteps);
+    EXPECT_TRUE(extensions.UnrenderedBlocks().empty()); // Rendered by this build.
 }
 
 TEST(PresetExtensions, RaymarchWithoutShader)

@@ -649,6 +649,10 @@ test("the HUD shows what the preset's [pm_ext] blocks use", async () => {
         formatExtensionStats({ ...frame(), feedbackBuffers: 2, feedbackBytes: 33_177_600 }),
         ' · +2 feedback 33.2MB',
     );
+    assert.equal(
+        formatExtensionStats({ ...frame(), raymarchWidth: 640, raymarchHeight: 360, raymarchSteps: 96 }),
+        ' · raymarch 640x360 96 steps',
+    );
 });
 
 test('the HUD shows the quality governor tier and its render scale', async () => {

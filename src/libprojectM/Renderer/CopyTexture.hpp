@@ -6,6 +6,8 @@
 #include "Renderer/UniformBlocks.hpp"
 
 #include <cstdint>
+#include <functional>
+#include <functional>
 #include <optional>
 
 namespace libprojectM {
@@ -130,6 +132,22 @@ public:
               int left, int top, int width, int height);
 
     /**
+     * @brief Blends a texture with premultiplied alpha over the open render pass's whole target,
+     *        scaled to it bilinearly. The target's own alpha stays as it is.
+     * @param shaderCache The global shader cache instance.
+     * @param source The texture, of any size.
+     * @param flipVertical Flip the image on the y-axis.
+     */
+    void DrawPremultiplied(ShaderCache& shaderCache, const std::shared_ptr<class Texture>& source, bool flipVertical);
+
+    /**
+     * @brief Draws onto the internal texture, the last copy made into it, in a render pass of its own.
+     * @param label The pass's debug label.
+     * @param draw Called inside the pass.
+     */
+    void DrawOnto(const char* label, const std::function<void()>& draw);
+
+    /**
      * @brief Returns the flipped texture.
      *
      * @return The flipped texture.
@@ -151,9 +169,9 @@ private:
               int left, int top, int width, int height);
 
     /**
-     * @brief Binds @a source on texture_sampler's unit with the copy's sampler.
+     * @brief Binds @a source on texture_sampler's unit with a sampler.
      */
-    void BindSource(Device::TextureHandle source);
+    void BindSource(Device::TextureHandle source, const Sampler& sampler);
 
     /**
      * @brief Attempts to resolve the copy with a framebuffer blit instead of a fullscreen quad.
@@ -178,6 +196,7 @@ private:
     std::weak_ptr<Shader> m_shader;                  //!< Simple textured shader
     Framebuffer m_framebuffer{1};                    //!< Framebuffer for drawing the flipped texture
     Sampler m_sampler{Device::WrapMode::ClampToEdge, Device::FilterMode::Nearest}; //!< Texture sampler settings
+    std::optional<Sampler> m_linearSampler; //!< For DrawPremultiplied(), created on first use.
 
     Device::IRenderDevice* m_device{&Device::Current()}; //!< The device that owns the blit read target.
     Device::RenderTargetHandle m_blitReadFramebuffer;    //!< Lazily created read FBO used by TryBlit().
@@ -186,7 +205,7 @@ private:
     int m_height{};                       //!< Last known framebuffer/texture height
     bool m_transparencyMode{false};       //!< Near-black transparency for final blit.
     float m_transparencyThreshold{0.01f}; //!< RGB max-component threshold.
-    std::shared_ptr<Shader> BindShader(ShaderCache& shaderCache);
+    std::shared_ptr<Shader> BindShader(ShaderCache& shaderCache, const Device::BlendState& blend = Device::BlendState::Replace());
 };
 
 } // namespace Renderer

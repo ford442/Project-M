@@ -33,6 +33,7 @@
 #include "PerPixelContext.hpp"
 #include "PerPixelMesh.hpp"
 #include "Preset.hpp"
+#include "RaymarchPass.hpp"
 #include "Waveform.hpp"
 
 #include <Renderer/CopyTexture.hpp>
@@ -176,6 +177,8 @@ private:
     Renderer::RenderGraph m_frameGraph;                                                 //!< The frame's passes, declared each frame (B2).
     FeedbackBuffers m_feedbackBuffers;                                                  //!< The extra buffers of [pm_ext] feedback_count (#398 phase 5).
     Renderer::CopyTexture m_flipTexture;                                                //!< Texture flip filter
+
+    std::unique_ptr<RaymarchPass> m_raymarchPass; //!< The pass of a preset with a [pm_ext] raymarch block, else null.
 
     FinalComposite m_finalComposite; //!< Final composite shader or filters.
 

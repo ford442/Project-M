@@ -51,6 +51,7 @@ public:
 
     //! Governor cap on a preset's feedback buffers ([pm_ext] feedback_count), Milkdrop's own
     //! included: 1 = only that one, 4 = as many as the preset asks for.
+    float raymarchResolutionScale{1.0f};  //!< Size of the [pm_ext] raymarch pass relative to the viewport (RaymarchPass), see ProjectM::SetRaymarchResolutionScale().
     int maxFeedbackBuffers{4};
 
     /**

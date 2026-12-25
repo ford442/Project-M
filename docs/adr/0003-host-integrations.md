@@ -143,6 +143,7 @@ proprietary code only ever sits on the integration side of the boundary.
 | Dependency | License | Used by | Notes |
 |---|---|---|---|
 | libprojectM, host kit | LGPL-2.1-only | everything | The host kit is LGPL like the engine and has no third-party dependencies |
+| cgltf (`vendor/cgltf`) | MIT | libprojectM: the `[pm_ext]` mesh layers (#417) | Single header, compiled in. `vendor/cgltf/LICENSE` |
 | libobs / obs-plugintemplate | GPL-2.0-or-later | `integrations/obs-projectm` | A plugin linking libobs is GPL-2.0+. Its directory carries its own `LICENSE`. GPL-2.0+ may link LGPL-2.1 |
 | CLAP SDK | MIT | `integrations/clap-projectm` | Header-only |
 | `free-audio/clap-wrapper` | MIT | VST3/AU from the CLAP plugin | |

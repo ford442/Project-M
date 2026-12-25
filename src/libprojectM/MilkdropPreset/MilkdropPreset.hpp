@@ -28,6 +28,7 @@
 #include "CustomWaveform.hpp"
 #include "DarkenCenter.hpp"
 #include "FinalComposite.hpp"
+#include "MeshLayers.hpp"
 #include "MotionVectors.hpp"
 #include "ParticleSystem.hpp"
 #include "PerFrameContext.hpp"
@@ -180,6 +181,7 @@ private:
     Renderer::CopyTexture m_flipTexture;                                                //!< Texture flip filter
 
     std::unique_ptr<RaymarchPass> m_raymarchPass;                   //!< The pass of a preset with a [pm_ext] raymarch block, else null.
+    std::unique_ptr<MeshLayers> m_meshLayers;                       //!< [pm_ext] mesh_N_, null without any.
     std::vector<std::unique_ptr<ParticleSystem>> m_particleSystems; //!< [pm_ext] particles_N_.
 
     FinalComposite m_finalComposite; //!< Final composite shader or filters.

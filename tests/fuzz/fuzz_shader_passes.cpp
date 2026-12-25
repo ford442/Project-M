@@ -86,5 +86,13 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
     {
         (void) ProjectMFuzz::TranspilePresetShader(ShaderType::RaymarchShader, extensions.raymarch->shader, options);
     }
+    // And mesh_N_shader_ (MeshLayers), whose mesh is then drawn with material=flat.
+    for (const auto& mesh : extensions.meshes)
+    {
+        if (!mesh.shader.empty())
+        {
+            (void) ProjectMFuzz::TranspilePresetShader(ShaderType::MeshShader, mesh.shader, options);
+        }
+    }
     return 0;
 }

@@ -45,6 +45,13 @@ public:
     auto FindTexture(const std::string& fullName) -> std::optional<TextureSamplerDescriptor>;
 
     /**
+     * @brief Looks for a file that is not a texture (a mesh) in the texture search paths.
+     * @param fileName File name with extension, without a directory. Case-insensitive.
+     * @return The path of the first match, in the order of the search paths, or nullopt.
+     */
+    auto FindFile(const std::string& fileName) const -> std::optional<std::string>;
+
+    /**
      * @brief Returns a random texture descriptor, optionally using a prefix (after the `randXX_` name).
      * Will use the default texture loading logic by calling GetTexture() if a texture was selected.
      * @param randomName The filename prefix to filter. If empty, all available textures are matches. Case-insensitive.

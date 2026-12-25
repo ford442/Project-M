@@ -235,6 +235,9 @@ export function formatExtensionStats(stats) {
         const onCpu = stats.particles - (stats.particlesOnGpu ?? 0);
         parts.push(`${stats.particles} particles${onCpu > 0 ? ` (${onCpu} cpu)` : ''}`);
     }
+    if (stats.meshTriangles) {
+        parts.push(`${stats.meshTriangles} mesh triangles`);
+    }
     return parts.map((part) => ` · ${part}`).join('');
 }
 

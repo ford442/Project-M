@@ -111,6 +111,10 @@ void MilkdropPreset::Initialize(const Renderer::RenderContext& renderContext)
         // Last, so random textures and rand_preset fall as in the preset without the pass.
         m_raymarchPass->Compile(m_state);
     }
+    if (m_meshLayers)
+    {
+        m_meshLayers->Compile(m_state, m_absoluteFilePath.substr(0, m_absoluteFilePath.find_last_of("/\\") + 1));
+    }
     for (auto& particles : m_particleSystems)
     {
         particles->Compile(m_state);
@@ -126,14 +130,14 @@ void MilkdropPreset::Initialize(const Renderer::RenderContext& renderContext)
 auto MilkdropPreset::ShaderCompilePending() const -> bool
 {
     return m_perPixelMesh.IsWarpShaderCompilePending() || m_finalComposite.IsCompositeShaderCompilePending() ||
-           (m_raymarchPass && m_raymarchPass->IsCompilePending()) ||
+           (m_raymarchPass && m_raymarchPass->IsCompilePending()) || (m_meshLayers && m_meshLayers->IsCompilePending()) ||
            std::any_of(m_particleSystems.begin(), m_particleSystems.end(), [](const auto& particles) { return particles->IsCompilePending(); });
 }
 
 auto MilkdropPreset::ShaderCompileComplete() const -> bool
 {
     return m_perPixelMesh.IsWarpShaderCompileComplete() && m_finalComposite.IsCompositeShaderCompileComplete() &&
-           (!m_raymarchPass || m_raymarchPass->IsCompileComplete()) &&
+           (!m_raymarchPass || m_raymarchPass->IsCompileComplete()) && (!m_meshLayers || m_meshLayers->IsCompileComplete()) &&
            std::all_of(m_particleSystems.begin(), m_particleSystems.end(), [](const auto& particles) { return particles->IsCompileComplete(); });
 }
 
@@ -147,6 +151,10 @@ void MilkdropPreset::FinishShaderCompile()
     if (m_raymarchPass)
     {
         m_raymarchPass->FinishCompile(m_state);
+    }
+    if (m_meshLayers)
+    {
+        m_meshLayers->FinishCompile(m_state);
     }
     for (auto& particles : m_particleSystems)
     {
@@ -334,6 +342,26 @@ void MilkdropPreset::RenderFrame(const libprojectM::Audio::FrameAudioData& audio
     m_state.blurTexture.SetResolutionScale(renderContext.blurResolutionScale);
     m_state.blurTexture.AddPasses(graph, *warpedImage, m_perFrameContext, previous, blur);
 
+    // The mesh layers ([pm_ext] mesh_N_): in front of the warped image and behind the waves, so they
+    // leave trails like those do. Their shaders read the previous frame, like the warp shader.
+    auto drawMeshes = [&](RenderGraph::PassContext&) {
+        const auto main = m_state.mainTexture;
+        if (!customWarp && m_meshLayers->ReadsMainTexture())
+        {
+            PROJECTM_PERF_GPU_STAGE(Copy);
+            m_flipTexture.Draw(*renderContext.shaderCache, m_framebuffer.GetColorAttachmentTexture(m_previousFrameBuffer, 0), nullptr, true, false);
+            m_state.mainTexture = m_flipTexture.Texture();
+        }
+        PROJECTM_PERF_SCOPE(WaveformsShapes);
+        PROJECTM_PERF_GPU_STAGE(Shapes);
+        m_meshLayers->Draw(m_state, m_perFrameContext, m_framebuffer.GetColorAttachmentTexture(m_currentFrameBuffer, 0));
+        m_state.mainTexture = main;
+    };
+    if (m_meshLayers && m_meshLayers->Enabled())
+    {
+        graph.AddPass("mesh layers", {.kind = PassKind::Encoder, .reads = {previous, flipped, blur, feedback}, .writes = {flipped, current}}, drawMeshes);
+    }
+
     // Draw audio-data-related stuff, on top of the warped image (the blur left it bound).
     auto shapesAndWaves = [&](RenderGraph::PassContext&) {
         PROJECTM_PERF_SCOPE(WaveformsShapes);
@@ -505,6 +533,10 @@ auto MilkdropPreset::ExtensionStats() const -> PresetExtensionStats
         stats.raymarchWidth = m_raymarchPass->Width();
         stats.raymarchHeight = m_raymarchPass->Height();
         stats.raymarchSteps = m_raymarchPass->Steps();
+    }
+    if (m_meshLayers)
+    {
+        stats.meshTriangles = m_meshLayers->Triangles();
     }
     for (const auto& particles : m_particleSystems)
     {
@@ -768,6 +800,12 @@ void MilkdropPreset::LoadShaderCode(MilkdropPreparedPreset* prepared)
     {
         m_raymarchPass = std::make_unique<RaymarchPass>();
         m_raymarchPass->Load(*m_state.extensions.raymarch, m_state.ShaderOptions());
+    }
+
+    if (!m_state.extensions.meshes.empty())
+    {
+        m_meshLayers = std::make_unique<MeshLayers>();
+        m_meshLayers->Load(m_state);
     }
 
     m_particleSystems.clear();

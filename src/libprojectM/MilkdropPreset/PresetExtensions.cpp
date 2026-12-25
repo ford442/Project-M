@@ -391,7 +391,7 @@ auto PresetExtensions::Read(const PresetFileParser& parsedFile) -> PresetExtensi
         result.particles.push_back(std::move(particles));
     }
 
-    // mesh_N_ (phase 3).
+    // mesh_N_.
     for (int const index : meshIndices)
     {
         const std::string prefix = std::string(MeshPrefix) + std::to_string(index) + "_";
@@ -429,7 +429,7 @@ auto PresetExtensions::Read(const PresetFileParser& parsedFile) -> PresetExtensi
         result.meshes.push_back(std::move(mesh));
     }
 
-    // raymarch_ (phase 4).
+    // raymarch_.
     if (raymarchKeys)
     {
         auto shader = ext->GetCode("raymarch_shader_");
@@ -488,17 +488,6 @@ auto PresetExtensions::Any() const -> bool
 auto PresetExtensions::ShaderOptions() const -> ShaderTranspiler::ShaderOptions
 {
     return {.feedbackCount = feedbackCount, .raymarchSteps = raymarch ? raymarch->steps : ShaderTranspiler::ShaderOptions{}.raymarchSteps};
-}
-
-auto PresetExtensions::UnrenderedBlocks() const -> std::vector<std::string>
-{
-    std::vector<std::string> blocks;
-    blocks.reserve(meshes.size());
-    for (const auto& mesh : meshes)
-    {
-        blocks.push_back("mesh_" + std::to_string(mesh.index));
-    }
-    return blocks;
 }
 
 } // namespace MilkdropPreset

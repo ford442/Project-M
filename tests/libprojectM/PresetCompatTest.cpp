@@ -353,6 +353,18 @@ auto CheckPreset(const std::string& filePath, TranspileTarget target = Transpile
             result.passError = "raymarch_shader_: " + result.passError;
         }
     }
+    for (const auto& mesh : extensions.meshes)
+    {
+        if (!result.passError.empty() || mesh.shader.empty())
+        {
+            continue;
+        }
+        result.passError = TranspilePresetShader(ShaderTranspiler::ShaderType::MeshShader, mesh.shader, target, sink, mesh.index, options);
+        if (!result.passError.empty())
+        {
+            result.passError = "mesh_" + std::to_string(mesh.index) + "_shader_: " + result.passError;
+        }
+    }
 
     return result;
 }
@@ -1318,7 +1330,11 @@ TEST(PresetCompatWgsl, CorporaTranspileExceptTheLedger)
                 std::filesystem::create_directories(corpusDir);
                 sink = [corpusDir, stem](const TranspiledShader& shader) {
                     std::string name = stem + (shader.type == ShaderTranspiler::ShaderType::CompositeShader ? std::string(".comp") : "." + std::string(ShaderTranspiler::ShaderTypeName(shader.type)));
-                    if (shader.pass > 0)
+                    if (shader.type == ShaderTranspiler::ShaderType::MeshShader)
+                    {
+                        name += std::to_string(shader.pass); // mesh0: the block's number.
+                    }
+                    else if (shader.pass > 0)
                     {
                         name += ".pass" + std::to_string(shader.pass);
                     }

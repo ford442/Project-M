@@ -313,6 +313,8 @@ export interface PerfFrameStats {
      */
     particles?: number;
     particlesOnGpu?: number;
+    /** Triangles the preset's mesh layers (`[pm_ext]` `mesh_N_`) draw. */
+    meshTriangles?: number;
     fps: number;
     /** Absent from bundles that predate KHR_parallel_shader_compile support. */
     shaderLinkPending?: boolean;

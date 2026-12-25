@@ -61,9 +61,13 @@ add_library(MilkdropPreset OBJECT
         Filters.hpp
         FinalComposite.cpp
         FinalComposite.hpp
+        GltfMesh.cpp
+        GltfMesh.hpp
         HostVariables.hpp
         IdlePreset.cpp
         IdlePreset.hpp
+        MeshLayers.cpp
+        MeshLayers.hpp
         MilkdropPreparedPreset.cpp
         MilkdropPreparedPreset.hpp
         MilkdropPreset.cpp
@@ -160,6 +164,7 @@ target_link_libraries(MilkdropPreset
         projectM::Eval
         libprojectM::API # For export header
         PUBLIC
+        cgltf
         hlslparser
         glm::glm
         )

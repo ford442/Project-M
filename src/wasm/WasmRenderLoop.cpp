@@ -64,7 +64,8 @@ static void RenderHostFrame(WasmHost& H)
                 timings.per_pixel_eval_path, timings.rhythm_analysis_ms, FlashClampedFramesForHud(H),
                 static_cast<int>(extensions.feedback_buffers), static_cast<double>(extensions.feedback_bytes),
                 static_cast<int>(extensions.raymarch_width), static_cast<int>(extensions.raymarch_height), static_cast<int>(extensions.raymarch_steps),
-                static_cast<int>(extensions.particles), static_cast<int>(extensions.particles_on_gpu));
+                static_cast<int>(extensions.particles), static_cast<int>(extensions.particles_on_gpu),
+                static_cast<int>(extensions.mesh_triangles));
         });
     }
     UpdateQualityGovernor(H, emscripten_get_now() - frameStartMs);

@@ -3,10 +3,10 @@ PSVERSION=2
 PSVERSION_WARP=2
 PSVERSION_COMP=2
 [preset00]
-per_frame_1000=// [pm_ext] mesh_N_ (#398 phase 3): read and checked, not rendered by this build
+per_frame_1000=// [pm_ext] mesh_N_ (#398 phase 3): a cube over a rotating feedback image
 
-// A glTF layer over a plain rotating feedback image. The file is a base name looked up in
-// the texture and preset directories; none ships with the tests, since nothing loads it yet.
+// A glTF layer over a plain rotating feedback image. test-cube.glb is next to this file, where
+// mesh files are looked for after the texture directories (scripts/generate_preset_meshes.py).
 fDecay=0.98
 zoom=1
 rot=0.02

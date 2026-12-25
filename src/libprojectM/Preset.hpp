@@ -24,6 +24,7 @@ struct PresetExtensionStats {
     int raymarchSteps{0};  //!< The step count its shader is compiled with.
     int particles{0};      //!< Particles simulated.
     int particlesOnGpu{0}; //!< Those whose equations run on the GPU.
+    int meshTriangles{0};  //!< Triangles of the mesh layers.
 };
 
 class Preset

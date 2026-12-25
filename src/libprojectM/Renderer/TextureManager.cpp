@@ -43,6 +43,25 @@ TextureSamplerDescriptor TextureManager::GetTexture(const std::string& fullName)
     return {m_textures[unqualifiedName], m_samplers.at({wrapMode, filterMode}), fullName, unqualifiedName};
 }
 
+auto TextureManager::FindFile(const std::string& fileName) const -> std::optional<std::string>
+{
+    const auto dot = fileName.rfind('.');
+    if (dot == std::string::npos)
+    {
+        return std::nullopt;
+    }
+    const auto lowerCaseBaseName = Utils::ToLower(fileName.substr(0, dot));
+    std::vector<std::string> extensions{fileName.substr(dot)};
+    std::optional<std::string> found;
+    FileScanner(m_textureSearchPaths, extensions).Scan([&](const std::string& path, const std::string& baseName) {
+        if (!found && Utils::ToLower(baseName) == lowerCaseBaseName)
+        {
+            found = path;
+        }
+    });
+    return found;
+}
+
 auto TextureManager::FindTexture(const std::string& fullName) -> std::optional<TextureSamplerDescriptor>
 {
     std::string unqualifiedName;

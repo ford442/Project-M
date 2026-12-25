@@ -2,6 +2,7 @@
 
 #include "AudioTextures.hpp"
 #include "FeedbackBuffers.hpp"
+#include "MeshLayers.hpp"
 #include "PerFrameContext.hpp"
 #include "PerPixelGlslLowering.hpp"
 #include "PresetState.hpp"
@@ -1094,9 +1095,9 @@ void MilkdropShader::TranspileHLSLShader(const PresetState& presetState, std::st
         m_texSizeMembers = ShaderTranspiler::TexSizeBlockMembers(glslCode);
         // The warp vertex shader carries this preset's per-pixel code when it was
         // compiled to GLSL, so it has to be composed rather than taken as-is.
-        std::string vertexShader = m_type == ShaderType::WarpShader
-                                       ? PerPixelGlslLowering::ComposeWarpVertexShader(presetState.perPixelGpuGlsl)
-                                       : MilkdropStaticShaders::Get()->GetPresetCompVertexShader();
+        std::string vertexShader = m_type == ShaderType::WarpShader   ? PerPixelGlslLowering::ComposeWarpVertexShader(presetState.perPixelGpuGlsl)
+                                   : m_type == ShaderType::MeshShader ? MeshLayers::VertexShader()
+                                                                      : MilkdropStaticShaders::Get()->GetPresetCompVertexShader();
         if (m_extraPass && m_type == ShaderType::CompositeShader)
         {
             // The composite mesh is in clip space already (the warp pass flips with

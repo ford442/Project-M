@@ -1051,7 +1051,7 @@ a future Milkdrop key, and a typo in it would be silently ignored. projectM read
 other header (`[preset00]` too) goes back to the preset's keys, as before.
 
 **Degrading.** A preset with a `[pm_ext]` section must still be a complete preset without it:
-that is what Milkdrop, older projectM builds and the blocks this build does not render show.
+that is what Milkdrop, and older projectM builds show.
 Write the base preset first, then add the extension on top.
 
 ### Rules
@@ -1087,17 +1087,16 @@ Write the base preset first, then add the extension on top.
 | `particles_N_texture` | a texture name, 1-64 of `A-Z a-z 0-9 _` | **yes** |
 | `particles_N_init_1..` | equations, run when a particle is born | **yes** |
 | `particles_N_per_particle_1..` | equations, run every frame per particle | **yes** |
-| `mesh_N_file` | N = 0-3; a `.glb`/`.gltf` base name (no directory, no `..`, 1-128 of `A-Z a-z 0-9 _ - .`, not starting with `.`), looked up in the texture and preset directories; required for the block | no (phase 3) |
-| `mesh_N_material` | `flat` (default), `shader` (needs `mesh_N_shader_1..`; flat without it) | no |
-| `mesh_N_per_frame_1..` | equations: `rx`, `ry`, `rz`, `tx`, `ty`, `tz`, `scale` | no |
-| `mesh_N_shader_1..` | HLSL pixel shader | no |
+| `mesh_N_file` | N = 0-3; a `.glb`/`.gltf` base name (no directory, no `..`, 1-128 of `A-Z a-z 0-9 _ - .`, not starting with `.`), looked up in the texture and preset directories; required for the block | **yes** (phase 3) |
+| `mesh_N_material` | `flat` (default), `shader` (needs `mesh_N_shader_1..`; flat without it) | **yes** |
+| `mesh_N_per_frame_1..` | equations: `rx`, `ry`, `rz`, `tx`, `ty`, `tz`, `scale` | **yes** |
+| `mesh_N_shader_1..` | HLSL pixel shader | **yes** |
 | `raymarch_shader_1..` | HLSL: a full-screen raymarch/SDF pass; required for the block | **yes** (phase 4) |
 | `raymarch_layer` | `warp` (default: blended in before the warp, so it feeds back), `composite` | **yes** |
 | `raymarch_steps` | 1-256 (clamped), default 64: the loop bound, `RAYMARCH_STEPS` in the shader | **yes** |
 
-A block this build reads but does not render is logged at load as "`mesh_0` is not rendered
-by this build: the preset renders without it." Its keys are still checked, so a preset written
-today keeps working when the block is rendered. `docs/schemas/pm_ext.schema.json` describes the
+A block that cannot be rendered (a mesh file that is missing, equations or a shader that do not compile)
+is a `[pm_ext]` warning in the log, and the preset renders without it. `docs/schemas/pm_ext.schema.json` describes the
 same keys as a JSON object (key -> value as text), for editors such as Preset Studio.
 
 ### Audio textures (`audio_tex=1`)
@@ -1340,6 +1339,64 @@ particles_0_init_2=vx = 0.1 * cos(angle); vy = 0.15 + 0.2 * bass_att * rand(100)
 particles_0_init_3=size = 0.003 + 0.004 * rand(100) / 100;
 particles_0_per_particle_1=x = x + vx * dt; y = y + vy * dt; vy = vy - 0.08 * dt;
 particles_0_per_particle_2=g = 1 - 0.7 * age / life; b = 0.6 - age; a = 1 - age / life;
+```
+
+### Mesh layers (`mesh_N_...`)
+
+Up to four 3D models from glTF files. They are drawn over the warped image and under the waves, shapes
+and particles, into the image that feeds back, so a turning mesh leaves trails. They share a depth buffer:
+nearer parts hide farther ones, whichever block they are in.
+
+**The file.** `mesh_N_file` is a `.glb`, or a `.gltf` with its buffers embedded as data URIs. It is looked
+up in the texture directories first (subdirectories too, any case), then next to the preset. In the browser
+the page fetches it with the textures, so it goes into the site's `textures/` directory. Every
+mesh the default scene places is read, with its positions, normals, first texture coordinates and
+base colour; faces without normals are flat. The whole is centred and scaled into a sphere of radius 1, so units and
+origin do not matter.
+
+Not read: image textures, vertex colours, skins, morph targets, animations, points and lines. Not accepted:
+files that need another file, sparse accessors, Draco and meshopt compression, more than 16 MiB, 65,536 vertices or
+131,072 triangles. A file that is refused is a warning that says why.
+
+**Placement.** `mesh_N_per_frame_` runs once a frame and sets:
+
+| Variable | Meaning | Starts each frame at |
+|---|---|---|
+| `ry` | turn around the mesh's own vertical axis, in radians; applied first. Positive brings the front to the right | 0 |
+| `rx` | tip the top towards the viewer; applied second | 0 |
+| `rz` | roll counter-clockwise; applied last | 0 |
+| `tx`, `ty` | right and up. 1 is about the edge of the picture's shorter side | 0 |
+| `tz` | towards the viewer, who is at 3 | 0 |
+| `scale` | 1 just fills the shorter side. 0 draws nothing | 1 |
+
+It reads `time`, `frame`, `fps`, `progress`, the audio variables (`bass`..`treb_att`, `vol`, the `pm_*` rhythm ones)
+and `q1`..`q32` as the preset's per-frame code left them. Variables of its own keep their value from frame to
+frame (`angle = angle + 0.02 * bass_att; ry = angle;`), and it changes none of the preset's.
+
+**Material.** `flat` is the file's base colour under a light from the upper left. `shader` runs
+`mesh_N_shader_1..`, HLSL like a composite shader (the same samplers, `q` variables, `time`, `GetBlur1()`), with:
+
+- `uv`: the mesh's texture coordinate; `normal`: the surface's direction, unit length, `x` right, `y` up, `z` towards
+  the viewer; `mesh_color`: the base colour;
+- `uv_orig`: the pixel's place on the picture, and `rad`, `ang` for it. `tex2D(sampler_main, uv_orig)` is the previous frame
+  behind the mesh.
+
+`ret` is the colour, and the mesh is opaque. A shader that does not compile is a warning, and `flat` is used.
+
+### Example: a glass crystal
+
+```
+[pm_ext]
+pm_ext_version=1
+mesh_0_file=crystal.glb
+mesh_0_material=shader
+mesh_0_per_frame_1=angle = angle + 0.01 + 0.03 * bass_att;
+mesh_0_per_frame_2=ry = angle; rx = 0.4; scale = 0.5 + 0.05 * bass_att;
+mesh_0_shader_1=`shader_body
+mesh_0_shader_2=`{
+mesh_0_shader_3=`    float3 behind = GetPixel(frac(uv_orig + normal.xy * float2(0.2, -0.2)));
+mesh_0_shader_4=`    ret = behind * 0.8 + pow(saturate(normal.z), 4) * float3(0.1, 0.2, 0.3);
+mesh_0_shader_5=`}
 ```
 
 `presets/tests/ext/` holds a minimal preset for each texture and for each block.

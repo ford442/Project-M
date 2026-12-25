@@ -1,6 +1,6 @@
 # Fuzz targets for the untrusted-input surface (docs/FUZZING.md).
 #
-# Two builds of the same five LLVMFuzzerTestOneInput() harnesses:
+# Two builds of the same six LLVMFuzzerTestOneInput() harnesses:
 #  - ENABLE_FUZZING=ON (clang): libFuzzer binaries, everything instrumented with ASan + UBSan
 #    (cmake/FuzzingFlags.cmake). fuzz_smoke.yml / fuzz_nightly.yml run these.
 #  - BUILD_TESTING=ON without ENABLE_FUZZING (any compiler, MSVC included): the harnesses
@@ -16,6 +16,7 @@ set(PROJECTM_FUZZ_TARGETS
         fuzz_eval_compile
         fuzz_shader_passes
         fuzz_preset_ext
+        fuzz_gltf_mesh
         )
 
 if(NOT ENABLE_FUZZING)
@@ -37,6 +38,7 @@ foreach(_target IN LISTS PROJECTM_FUZZ_TARGETS)
             $<TARGET_OBJECTS:UserSprites>
             $<TARGET_OBJECTS:hlslparser>
             $<TARGET_OBJECTS:stb_image>
+            $<TARGET_OBJECTS:cgltf>
             $<TARGET_OBJECTS:projectM_main>
             )
 
@@ -84,6 +86,10 @@ set(FUZZ_SEEDS_fuzz_shader_passes ${_fuzz_milk_seeds})
 set(FUZZ_SEEDS_fuzz_preset_ext
         "${PROJECTM_SOURCE_DIR}/presets/tests/ext"
         "${CMAKE_CURRENT_SOURCE_DIR}/seeds/fuzz_preset_ext"
+        )
+set(FUZZ_SEEDS_fuzz_gltf_mesh
+        "${PROJECTM_SOURCE_DIR}/presets/tests/ext" # The .glb files there; libFuzzer takes directories only.
+        "${CMAKE_CURRENT_SOURCE_DIR}/seeds/fuzz_gltf_mesh"
         )
 set(FUZZ_SEEDS_fuzz_hlsl_transpile "${CMAKE_CURRENT_SOURCE_DIR}/seeds/fuzz_hlsl_transpile")
 set(FUZZ_SEEDS_fuzz_eval_compile "${CMAKE_CURRENT_SOURCE_DIR}/seeds/fuzz_eval_compile")

@@ -13,13 +13,24 @@ class LoggingTest : public ::testing::Test
 protected:
     void SetUp() override
     {
+        ResetLogging();
+
+        m_logFlag1 = false;
+        m_logFlag2 = false;
+    }
+
+    // The thread's callback and level come before an engine's own, so a later test would not see its log.
+    void TearDown() override
+    {
+        ResetLogging();
+    }
+
+    static void ResetLogging()
+    {
         Logging::SetThreadCallback({});
         Logging::SetGlobalCallback({});
         Logging::SetThreadLogLevel(Logging::LogLevel::NotSet);
         Logging::SetGlobalLogLevel(Logging::LogLevel::NotSet);
-
-        m_logFlag1 = false;
-        m_logFlag2 = false;
     }
 
     static void loggingCallback1(const char*, projectm_log_level, void*)

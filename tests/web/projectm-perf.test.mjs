@@ -661,6 +661,10 @@ test("the HUD shows what the preset's [pm_ext] blocks use", async () => {
         formatExtensionStats({ ...frame(), particles: 4096, particlesOnGpu: 0 }),
         ' · 4096 particles (4096 cpu)',
     );
+    assert.equal(
+        formatExtensionStats({ ...frame(), meshTriangles: 128 }),
+        ' · 128 mesh triangles',
+    );
 });
 
 test('the HUD shows the quality governor tier and its render scale', async () => {

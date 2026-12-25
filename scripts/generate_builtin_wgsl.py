@@ -54,6 +54,7 @@ DRAW_SLOT = 1
 VARYING_LOCATIONS = {
     "frag_TEXCOORD0": 0,
     "frag_TEXCOORD1": 1,
+    "frag_TEXCOORD2": 2,
     "fragment_texture": 0,
     "fragment_tex_coord": 0,
     "vTexCoord": 0,
@@ -150,6 +151,10 @@ def shader_list():
     shaders.append(("ParticleVertex", "vert", raw_string(particles, "ParticleVertexCommon") + raw_string(particles, "ParticleBufferVertexMain")))
     shaders.append(("ParticleDotFragment", "frag", raw_string(particles, "ParticleDotFragmentShader")))
     shaders.append(("ParticleSpriteFragment", "frag", raw_string(particles, "ParticleSpriteFragmentShader")))
+
+    meshes = LIB / "MilkdropPreset" / "MeshLayers.cpp"
+    shaders.append(("MeshVertex", "vert", raw_string(meshes, "MeshVertexShader")))
+    shaders.append(("MeshFlatFragment", "frag", raw_string(meshes, "MeshFlatFragmentShader")))
 
     shaders.append(("CompositorVertex", "vert", raw_string(compositor, "kCompositorVertexShader")))
     shaders.append(("CompositorFragment", "frag", raw_string(compositor, "kCompositorFragmentShader")))

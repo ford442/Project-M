@@ -127,7 +127,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
     auto const extensions = PresetExtensions::Read(parser);
     CheckClamps(extensions);
 
-    size_t total = extensions.UnrenderedBlocks().size();
+    size_t total = extensions.warnings.size();
     if (const auto* section = parser.ExtensionSection())
     {
         total += section->PresetValues().size();

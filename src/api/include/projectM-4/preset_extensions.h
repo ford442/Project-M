@@ -60,6 +60,8 @@ typedef struct {
     uint32_t particles;
     /** Those of them whose equations run on the GPU. The CPU path is capped at 4096 per system. */
     uint32_t particles_on_gpu;
+    /** Triangles the mesh layers (mesh_N_) draw every frame. */
+    uint32_t mesh_triangles;
 } projectm_extension_stats;
 
 /**

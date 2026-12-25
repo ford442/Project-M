@@ -68,7 +68,7 @@ function withGlobals(overrides, fn) {
 // The page callbacks, each as the engine raises it: [EM_JS name, its arguments, the global it calls].
 const NOTIFICATIONS = [
     ['js_perf_hud_set_enabled', [5, 1], 'pmSetPerfHudEnabled'],
-    ['js_perf_report_frame', [5, 16, 1, 1, 1, 1, 1, 1, -1, 60, 0, 1, 0, -1, 1, 1024, 640, 360, 64, 4096, 4096], 'pmOnPerfFrame'],
+    ['js_perf_report_frame', [5, 16, 1, 1, 1, 1, 1, 1, -1, 60, 0, 1, 0, -1, 1, 1024, 640, 360, 64, 4096, 4096, 128], 'pmOnPerfFrame'],
     ['js_governor_report_tier', [5, 2], 'pmOnGovernorTierChange'],
     ['js_governor_report_render_scale', [5, 0.5], 'pmOnGovernorRenderScaleChange'],
     ['js_governor_report_blur_cap', [5, 1], 'pmOnGovernorBlurCapChange'],

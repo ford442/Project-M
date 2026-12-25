@@ -57,6 +57,15 @@ Engine and C API
   the WebGPU device and in builds with a system projectM-Eval the evaluator runs them for at most 4096 particles.
   `rand()` there is a hash of the seed, the particle and its birth, so renders with a fixed seed repeat.
   `projectm_get_extension_stats()` and the perf HUD report `particles` and `particles_on_gpu`.
+- **Milkdrop+ mesh layers** (#417 phase 3; `docs/MILK_PRESET_GUIDE.md` "Mesh layers"). Up to four `mesh_N_` blocks draw
+  the triangles of a self-contained `.glb`/`.gltf` file into the feedback image, with a shared depth buffer. `per_frame`
+  equations set rotation, position and scale; the material is the file's base colour, lit, or an HLSL shader with the
+  mesh's `uv`, `normal` and `mesh_color`. Files come from the texture directories or the preset's own; the browser host fetches
+  `.glb`/`.gltf` files with the textures. They are untrusted: parsed from memory with cgltf (`vendor/cgltf`, MIT), sizes
+  capped, every range checked, no other file ever opened, and fuzzed by the new sixth target, `fuzz_gltf_mesh`.
+  `projectm_get_extension_stats()` and the perf HUD report `mesh_triangles`. Every `[pm_ext]` block is now rendered.
+- **Depth attachments work on OpenGL ES and WebGL 2.** `TextureFormat::Depth24` was allocated with a pixel type ES
+  refuses, so a target with a depth texture had none. Nothing used one there before the mesh layers.
 - **A WebGPU render device, natively on Dawn** (part of #416, phase D of ADR 0002; `docs/RENDER_DEVICE.md` "The WebGPU
   backend"). `-DENABLE_WEBGPU=ON` (default off) builds it next to the GL one, and a host picks it per instance with the new
   `render_webgpu.h`: `projectm_webgpu_context_create()` on its own `WGPUDevice` or one projectM makes,

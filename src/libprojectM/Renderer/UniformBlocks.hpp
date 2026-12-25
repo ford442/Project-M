@@ -54,7 +54,7 @@ struct UniformBlockBinding {
 /**
  * @brief Every built-in block. Shader binds each one a program declares after every link.
  */
-inline constexpr std::array<UniformBlockBinding, 14> BuiltInUniformBlocks{{
+inline constexpr std::array<UniformBlockBinding, 15> BuiltInUniformBlocks{{
     {"_milkdrop_frame", UniformSlot::Frame},
     {"_pm_transform", UniformSlot::Draw},
     {"_pm_copy", UniformSlot::Draw},
@@ -67,6 +67,7 @@ inline constexpr std::array<UniformBlockBinding, 14> BuiltInUniformBlocks{{
     {"_pm_compositor", UniformSlot::Draw},
     {"_pm_particle_update", UniformSlot::Draw},
     {"_pm_particle_draw", UniformSlot::Draw},
+    {"_pm_mesh", UniformSlot::Draw},
     {"_pm_per_pixel", UniformSlot::PerPixel},
     {"_pm_texsize", UniformSlot::TexSize},
 }};
@@ -144,6 +145,19 @@ struct alignas(16) ParticleDrawUniforms {
 };
 static_assert(offsetof(ParticleDrawUniforms, scale) == 64);
 static_assert(sizeof(ParticleDrawUniforms) == 80);
+
+/**
+ * @brief <tt>_pm_mesh</tt>: where a mesh layer is (MilkdropPreset::MeshLayers).
+ */
+struct alignas(16) MeshUniforms {
+    static constexpr const char* BlockName = "_pm_mesh";
+    static constexpr int Slot = UniformSlot::Draw;
+
+    glm::mat4 transformation{1.0f}; //!< mesh_transformation: mesh space to clip space
+    glm::mat4 rotation{1.0f};       //!< mesh_rotation: its 3x3 part, for the normals
+};
+static_assert(offsetof(MeshUniforms, rotation) == 64);
+static_assert(sizeof(MeshUniforms) == 128);
 
 /**
  * @brief <tt>_pm_motion_vectors</tt>: the motion vector grid.

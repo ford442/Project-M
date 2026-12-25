@@ -30,13 +30,22 @@ enum class ShaderType
 {
     WarpShader,      //!< Warp shader
     CompositeShader, //!< Composite shader
-    RaymarchShader   //!< [pm_ext] raymarch_shader_: a full-screen pass with a blend factor (RaymarchPass)
+    RaymarchShader,  //!< [pm_ext] raymarch_shader_: a full-screen pass with a blend factor (RaymarchPass)
+    MeshShader       //!< [pm_ext] mesh_N_shader_: the surface of a glTF mesh (MeshLayers)
 };
 
 /**
- * @brief How a shader type is named in messages: "warp", "composite", "raymarch".
+ * @brief How a shader type is named in messages: "warp", "composite", "raymarch", "mesh".
  */
 auto ShaderTypeName(ShaderType type) -> const char*;
+
+/**
+ * @brief Whether shader code can read the main texture: any spelling, macros included.
+ *
+ * For passes that run where the image is not in the orientation shaders read, and have it copied
+ * only if this says so. A wrong yes costs that copy.
+ */
+auto MentionsMainTexture(const std::string& code) -> bool;
 
 /**
  * @brief What a preset's [pm_ext] section changes about how its shaders are wrapped and compiled.

@@ -1,7 +1,6 @@
 #include "RaymarchPass.hpp"
 
 #include "PresetState.hpp"
-#include "Utils.hpp"
 
 #include <Logging.hpp>
 
@@ -15,18 +14,6 @@
 namespace libprojectM {
 namespace MilkdropPreset {
 
-namespace {
-
-/// Whether shader code can read the main texture: any spelling, macros included. A wrong yes costs a copy.
-auto MentionsMainTexture(const std::string& code) -> bool
-{
-    const auto lowerCase = Utils::ToLower(Utils::StripComments(code));
-    constexpr std::array<const char*, 4> names{"_main", "getmain", "getpixel", "lastpass"};
-    return std::any_of(names.begin(), names.end(), [&lowerCase](const char* name) { return lowerCase.find(name) != std::string::npos; });
-}
-
-} // namespace
-
 RaymarchPass::RaymarchPass()
     : m_quad(Renderer::VertexBufferUsage::StaticDraw, false, true)
 {
@@ -35,7 +22,7 @@ RaymarchPass::RaymarchPass()
 void RaymarchPass::Load(const RaymarchPassDesc& desc, const ShaderTranspiler::ShaderOptions& options)
 {
     m_desc = desc;
-    m_readsMain = MentionsMainTexture(desc.shader);
+    m_readsMain = ShaderTranspiler::MentionsMainTexture(desc.shader);
     try
     {
         m_shader = std::make_unique<MilkdropShader>(MilkdropShader::ShaderType::RaymarchShader);

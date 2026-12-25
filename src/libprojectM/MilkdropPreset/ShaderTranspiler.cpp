@@ -9,6 +9,8 @@
 #include <HLSLParser.h>
 #include <Renderer/Shader.hpp>
 
+#include <algorithm>
+#include <array>
 #include <cctype>
 #include <regex>
 
@@ -107,6 +109,13 @@ auto HdrOutputFunctions(ToneMap toneMap, OutputGamut gamut) -> std::string
     return source;
 }
 
+auto MentionsMainTexture(const std::string& code) -> bool
+{
+    const auto lowerCase = Utils::ToLower(Utils::StripComments(code));
+    constexpr std::array<const char*, 4> names{"_main", "getmain", "getpixel", "lastpass"};
+    return std::any_of(names.begin(), names.end(), [&lowerCase](const char* name) { return lowerCase.find(name) != std::string::npos; });
+}
+
 auto ShaderTypeName(ShaderType type) -> const char*
 {
     switch (type)
@@ -115,11 +124,23 @@ auto ShaderTypeName(ShaderType type) -> const char*
             return "warp";
         case ShaderType::RaymarchShader:
             return "raymarch";
+        case ShaderType::MeshShader:
+            return "mesh";
         case ShaderType::CompositeShader:
         default:
             return "composite";
     }
 }
+
+namespace {
+
+// rad and ang per pixel, as the composite mesh has them at its vertices, for shaders without that
+// mesh. They are used through macros, so a shader that does not use them pays nothing.
+constexpr char ScreenPolarFunctions[] =
+    "float _pm_rad(float2 p) { p = (p * 2.0 - 1.0) * _c0.xy; return length(p) / length(_c0.xy); }\n"
+    "float _pm_ang(float2 p) { p = (p * 2.0 - 1.0) * _c0.xy; float a = atan2(p.y, p.x); return a < 0.0 ? a + 6.2831853 : a; }\n";
+
+} // namespace
 
 auto HasFeedbackOutputs(const std::string& glsl, const ShaderOptions& options) -> bool
 {
@@ -197,6 +218,16 @@ void PS(float4 _vDiffuse : COLOR,
             }
             signature.append(")\n");
             program.replace(int(found), 11, signature);
+        }
+        else if (type == ShaderType::MeshShader)
+        {
+            program.replace(int(found), 11, R"(
+void PS(float4 _vDiffuse : COLOR,
+        float2 _uv : TEXCOORD0,
+        float3 _normal : TEXCOORD1,
+        float3 _screen : TEXCOORD2,
+        out float4 _return_value : COLOR)
+)");
         }
         else
         {
@@ -350,18 +381,26 @@ void PS(float4 _vDiffuse : COLOR,
                           "#define uv _uv.xy\n"
                           "#define uv_orig _uv.zw\n");
     }
+    else if (type == ShaderType::MeshShader)
+    {
+        // The vertex shader sends the pixel's place on the picture as x * w, y * w, w.
+        fullSource.append(ScreenPolarFunctions)
+            .append("#define uv _uv.xy\n"
+                    "#define uv_orig (_screen.xy / _screen.z)\n"
+                    "#define rad _pm_rad(_screen.xy / _screen.z)\n"
+                    "#define ang _pm_ang(_screen.xy / _screen.z)\n"
+                    "#define normal normalize(_normal)\n"
+                    "#define mesh_color _vDiffuse.xyz\n");
+    }
     else if (type == ShaderType::RaymarchShader)
     {
-        // rad and ang per pixel, as the composite mesh has them at its vertices: the quad has only
-        // four. The names are macros, so a shader that does not use them pays nothing.
-        fullSource.append("#define RAYMARCH_STEPS " + std::to_string(options.raymarchSteps) + "\n" +
-                          "float _pm_rad(float2 p) { p = (p * 2.0 - 1.0) * _c0.xy; return length(p) / length(_c0.xy); }\n"
-                          "float _pm_ang(float2 p) { p = (p * 2.0 - 1.0) * _c0.xy; float a = atan2(p.y, p.x); return a < 0.0 ? a + 6.2831853 : a; }\n"
-                          "#define rad _pm_rad(_uv.xy)\n"
-                          "#define ang _pm_ang(_uv.xy)\n"
-                          "#define uv _uv.xy\n"
-                          "#define uv_orig _uv.xy\n"
-                          "#define hue_shader _vDiffuse.xyz\n");
+        fullSource.append("#define RAYMARCH_STEPS " + std::to_string(options.raymarchSteps) + "\n")
+            .append(ScreenPolarFunctions)
+            .append("#define rad _pm_rad(_uv.xy)\n"
+                    "#define ang _pm_ang(_uv.xy)\n"
+                    "#define uv _uv.xy\n"
+                    "#define uv_orig _uv.xy\n"
+                    "#define hue_shader _vDiffuse.xyz\n");
     }
     else
     {

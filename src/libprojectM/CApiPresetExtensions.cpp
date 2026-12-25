@@ -32,6 +32,7 @@ bool projectm_get_extension_stats(projectm_handle instance, projectm_extension_s
         result.raymarch_steps = static_cast<uint32_t>(used.raymarchSteps);
         result.particles = static_cast<uint32_t>(used.particles);
         result.particles_on_gpu = static_cast<uint32_t>(used.particlesOnGpu);
+        result.mesh_triangles = static_cast<uint32_t>(used.meshTriangles);
 
         // A caller compiled against an older header has a shorter struct.
         std::memcpy(stats, &result, std::min<size_t>(stats->struct_size, sizeof(result)));

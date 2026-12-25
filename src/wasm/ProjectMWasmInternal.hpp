@@ -193,7 +193,7 @@ void js_perf_report_frame(double host, double totalMs, double audioMs, double pe
                           double compositeMs, double gpuMs, double fps, int shaderLinkPending,
                           int perPixelEvalPath, double rhythmMs, double flashClampedFrames,
                           int feedbackBuffers, double feedbackBytes, int raymarchWidth, int raymarchHeight, int raymarchSteps,
-                          int particles, int particlesOnGpu);
+                          int particles, int particlesOnGpu, int meshTriangles);
 
 // JS glue + host-page notifications (WasmJsBindings.cpp); no DOM, no network
 void js_update_preset_name(double host, const char* name);

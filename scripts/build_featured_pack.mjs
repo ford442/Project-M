@@ -82,6 +82,7 @@ function buildPack() {
                     base: 'weeks_presets',
                     label: (r.description || r.name).replace(/\.milk$/i, '').slice(0, 64),
                     status: 'unknown',
+                    note: 'weeks corpus: static audit clean, not part of the screenshot baseline',
                     meanRgb: null,
                     tags: r.reactive ? ['reactive', 'classic'] : ['classic'],
                     tier: r.tier,

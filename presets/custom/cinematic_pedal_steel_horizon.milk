@@ -3,6 +3,8 @@
 // author: projectM-signature-batch-2026-07
 // project: watershed
 // music: cinematic ambient, long pads
+// Reworked 2026-12-24: the feedback loop had no light source of its own, so from a clean
+// start the preset rendered mostly black. The shaders now draw a bounded source and decay it.
 MILKDROP_PRESET_VERSION=201
 PSVERSION=3
 PSVERSION_WARP=3
@@ -10,7 +12,7 @@ PSVERSION_COMP=3
 [preset00]
 presetname=Cinematic Pedal Steel Horizon
 fRating=4.000000
-fGammaAdj=1.300000
+fGammaAdj=1.150000
 fDecay=0.980000
 fVideoEchoZoom=1.000000
 fVideoEchoAlpha=0.000000
@@ -26,42 +28,45 @@ cy=0.500000
 mv_a=0.000000
 
 per_frame_1=q1=time*0.1
-per_frame_2=q2=bass_att
-per_frame_3=q3=mid_att
-per_frame_4=q4=treb_att
+per_frame_2=q2=min(bass_att,1.8)
+per_frame_3=q3=min(mid_att,1.8)
+per_frame_4=q4=min(treb_att,1.8)
 per_frame_5=q5=0.5+0.5*sin(time*0.15)
-per_frame_6=q6=1.0
-per_frame_7=q7=0.03
-per_frame_8=q8=mid_att
-per_frame_9=q9=time*0.03
-per_frame_10=q10=0.05
-per_frame_11=q11=1.0
-per_frame_12=q12=time
-
-per_pixel_1=zoom=1.0;
-per_pixel_2=rot=0.0;
-per_pixel_3=warp=0.006;
+per_frame_6=q9=time*0.03
+per_frame_7=q12=time
 
 warp_1=`shader_body
 warp_2=`{
-warp_3=`float2 uvc=uv-0.5;
-warp_4=`float zoom=1.0+q1*0.02;
-warp_5=`uvc*=zoom;
-warp_6=`float2 nuv=uvc*0.98+0.5;
-warp_7=`float3 col=tex2D(sampler_main,nuv).xyz;
-warp_8=`float horizon=smoothstep(0.35,0.55,uv.y);
-warp_9=`col=lerp(col,float3(0.15,0.25,0.55),horizon*0.25);
-warp_10=`ret=col;
+warp_3=`    float2 uvc=uv-float2(0.5,0.58);
+warp_4=`    float2 nuv=uvc*1.0025+float2(0.5,0.58)+float2(0.0004,0.0);
+warp_5=`    float3 col=tex2D(sampler_main,nuv).xyz*0.965-0.004;
+warp_6=`    float2 p=uv*float2(2.2,9.0)+float2(q9*1.6,0.0);
+warp_7=`    float w=sin(p.x*2.1+sin(p.y*0.9+q1)*1.7)*sin(p.y*1.4-p.x*0.7+q1*0.6);
+warp_8=`    float cloud=smoothstep(0.6,1.0,w)*smoothstep(0.54,0.3,uv.y);
+warp_9=`    col+=float3(0.3,0.33,0.55)*cloud*(0.008+q3*0.004);
+warp_10=`    ret=saturate(col);
 warp_11=`}
 
 comp_1=`shader_body
 comp_2=`{
-comp_3=`float3 col=tex2D(sampler_main,uv).xyz;
-comp_4=`float band=smoothstep(0.42,0.52,uv.y);
-comp_5=`col+=float3(1.0,0.75,0.45)*band*(0.15+q3*0.2);
-comp_6=`float2 c=uv-0.5;
-comp_7=`float d=length(c);
-comp_8=`float letter=1.0-smoothstep(0.3,0.95,d)*(0.05+q2*0.08);
-comp_9=`col*=1.0-letter;
-comp_10=`ret=saturate(col);
-comp_11=`}
+comp_3=`    float y=uv.y;
+comp_4=`    float hz=0.58;
+comp_5=`    float3 sky=lerp(float3(0.015,0.03,0.1),float3(0.1,0.2,0.45),smoothstep(0.0,hz,y));
+comp_6=`    float glowBand=exp(-abs(y-hz)*28.0);
+comp_7=`    float3 amber=float3(1.0,0.62,0.36)*glowBand*(0.45+q3*0.18)*(0.75+0.25*sin(uv.x*3.0+q1));
+comp_8=`    float3 cloud=tex2D(sampler_main,uv).xyz;
+comp_9=`    float3 col=sky+amber+cloud;
+comp_10=`    if(y>hz)
+comp_11=`    {
+comp_12=`    float depth=(y-hz)/(1.0-hz);
+comp_13=`    float ripple=sin(depth*90.0/(0.35+depth)-q12*1.4+sin(uv.x*14.0+q12*0.5)*1.5);
+comp_14=`    float3 water=lerp(float3(0.07,0.12,0.27),float3(0.008,0.016,0.045),depth);
+comp_15=`    float glint=smoothstep(0.55,1.0,ripple)*exp(-abs(uv.x-0.5)*5.0)*(1.0-depth);
+comp_16=`    col=water+float3(1.0,0.6,0.35)*glint*(0.3+q3*0.15)+amber*0.35;
+comp_17=`    }
+comp_18=`    float grain=frac(sin(dot(uv*float2(317.0,193.0)+frac(q12)*11.0,float2(12.9898,78.233)))*43758.5453);
+comp_19=`    col+=(grain-0.5)*0.035;
+comp_20=`    float2 c=uv-0.5;
+comp_21=`    col*=1.0-smoothstep(0.35,0.9,length(c))*(0.4+q2*0.12);
+comp_22=`    ret=saturate(col);
+comp_23=`}

@@ -817,99 +817,97 @@ per_frame_72=
 per_frame_73=a = a*0.95 + q5;
 per_frame_74=
 per_frame_75=monitor = q7;
-per_pixel_1=w1 = q9;
-per_pixel_2=w2 = q10;
-per_pixel_3=w3 = q11;
-per_pixel_4=w4 = q12;
-per_pixel_5=w5 = q13;
-per_pixel_6=w6 = q14;
-per_pixel_7=
+per_frame_76=// moved from per_pixel: the same value at every mesh vertex
+per_frame_77=pp_w6 = q14;
+per_frame_78=pp_m1 = q5*50;
+per_frame_79=pp_si3 = -pow(q5,3)*10;
+per_frame_80=pp_v2 = pp_w6;
+per_frame_81=pp_t = q3*3*0 +time*0;
+per_frame_82=pp_w = -q6 + asin(1)/2;
+per_frame_83=q32 = pp_m1;
+per_frame_84=q31 = pp_si3;
+per_frame_85=q30 = pp_v2;
+per_frame_86=q29 = pp_t;
+per_frame_87=q28 = pp_w;
+per_pixel_1=
+per_pixel_2=
+per_pixel_3=dir = -q6*1 + asin(1)*1;
+per_pixel_4=
+per_pixel_5=
+per_pixel_6=xx = q4;
+per_pixel_7=yy = 1-q8;
 per_pixel_8=
-per_pixel_9=dir = -q6*1 + asin(1)*1;
-per_pixel_10=
-per_pixel_11=b1 = 0.075; // distance
-per_pixel_12=m1 = q5*50;//-0.6 + q5*200; // size
-per_pixel_13=t1 = 0.1; // velocity
-per_pixel_14=
-per_pixel_15=xx = q4;
-per_pixel_16=yy = 1-q8;
-per_pixel_17=
+per_pixel_9=
+per_pixel_10=x1 = xx   +cos(dir+1.5708)*0.075;
+per_pixel_11=y1 = yy -sin(dir+1.5708)*0.075;
+per_pixel_12=
+per_pixel_13=x2 = xx   -cos(dir+1.5708)*0.075;
+per_pixel_14=y2 = yy +sin(dir+1.5708)*0.075;
+per_pixel_15=
+per_pixel_16=d1 = sqrt((x1-x)*(x1-x)+(y1-y)*(y1-y))-0.075*2;
+per_pixel_17=si1 = 1- 1/(1+pow(2,-d1*100));
 per_pixel_18=
-per_pixel_19=x1 = xx   +cos(dir+1.5708)*b1;
-per_pixel_20=y1 = yy -sin(dir+1.5708)*b1;
+per_pixel_19=d2 = sqrt((x2-x)*(x2-x)+(y2-y)*(y2-y))-0.075*2;
+per_pixel_20=si2 = 1- 1/(1+pow(2,-d2*100));
 per_pixel_21=
-per_pixel_22=x2 = xx   -cos(dir+1.5708)*b1;
-per_pixel_23=y2 = yy +sin(dir+1.5708)*b1;
-per_pixel_24=
-per_pixel_25=d1 = sqrt((x1-x)*(x1-x)+(y1-y)*(y1-y))-b1*2;
-per_pixel_26=si1 = 1- 1/(1+pow(2,-d1*100));
+per_pixel_22=
+per_pixel_23=dx = (si1*sin(y1-y)*q32*d1  - si2*sin(y2-y)*q32*d2 + q31*cos(dir)*0.1)*2;
+per_pixel_24=dy = (-si1*sin(x1-x)*q32*d1 + si2*sin(x2-x)*q32*d2 - q31*sin(dir)*0.1)*2;
+per_pixel_25=
+per_pixel_26=m = 1- si1 - si2;
 per_pixel_27=
-per_pixel_28=d2 = sqrt((x2-x)*(x2-x)+(y2-y)*(y2-y))-b1*2;
-per_pixel_29=si2 = 1- 1/(1+pow(2,-d2*100));
-per_pixel_30=
-per_pixel_31=si3 = -pow(q5,3)*10;
+per_pixel_28=dir = -q2*1 + asin(1)*0;
+per_pixel_29=xx = q3;
+per_pixel_30=yy = 1-q7;
+per_pixel_31=d = sqrt((x-xx)*(x-xx)+(y-yy)*(y-yy));
 per_pixel_32=
-per_pixel_33=dx = (si1*sin(y1-y)*m1*d1  - si2*sin(y2-y)*m1*d2 + si3*cos(dir)*t1)*2;
-per_pixel_34=dy = (-si1*sin(x1-x)*m1*d1 + si2*sin(x2-x)*m1*d2 - si3*sin(dir)*t1)*2;
-per_pixel_35=
-per_pixel_36=m = 1- si1 - si2;
+per_pixel_33=r = 0.05;
+per_pixel_34=v = -35*q1;
+per_pixel_35=dx = dx + v*sin(dir)*(r-d)*(1-sigmoid(d-r,280));
+per_pixel_36=dy = dy + v*cos(dir)*(r-d)*(1-sigmoid(d-r,280));
 per_pixel_37=
-per_pixel_38=dir = -q2*1 + asin(1)*0;
-per_pixel_39=xx = q3;
-per_pixel_40=yy = 1-q7;
-per_pixel_41=d = sqrt((x-xx)*(x-xx)+(y-yy)*(y-yy));
-per_pixel_42=
-per_pixel_43=r = 0.05;
-per_pixel_44=v = -35*q1;
-per_pixel_45=dx = dx + v*sin(dir)*(r-d)*(1-sigmoid(d-r,280));
-per_pixel_46=dy = dy + v*cos(dir)*(r-d)*(1-sigmoid(d-r,280));
-per_pixel_47=
-per_pixel_48=xx = w1;
-per_pixel_49=yy = 1-w2;
-per_pixel_50=d = sqrt((x-xx)*(x-xx)+(y-yy)*(y-yy));
+per_pixel_38=xx = q9;
+per_pixel_39=yy = 1-q10;
+per_pixel_40=d = sqrt((x-xx)*(x-xx)+(y-yy)*(y-yy));
+per_pixel_41=
+per_pixel_42=r = 0.1;
+per_pixel_43=v = -35;
+per_pixel_44=dx = dx + v*(x-xx)*(r-d)*(1-sigmoid(d-r,70));
+per_pixel_45=dy = dy + v*(y-yy)*(r-d)*(1-sigmoid(d-r,70));
+per_pixel_46=
+per_pixel_47=xx = q11;
+per_pixel_48=yy = 1- q12;
+per_pixel_49=
+per_pixel_50=dir = q13;
 per_pixel_51=
-per_pixel_52=r = 0.1;
-per_pixel_53=v = -35;
-per_pixel_54=dx = dx + v*(x-xx)*(r-d)*(1-sigmoid(d-r,70));
-per_pixel_55=dy = dy + v*(y-yy)*(r-d)*(1-sigmoid(d-r,70));
-per_pixel_56=
-per_pixel_57=xx = w3;
-per_pixel_58=yy = 1- w4;
+per_pixel_52=d = sqrt((x-xx)*(x-xx)+(y-yy)*(y-yy));
+per_pixel_53=
+per_pixel_54=r = 0.1;
+per_pixel_55=v = 20;
+per_pixel_56=dx = dx + (v*(sin(y-yy)*(d-r)-(x-xx)*(d-r/2)) + cos(dir)*q30)*(1.00-sigmoid(d-r,180));
+per_pixel_57=dy = dy + (-v*(sin(x-xx)*(d-r)+(y-yy)*(d-r/2)) -sin(dir)*q30)*(1.00-sigmoid(d-r,180));
+per_pixel_58=
 per_pixel_59=
-per_pixel_60=dir = w5;
-per_pixel_61=
-per_pixel_62=d = sqrt((x-xx)*(x-xx)+(y-yy)*(y-yy));
+per_pixel_60=
+per_pixel_61=d = sqrt((x-0.5)*(x-0.5)+(y-0.5)*(y-0.5))*rad;
+per_pixel_62=
 per_pixel_63=
-per_pixel_64=r = 0.1;
-per_pixel_65=v = 20;
-per_pixel_66=v2 = w6;
-per_pixel_67=dx = dx + (v*(sin(y-yy)*(d-r)-(x-xx)*(d-r/2)) + cos(dir)*v2)*(1.00-sigmoid(d-r,180));
-per_pixel_68=dy = dy + (-v*(sin(x-xx)*(d-r)+(y-yy)*(d-r/2)) -sin(dir)*v2)*(1.00-sigmoid(d-r,180));
-per_pixel_69=
-per_pixel_70=
-per_pixel_71=
-per_pixel_72=d = sqrt((x-0.5)*(x-0.5)+(y-0.5)*(y-0.5))*rad;
-per_pixel_73=n=80;
-per_pixel_74=
-per_pixel_75=t = q3*3*0 +time*0;
-per_pixel_76=
-per_pixel_77=w= -q6 + asin(1)/2;
-per_pixel_78=
-per_pixel_79=//x = x - xx;
-per_pixel_80=//y = y - yy;
-per_pixel_81=v = 0.1*q3;
-per_pixel_82=X2 = x-0.5;
-per_pixel_83=Y2 = y-0.5;
-per_pixel_84=X1 = sin(w)*X2 -cos(w)*Y2;
-per_pixel_85=Y1 = cos(w)*X2 +sin(w)*Y2;
-per_pixel_86=x = X1;
-per_pixel_87=y = Y1;
-per_pixel_88=dx1 = 0.01*(cos((-x+y)*n+t) + sin((x+y)*n+t));//*bass;
-per_pixel_89=dy1 = 0.01*(cos((x-y)*n-t) + sin((-x-y)*n-t));//*bass;
-per_pixel_90=dx2 = sin(-w)*dx1 - cos(-w)*dy1;
-per_pixel_91=dy2 = cos(-w)*dx1 + sin(-w)*dy1;
-per_pixel_92=//dx = dx + v*dx2*m;
-per_pixel_93=//dy = dy + v*dy2*m;
+per_pixel_64=
+per_pixel_65=//x = x - xx;
+per_pixel_66=//y = y - yy;
+per_pixel_67=v = 0.1*q3;
+per_pixel_68=X2 = x-0.5;
+per_pixel_69=Y2 = y-0.5;
+per_pixel_70=X1 = sin(q28)*X2 -cos(q28)*Y2;
+per_pixel_71=Y1 = cos(q28)*X2 +sin(q28)*Y2;
+per_pixel_72=x = X1;
+per_pixel_73=y = Y1;
+per_pixel_74=dx1 = 0.01*(cos((-x+y)*80+q29) + sin((x+y)*80+q29));//*bass;
+per_pixel_75=dy1 = 0.01*(cos((x-y)*80-q29) + sin((-x-y)*80-q29));//*bass;
+per_pixel_76=dx2 = sin(-q28)*dx1 - cos(-q28)*dy1;
+per_pixel_77=dy2 = cos(-q28)*dx1 + sin(-q28)*dy1;
+per_pixel_78=//dx = dx + v*dx2*m;
+per_pixel_79=//dy = dy + v*dy2*m;
 warp_1=`shader_body
 warp_2=`{
 warp_3=`

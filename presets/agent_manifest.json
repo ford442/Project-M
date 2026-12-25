@@ -58,25 +58,25 @@
       "prefix": "orbital_rave_",
       "mood": "neon tunnels, rave energy, fast orbit",
       "audio": ["bass_att", "treb_att"],
-      "presets": ["presets/custom/orbital_rave_zephyr.milk", "presets/custom/orbital_rave_neon.milk", "presets/custom/orbital_rave_aurora.milk", "presets/custom/orbital_rave_beatlock.milk"]
+      "presets": ["presets/custom/orbital_rave_zephyr.milk", "presets/custom/orbital_rave_neon.milk", "presets/custom/orbital_rave_aurora.milk", "presets/custom/orbital_rave_beatlock.milk", "presets/custom/orbital_rave_pulsar.milk"]
     },
     "watershed": {
       "prefix": "cinematic_pedal_steel_",
       "mood": "warm cinematic, pedal steel, slow pans",
       "audio": ["mid_att", "bass_att"],
-      "presets": ["presets/custom/cinematic_pedal_steel_watershed.milk", "presets/custom/cinematic_pedal_steel_horizon.milk", "presets/custom/cinematic_pedal_steel_rain.milk"]
+      "presets": ["presets/custom/cinematic_pedal_steel_watershed.milk", "presets/custom/cinematic_pedal_steel_horizon.milk", "presets/custom/cinematic_pedal_steel_rain.milk", "presets/custom/cinematic_pedal_steel_dusk.milk"]
     },
     "redwood": {
       "prefix": "redwood_dreams_",
       "mood": "forest, mist, nature ambient",
       "audio": ["mid", "vol"],
-      "presets": ["presets/custom/redwood_dreams_canopy.milk", "presets/custom/redwood_dreams_fog.milk", "presets/custom/redwood_dreams_firefly.milk"]
+      "presets": ["presets/custom/redwood_dreams_canopy.milk", "presets/custom/redwood_dreams_fog.milk", "presets/custom/redwood_dreams_firefly.milk", "presets/custom/redwood_dreams_stream.milk"]
     },
     "candy-world": {
       "prefix": "shader_swarm_",
       "mood": "playful candy colors, particle swarms",
       "audio": ["treb_att", "bass_att"],
-      "presets": ["presets/custom/shader_swarm_candy.milk", "presets/custom/shader_swarm_reactive.milk", "presets/custom/shader_swarm_galaxy.milk", "presets/custom/shader_swarm_onsets.milk"]
+      "presets": ["presets/custom/shader_swarm_candy.milk", "presets/custom/shader_swarm_reactive.milk", "presets/custom/shader_swarm_galaxy.milk", "presets/custom/shader_swarm_onsets.milk", "presets/custom/shader_swarm_sugar.milk"]
     }
   },
   "signature_series": {
@@ -98,7 +98,11 @@
       "presets/custom/shader_swarm_reactive.milk",
       "presets/custom/shader_swarm_galaxy.milk",
       "presets/custom/orbital_rave_beatlock.milk",
-      "presets/custom/shader_swarm_onsets.milk"
+      "presets/custom/shader_swarm_onsets.milk",
+      "presets/custom/orbital_rave_pulsar.milk",
+      "presets/custom/cinematic_pedal_steel_dusk.milk",
+      "presets/custom/redwood_dreams_stream.milk",
+      "presets/custom/shader_swarm_sugar.milk"
     ]
   },
   "known_good": [
@@ -142,5 +146,11 @@
   "new_presets_2026_10_rhythm": [
     "presets/custom/orbital_rave_beatlock.milk",
     "presets/custom/shader_swarm_onsets.milk"
+  ],
+  "new_presets_2026_12": [
+    "presets/custom/orbital_rave_pulsar.milk",
+    "presets/custom/cinematic_pedal_steel_dusk.milk",
+    "presets/custom/redwood_dreams_stream.milk",
+    "presets/custom/shader_swarm_sugar.milk"
   ]
 }

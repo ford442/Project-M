@@ -1,9 +1,9 @@
 {
-  "generatedAt": "2026-11-13T00:45:03.967Z",
+  "generatedAt": "2026-12-24T20:39:00.392Z",
   "root": ".",
   "totals": {
-    "presets": 461,
-    "ok": 461,
+    "presets": 466,
+    "ok": 466,
     "error": 0,
     "warn": 3,
     "info": 0
@@ -12,19 +12,42 @@
     {
       "dir": "presets/custom",
       "summary": {
-        "total": 35,
-        "ok": 35,
+        "total": 40,
+        "ok": 40,
         "error": 0,
         "warn": 0,
         "info": 0,
         "tiers": {
-          "light": 30,
+          "light": 35,
           "medium": 5,
           "heavy": 0
         },
-        "reactive": 34
+        "reactive": 39
       },
       "results": [
+        {
+          "path": "presets/custom/cinematic_pedal_steel_dusk.milk",
+          "name": "cinematic_pedal_steel_dusk.milk",
+          "ok": true,
+          "version": "201",
+          "psWarp": "3",
+          "psComp": "3",
+          "description": "Signature Series | cinematic_pedal_steel | Watershed tags: cinematic, dusk, road, light author: projectM-signature-batch-2026-12 project: watershed",
+          "author": null,
+          "reactive": true,
+          "tier": "light",
+          "metrics": {
+            "perFrameInit": 0,
+            "perFrame": 7,
+            "perPixel": 0,
+            "shaderLines": 62,
+            "tex2d": 2,
+            "cost": 18.5
+          },
+          "findings": [],
+          "waived": [],
+          "counts": {}
+        },
         {
           "path": "presets/custom/cinematic_pedal_steel_horizon.milk",
           "name": "cinematic_pedal_steel_horizon.milk",
@@ -38,11 +61,11 @@
           "tier": "light",
           "metrics": {
             "perFrameInit": 0,
-            "perFrame": 12,
-            "perPixel": 3,
-            "shaderLines": 22,
+            "perFrame": 7,
+            "perPixel": 0,
+            "shaderLines": 34,
             "tex2d": 2,
-            "cost": 13.6
+            "cost": 12.9
           },
           "findings": [],
           "waived": [],
@@ -58,14 +81,14 @@
           "description": "Signature Series | cinematic_pedal_steel | Watershed tags: cinematic, rain, refraction, light author: projectM-signature-batch-2026-07b project: watershed",
           "author": null,
           "reactive": true,
-          "tier": "light",
+          "tier": "medium",
           "metrics": {
             "perFrameInit": 0,
-            "perFrame": 12,
-            "perPixel": 3,
-            "shaderLines": 23,
-            "tex2d": 2,
-            "cost": 13.8
+            "perFrame": 6,
+            "perPixel": 0,
+            "shaderLines": 32,
+            "tex2d": 6,
+            "cost": 24.5
           },
           "findings": [],
           "waived": [],
@@ -84,11 +107,34 @@
           "tier": "light",
           "metrics": {
             "perFrameInit": 0,
-            "perFrame": 12,
-            "perPixel": 3,
-            "shaderLines": 21,
+            "perFrame": 8,
+            "perPixel": 0,
+            "shaderLines": 34,
             "tex2d": 2,
-            "cost": 13.4
+            "cost": 13
+          },
+          "findings": [],
+          "waived": [],
+          "counts": {}
+        },
+        {
+          "path": "presets/custom/custom_fractal_echo_copilot_gpt54.milk",
+          "name": "custom_fractal_echo_copilot_gpt54.milk",
+          "ok": true,
+          "version": "200",
+          "psWarp": "3",
+          "psComp": "3",
+          "description": "CHANGELOG 2026-12-24 — re-promoted from quarantine; lower feedback gain and composite exposure (it washed out to a pale field with loud audio) CHANGELOG 2026-06-19 — WASM upgrade: preset headers, shader_body, simplified comp (no GetBlur)",
+          "author": "copilot-gpt",
+          "reactive": true,
+          "tier": "medium",
+          "metrics": {
+            "perFrameInit": 5,
+            "perFrame": 34,
+            "perPixel": 0,
+            "shaderLines": 40,
+            "tex2d": 4,
+            "cost": 20.7
           },
           "findings": [],
           "waived": [],
@@ -101,7 +147,7 @@
           "version": "200",
           "psWarp": "3",
           "psComp": "3",
-          "description": "CHANGELOG 2026-06-19 — WASM upgrade: headers, shape/wave keys, avoid ang/rad shader builtins",
+          "description": "CHANGELOG 2026-12-24 — stronger feedback decay and lower composite gain; the frame washed out to white CHANGELOG 2026-06-19 — WASM upgrade: headers, shape/wave keys, avoid ang/rad shader builtins",
           "author": "gemini",
           "reactive": true,
           "tier": "light",
@@ -124,7 +170,7 @@
           "version": "200",
           "psWarp": "3",
           "psComp": "3",
-          "description": null,
+          "description": "CHANGELOG 2026-12-24 — the warp now decays its feedback and the composite gain is lower; the frame washed out to white",
           "author": "grok",
           "reactive": true,
           "tier": "medium",
@@ -170,17 +216,17 @@
           "version": "201",
           "psWarp": "3",
           "psComp": "3",
-          "description": null,
+          "description": "CHANGELOG 2026-12-24 - per_frame and shader code rewritten as numbered lines: the preset parser does not read a   multi-line backtick block, so none of it had ever run - GLSL mod() replaced (the composite did not compile as HLSL); audio ter",
           "author": null,
           "reactive": true,
           "tier": "medium",
           "metrics": {
-            "perFrameInit": 3,
-            "perFrame": 35,
+            "perFrameInit": 2,
+            "perFrame": 25,
             "perPixel": 0,
-            "shaderLines": 138,
+            "shaderLines": 142,
             "tex2d": 2,
-            "cost": 34.3
+            "cost": 34.9
           },
           "findings": [],
           "waived": [],
@@ -193,7 +239,7 @@
           "version": "200",
           "psWarp": "3",
           "psComp": "3",
-          "description": "CHANGELOG 2026-06-19 — WASM upgrade - Ported bright segmented plasma from per_pixel HLSL → comp_ shader - Added MILKDROP_PRESET_VERSION=200 + PSVERSION_WARP/COMP=3 Author: projectM AI | Bright Plasma Tiles",
+          "description": "CHANGELOG 2026-12-24 — lower composite brightness boost; the frame washed out to white CHANGELOG 2026-06-19 — WASM upgrade - Ported bright segmented plasma from per_pixel HLSL → comp_ shader - Added MILKDROP_PRESET_VERSION=200 + PSVERSION_W",
           "author": null,
           "reactive": true,
           "tier": "light",
@@ -359,12 +405,12 @@
           "reactive": false,
           "tier": "light",
           "metrics": {
-            "perFrameInit": 2,
-            "perFrame": 2,
+            "perFrameInit": 1,
+            "perFrame": 1,
             "perPixel": 1,
-            "shaderLines": 27,
+            "shaderLines": 23,
             "tex2d": 0,
-            "cost": 6.4
+            "cost": 5.6
           },
           "findings": [],
           "waived": [],
@@ -382,12 +428,12 @@
           "reactive": true,
           "tier": "light",
           "metrics": {
-            "perFrameInit": 3,
-            "perFrame": 5,
+            "perFrameInit": 2,
+            "perFrame": 4,
             "perPixel": 1,
-            "shaderLines": 56,
+            "shaderLines": 47,
             "tex2d": 0,
-            "cost": 12.3
+            "cost": 10.5
           },
           "findings": [],
           "waived": [],
@@ -408,9 +454,9 @@
             "perFrameInit": 1,
             "perFrame": 12,
             "perPixel": 3,
-            "shaderLines": 86,
+            "shaderLines": 90,
             "tex2d": 2,
-            "cost": 26.4
+            "cost": 27.2
           },
           "findings": [],
           "waived": [],
@@ -446,7 +492,7 @@
           "version": "200",
           "psWarp": "3",
           "psComp": "3",
-          "description": "CHANGELOG 2026-06-19 — fix shape_0_per_frame key prefix for projectM parser CHANGELOG 2026-06-12 (Solar Corona WASM upgrade) - Added MILKDROP_PRESET_VERSION=200 + PSVERSION_WARP/COMP=3 for GLES3 HLSL-9 - Aspect-corrected polar warp; hot-cor",
+          "description": "CHANGELOG 2026-12-24 — the warp now decays its feedback and the flash only fires on loud treble (it added full white over the middle); the frame washed out to white CHANGELOG 2026-06-19 — fix shape_0_per_frame key prefix for projectM parser",
           "author": null,
           "reactive": true,
           "tier": "light",
@@ -515,7 +561,7 @@
           "version": "200",
           "psWarp": "3",
           "psComp": "3",
-          "description": "CHANGELOG 2026-06-12 (initial) - Minimal worked example for docs/agents/kimi_preset_authoring_plan.md Phase A (create) - Simple bass-reactive warp pulse + treble-tinted composite Target: PSVERSION_WARP=3 PSVERSION_COMP=3 | Pattern: docs/age",
+          "description": "CHANGELOG 2026-06-12 (initial) - Minimal worked example for docs/agents/kimi_preset_authoring_plan.md Phase A (create) - Simple bass-reactive warp pulse + treble-tinted composite CHANGELOG 2026-12-24",
           "author": null,
           "reactive": true,
           "tier": "light",
@@ -523,9 +569,9 @@
             "perFrameInit": 1,
             "perFrame": 3,
             "perPixel": 0,
-            "shaderLines": 9,
+            "shaderLines": 13,
             "tex2d": 2,
-            "cost": 7.9
+            "cost": 8.7
           },
           "findings": [],
           "waived": [],
@@ -590,11 +636,11 @@
           "tier": "light",
           "metrics": {
             "perFrameInit": 0,
-            "perFrame": 12,
-            "perPixel": 3,
-            "shaderLines": 25,
+            "perFrame": 6,
+            "perPixel": 0,
+            "shaderLines": 29,
             "tex2d": 2,
-            "cost": 14.2
+            "cost": 11.9
           },
           "findings": [],
           "waived": [],
@@ -636,11 +682,34 @@
           "tier": "light",
           "metrics": {
             "perFrameInit": 0,
-            "perFrame": 12,
-            "perPixel": 3,
-            "shaderLines": 21,
+            "perFrame": 8,
+            "perPixel": 0,
+            "shaderLines": 27,
             "tex2d": 3,
-            "cost": 16.4
+            "cost": 14.6
+          },
+          "findings": [],
+          "waived": [],
+          "counts": {}
+        },
+        {
+          "path": "presets/custom/orbital_rave_pulsar.milk",
+          "name": "orbital_rave_pulsar.milk",
+          "ok": true,
+          "version": "201",
+          "psWarp": "3",
+          "psComp": "3",
+          "description": "Signature Series | orbital_rave | Zephyr Orbital tags: rave, tunnel, pulsar, medium author: projectM-signature-batch-2026-12 project: zephyr-orbital",
+          "author": null,
+          "reactive": true,
+          "tier": "light",
+          "metrics": {
+            "perFrameInit": 0,
+            "perFrame": 9,
+            "perPixel": 0,
+            "shaderLines": 30,
+            "tex2d": 2,
+            "cost": 12.2
           },
           "findings": [],
           "waived": [],
@@ -659,11 +728,11 @@
           "tier": "light",
           "metrics": {
             "perFrameInit": 0,
-            "perFrame": 12,
-            "perPixel": 3,
-            "shaderLines": 25,
-            "tex2d": 3,
-            "cost": 17.2
+            "perFrame": 6,
+            "perPixel": 0,
+            "shaderLines": 28,
+            "tex2d": 2,
+            "cost": 11.7
           },
           "findings": [],
           "waived": [],
@@ -682,11 +751,11 @@
           "tier": "light",
           "metrics": {
             "perFrameInit": 0,
-            "perFrame": 12,
-            "perPixel": 3,
-            "shaderLines": 20,
+            "perFrame": 7,
+            "perPixel": 0,
+            "shaderLines": 29,
             "tex2d": 2,
-            "cost": 13.2
+            "cost": 11.9
           },
           "findings": [],
           "waived": [],
@@ -705,11 +774,11 @@
           "tier": "light",
           "metrics": {
             "perFrameInit": 0,
-            "perFrame": 12,
-            "perPixel": 3,
-            "shaderLines": 22,
+            "perFrame": 9,
+            "perPixel": 0,
+            "shaderLines": 25,
             "tex2d": 2,
-            "cost": 13.6
+            "cost": 11.2
           },
           "findings": [],
           "waived": [],
@@ -728,11 +797,34 @@
           "tier": "light",
           "metrics": {
             "perFrameInit": 0,
-            "perFrame": 12,
-            "perPixel": 3,
-            "shaderLines": 20,
+            "perFrame": 9,
+            "perPixel": 0,
+            "shaderLines": 26,
             "tex2d": 3,
-            "cost": 16.2
+            "cost": 14.4
+          },
+          "findings": [],
+          "waived": [],
+          "counts": {}
+        },
+        {
+          "path": "presets/custom/redwood_dreams_stream.milk",
+          "name": "redwood_dreams_stream.milk",
+          "ok": true,
+          "version": "201",
+          "psWarp": "3",
+          "psComp": "3",
+          "description": "Signature Series | redwood_dreams | Redwood tags: nature, water, reflection, light author: projectM-signature-batch-2026-12 project: redwood",
+          "author": null,
+          "reactive": true,
+          "tier": "light",
+          "metrics": {
+            "perFrameInit": 0,
+            "perFrame": 5,
+            "perPixel": 0,
+            "shaderLines": 48,
+            "tex2d": 2,
+            "cost": 15.7
           },
           "findings": [],
           "waived": [],
@@ -748,14 +840,14 @@
           "description": "Signature Series | shader_swarm | Candy World tags: candy, playful, swarm, medium author: projectM-signature-batch-2026-07 project: candy-world",
           "author": null,
           "reactive": true,
-          "tier": "medium",
+          "tier": "light",
           "metrics": {
             "perFrameInit": 0,
-            "perFrame": 12,
-            "perPixel": 3,
-            "shaderLines": 21,
-            "tex2d": 5,
-            "cost": 22.4
+            "perFrame": 8,
+            "perPixel": 0,
+            "shaderLines": 24,
+            "tex2d": 2,
+            "cost": 11
           },
           "findings": [],
           "waived": [],
@@ -771,14 +863,14 @@
           "description": "Signature Series | shader_swarm | Candy World tags: galaxy, swarm, spiral, medium author: projectM-signature-batch-2026-07b project: candy-world",
           "author": null,
           "reactive": true,
-          "tier": "medium",
+          "tier": "light",
           "metrics": {
             "perFrameInit": 0,
-            "perFrame": 12,
-            "perPixel": 3,
-            "shaderLines": 24,
-            "tex2d": 5,
-            "cost": 23
+            "perFrame": 6,
+            "perPixel": 0,
+            "shaderLines": 33,
+            "tex2d": 2,
+            "cost": 12.7
           },
           "findings": [],
           "waived": [],
@@ -820,11 +912,34 @@
           "tier": "light",
           "metrics": {
             "perFrameInit": 0,
-            "perFrame": 12,
-            "perPixel": 3,
-            "shaderLines": 21,
-            "tex2d": 4,
-            "cost": 19.4
+            "perFrame": 8,
+            "perPixel": 0,
+            "shaderLines": 33,
+            "tex2d": 3,
+            "cost": 15.8
+          },
+          "findings": [],
+          "waived": [],
+          "counts": {}
+        },
+        {
+          "path": "presets/custom/shader_swarm_sugar.milk",
+          "name": "shader_swarm_sugar.milk",
+          "ok": true,
+          "version": "201",
+          "psWarp": "3",
+          "psComp": "3",
+          "description": "Signature Series | shader_swarm | Candy World tags: candy, sprinkles, swarm, medium author: projectM-signature-batch-2026-12 project: candy-world",
+          "author": null,
+          "reactive": true,
+          "tier": "light",
+          "metrics": {
+            "perFrameInit": 0,
+            "perFrame": 7,
+            "perPixel": 0,
+            "shaderLines": 34,
+            "tex2d": 2,
+            "cost": 12.9
           },
           "findings": [],
           "waived": [],
@@ -842,8 +957,8 @@
         "info": 0,
         "tiers": {
           "light": 87,
-          "medium": 295,
-          "heavy": 44
+          "medium": 298,
+          "heavy": 41
         },
         "reactive": 402
       },
@@ -2822,14 +2937,14 @@
           "description": null,
           "author": null,
           "reactive": true,
-          "tier": "heavy",
+          "tier": "medium",
           "metrics": {
             "perFrameInit": 1,
-            "perFrame": 41,
-            "perPixel": 50,
+            "perFrame": 48,
+            "perPixel": 45,
             "shaderLines": 17,
             "tex2d": 2,
-            "cost": 60.2
+            "cost": 55.4
           },
           "findings": [],
           "waived": [],
@@ -3285,11 +3400,11 @@
           "tier": "heavy",
           "metrics": {
             "perFrameInit": 6,
-            "perFrame": 75,
-            "perPixel": 93,
+            "perFrame": 87,
+            "perPixel": 79,
             "shaderLines": 38,
             "tex2d": 5,
-            "cost": 117.1
+            "cost": 103.3
           },
           "findings": [],
           "waived": [],
@@ -3929,11 +4044,11 @@
           "tier": "heavy",
           "metrics": {
             "perFrameInit": 0,
-            "perFrame": 14,
-            "perPixel": 64,
+            "perFrame": 28,
+            "perPixel": 58,
             "shaderLines": 35,
             "tex2d": 3,
-            "cost": 80.3
+            "cost": 74.6
           },
           "findings": [],
           "waived": [],
@@ -4596,11 +4711,11 @@
           "tier": "heavy",
           "metrics": {
             "perFrameInit": 0,
-            "perFrame": 43,
-            "perPixel": 76,
+            "perFrame": 57,
+            "perPixel": 70,
             "shaderLines": 45,
             "tex2d": 4,
-            "cost": 97.9
+            "cost": 92.1
           },
           "findings": [],
           "waived": [],
@@ -4662,14 +4777,14 @@
           "description": null,
           "author": null,
           "reactive": true,
-          "tier": "heavy",
+          "tier": "medium",
           "metrics": {
             "perFrameInit": 0,
-            "perFrame": 52,
-            "perPixel": 36,
+            "perFrame": 54,
+            "perPixel": 35,
             "shaderLines": 58,
             "tex2d": 4,
-            "cost": 60.6
+            "cost": 59.7
           },
           "findings": [],
           "waived": [],
@@ -4711,11 +4826,11 @@
           "tier": "heavy",
           "metrics": {
             "perFrameInit": 0,
-            "perFrame": 35,
-            "perPixel": 67,
+            "perFrame": 50,
+            "perPixel": 60,
             "shaderLines": 45,
             "tex2d": 11,
-            "cost": 109.7
+            "cost": 103
           },
           "findings": [],
           "waived": [],
@@ -4734,11 +4849,11 @@
           "tier": "heavy",
           "metrics": {
             "perFrameInit": 0,
-            "perFrame": 58,
+            "perFrame": 66,
             "perPixel": 41,
             "shaderLines": 57,
             "tex2d": 5,
-            "cost": 68.6
+            "cost": 68.7
           },
           "findings": [],
           "waived": [],
@@ -4757,11 +4872,11 @@
           "tier": "heavy",
           "metrics": {
             "perFrameInit": 0,
-            "perFrame": 29,
-            "perPixel": 66,
+            "perFrame": 43,
+            "perPixel": 60,
             "shaderLines": 70,
             "tex2d": 2,
-            "cost": 86.6
+            "cost": 80.9
           },
           "findings": [],
           "waived": [],
@@ -5976,11 +6091,11 @@
           "tier": "heavy",
           "metrics": {
             "perFrameInit": 0,
-            "perFrame": 38,
+            "perFrame": 53,
             "perPixel": 21,
             "shaderLines": 75,
             "tex2d": 25,
-            "cost": 111.8
+            "cost": 112.1
           },
           "findings": [],
           "waived": [],
@@ -6229,11 +6344,11 @@
           "tier": "heavy",
           "metrics": {
             "perFrameInit": 0,
-            "perFrame": 15,
-            "perPixel": 76,
+            "perFrame": 22,
+            "perPixel": 70,
             "shaderLines": 44,
             "tex2d": 6,
-            "cost": 103.1
+            "cost": 97.2
           },
           "findings": [],
           "waived": [],
@@ -6252,11 +6367,11 @@
           "tier": "heavy",
           "metrics": {
             "perFrameInit": 0,
-            "perFrame": 15,
-            "perPixel": 76,
+            "perFrame": 22,
+            "perPixel": 70,
             "shaderLines": 40,
             "tex2d": 5,
-            "cost": 99.3
+            "cost": 93.4
           },
           "findings": [],
           "waived": [],
@@ -9110,14 +9225,14 @@
           "description": null,
           "author": null,
           "reactive": true,
-          "tier": "heavy",
+          "tier": "medium",
           "metrics": {
             "perFrameInit": 0,
             "perFrame": 69,
-            "perPixel": 22,
+            "perPixel": 16,
             "shaderLines": 29,
             "tex2d": 12,
-            "cost": 65.2
+            "cost": 59.2
           },
           "findings": [
             {
@@ -9674,11 +9789,11 @@
           "tier": "medium",
           "metrics": {
             "perFrameInit": 0,
-            "perFrame": 37,
+            "perFrame": 45,
             "perPixel": 10,
             "shaderLines": 73,
             "tex2d": 6,
-            "cost": 43.3
+            "cost": 43.5
           },
           "findings": [],
           "waived": [],
@@ -9743,11 +9858,11 @@
           "tier": "medium",
           "metrics": {
             "perFrameInit": 0,
-            "perFrame": 39,
+            "perFrame": 54,
             "perPixel": 21,
             "shaderLines": 80,
             "tex2d": 2,
-            "cost": 43.8
+            "cost": 44.1
           },
           "findings": [],
           "waived": [],

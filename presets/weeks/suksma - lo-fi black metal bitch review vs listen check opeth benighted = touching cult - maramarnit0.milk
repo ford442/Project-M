@@ -355,28 +355,22 @@ per_frame_66=q5 = x3;
 per_frame_67=q6 = y3;
 per_frame_68=q7 = dx;
 per_frame_69=q8 = dy;
-per_pixel_1=x1 = q1;
-per_pixel_2=y1 = q3;
-per_pixel_3=x2 = q2;
-per_pixel_4=y2 = q4;
-per_pixel_5=x3 = q5;
-per_pixel_6=y3 = q6;
-per_pixel_7=x = (x-0.5)*4/3+0.5;
-per_pixel_8=d1 = sqrt( (x1-x)*(x1-x) + (y1-y)*(y1-y)) - 0.05;// - 0.05*bass;
-per_pixel_9=d2 = sqrt( (x2-x)*(x2-x) + (y2-y)*(y2-y)) - 0.05;// - 0.05*mid;
-per_pixel_10=d3 = sqrt( (x3-x)*(x3-x) + (y3-y)*(y3-y)) - 0.05;// - 0.05*treb;
-per_pixel_11=
-per_pixel_12=c = 20+20*bass;
-per_pixel_13=scale = 0.4+0.2*bass*bass;
+per_pixel_1=x = (x-0.5)*4/3+0.5;
+per_pixel_2=d1 = sqrt( (q1-x)*(q1-x) + (q3-y)*(q3-y)) - 0.05;// - 0.05*bass;
+per_pixel_3=d2 = sqrt( (q2-x)*(q2-x) + (q4-y)*(q4-y)) - 0.05;// - 0.05*mid;
+per_pixel_4=d3 = sqrt( (q5-x)*(q5-x) + (q6-y)*(q6-y)) - 0.05;// - 0.05*treb;
+per_pixel_5=
+per_pixel_6=c = 20+20*bass;
+per_pixel_7=scale = 0.4+0.2*bass*bass;
+per_pixel_8=
+per_pixel_9=s1 = 2/(1+pow(2,-c*d1));
+per_pixel_10=s2 = 2/(1+pow(2,-c*d2));
+per_pixel_11=s3 = 2/(1+pow(2,-c*d3));
+per_pixel_12=
+per_pixel_13=dd1 = scale*(s1*s2*s3-6);
 per_pixel_14=
-per_pixel_15=s1 = 2/(1+pow(2,-c*d1));
-per_pixel_16=s2 = 2/(1+pow(2,-c*d2));
-per_pixel_17=s3 = 2/(1+pow(2,-c*d3));
-per_pixel_18=
-per_pixel_19=dd1 = scale*(s1*s2*s3-6);
-per_pixel_20=
-per_pixel_21=dx = dd1*q7;
-per_pixel_22=dy = dd1*q8;
+per_pixel_15=dx = dd1*q7;
+per_pixel_16=dy = dd1*q8;
 comp_1=`sampler sampler_VITRIOL;
 comp_2=`
 comp_3=`

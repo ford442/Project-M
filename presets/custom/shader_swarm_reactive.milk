@@ -3,6 +3,8 @@
 // author: projectM-signature-batch-2026-07
 // project: candy-world
 // music: funk, disco edits, sharp hats
+// Reworked 2026-12-24: the feedback loop had no light source or no decay, so from a clean
+// start the frame stayed a flat color. The warp shader now draws its own bounded source and decays.
 MILKDROP_PRESET_VERSION=201
 PSVERSION=3
 PSVERSION_WARP=3
@@ -10,7 +12,7 @@ PSVERSION_COMP=3
 [preset00]
 presetname=Shader Swarm Reactive
 fRating=4.500000
-fGammaAdj=1.700000
+fGammaAdj=1.200000
 fDecay=0.960000
 fVideoEchoZoom=1.000000
 fVideoEchoAlpha=0.000000
@@ -26,41 +28,45 @@ cy=0.500000
 mv_a=0.000000
 
 per_frame_1=q1=time*1.1
-per_frame_2=q2=bass_att
-per_frame_3=q3=mid_att
-per_frame_4=q4=treb_att
+per_frame_2=q2=min(bass_att,2.0)
+per_frame_3=q3=min(mid_att,1.8)
+per_frame_4=q4=min(treb_att,1.8)
 per_frame_5=q5=0.5+0.5*sin(time*1.3)
-per_frame_6=q6=6.0
-per_frame_7=q7=0.11+q2*0.06
-per_frame_8=q8=mid_att
-per_frame_9=q9=sin(time*3.0)
-per_frame_10=q10=0.1+q4*0.12
-per_frame_11=q11=1.0+q2*0.25
-per_frame_12=q12=time
-
-per_pixel_1=zoom=1.0;
-per_pixel_2=rot=0.0;
-per_pixel_3=warp=0.01;
+per_frame_6=q7=0.11+q2*0.06
+per_frame_7=q10=0.45+q4*0.12
+per_frame_8=q12=time
 
 warp_1=`shader_body
 warp_2=`{
-warp_3=`float2 uvc=uv-0.5;
-warp_4=`float pull=1.0-q2*0.25;
-warp_5=`uvc*=pull;
-warp_6=`float a=atan2(uvc.y,uvc.x)+q1*q7;
-warp_7=`float r=length(uvc);
-warp_8=`float2 p=float2(cos(a+q5)*r,sin(a+q5)*r);
-warp_9=`float3 c0=tex2D(sampler_main,p+0.5).xyz;
-warp_10=`float3 c1=tex2D(sampler_main,p*q10+0.5).xyz;
-warp_11=`float3 c2=tex2D(sampler_main,-p*0.5+0.5).xyz;
-warp_12=`float3 hue=float3(0.5+0.5*sin(q12),0.5+0.5*sin(q12+2.1),0.5+0.5*sin(q12+4.2));
-warp_13=`ret=(c0+c1*0.7+c2*0.5)*hue*q11;
-warp_14=`}
+warp_3=`    float2 uvc=uv-0.5;
+warp_4=`    float pull=1.0-q2*0.04;
+warp_5=`    float2 z=uvc*pull;
+warp_6=`    float a=atan2(z.y,z.x)+0.03*sin(q1*q7*4.0)+q5*0.04;
+warp_7=`    float r=length(z);
+warp_8=`    float2 p=float2(cos(a),sin(a))*r;
+warp_9=`    float3 c0=tex2D(sampler_main,p+0.5).xyz;
+warp_10=`    float3 c1=tex2D(sampler_main,p*q10+0.5).xyz;
+warp_11=`    float3 col=c0*0.9+c1*0.07-0.008;
+warp_12=`    float3 dots=float3(0,0,0);
+warp_13=`    float t=q12;
+warp_14=`    float2 s1=float2(cos(t*1.7),sin(t*2.3))*0.31;
+warp_15=`    float2 s2=float2(cos(t*2.9+2.0),sin(t*1.3+1.0))*0.24;
+warp_16=`    float2 s3=float2(cos(t*1.1+4.0),sin(t*3.1+3.0))*0.36;
+warp_17=`    float2 s4=float2(cos(t*3.7+1.0),sin(t*2.1+5.0))*0.17;
+warp_18=`    dots+=float3(1.0,0.15,0.55)*smoothstep(0.035,0.0,length(uvc-s1));
+warp_19=`    dots+=float3(0.1,0.95,0.6)*smoothstep(0.03,0.0,length(uvc-s2));
+warp_20=`    dots+=float3(0.2,0.5,1.0)*smoothstep(0.03,0.0,length(uvc-s3));
+warp_21=`    dots+=float3(1.0,0.8,0.1)*smoothstep(0.025,0.0,length(uvc-s4));
+warp_22=`    col+=dots*(0.35+q3*0.3);
+warp_23=`    ret=saturate(col);
+warp_24=`}
 
 comp_1=`shader_body
 comp_2=`{
-comp_3=`float3 col=tex2D(sampler_main,uv).xyz;
-comp_4=`float flash=step(0.85,frac(q1*4.0+q4*2.0))*q4*0.15;
-comp_5=`col+=flash;
-comp_6=`ret=saturate(col);
-comp_7=`}
+comp_3=`    float3 col=tex2D(sampler_main,uv).xyz;
+comp_4=`    float flash=step(0.85,frac(q1*4.0+q4*2.0))*q4*0.06;
+comp_5=`    col+=flash*col+flash*0.2;
+comp_6=`    float2 c=uv-0.5;
+comp_7=`    col+=float3(0.05,0.0,0.08)*(1.0-length(c));
+comp_8=`    ret=saturate(col*(1.0+q2*0.2));
+comp_9=`}

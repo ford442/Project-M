@@ -251,6 +251,32 @@ Engine and C API
   with `std::terminate`); it stays queued until the context is back.
 
 Presets
+- **Signature Series batch 3** (`docs/SIGNATURE_SERIES_BATCH3.md`): `orbital_rave_pulsar`,
+  `cinematic_pedal_steel_dusk`, `redwood_dreams_stream` and `shader_swarm_sugar`.
+- **`custom_fractal_echo_copilot_gpt54` is back in the curated set** from quarantine, with a lower exposure.
+- **The twelve batch 1 and 2 Signature presets are reworked.** From a clean start they showed black, one flat colour,
+  a white-out or a faint blur: a custom warp shader is not faded by `fDecay`, and they had no light source of their
+  own. Their warp and composite shaders now draw one and decay the feedback. They look different from before.
+- **`milk016` and `milk001_variant` run their own code for the first time.** Their `warp_1`, `comp_1` (and, in
+  `milk001_variant`, `per_frame_1`) were multi-line backtick blocks, which the preset parser does not read, so both
+  drew with the fallback shader. Rewriting them showed that `milk001_variant`'s composite did not compile (GLSL
+  `mod()`) and blew out to white; both are fixed.
+- **Sixteen `presets/weeks` presets do less per-vertex work** (`docs/GPU_PERPIXEL_EVAL.md`). Weeks presets evaluated
+  on the CPU drop from 12 to 5, and CPU slices from 7 to 4. In ten presets, `per_pixel_*` statements with the same
+  value at every mesh vertex moved to `per_frame_*`, with identical per-vertex and per-frame output in projectm-eval.
+  The audit's `heavy` tier drops from 44 to 41.
+  The beat latches that moved to `per_frame_*` are not bit-exact: on beat frames, the first mesh rows no longer keep
+  the previous beat's value. `presets/weeks` is copied from `ford442/weeks_on_fire`; re-syncing it
+  would undo these edits unless they are made there too.
+- **Four curated presets no longer wash out to white:** `fractal_tunnel_grok`, `custom_fractal_echo_gemini`, `milk002`
+  and `milk013` have more feedback decay or less composite gain.
+- **The screenshot capture shows the preset it names.** It loaded with the host's 17-second soft cut and
+  captured after 120 frames, a blend that was mostly the idle preset, so a black preset passed. It now cuts hard
+  (`tests/wasm-smoke/capture.html`), and the baseline report is re-captured.
+- **The preset audit and the screenshot capture catch a preset whose shader never runs.** `audit_presets.mjs` reports
+  `unread-block` (a multi-line backtick block) and `missing-shader-body` as errors, and
+  `capture_custom_milk_screenshots.mjs` fails a preset whose warp or composite shader did not load or compile.
+  Both used to pass: the engine drops the shader and draws without it.
 - **Repaired for the nightly capture** (`presets/custom/`): `milk005` called the HLSL intrinsic `frac()` in shape
   code, which the equation language does not have (now `x-int(x)`), so it never loaded; `milk009`, `milk010`
   and `milk011` kept their shader code in a multi-line backtick block the preset parser does not read, so their

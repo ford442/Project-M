@@ -3,6 +3,8 @@
 // author: projectM-signature-batch-2026-07
 // project: zephyr-orbital
 // music: synthwave, electro house
+// Reworked 2026-12-24: the feedback loop had no light source or no decay, so from a clean
+// start the frame stayed black. The warp shader now draws its own bounded source and decays.
 MILKDROP_PRESET_VERSION=201
 PSVERSION=3
 PSVERSION_WARP=3
@@ -10,7 +12,7 @@ PSVERSION_COMP=3
 [preset00]
 presetname=Orbital Rave Neon
 fRating=4.500000
-fGammaAdj=1.750000
+fGammaAdj=1.200000
 fDecay=0.965000
 fVideoEchoZoom=1.000000
 fVideoEchoAlpha=0.000000
@@ -26,41 +28,39 @@ cy=0.500000
 mv_a=0.000000
 
 per_frame_1=q1=time*1.2
-per_frame_2=q2=bass
-per_frame_3=q3=mid_att
-per_frame_4=q4=treb_att
+per_frame_2=q2=min(bass,2.0)
+per_frame_3=q3=min(mid_att,1.8)
+per_frame_4=q4=min(treb_att,1.8)
 per_frame_5=q5=0.5+0.5*sin(time*1.1)
-per_frame_6=q6=8.0
-per_frame_7=q7=0.15+q2*0.1
-per_frame_8=q8=mid_att
-per_frame_9=q9=sin(time*2.0)
-per_frame_10=q10=0.14
-per_frame_11=q11=1.0+q2*0.3
-per_frame_12=q12=time
-
-per_pixel_1=zoom=1.0;
-per_pixel_2=rot=0.0;
-per_pixel_3=warp=0.01;
+per_frame_6=q7=0.15+q2*0.1
+per_frame_7=q8=q3
+per_frame_8=q12=time
 
 warp_1=`shader_body
 warp_2=`{
-warp_3=`float2 uvc=uv-0.5;
-warp_4=`float r=length(uvc);
-warp_5=`float a=atan2(uvc.y,uvc.x)+q1*q7*2.0;
-warp_6=`float2 ring1=float2(cos(a*2.0),sin(a*2.0))*r*0.9;
-warp_7=`float2 ring2=float2(cos(a*3.0+q5),sin(a*3.0+q5))*r*0.7;
-warp_8=`float2 uv1=ring1+0.5;
-warp_9=`float2 uv2=ring2+0.5;
-warp_10=`float3 c1=tex2D(sampler_main,uv1).xyz;
-warp_11=`float3 c2=tex2D(sampler_main,uv2).xyz;
-warp_12=`float3 tint=float3(0.1+q8*0.3,0.4+q3*0.6,1.0);
-warp_13=`ret=(c1+c2*0.8)*tint;
-warp_14=`}
+warp_3=`    float2 uvc=uv-0.5;
+warp_4=`    float r=length(uvc);
+warp_5=`    float a=atan2(uvc.y,uvc.x)+q1*q7*0.2;
+warp_6=`    float2 ring1=float2(cos(a*2.0),sin(a*2.0))*r*0.9;
+warp_7=`    float2 ring2=float2(cos(a*3.0+q5),sin(a*3.0+q5))*r*0.72;
+warp_8=`    float3 c1=tex2D(sampler_main,ring1+0.5).xyz;
+warp_9=`    float3 c2=tex2D(sampler_main,ring2+0.5).xyz;
+warp_10=`    float3 tint=float3(0.75+q8*0.1,0.85+q3*0.06,1.0);
+warp_11=`    float3 col=(c1*0.55+c2*0.4)*tint-0.006;
+warp_12=`    float ringR=0.11+0.035*q2;
+warp_13=`    float band=exp(-abs(r-ringR)*70.0);
+warp_14=`    float arcs=smoothstep(0.1,0.9,0.5+0.5*sin(a*5.0+q12*2.3));
+warp_15=`    float3 neon=lerp(float3(1.0,0.1,0.75),float3(0.05,0.9,1.0),0.5+0.5*sin(q12*0.7+a*2.0));
+warp_16=`    col+=neon*band*arcs*(0.45+q4*0.2);
+warp_17=`    ret=saturate(col);
+warp_18=`}
 
 comp_1=`shader_body
 comp_2=`{
-comp_3=`float3 col=tex2D(sampler_main,uv).xyz;
-comp_4=`float beat=0.5+0.5*sin(q12*8.0+q2*6.0);
-comp_5=`col*=float3(0.8+beat*0.2,0.7,1.0+beat*0.3);
-comp_6=`ret=saturate(col*q11);
-comp_7=`}
+comp_3=`    float3 col=tex2D(sampler_main,uv).xyz;
+comp_4=`    float beat=0.5+0.5*sin(q12*8.0+q2*6.0);
+comp_5=`    col*=float3(0.95+beat*0.25,0.9,1.05+beat*0.25);
+comp_6=`    float2 c=uv-0.5;
+comp_7=`    col+=float3(0.05,0.01,0.11)*(1.0-smoothstep(0.1,0.75,length(c)))*(0.5+q2*0.4);
+comp_8=`    ret=saturate(col*(1.1+q2*0.2));
+comp_9=`}

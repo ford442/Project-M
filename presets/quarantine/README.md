@@ -6,13 +6,17 @@ siblings in the curated corpus.
 
 | File | Reason |
 |------|--------|
-| `custom_fractal_echo_copilot_gpt54.milk` | Runtime switch failure; superseded by `custom_fractal_echo_gemini.milk` |
 | `custom_fractal_echo_granite.milk` | Runtime switch failure; granite look covered by `milk012.milk` |
 | `fractal_echo_kimi.milk` | Runtime switch failure; tunnel family covered by `fractal_tunnel_grok.milk` |
 | `fractal_echo_gptoss120b.milk` | Runtime switch failure; redundant fractal_echo variant |
 
-All four pass `scripts/kimi_validate_preset.sh` (parse + transpile). Re-promote via
+All of them pass `scripts/kimi_validate_preset.sh` (parse + transpile). Re-promote via
 `scripts/promote_preset.mjs` after a successful WASM capture on current engine builds.
+
+Re-checked on 2026-12-24: all four now load and compile. `custom_fractal_echo_copilot_gpt54.milk`
+was promoted back to `presets/custom/`, with less feedback gain and composite exposure. The other
+three stay: from a clean start `granite` is a flat tan field, and `kimi` and `gptoss120b` blow
+out to white.
 
 ## July 2026 — misfiled shader bodies
 
@@ -35,5 +39,8 @@ mechanical move, so they are parked here:
 | `milk003_variant.milk` | Same defect and same choice, against `milk003.milk`. |
 | `milk011_optimized.milk` | The planet/ring/particle scene program is filed under `per_pixel_1` while a *different* bloom/vignette program occupies `comp_1`, so the scene never renders. The working original `milk011.milk` carries that same scene correctly in `comp_1`. Rebuilding means composing the scene with the bloom pass, which is a visual judgement — needs a capture-verified pass, not a textual merge. |
 
-`milk001_variant.milk` was checked and is **not** affected: it carries a real
-`warp_1` shader and scalar per_frame equations.
+`milk001_variant.milk` was recorded here as unaffected, which was wrong: its
+`per_frame_1`, `warp_1` and `comp_1` were multi-line backtick blocks, which the preset
+parser does not read, so it drew with the fallback shader and no equations. It and
+`milk016.milk` were repaired in place (numbered lines) on 2026-12-24, and the audit and
+screenshot capture now fail on this defect.

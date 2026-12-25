@@ -588,8 +588,8 @@ per_frame_57=q12 = sp;
 per_frame_58=q14 = sqrt(vx3*vx3 + vy3*vy3);
 per_frame_59=q6 = atan2(vx2,vy2);
 per_frame_60=monitor = q7;
-per_pixel_1=w1 = q9;
-per_pixel_2=dye = dy-.01*(sin(vy*50-5*3.14*sin(q2)))*sin(above(Q2,q1)-ang*sin(abovE(q3,q4)))*sin(Q4);
+per_pixel_1=w1 = q9; nxx = w1;
+per_pixel_2=ndir = -q2*1 + asin(1)*0;
 per_pixel_3=xx = 0.5 + (q4-0.5)/aspectx;
 per_pixel_4=vy = sin((y+q8)*3.14-q5);
 per_pixel_5=x1 = nxx   +cos(ndir+1.5708)*b1;
@@ -602,8 +602,8 @@ per_pixel_11=d2 = sqrt((x2-nx)*(x2-nx)+(y2-ny)*(y2-ny))-b1*2;
 per_pixel_12=si2 = 1- 1/(1+pow(2,-d2*100));
 per_pixel_13=si3 = -pow(q5,3)*10;
 per_pixel_14=dx = (si1*sin(y1-ny)*m1*d1  - si2*sin(y2-ny)*m1*d2 + si3*cos(ndir)*t1)*2/aspectx + nv*sin(ndir)*(nr-nd)*(1-sigmoid(nd-nr,280))/aspectx + nv*(nx-nxx)*(nr-nd)*(1-sigmoid(nd-nr,70))/aspectx + (nv*(sin(ny-yy)*(nd-r)-(nx-xx)*(nd-r/2)) + cos(dir)*v2)*(1.00-sigmoid(nd-r,180))/aspectx;
-per_pixel_15=ndir = -q2*1 + asin(1)*0;
-per_pixel_16=nxx = w1;
+per_pixel_15=
+per_pixel_16=
 warp_1=`#define sampler_pic sampler_rand00
 warp_2=`sampler2D sampler_pic;
 warp_3=`

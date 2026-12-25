@@ -134,6 +134,7 @@ const char* const kHeavyPresets[] = {
     "bdrv + al Rovastar - Fractopia bdrv132456 mix bleuarg - bloomberg quadogy.milk",
     "Flexi + geiss - botnet nz+ of the friar.milk",
     "Hexcollie, BDRV n Flexi - Cosmic evolution.milk",
+    "in the end life is the infinite border between chaos and order.milk",
 };
 
 /** @brief How two renderings of the same preset differ. */

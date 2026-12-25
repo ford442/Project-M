@@ -11,7 +11,8 @@
 // cost. This script needs only Node, so it runs anywhere (CI, WASM box, laptop) and
 // focuses on the things the transpile test can't see:
 //
-//   * Structural integrity     - preset section header, MILKDROP_PRESET_VERSION.
+//   * Structural integrity     - preset section header, MILKDROP_PRESET_VERSION, code
+//                                 the engine never reads, shaders without shader_body.
 //   * Reliability hazards       - literal division by zero, unbalanced () {} []
 //                                 in equations and in warp/comp shader bodies,
 //                                 literal NaN sources (sqrt/log of a negative/zero).
@@ -126,16 +127,28 @@ const DIV_ZERO = /\/\s*0(?![.0-9])/;
 const SQRT_NEG = /\bsqrt\s*\(\s*-\s*[0-9.]/;
 const LOG_NONPOS = /\blog\s*\(\s*(-\s*[0-9.]|0\s*\))/;
 
-// Milkdrop presets store multi-line constructs in two ways that both concatenate:
+// Whether the line after a `key=\`...` line is another preset line, so that the backtick
+// line is a single physical line rather than the opener of a multi-line block.
+const PRESET_KEY = /^(\[|(warp|comp|per_frame_init|per_frame|per_pixel)_\d+\s*=|(wave|shape)(code)?_\d+_\w+=)/i;
+function isPresetKeyOrBlank(line) {
+  const next = (line || '').trim();
+  return next === '' || PRESET_KEY.test(next);
+}
+
+// Milkdrop presets store multi-line constructs as numbered keys that concatenate:
 //   * Equations: per_frame_1..N (and per_frame_init_*, per_pixel_*) are joined in
 //     index order into one code blob — a single statement may span several lines
 //     (e.g. a `sqr( ... )` call broken across per_frame_190..192).
-//   * Shaders: the fork's custom presets use a backtick-delimited *block*
-//     (`warp_1=` + raw lines + closing backtick), while classic community presets
-//     use one `warp_N=` key per physical shader line, each prefixed with a backtick.
+//   * Shaders: one `warp_N=` / `comp_N=` key per physical line, each prefixed with a
+//     backtick.
 // In every case correctness lives in the *concatenation*, so we group first and only
 // then check delimiter balance / hazards — checking a single physical line is
 // meaningless and produces avalanches of false positives.
+//
+// A multi-line backtick *block* (`warp_1=` + raw lines + closing backtick) is not a
+// third form: PresetFileParser only reads `key=value` lines, so the engine drops
+// every line of it. The body is still collected here, to check it and to report
+// `unread-block`.
 function parsePreset(text) {
   const lines = text.split(/\r?\n/);
   const model = {
@@ -150,6 +163,7 @@ function parsePreset(text) {
     hasComp: false,
     hasShapes: false,
     hasWaves: false,
+    unreadBlocks: [],                                                 // { target, line }
   };
 
   let inBlock = null; // { target, startLine } — fork backtick-block mode
@@ -201,10 +215,10 @@ function parsePreset(text) {
       const afterTick = startsBacktick ? value.trimStart().slice(1) : value;
       // Fork block mode: opener is a lone backtick (or backtick + text) and the *next*
       // physical line is raw shader, not another warp_/comp_ key. Detect by peeking.
-      const next = (lines[i + 1] || '').trim();
-      const nextIsKey = /^(warp|comp)_\d+\s*=/i.test(next) || next === '';
+      const nextIsKey = isPresetKeyOrBlank(lines[i + 1]);
       if (startsBacktick && !afterTick.includes('`') && !nextIsKey) {
         if (afterTick) model.shaderPieces[target].push({ index: idx * 1000, value: afterTick, line: lineNo });
+        model.unreadBlocks.push({ target: `${target}_${idx}`, line: lineNo });
         inBlock = { target, bucket: model.shaderPieces[target], startLine: lineNo, nextIndex: idx * 1000 + 1 };
       } else {
         // Classic per-line shader (strip a single trailing backtick too, if present).
@@ -226,10 +240,10 @@ function parsePreset(text) {
       // inside them (including HLSL bodies filed under per_pixel_*) from every check.
       const startsBacktick = value.trimStart().startsWith('`');
       const afterTick = startsBacktick ? value.trimStart().slice(1) : value;
-      const next = (lines[i + 1] || '').trim();
-      const nextIsKey = /^(per_frame_init|per_frame|per_pixel)_\d+\s*=/i.test(next) || next === '';
+      const nextIsKey = isPresetKeyOrBlank(lines[i + 1]);
       if (startsBacktick && !afterTick.includes('`') && !nextIsKey) {
         if (afterTick) bucket.push({ index: idx * 1000, value: afterTick, line: lineNo });
+        model.unreadBlocks.push({ target: `${target}_${idx}`, line: lineNo });
         inBlock = { target, bucket, startLine: lineNo, nextIndex: idx * 1000 + 1 };
       } else {
         let piece = afterTick;
@@ -379,6 +393,21 @@ function auditText(text, rel) {
   }
   if (model.unterminatedBlock) add('error', 'unterminated-shader', `${model.unterminatedBlock.target} shader block is not closed with a backtick`, model.unterminatedBlock.startLine);
 
+  for (const block of model.unreadBlocks) {
+    add('error', 'unread-block',
+      `${block.target} opens a multi-line backtick block, and the engine reads only \`key=value\` lines, so this code never runs — write one numbered ${block.target.replace(/\d+$/, 'N')}= line per line of code`,
+      block.line);
+  }
+  // PSVERSION_*=0 turns a shader off, so its missing entry point does not matter.
+  for (const [target, version] of [['warp', model.psWarp], ['comp', model.psComp]]) {
+    const code = stripComments(model.shaderPieces[target].map((p) => p.value).join('\n'));
+    if (code.trim() && !(version != null && Number(version) === 0) && !/\bshader_body\b/.test(code)) {
+      add('error', 'missing-shader-body',
+        `${target}_* shader has no shader_body entry point — the engine rejects it and renders its default shader`,
+        model.shaderPieces[target][0].line);
+    }
+  }
+
   // Per-line hazard scan (safe on individual lines regardless of continuation).
   const scanLineHazards = (pieces, label) => {
     for (const p of pieces) {
@@ -512,10 +541,23 @@ function selfTest() {
   const check = (name, cond) => { if (!cond) { failed++; console.error(`  FAIL ${name}`); } else console.log(`  ok   ${name}`); };
 
   const HDR = 'MILKDROP_PRESET_VERSION=200\n[preset00]\n';
-  const SHADER = 'warp_1=`\nret = tex2D(sampler_main, uv).xyz;\n`\n';
+  const SHADER = 'warp_1=`shader_body\nwarp_2=`{\nwarp_3=`ret = tex2D(sampler_main, uv).xyz;\nwarp_4=`}\n';
 
   check('clean preset has no findings',
     codesOf(HDR + SHADER + 'per_frame_1=q1=bass;\n').length === 0);
+  check('multi-line shader block is unread -> error',
+    has(HDR + 'warp_1=`\nshader_body { ret = 0; }\n`\n', 'unread-block'));
+  check('multi-line equation block is unread -> error',
+    has(HDR + SHADER + 'per_frame_1=`\n  q1 = bass;\n`\n', 'unread-block'));
+  check('numbered shader lines are read', !has(HDR + SHADER, 'unread-block'));
+  check('shader without shader_body -> error',
+    has(HDR + 'comp_1=`ret = tex2D(sampler_main, uv).xyz;\n', 'missing-shader-body'));
+  check('commented-out shader_body does not count',
+    has(HDR + 'comp_1=`// shader_body\ncomp_2=`ret = 0;\n', 'missing-shader-body'));
+  check('last shader line before another key is not a block',
+    !has(HDR + SHADER + 'per_frame_1=x=1;\n', 'unread-block'));
+  check('PSVERSION 0 shader needs no shader_body',
+    !has('PSVERSION_COMP=0\n' + HDR + 'comp_1=`ret = 0;\n', 'missing-shader-body'));
   check('missing version -> error', has('[preset00]\n' + SHADER, 'no-version'));
   check('missing header -> error', has('MILKDROP_PRESET_VERSION=200\n' + SHADER, 'no-preset-header'));
   check('no shader -> warn', has(HDR + 'per_frame_1=x=1;\n', 'no-shader'));
@@ -548,7 +590,7 @@ function selfTest() {
     codesOf(HDR + SHADER + 'per_frame_1=zoom = 1 + 0.1*pm_beat_pulse + 0.01*pm_bar_phase;\n').length === 0 &&
     auditText(HDR + SHADER + 'per_frame_1=zoom = 1 + 0.1*pm_beat_pulse;\n', 'selftest.milk').reactive);
   check('pm_* in a shader is clean',
-    codesOf(HDR + 'comp_1=`ret = tex2D(sampler_main, uv).xyz * (1 + pm_onset_lo);\n').length === 0);
+    codesOf(HDR + 'comp_1=`shader_body\ncomp_2=`{ ret = tex2D(sampler_main, uv).xyz * (1 + pm_onset_lo); }\n').length === 0);
   check('misspelled pm_* -> warn',
     has(HDR + SHADER + 'per_frame_1=zoom = 1 + pm_beatphase;\n', 'unknown-rhythm-variable'));
   check('assigning pm_* -> warn',

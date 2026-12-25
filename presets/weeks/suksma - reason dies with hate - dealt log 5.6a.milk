@@ -337,21 +337,36 @@ per_frame_36=ob_r = int(rand(100))*0.1;
 per_frame_37=ob_g = int(rand(100))*0.1;
 per_frame_38=ob_b = int(rand(100))*0.1;
 per_frame_39=q20=(bass+mid+treb)*.3;
-per_pixel_1=thresh = above(bass_att,thresh)*2+(1-above(bass_att,thresh))*((thresh-1.3)*0.96+1.3);
-per_pixel_2=dx_r = equal(thresh,2)*0.015*sin(5*time)+(1-equal(thresh,2))*dx_r;
-per_pixel_3=dy_r = equal(thresh,2)*0.015*sin(6*time)+(1-equal(thresh,2))*dy_r;
+per_frame_40=// Beat latch, moved here from per_pixel: carried from vertex to vertex it decayed to 1.3
+per_frame_41=// thousands of times a frame, so it fired in every frame with bass_att above 1.3.
+per_frame_42=pp_hit = bor(above(bass_att,1.3), band(equal(pp_seen,0), above(bass_att,0)));
+per_frame_43=pp_seen = 1;
+per_frame_44=pp_dx_r = if(pp_hit, 0.015*sin(5*time), pp_dx_r);
+per_frame_45=pp_dy_r = if(pp_hit, 0.015*sin(6*time), pp_dy_r);
+per_frame_46=q29 = pp_dx_r;
+per_frame_47=q30 = pp_dy_r;
+per_frame_48=pp_tg1 = abs(sin(time));
+per_frame_49=pp_tg2 = 8*above(pp_tg1,0.75) + 12*below(pp_tg1,0.25) + 16*above(pp_tg1,0.25)*below(pp_tg1,0.5);
+per_frame_50=// tg3 only latched when a hit fell on the second of the two threshold updates a vertex ran,
+per_frame_51=// which needs an odd number of updates between hits: keep that, or it changes on other beats.
+per_frame_52=pp_odd = bor(above(bass_att,2), equal((int(log(max(bass_att-1.3,0.00001)/0.7)/log(0.96))+2)%2, 1));
+per_frame_53=pp_tg3 = if(band(pp_hit, pp_odd), pp_tg2, pp_tg3);
+per_frame_54=q27 = pp_tg3;
+per_pixel_1=dx_r = q29; dy_r = q30;
+per_pixel_2=
+per_pixel_3=
 per_pixel_4=
 per_pixel_5=
 per_pixel_6=zoom = zoom + abs(0.05*(3*(0.5-rad)*bass_att*4));
 per_pixel_7=zoom = zoom + if(above(bass_att,1.2),(0.06*sin(24*time)),0);
 per_pixel_8=
-per_pixel_9=thresh = above(bass_att,thresh)*2+(1-above(bass_att,thresh))*((thresh-1.3)*0.96+1.3);
-per_pixel_10=dx_r = equal(thresh,2)*0.015*sin(5*time)+(1-equal(thresh,2))*dx_r;
-per_pixel_11=dy_r = equal(thresh,2)*0.015*sin(6*time)+(1-equal(thresh,2))*dy_r;
-per_pixel_12=tg1 = abs(sin(time));
-per_pixel_13=tg2 = 8*above(tg1,0.75) + 12*below(tg1,0.25) + 16*above(tg1,0.25)*below(tg1,0.5);
-per_pixel_14=24*above(tg1,0.5)*below(tg1,0.75);
-per_pixel_15=tg3 = if(equal(thresh,2),tg2,tg3);
+per_pixel_9=
+per_pixel_10=
+per_pixel_11=
+per_pixel_12=
+per_pixel_13=
+per_pixel_14=
+per_pixel_15=tg3 = q27;
 per_pixel_16=
 per_pixel_17=zoom = zoom + 0.1*abs(dx_r*q4)*above(rad,0.5*sin(8*q4));
 per_pixel_18=dx = dx + dx_r*sin(sin(3+(tg3*y)))*(sin(3+(tg3*x)));

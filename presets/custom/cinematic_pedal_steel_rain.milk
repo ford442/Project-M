@@ -3,6 +3,8 @@
 // author: projectM-signature-batch-2026-07b
 // project: watershed
 // music: rainy ambient, pedal steel, slow ballads
+// Reworked 2026-12-24: the feedback loop had no light source of its own, so from a clean
+// start the preset rendered a flat tan field. The shaders now draw a bounded source and decay it.
 MILKDROP_PRESET_VERSION=201
 PSVERSION=3
 PSVERSION_WARP=3
@@ -10,7 +12,7 @@ PSVERSION_COMP=3
 [preset00]
 presetname=Cinematic Pedal Steel Rain
 fRating=4.000000
-fGammaAdj=1.250000
+fGammaAdj=1.150000
 fDecay=0.982000
 fVideoEchoZoom=1.000000
 fVideoEchoAlpha=0.000000
@@ -26,43 +28,42 @@ cy=0.500000
 mv_a=0.000000
 
 per_frame_1=q1=time*0.12
-per_frame_2=q2=bass_att
-per_frame_3=q3=mid_att
-per_frame_4=q4=treb_att
-per_frame_5=q5=0.5+0.5*sin(time*0.18)
-per_frame_6=q6=1.0
-per_frame_7=q7=0.02+q3*0.02
-per_frame_8=q8=mid_att
-per_frame_9=q9=time*0.5
-per_frame_10=q10=0.04
-per_frame_11=q11=1.0
-per_frame_12=q12=time
-
-per_pixel_1=zoom=1.0;
-per_pixel_2=rot=0.0;
-per_pixel_3=warp=0.005;
+per_frame_2=q2=min(bass_att,1.8)
+per_frame_3=q3=min(mid_att,1.8)
+per_frame_4=q4=min(treb_att,1.8)
+per_frame_5=q9=time*0.5
+per_frame_6=q12=time
 
 warp_1=`shader_body
 warp_2=`{
-warp_3=`float2 uvc=uv-0.5;
-warp_4=`float ripple=sin(uv.y*40.0+q9*2.0)*0.003;
-warp_5=`float streak=sin(uv.x*60.0+q9*3.0+q5)*0.002;
-warp_6=`uvc.x+=ripple+streak;
-warp_7=`uvc.y+=q7;
-warp_8=`float2 nuv=uvc*0.99+0.5;
-warp_9=`float3 col=tex2D(sampler_main,nuv).xyz;
-warp_10=`ret=lerp(col,float3(0.45,0.5,0.58),0.08);
-warp_11=`}
+warp_3=`    float2 nuv=uv+float2(0.0005*sin(uv.y*55.0),-0.0045);
+warp_4=`    float3 col=tex2D(sampler_main,nuv).xyz*0.952-0.008;
+warp_5=`    float lane=floor(uv.x*34.0);
+warp_6=`    float n=frac(sin(lane*91.7)*43758.5453);
+warp_7=`    float fall=frac(q12*(0.07+n*0.16)+n*7.0);
+warp_8=`    float2 d=float2((frac(uv.x*34.0)-0.5-0.25*sin(lane*3.1))/34.0,uv.y-fall*1.3+0.15);
+warp_9=`    float drop=smoothstep(0.011,0.004,length(d*float2(1.3,0.75)))*step(0.45,n);
+warp_10=`    col+=float3(0.8,0.85,0.95)*drop*0.75;
+warp_11=`    ret=saturate(col);
+warp_12=`}
 
 comp_1=`shader_body
 comp_2=`{
-comp_3=`float3 col=tex2D(sampler_main,uv).xyz;
-comp_4=`float drop=frac(sin(dot(uv*float2(120.0,40.0)+q9,float2(12.9898,78.233)))*43758.5453);
-comp_5=`drop=step(0.992,drop);
-comp_6=`col+=float3(0.7,0.75,0.85)*drop*0.25;
-comp_7=`float2 c=uv-0.5;
-comp_8=`float vig=smoothstep(0.85,0.35,length(c));
-comp_9=`col*=0.75+0.25*vig;
-comp_10=`col=lerp(col,float3(0.55,0.48,0.42),q3*0.12);
-comp_11=`ret=saturate(col);
-comp_12=`}
+comp_3=`    float wet=tex2D(sampler_main,uv).x;
+comp_4=`    float dx=tex2D(sampler_main,uv+float2(0.005,0.0)).x-tex2D(sampler_main,uv-float2(0.005,0.0)).x;
+comp_5=`    float dy=tex2D(sampler_main,uv+float2(0.0,0.007)).x-tex2D(sampler_main,uv-float2(0.0,0.007)).x;
+comp_6=`    float2 st=uv+float2(dx,dy)*0.09;
+comp_7=`    float3 col=lerp(float3(0.045,0.06,0.11),float3(0.13,0.085,0.075),st.y);
+comp_8=`    float2 g=st*float2(6.0,4.0);
+comp_9=`    float2 cell=floor(g);
+comp_10=`    float n=frac(sin(dot(cell,float2(127.1,311.7)))*43758.5453);
+comp_11=`    float2 off=float2(frac(n*13.0),frac(n*57.0))-0.5;
+comp_12=`    float bokeh=smoothstep(0.34,0.24,length(frac(g)-0.5-off*0.35))*step(0.42,n);
+comp_13=`    float3 lamp=lerp(float3(1.0,0.56,0.2),float3(0.55,0.65,0.95),step(0.82,frac(n*7.0)));
+comp_14=`    col+=lamp*bokeh*(0.22+0.05*sin(q12*0.8+n*30.0));
+comp_15=`    col+=float3(0.5,0.55,0.66)*wet*0.3;
+comp_16=`    col*=float3(1.0+q3*0.08,1.0,1.0-q3*0.05);
+comp_17=`    float2 c=uv-0.5;
+comp_18=`    col*=1.0-smoothstep(0.35,0.9,length(c))*0.5;
+comp_19=`    ret=saturate(col);
+comp_20=`}

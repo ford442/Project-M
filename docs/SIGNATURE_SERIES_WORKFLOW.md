@@ -29,7 +29,7 @@ flowchart LR
 | 6. **Optimize** | Move heavy `per_pixel` → `warp_`/`comp_` `shader_body`; benchmark | [`docs/BENCHMARKING.md`](BENCHMARKING.md), `scripts/optimize.sh --bench wasm` |
 | 7. **Capture** | Reference screenshot for picker badges | `node scripts/capture_custom_milk_screenshots.mjs` (optional) |
 | 8. **Manifest** | Picker + agent registry | `node scripts/generate_custom_preset_manifest.mjs` |
-| 9. **Commit** | Metadata header in file + manifest/agent_manifest update | See [Metadata block](#metadata-block) |
+| 9. **Commit** | Metadata header in file + manifest/agent_manifest update; `git add -f` the preset (`.gitignore` ignores `presets/custom`) | See [Metadata block](#metadata-block) |
 | 10. **Promote** | Draft/quarantine → `presets/custom/` | `node scripts/promote_preset.mjs <file> --skip-capture-check` |
 
 ## Project lanes (creative direction)
@@ -97,6 +97,9 @@ Then open the demo with `devPresetUrl` pointing at the output file.
 ## Optimization checklist (before merge)
 
 - [ ] `per_pixel` ≤ 3 lines OR logic moved to `warp_`/`comp_` `shader_body`
+- [ ] A light source and a decay: a custom warp shader is not faded by `fDecay`. Render from a clean start
+  (`projectm-render`, [`OFFLINE_RENDER.md`](OFFLINE_RENDER.md)) and look at the frames; a capture that
+  switches into the preset can carry the previous picture in its feedback
 - [ ] `node scripts/audit_presets.mjs` → tier `light` or `medium` (not `heavy` without warp shader)
 - [ ] `scripts/kimi_validate_preset.sh` exits 0
 - [ ] B3HD holds **≥ 55 fps median** on target hardware (`?benchmark=1` or `scripts/benchmark_presets_wasm.mjs`)
@@ -159,6 +162,19 @@ checks that they render and follow the rhythm values.
 | `shader_swarm_onsets.milk` | Candy World | Kick bloom (`pm_onset_lo`), hi-hat sparkle (`pm_onset_hi`), palette by `pm_centroid`, folds per `pm_section` | curated (capture pending) |
 
 Try them with `projectm-core.html?switchOn=bars&transitionBeats=1&rhythmDebug=1`.
+
+## Batch 3 (2026-12)
+
+| File | Lane | Status |
+|------|------|--------|
+| `orbital_rave_pulsar.milk` | Zephyr Orbital | curated, captured |
+| `cinematic_pedal_steel_dusk.milk` | Watershed | curated, captured |
+| `redwood_dreams_stream.milk` | Redwood | curated, captured |
+| `shader_swarm_sugar.milk` | Candy World | curated, captured |
+
+Release notes: [`SIGNATURE_SERIES_BATCH3.md`](SIGNATURE_SERIES_BATCH3.md). The same drop
+reworked the twelve batch 1 and 2 presets above, which did not render their briefs from a
+clean start.
 
 ## Promotion criteria (draft → presets/custom)
 

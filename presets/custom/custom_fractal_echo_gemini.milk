@@ -1,3 +1,4 @@
+// CHANGELOG 2026-12-24 — stronger feedback decay and lower composite gain; the frame washed out to white
 // CHANGELOG 2026-06-19 — WASM upgrade: headers, shape/wave keys, avoid ang/rad shader builtins
 MILKDROP_PRESET_VERSION=200
 PSVERSION=3
@@ -156,7 +157,7 @@ warp_10=`    aAngle = abs(aAngle - seg * 0.5);
 warp_11=`    radius = radius * (0.98 - 0.05 * q2);
 warp_12=`    aAngle += 0.05 * sin(radius * 15.0 - time * 2.0);
 warp_13=`    float2 sampleUV = float2(cos(aAngle), sin(aAngle)) * radius + 0.5;
-warp_14=`    ret = tex2D(sampler_main, sampleUV).xyz * 0.95 - 0.005;
+warp_14=`    ret = tex2D(sampler_main, sampleUV).xyz * 0.90 - 0.012;
 warp_15=`}
 
 comp_1=`shader_body
@@ -167,5 +168,5 @@ comp_5=`    float green = tex2D(sampler_main, uv).y;
 comp_6=`    float blue = tex2D(sampler_main, uv + d).z;
 comp_7=`    float3 col = float3(red, green, blue);
 comp_8=`    float3 tint = float3(q5, q6, q7);
-comp_9=`    ret = saturate(col * 1.4 + col * tint * q4);
+comp_9=`    ret = saturate(col * 0.85 + col * tint * min(q4, 1.0) * 0.35);
 comp_10=`}

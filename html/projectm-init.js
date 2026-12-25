@@ -12,8 +12,10 @@ export {
     PROJECTM_WASM_DEFAULT_CDN_BASE,
     buildProjectMWasmUrls,
     buildWasmBundlePaths,
+    buildWebGpuBundlePaths,
     normalizeWasmVersion,
     remapSmokeWasmArtifactName,
+    wasmBundleNameOf,
 } from './projectm-wasm-version.js';
 export { observeModuleSize, syncModuleSize, watchDevicePixelRatio } from './projectm-init-size.js';
 import { paramsFrom } from './projectm-params.js';

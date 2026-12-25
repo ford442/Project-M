@@ -52,6 +52,7 @@ import type {
     RhythmEvent,
     WasmContextConfig,
 } from '@projectm/types/render-worker';
+import type { ContextBackend } from '@projectm/types/context-fields';
 import type { RenderTransport } from '@projectm/types/transport';
 
 /** How live-texture frames become transferable bitmaps (the page's createImageBitmap). */
@@ -482,6 +483,8 @@ export function installTransportPcmWriter(transport: RenderTransport): () => voi
 
 export interface CanUseRenderWorkerOptions {
     canvas?: HTMLCanvasElement | null | undefined;
+    /** What the worker's bundle draws with; WebGL 2 when absent. */
+    backend?: ContextBackend | undefined;
     crossOriginIsolated?: boolean;
 }
 
@@ -496,9 +499,10 @@ export interface CanUseRenderWorkerOptions {
  */
 export function canUseRenderWorker({
     canvas,
+    backend,
     crossOriginIsolated = globalThis.crossOriginIsolated !== false,
 }: CanUseRenderWorkerOptions = {}): boolean {
-    return !!crossOriginIsolated && isRenderWorkerSupported(canvas);
+    return !!crossOriginIsolated && isRenderWorkerSupported(canvas, backend);
 }
 
 export interface SelectRenderTopologyOptions {
@@ -506,6 +510,8 @@ export interface SelectRenderTopologyOptions {
     preferWorker: boolean;
     /** The Emscripten glue the worker importScripts(). */
     scriptSrc: string;
+    /** What that bundle draws with; WebGL 2 when absent. */
+    backend?: ContextBackend | undefined;
     width: number;
     height: number;
     targetFps?: number | undefined;
@@ -549,6 +555,7 @@ export function selectRenderTopology({
     canvas,
     preferWorker,
     scriptSrc,
+    backend,
     width,
     height,
     targetFps,
@@ -567,11 +574,11 @@ export function selectRenderTopology({
     if (!preferWorker || signal?.aborted) {
         return Promise.resolve(null);
     }
-    if (!canUseRenderWorker({ canvas })) {
+    if (!canUseRenderWorker({ canvas, backend })) {
         const reason =
             globalThis.crossOriginIsolated === false
                 ? 'page is not cross-origin isolated'
-                : renderWorkerUnsupportedReason(canvas);
+                : renderWorkerUnsupportedReason(canvas, backend);
         onFallback?.(`OffscreenCanvas, Worker, or cross-origin isolation unavailable: ${String(reason)}`);
         return Promise.resolve(null);
     }
@@ -603,6 +610,7 @@ export function selectRenderTopology({
         handle = setupRenderWorker({
             canvas,
             scriptSrc,
+            backend,
             width,
             height,
             targetFps,

@@ -54,6 +54,8 @@ export class ProjectMContext extends ProjectMContextControls {
         this.audioElement = null;
         /** The boot in flight; aborted by teardown. */
         this.startGate = new StartGate();
+        /** The device of a webgpu bundle on this thread; a render worker holds its own. */
+        this.webGpuDevice = null;
         /** Undo steps for everything this context has acquired. */
         this.teardownStack = new TeardownStack();
         /** The container's last observed device-pixel content box (see resize()). */
@@ -131,6 +133,9 @@ export class ProjectMContext extends ProjectMContextControls {
                     },
                     replaceCanvas: (canvas) => {
                         this.canvas = canvas;
+                    },
+                    adoptWebGpuDevice: (hold) => {
+                        this.webGpuDevice = hold;
                     },
                     reportError: (error, code) => this.errors.report(error, code),
                 }
@@ -213,6 +218,8 @@ export class ProjectMContext extends ProjectMContextControls {
         this.transport = null;
         this.module = null;
         releaseEngine({ module, transport, hostHandle, ownsModule: this.ownsModule });
+        this.webGpuDevice?.dispose();
+        this.webGpuDevice = null;
         this.audioRouter = null;
         this.workerStats = null;
         this.workerFpsSink = void 0;

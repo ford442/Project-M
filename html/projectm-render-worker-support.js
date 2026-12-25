@@ -96,14 +96,30 @@ export function offscreenCanvasSupportsWebGL2() {
 }
 
 /**
+ * Whether an OffscreenCanvas can give out a WebGPU context: the same question for a
+ * webgpu bundle, whose worker cannot draw without one either.
+ *
+ * @returns {boolean}
+ */
+function offscreenCanvasSupportsWebGpu() {
+    try {
+        // TypeScript's DOM library does not know the 'webgpu' context type.
+        return !!(/** @type {any} */ (new OffscreenCanvas(1, 1)).getContext('webgpu'));
+    } catch (_) {
+        return false;
+    }
+}
+
+/**
  * Why this browser cannot host the render worker, or null when it can. The
  * reason is what `onUnsupported` reports, so a fallback says which capability
  * was missing instead of a generic list.
  *
  * @param {HTMLCanvasElement | null | undefined} canvas
+ * @param {import('@projectm/types/context-fields').ContextBackend} [backend] What the worker's bundle draws with.
  * @returns {string | null}
  */
-export function renderWorkerUnsupportedReason(canvas) {
+export function renderWorkerUnsupportedReason(canvas, backend = 'webgl') {
     if (!canvas || typeof canvas.transferControlToOffscreen !== 'function') {
         return 'canvas.transferControlToOffscreen() unavailable';
     }
@@ -112,6 +128,9 @@ export function renderWorkerUnsupportedReason(canvas) {
     }
     if (typeof OffscreenCanvas === 'undefined') {
         return 'OffscreenCanvas unavailable';
+    }
+    if (backend === 'webgpu') {
+        return offscreenCanvasSupportsWebGpu() ? null : 'OffscreenCanvas has no WebGPU context';
     }
     if (!offscreenCanvasSupportsWebGL2()) {
         return 'OffscreenCanvas has no WebGL2 context (Safari < 17); keeping the canvas on the main thread';
@@ -128,10 +147,11 @@ export function renderWorkerUnsupportedReason(canvas) {
  * OffscreenCanvas shipped, and falls back to the main thread before that.
  *
  * @param {HTMLCanvasElement | null | undefined} canvas
+ * @param {import('@projectm/types/context-fields').ContextBackend} [backend]
  * @returns {canvas is HTMLCanvasElement}
  */
-export function isRenderWorkerSupported(canvas) {
-    return renderWorkerUnsupportedReason(canvas) === null;
+export function isRenderWorkerSupported(canvas, backend) {
+    return renderWorkerUnsupportedReason(canvas, backend) === null;
 }
 
 /**

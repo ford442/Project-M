@@ -14,6 +14,7 @@ import {
     createProjectMModule,
     loadProjectMWasmScript,
     resolveWasmScriptUrl,
+    wasmBundleNameOf,
 } from '../projectm-init.js';
 import { loadWasmBuildsManifest } from '../projectm-wasm-manifest.js';
 import { createModuleTransport, selectRenderTopology } from '../projectm-render-transport.js';
@@ -27,6 +28,8 @@ import { checkInit } from '../projectm-init-errors.js';
 import { resolveLocationParams } from '../projectm-params.js';
 import { createConfiguredHost, resolveFlashLimit, resolveWasmContextConfig } from '../projectm-context-config.js';
 import { DEFAULT_HOST, destroyHost } from '../generated/projectm-wasm-api.js';
+import { holdWebGpuDevice } from '../projectm-webgpu.js';
+import { canvasForBackend, chooseWebGpuBundle, reportGpuFallback, requestedGpu } from './gpu.js';
 import { resolveDevicePixelRatio } from './render.js';
 import { createLogger } from '../projectm-log.js';
 
@@ -39,7 +42,8 @@ const logger = createLogger('context/boot');
  * @typedef {import('@projectm/types/render-worker').WasmContextConfig} WasmContextConfig
  * @typedef {import('@projectm/types/render-worker').RenderPathOverrides} RenderPathOverrides
  * @typedef {import('@projectm/types/context').ProjectMContextOptions} ProjectMContextOptions
- * @typedef {{ pmScript: string, rootScript: string, api?: string[] | null }} BundlePaths
+ * @typedef {import('./gpu.js').BundlePaths} BundlePaths
+ * @typedef {import('./gpu.js').BundleChoice} BundleChoice
  * @typedef {{
  *   wasmVersion?: string,
  *   wasmBaseUrl?: string,
@@ -226,10 +230,11 @@ export async function loadGlueScript({ documentRef, baseUrl, wasmScriptUrl, wasm
  *   baseUrl: string,
  *   wasmScriptUrl?: string,
  *   wasmVersion?: string,
+ *   targetBundle?: string,
  *   primaryCanvasSelector?: string,
  *   secondaryCanvasSelector?: string,
  *   signal?: AbortSignal,
- * }} options
+ * }} options `targetBundle` is the deploy name smoke-build artifact names are mapped to.
  * @returns {Promise<ProjectMModule>}
  */
 export async function createModule({
@@ -238,6 +243,7 @@ export async function createModule({
     baseUrl,
     wasmScriptUrl,
     wasmVersion,
+    targetBundle,
     primaryCanvasSelector,
     secondaryCanvasSelector,
     signal,
@@ -245,6 +251,7 @@ export async function createModule({
     return /** @type {ProjectMModule} */ (await createProjectMModule({
         scriptSrc: wasmScriptUrl || undefined,
         wasmVersion,
+        targetBundle,
         baseUrl,
         documentRef,
         windowRef,
@@ -265,6 +272,8 @@ export async function createModule({
  * @property {(transport: RenderTransport) => void} adoptTransport
  * @property {(handle: import('../generated/projectm-wasm-api.js').HostHandle) => void} adoptHost
  * @property {(canvas: HTMLCanvasElement) => void} replaceCanvas
+ * @property {(hold: import('../projectm-webgpu.js').WebGpuHold) => void} adoptWebGpuDevice
+ *   The device an engine on this thread draws with; dispose it after the engine.
  * @property {(error: Error, code: number) => void} reportError
  */
 
@@ -298,11 +307,6 @@ export async function bootEngine(request, sink) {
     const { options, baseUrl, signal } = request;
     const { wasmScriptUrl, wasmVersion, documentRef, windowRef, renderTopology, sharedModule } = options;
 
-    const versionPaths = sharedModule
-        ? (wasmVersion ? buildWasmBundlePaths(wasmVersion) : null)
-        : await resolveBundlePaths({ baseUrl, wasmScriptUrl, wasmVersion, signal });
-    throwIfAborted(signal);
-
     if (sharedModule) {
         // Reuse a Module booted by bootProjectMSharedModule() and create a
         // dedicated engine inside it. create_host() sets its own canvas
@@ -334,6 +338,17 @@ export async function bootEngine(request, sink) {
         return transport;
     }
 
+    const versionPaths = await resolveBundlePaths({ baseUrl, wasmScriptUrl, wasmVersion, signal });
+    throwIfAborted(signal);
+    /** @type {BundleChoice} */
+    const webgl = { backend: 'webgl', wasmScriptUrl, wasmVersion, versionPaths };
+    const contextConfig = contextConfigFor(options);
+    let bundle = webgl;
+    if (requestedGpu(options) !== 'webgl') {
+        bundle = (await chooseWebGpuBundle(options, baseUrl, contextConfig)) ?? webgl;
+        throwIfAborted(signal);
+    }
+
     // Topology first: the render worker takes the canvas by transfer, so it has
     // to be asked before anything on this thread touches a drawing context. A
     // worker that cannot start falls back to the main thread here and the rest
@@ -342,7 +357,7 @@ export async function bootEngine(request, sink) {
         || (renderTopology === 'auto' && isRenderWorkerEnabled());
     let canvas = request.canvas;
     if (preferWorker) {
-        const workerTransport = await startRenderWorker(request, versionPaths);
+        const workerTransport = await startRenderWorker(request, bundle);
         if (workerTransport) {
             // Adopted before the abort check so a transport that arrives after
             // destroy() is still torn down.
@@ -364,7 +379,26 @@ export async function bootEngine(request, sink) {
         }
     }
 
-    await loadGlueScript({ documentRef, baseUrl, wasmScriptUrl, wasmVersion, versionPaths, signal });
+    const useCanvas = (/** @type {HTMLCanvasElement} */ usable) => {
+        if (usable !== canvas) {
+            canvas = usable;
+            sink.replaceCanvas(canvas);
+        }
+    };
+    useCanvas(canvasForBackend(canvas, bundle.backend));
+    if (bundle.backend === 'webgpu') {
+        try {
+            // The engine takes its device from the canvas, so it has to be there first.
+            sink.adoptWebGpuDevice(await holdWebGpuDevice(canvas, { powerPreference: contextConfig.powerPreference }));
+        } catch (error) {
+            reportGpuFallback(options, `no WebGPU device: ${String(error)}`);
+            bundle = webgl;
+            useCanvas(replaceTransferredCanvas(canvas));
+        }
+        throwIfAborted(signal);
+    }
+
+    await loadGlueScript({ documentRef, baseUrl, ...bundle, signal });
     throwIfAborted(signal);
 
     // A module factory cannot be cancelled once it is running, so this resolves
@@ -374,8 +408,9 @@ export async function bootEngine(request, sink) {
         documentRef,
         windowRef,
         baseUrl,
-        wasmScriptUrl,
-        wasmVersion,
+        wasmScriptUrl: bundle.wasmScriptUrl,
+        wasmVersion: bundle.wasmVersion,
+        ...(bundle.backend === 'webgpu' ? { targetBundle: wasmBundleNameOf(bundle.wasmScriptUrl ?? '') ?? undefined } : {}),
         primaryCanvasSelector: request.primaryCanvasSelector,
         secondaryCanvasSelector: request.secondaryCanvasSelector,
         signal,
@@ -397,7 +432,7 @@ export async function bootEngine(request, sink) {
     if (!followCanvasReplacement(canvas, documentRef, sink, () => checkInit(module, {
         primaryCanvasSelector: request.primaryCanvasSelector,
         secondaryCanvasSelector: request.secondaryCanvasSelector,
-        contextConfig: contextConfigFor(options),
+        contextConfig,
         onCode: (code) => { initCode = code; },
         onHost: (host) => { engineHost = host; },
     }))) {
@@ -455,12 +490,11 @@ function followCanvasReplacement(canvas, documentRef, sink, create) {
  * boot falls back to the main thread.
  *
  * @param {BootRequest} request
- * @param {BundlePaths | null} versionPaths
+ * @param {BundleChoice} bundle
  * @returns {Promise<RenderTransport | null>}
  */
-async function startRenderWorker(request, versionPaths) {
+async function startRenderWorker(request, { backend, wasmScriptUrl, wasmVersion, versionPaths }) {
     const { options, baseUrl, signal } = request;
-    const { wasmScriptUrl, wasmVersion } = options;
 
     // The worker importScripts() the glue itself, so it needs an absolute URL —
     // resolved the same way the main-thread path resolves it, so both
@@ -492,6 +526,7 @@ async function startRenderWorker(request, versionPaths) {
         canvas: request.canvas,
         preferWorker: true,
         scriptSrc,
+        backend,
         width: Math.max(1, Math.round(rect.width * dpr)),
         height: Math.max(1, Math.round(rect.height * dpr)),
         targetFps: options.targetFps,

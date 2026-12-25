@@ -33,6 +33,11 @@ class FakeEventTarget {
     dispatch(type, event = {}) {
         for (const listener of [...(this._listeners.get(type) ?? [])]) listener({ type, ...event });
     }
+    /** What page code calls, with a real Event. */
+    dispatchEvent(event) {
+        for (const listener of [...(this._listeners.get(event.type) ?? [])]) listener(event);
+        return true;
+    }
 }
 
 /** `data-pm-action` -> `pmAction`, as the DOM's dataset does. */

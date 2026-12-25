@@ -18,6 +18,10 @@
 //                 through transport.onContextEvent() and asks the transport to
 //                 recover, which posts 'recover-context'.
 //
+// A webgpu bundle loses its GPUDevice instead of a context. projectm-webgpu.ts
+// watches the device, requests a new one and dispatches a lost and a restored event
+// of its own on the canvas; from there on it is the same recovery.
+//
 // Either way, recovery is transport.recoverContext(): init() rebuilds the engine
 // on the restored context (it refuses with code 5 while the context is still
 // lost, and the overlay stays up), start_render() recreates the dual-FBO
@@ -34,6 +38,7 @@
 
 import { INIT_CONTEXT_LOST } from './projectm-init-errors.js';
 import { asDisposable } from './projectm-disposables.js';
+import { WEBGPU_LOST_EVENT, WEBGPU_RESTORED_EVENT } from './projectm-webgpu.js';
 import { createLogger } from './projectm-log.js';
 
 const logger = createLogger('context-loss');
@@ -234,12 +239,12 @@ export function setupContextLossRecovery(target, {
     };
 
     const handleLost = () => {
-        logger.warn('WebGL context lost.');
+        logger.warn('Graphics context lost.');
         lost = true;
         showOverlay();
     };
     const handleRestored = () => {
-        logger.warn('WebGL context restored.');
+        logger.warn('Graphics context restored.');
         void restore();
     };
 
@@ -262,12 +267,17 @@ export function setupContextLossRecovery(target, {
             }
             handleLost();
         };
-        canvas.addEventListener('webglcontextlost', onContextLost, false);
-        canvas.addEventListener('webglcontextrestored', handleRestored, false);
-        disposers.push(() => {
-            canvas.removeEventListener('webglcontextlost', onContextLost, false);
-            canvas.removeEventListener('webglcontextrestored', handleRestored, false);
-        });
+        for (const [lostEvent, restoredEvent] of [
+            ['webglcontextlost', 'webglcontextrestored'],
+            [WEBGPU_LOST_EVENT, WEBGPU_RESTORED_EVENT],
+        ]) {
+            canvas.addEventListener(lostEvent, onContextLost, false);
+            canvas.addEventListener(restoredEvent, handleRestored, false);
+            disposers.push(() => {
+                canvas.removeEventListener(lostEvent, onContextLost, false);
+                canvas.removeEventListener(restoredEvent, handleRestored, false);
+            });
+        }
     }
 
     if (documentRef) {

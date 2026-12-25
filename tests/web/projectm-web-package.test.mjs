@@ -80,6 +80,7 @@ test('the render worker ships and is still a standalone classic worker', () => {
         'worker/message-handlers.js',
         'worker/pcm-ring.js',
         'worker/stats.js',
+        'worker/webgpu.js',
     ]);
     for (const part of parts) {
         const path = join(distRoot, part);

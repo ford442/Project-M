@@ -36,6 +36,11 @@
 # next to them (line 1 of projectm-v.030-thread.build-id) matches this tree; see
 # scripts/wasm_source_fingerprint.sh.
 #
+# PROJECTM_DEPLOY_FLAVOR=webgpu stages the WebGPU build of the same version instead,
+# as projectm-v.<version>webgpu-thread.*, next to the WebGL 2 one: stage that first,
+# the manifest lists the WebGPU build inside its entry. `scripts/build_wasm.sh
+# --flavor webgpu --stage` sets it.
+#
 # Nothing here changes the .wasm: it is copied, and its sha256 must still be the
 # one the link recorded. The glue is renamed, so the staged <bundle>.build-id
 # records the staged glue's sha256 (js-sha256=) along with the link's
@@ -45,9 +50,27 @@
 set -euo pipefail
 
 PROJECT_ROOT="${PROJECT_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
+flavor="${PROJECTM_DEPLOY_FLAVOR:-release}"
+case "$flavor" in
+    release)
+        flavor_gpu=webgl
+        bundle_suffix=""
+        OUT_DIR="${OUT_DIR:-"$PROJECT_ROOT/cmake-build/wasm-smoke"}"
+        ;;
+    webgpu)
+        flavor_gpu=webgpu
+        bundle_suffix=webgpu
+        INSTALL_DIR="${INSTALL_DIR:-"$PROJECT_ROOT/install-wasm-webgpu"}"
+        CMAKE_BUILD_DIR="${CMAKE_BUILD_DIR:-"$PROJECT_ROOT/cmake-build-wasm-webgpu"}"
+        OUT_DIR="${OUT_DIR:-"$PROJECT_ROOT/cmake-build/wasm-smoke-webgpu"}"
+        ;;
+    *)
+        echo "ERROR: PROJECTM_DEPLOY_FLAVOR=$flavor: use release or webgpu." >&2
+        exit 1
+        ;;
+esac
 INSTALL_DIR="${INSTALL_DIR:-"$PROJECT_ROOT/install"}"
 CMAKE_BUILD_DIR="${CMAKE_BUILD_DIR:-"$PROJECT_ROOT/cmake-build-wasm"}"
-OUT_DIR="${OUT_DIR:-"$PROJECT_ROOT/cmake-build/wasm-smoke"}"
 PROJECTM_WASM_VERSION="${PROJECTM_WASM_VERSION:-040}"
 # Must match scripts/build_wasm_smoke_wrapper.sh output and PROJECTM_WASM_SMOKE_BUNDLE.
 SMOKE_BUNDLE="projectm-v.030-thread"
@@ -63,7 +86,7 @@ if [[ "${PROJECTM_WASM_GL_DEBUG:-0}" == "1" || "${PROJECTM_WASM_EXPLICIT_SWAP:-0
     exit 1
 fi
 
-bundle="projectm-v.${PROJECTM_WASM_VERSION}-thread"
+bundle="projectm-v.${PROJECTM_WASM_VERSION}${bundle_suffix}-thread"
 # Always stage from the smoke-tag outputs produced by build_wasm_smoke_wrapper.sh.
 # Preferring a previously-renamed ${bundle}.* in OUT_DIR silently redeploys a stale
 # binary after a fresh 030 rebuild (missed breadcrumbs / fixes during diagnosis).
@@ -96,7 +119,7 @@ else
         lto_args+=(--lto)
     fi
     env -u PROJECTM_WASM_LTO INSTALL_DIR="$INSTALL_DIR" CMAKE_BUILD_DIR="$CMAKE_BUILD_DIR" OUT_DIR="$OUT_DIR" \
-        bash "$PROJECT_ROOT/scripts/build_wasm.sh" "${lto_args[@]}"
+        bash "$PROJECT_ROOT/scripts/build_wasm.sh" --flavor "$flavor" "${lto_args[@]}"
 fi
 
 if [[ ! -s "$src_js" || ! -s "$src_wasm" || ! -s "$src_build_id" ]]; then
@@ -107,6 +130,11 @@ fi
 build_id_value() {
     sed -n "s/^$1=//p" "$2" | head -n1
 }
+linked_gpu="$(build_id_value gpu "$src_build_id")"
+if [[ "$linked_gpu" != "$flavor_gpu" ]]; then
+    echo "ERROR: $OUT_DIR holds a ${linked_gpu:-<unknown>} bundle, not the $flavor flavor's; rebuild with scripts/build_wasm.sh --flavor $flavor." >&2
+    exit 1
+fi
 link_wasm_sha="$(build_id_value wasm-sha256 "$src_build_id")"
 link_js_sha="$(build_id_value js-sha256 "$src_build_id")"
 if [[ -z "$link_wasm_sha" || -z "$link_js_sha" ]]; then
@@ -189,7 +217,7 @@ fi
 
 mkdir -p "$dest_pm"
 legacy_glue=()
-if [[ "${PROJECTM_DEPLOY_LEGACY_GLUE:-0}" == "1" ]]; then
+if [[ "${PROJECTM_DEPLOY_LEGACY_GLUE:-0}" == "1" && "$flavor" == "release" ]]; then
     iconv -f UTF-8 -t UTF-16 "$dest_js" -o "$dest_1ijs"
     iconv -f UTF-8 -t UTF-32 "$dest_js" -o "$dest_3ijs"
     legacy_glue=("$dest_1ijs" "$dest_3ijs")

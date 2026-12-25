@@ -217,10 +217,10 @@ export function formatGovernorTier(tier, renderScale) {
 
 /**
  * @param {PerfFrameStats} stats
- * @param {string} topology
- * @param {() => GovernorState | null} [governor] Read only on a repaint.
+ * @param {Pick<import('./projectm-perf.js').PerfSource, 'topology' | 'backend' | 'governor'>} source
+ *   The engine the frame came from. Its functions are only called on a repaint.
  */
-export function updateHud(stats, topology, governor) {
+export function updateHud(stats, { topology, backend, governor }) {
     if (!hudVisible) {
         return;
     }
@@ -239,7 +239,8 @@ export function updateHud(stats, topology, governor) {
     if (totalEl) totalEl.textContent = stats.totalMs.toFixed(2);
     // Which topology produced the numbers: the worker's frames are relayed, and
     // a comparison across topologies is not like for like.
-    if (topologyEl) topologyEl.textContent = topology === 'worker' ? ' · worker' : '';
+    const webgpu = backend() === 'webgpu';
+    if (topologyEl) topologyEl.textContent = (topology === 'worker' ? ' · worker' : '') + (webgpu ? ' · webgpu' : '');
     if (linkEl) linkEl.textContent = stats.shaderLinkPending ? ' · linking shaders' : '';
     // This engine's flash limiter, while it is on: how many frames it has had
     // to hold back (docs/FLASH_LIMITER.md).
@@ -252,17 +253,18 @@ export function updateHud(stats, topology, governor) {
     // The governor's tier: a lower frame time at tier 2 is half the pixels.
     const governorEl = el.querySelector('[data-key="governor"]');
     if (governorEl) {
-        const state = governor?.() ?? null;
+        const state = governor();
         governorEl.textContent = state ? formatGovernorTier(state.tier, state.renderScale) : '';
     }
 
     // perPixelEvalMs means different work on the two paths, so the row says which one
-    // produced it rather than leaving two incomparable numbers looking alike.
+    // produced it rather than leaving two incomparable numbers looking alike. The WebGPU
+    // engine has no GPU path yet (ADR 0002, phase E), whatever the preset.
     const perPixelRow = el.querySelector('.pm-perf-hud-row[data-key="perPixel"]');
     const perPixelLabel = perPixelRow && perPixelRow.querySelector('.pm-perf-hud-label');
     if (perPixelLabel) {
         const path = stats.perPixelEvalPath === 'gpu' ? 'gpu' : 'cpu';
-        perPixelLabel.textContent = 'Per-pixel/warp [' + path + ']';
+        perPixelLabel.textContent = `Per-pixel/warp [${webgpu ? 'cpu: no WebGPU path yet' : path}]`;
     }
 
     ROWS.forEach((row) => {

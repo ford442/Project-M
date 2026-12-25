@@ -70,6 +70,14 @@ const ERROR_INFO = {
             'This is a deployment problem: the page needs a bundle linked with PROJECTM_WASM_EXPLICIT_SWAP=1.',
         ],
     },
+    10: {
+        title: 'WebGPU Unavailable',
+        message: 'This is the WebGPU build of projectM, and the canvas has no WebGPU device to draw with.',
+        hints: [
+            'Open the page with ?gpu=webgl to use the WebGL 2 build.',
+            'Turn on hardware acceleration in your browser settings, or update the browser.',
+        ],
+    },
 };
 
 /**

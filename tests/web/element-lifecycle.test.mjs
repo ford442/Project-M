@@ -172,6 +172,21 @@ test('an embed asks for the default GPU unless power-preference says otherwise',
     }
 });
 
+test('gpu="" picks the graphics API, in any case, and an unknown value leaves it to the page', async () => {
+    for (const [attribute, expected] of [['WebGPU', 'webgpu'], ['auto', 'auto'], ['metal', undefined], [null, undefined]]) {
+        await withEnv({}, async (env) => {
+            const element = env.mount({
+                ...(attribute === null ? {} : { gpu: attribute }),
+                'webgpu-wasm-script-url': 'https://cdn.test/pm/projectm-webgpu.js',
+            }, { sharedModule: makeFakeModule() });
+            const context = await element.ready();
+            assert.equal(context.options.gpu, expected, String(attribute));
+            assert.equal(context.options.webgpuWasmScriptUrl, 'https://cdn.test/pm/projectm-webgpu.js');
+            element.remove();
+        });
+    }
+});
+
 // ---- removal ---------------------------------------------------------------------
 
 test('an element removed mid-boot destroys its context instead of letting it render detached', async () => {

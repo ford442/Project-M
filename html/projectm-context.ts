@@ -51,6 +51,7 @@ import { recordLoaded, recoverEngine } from './context/recovery.js';
 import { DEFAULT_HOST } from './generated/projectm-wasm-api.js';
 import type { Disposable } from './context/session.js';
 import type { DevicePixelSize } from './context/render.js';
+import type { WebGpuHold } from './projectm-webgpu.js';
 import type { SharedModuleOptions } from './context/boot.js';
 import type { ProjectMModule } from './generated/projectm-wasm-api.js';
 import type { ProjectMContextOptions, ProjectMResolvedContextOptions } from '@projectm/types/context';
@@ -125,6 +126,8 @@ export class ProjectMContext extends ProjectMContextControls {
 
     /** The boot in flight; aborted by teardown. */
     private readonly startGate = new StartGate<ProjectMContext>();
+    /** The device of a webgpu bundle on this thread; a render worker holds its own. */
+    private webGpuDevice: WebGpuHold | null = null;
     /** Undo steps for everything this context has acquired. */
     private readonly teardownStack = new TeardownStack();
     private readonly errors: ContextErrorReporter;
@@ -213,6 +216,9 @@ export class ProjectMContext extends ProjectMContextControls {
                     },
                     replaceCanvas: (canvas) => {
                         this.canvas = canvas;
+                    },
+                    adoptWebGpuDevice: (hold) => {
+                        this.webGpuDevice = hold;
                     },
                     reportError: (error, code) => this.errors.report(error, code),
                 }
@@ -315,6 +321,9 @@ export class ProjectMContext extends ProjectMContextControls {
         this.transport = null;
         this.module = null;
         releaseEngine({ module, transport, hostHandle, ownsModule: this.ownsModule });
+        // After the engine: what it holds lives on the device.
+        this.webGpuDevice?.dispose();
+        this.webGpuDevice = null;
         this.audioRouter = null;
         this.workerStats = null;
         this.workerFpsSink = undefined;

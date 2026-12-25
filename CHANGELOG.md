@@ -49,6 +49,14 @@ Engine and C API
   (`composite`). It draws into its own target and is scaled up bilinearly: `projectm_set_raymarch_resolution_scale()`,
   which the browser's quality governor sets to 1/2 and 1/4. A step-count and resolution budget is in
   `docs/PERFORMANCE.md`. A shader that does not compile only turns the pass off.
+- **Milkdrop+ particles** (#417 phase 2; `docs/MILK_PRESET_GUIDE.md` "Particles"). Up to four `particles_N_` systems of
+  up to 1,048,576 sprites, whose `init_` and `per_particle_` equations are compiled to GLSL and run over float
+  textures. Point, ring and screen emitters, additive or alpha blending, a texture or a soft dot, drawn into the feedback
+  image (`layer=feedback`) or over the composite (`overlay`). Equations that need the CPU (`megabuf`, registers,
+  a value carried from particle to particle) are refused with a warning. Without float render targets, on
+  the WebGPU device and in builds with a system projectM-Eval the evaluator runs them for at most 4096 particles.
+  `rand()` there is a hash of the seed, the particle and its birth, so renders with a fixed seed repeat.
+  `projectm_get_extension_stats()` and the perf HUD report `particles` and `particles_on_gpu`.
 - **A WebGPU render device, natively on Dawn** (part of #416, phase D of ADR 0002; `docs/RENDER_DEVICE.md` "The WebGPU
   backend"). `-DENABLE_WEBGPU=ON` (default off) builds it next to the GL one, and a host picks it per instance with the new
   `render_webgpu.h`: `projectm_webgpu_context_create()` on its own `WGPUDevice` or one projectM makes,

@@ -186,6 +186,14 @@ auto PerPixelGlslLowering::PerPixelBlockDeclaration() -> const std::string&
     return declaration;
 }
 
+auto PerPixelGlslLowering::ParticleVariables() -> std::span<const ParticleVariableName>
+{
+    static constexpr ParticleVariableName names[]{
+        "x", "y", "vx", "vy", "r", "g", "b", "a", "size",
+        "id", "count", "angle", "age", "life", "dt"};
+    return names;
+}
+
 auto PerPixelGlslLowering::ForcedToCpu() -> bool
 {
     return EngineContext::Current().HasRenderPath(EngineContext::PerPixelForceCpu);
@@ -231,6 +239,13 @@ auto PerPixelGlslLowering::Available() -> bool
 auto PerPixelGlslLowering::Lower(projectm_eval_code* /*code*/) -> Result
 {
     Result result;
+    result.reason = "built against a projectM-Eval that does not expose the expression tree";
+    return result;
+}
+
+auto PerPixelGlslLowering::LowerParticles(projectm_eval_code* /*initCode*/, projectm_eval_code* /*perParticleCode*/) -> ParticleResult
+{
+    ParticleResult result;
     result.reason = "built against a projectM-Eval that does not expose the expression tree";
     return result;
 }
@@ -551,6 +566,14 @@ auto Contains(const char* const* list, std::size_t count, const std::string& nam
 auto IsPerVertexBuiltin(const std::string& name) -> bool
 {
     return Contains(kPerVertexBuiltins, sizeof(kPerVertexBuiltins) / sizeof(kPerVertexBuiltins[0]), name);
+}
+
+/** @brief Whether a particle's equations always start with a value in the variable (LowerParticles()). */
+auto IsParticleBuiltin(const std::string& name) -> bool
+{
+    const auto variables = PerPixelGlslLowering::ParticleVariables();
+    return name.rfind(PerPixelGlslLowering::ParticleRandPrefix, 0) == 0 ||
+           std::any_of(variables.begin(), variables.end(), [&name](const char* variable) { return name == variable; });
 }
 
 /**
@@ -935,14 +958,19 @@ auto RandPlaceholder(std::size_t index) -> std::string
 class Printer
 {
 public:
-    Printer(const std::unordered_map<VariableKey, std::string>& variableNames, const VariableSet& written)
+    /** @brief Says which variables have a value of their own before the program runs. */
+    using SeededPredicate = bool (*)(const std::string&);
+
+    Printer(const std::unordered_map<VariableKey, std::string>& variableNames, const VariableSet& written,
+            SeededPredicate isSeeded = &IsPerVertexBuiltin)
         : m_variableNames(variableNames)
         , m_written(written)
+        , m_isSeeded(isSeeded)
     {
         m_assignedStack.emplace_back();
         for (const auto& entry : m_variableNames)
         {
-            if (IsPerVertexBuiltin(entry.second))
+            if (m_isSeeded(entry.second))
             {
                 m_assignedStack.back().insert(entry.first);
             }
@@ -996,7 +1024,7 @@ public:
     auto WrittenVariableName(VariableKey key) -> std::string
     {
         const auto& name = m_variableNames.at(key);
-        if (IsPerVertexBuiltin(name))
+        if (m_isSeeded(name))
         {
             return "pp_" + name;
         }
@@ -1069,7 +1097,7 @@ private:
 
         const std::string& name = found->second;
 
-        if (IsPerVertexBuiltin(name))
+        if (m_isSeeded(name))
         {
             return "pp_" + name;
         }
@@ -1680,6 +1708,7 @@ private:
 
     const std::unordered_map<VariableKey, std::string>& m_variableNames;
     const VariableSet& m_written;
+    SeededPredicate m_isSeeded;
 
     std::string m_body;
     std::map<VariableKey, std::string> m_locals;
@@ -1914,11 +1943,116 @@ auto Percent(double share) -> std::string
     return std::to_string(static_cast<int>(std::lround(share * 100.0))) + "%";
 }
 
+/** @brief The names of a compiled program's variables. Anything else it uses is a reg00..reg99 global. */
+auto VariableNames(const prjm_eval_program_t& program) -> std::unordered_map<VariableKey, std::string>
+{
+    std::unordered_map<VariableKey, std::string> names;
+    for (const auto* entry = program.cctx->variables.first; entry != nullptr; entry = entry->next)
+    {
+        names[&entry->variable->value] = ToLower(entry->variable->name);
+    }
+    return names;
+}
+
+/**
+ * @brief Emits one particle program as a function, adding the helpers it needs to @a helpers.
+ * @throws Unsupported if a statement cannot run on the GPU.
+ */
+auto EmitParticleFunction(const char* functionName, projectm_eval_code* code, std::set<Helper>& helpers) -> std::string
+{
+    std::string body;
+    std::string locals;
+    auto* const program = reinterpret_cast<prjm_eval_program_t*>(code);
+    // Null: no code, or only comments.
+    if (program != nullptr && program->program != nullptr)
+    {
+        if (program->cctx == nullptr)
+        {
+            throw Unsupported("has no compile context");
+        }
+        const auto variableNames = VariableNames(*program);
+        const EffectAnalyzer analyzer(variableNames);
+        const auto statements = TopLevelStatements(program->program);
+        std::vector<Effects> effects;
+        effects.reserve(statements.size());
+        VariableSet written;
+        for (const auto* node : statements)
+        {
+            effects.push_back(analyzer.Analyze(node));
+            written.insert(effects.back().mayWrites.begin(), effects.back().mayWrites.end());
+        }
+
+        Printer printer(variableNames, written, &IsParticleBuiltin);
+        for (std::size_t index = 0; index < statements.size(); index++)
+        {
+            const auto statement = printer.EmitStatement(statements[index], effects[index]);
+            if (!statement.randSites.empty())
+            {
+                throw Unsupported("calls rand() in a way that was not recognized");
+            }
+            body += statement.text;
+            helpers.insert(statement.helpers.begin(), statement.helpers.end());
+        }
+        for (const auto& local : printer.Locals())
+        {
+            locals += "    float " + local + "\n";
+        }
+    }
+    return std::string("void ") + functionName + "()\n{\n" + locals + body + "}\n";
+}
+
+/** @brief The source of @a helpers, in dependency order. */
+auto HelperSource(const std::set<Helper>& helpers) -> std::string
+{
+    std::string source;
+    for (const auto helper : helpers)
+    {
+        source += kHelperSource[helper];
+    }
+    return source;
+}
+
 } // namespace
 
 auto PerPixelGlslLowering::Available() -> bool
 {
     return true;
+}
+
+auto PerPixelGlslLowering::LowerParticles(projectm_eval_code* initCode, projectm_eval_code* perParticleCode) -> ParticleResult
+{
+    try
+    {
+        return LowerParticlePrograms(initCode, perParticleCode);
+    }
+    catch (const std::exception& exception)
+    {
+        ParticleResult result;
+        result.reason = std::string("internal error in the particle compiler: ") + exception.what();
+        return result;
+    }
+}
+
+auto PerPixelGlslLowering::LowerParticlePrograms(projectm_eval_code* initCode, projectm_eval_code* perParticleCode) -> ParticleResult
+{
+    ParticleResult result;
+    std::set<Helper> helpers;
+    std::string functions;
+    const char* program = "init";
+    try
+    {
+        functions = EmitParticleFunction(ParticleInitName, initCode, helpers);
+        program = "per_particle";
+        functions += EmitParticleFunction(ParticleUpdateName, perParticleCode, helpers);
+    }
+    catch (const Unsupported& unsupported)
+    {
+        result.reason = std::string("its ") + program + " code " + unsupported.Reason();
+        return result;
+    }
+    result.lowered = true;
+    result.glsl = HelperSource(helpers) + PerPixelBlockDeclaration() + functions;
+    return result;
 }
 
 auto PerPixelGlslLowering::Lower(projectm_eval_code* code) -> Result
@@ -1974,11 +2108,7 @@ auto PerPixelGlslLowering::ClassifyProgramOrder(projectm_eval_code* code) -> Eva
         return order;
     }
 
-    std::unordered_map<VariableKey, std::string> variableNames;
-    for (const auto* entry = program->cctx->variables.first; entry != nullptr; entry = entry->next)
-    {
-        variableNames[&entry->variable->value] = ToLower(entry->variable->name);
-    }
+    const auto variableNames = VariableNames(*program);
 
     order.reason = SharedStateHazard(program->program, variableNames);
     if (!order.reason.empty())
@@ -2050,11 +2180,7 @@ auto PerPixelGlslLowering::LowerProgram(projectm_eval_code* code) -> Result
     // The tree identifies variables only by a pointer into the context's storage, so build
     // the reverse mapping once. Anything not in this list is a reg00..reg99 global, which
     // lives outside the context and is shared between evaluators.
-    std::unordered_map<VariableKey, std::string> variableNames;
-    for (const auto* entry = program->cctx->variables.first; entry != nullptr; entry = entry->next)
-    {
-        variableNames[&entry->variable->value] = ToLower(entry->variable->name);
-    }
+    const auto variableNames = VariableNames(*program);
 
     // A block that is only comments compiles to no program at all. It does nothing on the
     // CPU either, so the GPU translation is the empty function: the seeds pass through.
@@ -2218,15 +2344,7 @@ auto PerPixelGlslLowering::LowerProgram(projectm_eval_code* code) -> Result
         }
     }
 
-    std::string source;
-
-    for (int helper = 0; helper < HelperCount; helper++)
-    {
-        if (helpers.count(static_cast<Helper>(helper)) > 0)
-        {
-            source += kHelperSource[helper];
-        }
-    }
+    std::string source = HelperSource(helpers);
     if (!source.empty())
     {
         source += "\n";

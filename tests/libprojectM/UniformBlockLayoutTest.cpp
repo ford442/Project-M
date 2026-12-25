@@ -138,6 +138,14 @@ auto ExpectedBlocks() -> std::map<std::string, ExpectedBlock>
         blocks[S::BlockName] = {sizeof(S), S::Slot, {{"uBlend", PM_MEMBER(S, blend)}, {"uDither", PM_MEMBER(S, dither)}, {"u_transparencyEnabled", PM_MEMBER(S, transparencyEnabled)}, {"u_transparencyThreshold", PM_MEMBER(S, transparencyThreshold)}}};
     }
     {
+        using S = Renderer::ParticleUpdateUniforms;
+        blocks[S::BlockName] = {sizeof(S), S::Slot, {{"particle_counts", PM_MEMBER(S, counts)}, {"particle_setup", PM_MEMBER(S, setup)}, {"particle_time", PM_MEMBER(S, time)}, {"particle_aspect", PM_MEMBER(S, aspect)}}};
+    }
+    {
+        using S = Renderer::ParticleDrawUniforms;
+        blocks[S::BlockName] = {sizeof(S), S::Slot, {{"vertex_transformation", PM_MEMBER(S, vertexTransformation)}, {"particle_scale", PM_MEMBER(S, scale)}}};
+    }
+    {
         // Its members depend on the preset: checked by rule in the test (member n at 16 n).
         using S = Renderer::TexSizeUniforms;
         blocks[S::BlockName] = {0, S::Slot, {}};
@@ -278,7 +286,7 @@ protected:
     std::map<std::string, std::vector<LinkedBlock>> m_linked;
 
     // Motion vectors, a textured and an untextured shape with a border, a wave, per-pixel code
-    // the GPU path takes, a warp shader and a composite shader that reads the blur chain.
+    // the GPU path takes, a warp shader, a composite shader that reads the blur chain and a particle system.
     static constexpr const char* kPresetWithEverything =
         "MILKDROP_PRESET_VERSION=201\n"
         "PSVERSION=3\n"
@@ -312,7 +320,10 @@ protected:
         "comp_1=`shader_body\n"
         "comp_2=`{\n"
         "comp_3=`ret = GetPixel(uv) * 0.5 + GetBlur1(uv) * 0.25 + GetBlur3(uv) * 0.25 + tex2D(sampler_noise_lq, uv * texsize_main.xy * texsize_noise_lq.zw).xyz * 0.01;\n"
-        "comp_4=`}\n";
+        "comp_4=`}\n"
+        "[pm_ext]\n"
+        "pm_ext_version=1\n"
+        "particles_1_count=64\n";
 };
 
 std::unique_ptr<libprojectM::Test::HeadlessGlContext> UniformBlockLayoutTest::s_context;

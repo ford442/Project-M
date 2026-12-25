@@ -39,7 +39,7 @@ finding (an `abort()` with the line's text).
 | `pm_ext_version` | 0 (no usable section: nothing enabled) or the declared version, from 1 on |
 | `feedback_count` | 1..4 |
 | particle systems | at most 4, indices 0..3, each once |
-| `particles_N_count` | 1..1048576 (a particle renderer may cap lower) |
+| `particles_N_count` | 1..1048576 (the CPU path simulates at most 4096) |
 | `particles_N_life` | finite, 0.01..60 s |
 | `particles_N_texture` | empty, or 1..64 of `[A-Za-z0-9_]` |
 | mesh layers | at most 4, indices 0..3, each once |

@@ -39,7 +39,7 @@
   },
   "patternProperties": {
     "^particles_[0-3]_count$": {
-      "description": "Sprites in particle system N (phase 2, not rendered yet). Required for the block.",
+      "description": "Sprites in particle system N. Required for the block. The CPU fallback simulates at most 4096.",
       "type": "integer",
       "minimum": 1,
       "maximum": 1048576

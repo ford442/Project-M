@@ -1079,14 +1079,14 @@ Write the base preset first, then add the extension on top.
 | `pm_ext_version` | `1` | - |
 | `audio_tex` | `0`/`1`: `sampler_pm_fft`, `sampler_pm_wave`, `sampler_pm_history` | **yes** (phase 1) |
 | `feedback_count` | 1-4 (clamped): feedback buffers, Milkdrop's own included; the warp shader writes `ret1`..`ret3`, every shader reads `sampler_pm_fb1`..`sampler_pm_fb3` | **yes** (phase 5) |
-| `particles_N_count` | N = 0-3; 1-1048576 (clamped) sprites; required for the block | no (phase 2) |
-| `particles_N_emitter` | `point` (default), `ring`, `screen` | no |
-| `particles_N_life` | seconds, 0.01-60 (clamped), default 2 | no |
-| `particles_N_blend` | `additive` (default), `alpha` | no |
-| `particles_N_layer` | `feedback` (default: drawn into the feedback image like waves, so it leaves trails), `overlay` (over the composite output) | no |
-| `particles_N_texture` | a texture name, 1-64 of `A-Z a-z 0-9 _` | no |
-| `particles_N_init_1..` | equations, run when a particle is born | no |
-| `particles_N_per_particle_1..` | equations, run every frame per particle | no |
+| `particles_N_count` | N = 0-3; 1-1048576 (clamped) sprites; required for the block | **yes** (phase 2) |
+| `particles_N_emitter` | `point` (default), `ring`, `screen` | **yes** |
+| `particles_N_life` | seconds, 0.01-60 (clamped), default 2 | **yes** |
+| `particles_N_blend` | `additive` (default), `alpha` | **yes** |
+| `particles_N_layer` | `feedback` (default: drawn into the feedback image like waves, so it leaves trails), `overlay` (over the composite output) | **yes** |
+| `particles_N_texture` | a texture name, 1-64 of `A-Z a-z 0-9 _` | **yes** |
+| `particles_N_init_1..` | equations, run when a particle is born | **yes** |
+| `particles_N_per_particle_1..` | equations, run every frame per particle | **yes** |
 | `mesh_N_file` | N = 0-3; a `.glb`/`.gltf` base name (no directory, no `..`, 1-128 of `A-Z a-z 0-9 _ - .`, not starting with `.`), looked up in the texture and preset directories; required for the block | no (phase 3) |
 | `mesh_N_material` | `flat` (default), `shader` (needs `mesh_N_shader_1..`; flat without it) | no |
 | `mesh_N_per_frame_1..` | equations: `rx`, `ry`, `rz`, `tx`, `ty`, `tz`, `scale` | no |
@@ -1095,7 +1095,7 @@ Write the base preset first, then add the extension on top.
 | `raymarch_layer` | `warp` (default: blended in before the warp, so it feeds back), `composite` | **yes** |
 | `raymarch_steps` | 1-256 (clamped), default 64: the loop bound, `RAYMARCH_STEPS` in the shader | **yes** |
 
-A block this build reads but does not render is logged at load as "`particles_0` is not rendered
+A block this build reads but does not render is logged at load as "`mesh_0` is not rendered
 by this build: the preset renders without it." Its keys are still checked, so a preset written
 today keeps working when the block is rendered. `docs/schemas/pm_ext.schema.json` describes the
 same keys as a JSON object (key -> value as text), for editors such as Preset Studio.
@@ -1276,6 +1276,70 @@ raymarch_shader_12=`    }
 raymarch_shader_13=`    ret = 0.5 + 0.5 * normalize(p);
 raymarch_shader_14=`    ret_alpha = d < 0.01 ? 1 : 0;
 raymarch_shader_15=`}
+```
+
+### Particles (`particles_N_...`)
+
+Up to four systems of sprites, each with its own equations. A particle is born at the emitter, lives
+`particles_N_life` seconds and is born again at once. Births are spread evenly: after a load the
+system fills up over the first life, then `count / life` particles are born per second.
+
+**Equations.** `init_` runs once when a particle is born, before its first frame; `per_particle_` runs
+for every particle in every frame, that first one included. Nothing moves by itself: write the motion.
+
+| Variable | | Start value |
+|---|---|---|
+| `x`, `y` | position. The centre is 0.5, 0.5 and `y` grows upwards, as for custom waves and shapes; on both axes 1 is the canvas's longer side | the emitter |
+| `vx`, `vy` | two numbers of the particle's own, meant for a velocity | 0 |
+| `r`, `g`, `b`, `a` | colour and opacity | 1 |
+| `size` | the sprite's width and height in the unit of `x`, drawn at least 2 pixels large | 0.01 |
+
+Those nine are what a particle keeps from frame to frame, and what is drawn. The rest is read-only: it
+can be changed, but starts over in the next program.
+
+- `id` (0 to `count` - 1), `count`, `angle` (0..2 pi, random, the same for the particle's whole life), `age` and
+  `life` in seconds, and `dt`, the seconds since the last frame (at most 0.1).
+- What per-pixel equations read: `time`, `frame`, `fps`, `progress`, `bass`/`mid`/`treb` and `_att`, `pm_*`, and
+  `q1` to `q32` as the per-frame code left them.
+
+**Emitters.** `point`: the centre. `ring`: a circle of radius 0.25 around it, at `angle`. `screen`: anywhere
+on the canvas. To emit from elsewhere set `x` and `y` in `init_`.
+
+**`rand(n)`** gives a number from 0 to `n` like everywhere else, but not from the preset's random
+stream: it is a hash of the engine's seed, the particle, which of its lives this is, and which `rand()`
+call in the code it is. So it is the same number in every frame of the particle's life (use `time` or
+`age` for a flicker), it does not change what the base preset draws, and offline renders with a
+fixed seed repeat exactly. A program may have at most 32 `rand()` calls.
+
+**On the GPU.** The equations are compiled to GLSL ([`GPU_PERPIXEL_EVAL.md`](GPU_PERPIXEL_EVAL.md)) and run in a
+pass over float textures that hold the particles, which is what makes counts beyond a few thousand
+practical. That is only possible when the particles are independent: code that uses `megabuf`, `gmegabuf` or
+`reg00`..`reg99`, or a variable that carries a value from one particle to the next, is refused with a warning, and
+the block is not rendered.
+Where the GPU cannot run them (no float render targets, the WebGPU device, `perPixelEval=cpu`, a build
+with a system projectM-Eval) the evaluator runs the same equations on the CPU for at most **4096**
+particles per system, which the log says; the picture is the same but for the count. The perf HUD shows the number
+of particles and where they run.
+
+**Drawing.** A sprite is a soft round dot, or `particles_N_texture` (looked up like a shape's image)
+multiplied by the particle's colour. `additive` adds colour times opacity, `alpha` covers. With
+`layer=feedback` the particles are drawn on top of the waves and shapes into the image that feeds back, so the
+warp moves them on and they leave trails; with `overlay` they are drawn over the finished composite and leave none. The cost of drawing
+is the area covered: many large sprites are slow on any GPU.
+
+### Example: sparks that rise and cool down
+
+```
+[pm_ext]
+pm_ext_version=1
+particles_0_count=20000
+particles_0_life=2.5
+particles_0_layer=overlay
+particles_0_init_1=x = 0.3 + 0.4 * rand(1000) / 1000; y = 0.3;
+particles_0_init_2=vx = 0.1 * cos(angle); vy = 0.15 + 0.2 * bass_att * rand(100) / 100;
+particles_0_init_3=size = 0.003 + 0.004 * rand(100) / 100;
+particles_0_per_particle_1=x = x + vx * dt; y = y + vy * dt; vy = vy - 0.08 * dt;
+particles_0_per_particle_2=g = 1 - 0.7 * age / life; b = 0.6 - age; a = 1 - age / life;
 ```
 
 `presets/tests/ext/` holds a minimal preset for each texture and for each block.

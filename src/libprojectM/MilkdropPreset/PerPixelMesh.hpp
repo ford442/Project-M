@@ -123,6 +123,12 @@ public:
     auto HasCustomWarpShader() const -> bool;
 
 
+    /**
+     * @brief The per-frame values generated per-pixel and per-particle code reads: the seeds of the
+     *        ten transform channels, q1..q32 and the read-only scalars after the per-frame code.
+     */
+    static auto PerFrameValues(const PresetState& presetState, const PerFrameContext& perFrameContext) -> PerPixelUniforms;
+
 private:
     Renderer::UniformBlockWriter m_uniforms; //!< Writes this object's uniform blocks (UniformBlocks.hpp).
     /**

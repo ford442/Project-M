@@ -493,11 +493,7 @@ auto PresetExtensions::ShaderOptions() const -> ShaderTranspiler::ShaderOptions
 auto PresetExtensions::UnrenderedBlocks() const -> std::vector<std::string>
 {
     std::vector<std::string> blocks;
-    blocks.reserve(particles.size() + meshes.size());
-    for (const auto& system : particles)
-    {
-        blocks.push_back("particles_" + std::to_string(system.index));
-    }
+    blocks.reserve(meshes.size());
     for (const auto& mesh : meshes)
     {
         blocks.push_back("mesh_" + std::to_string(mesh.index));

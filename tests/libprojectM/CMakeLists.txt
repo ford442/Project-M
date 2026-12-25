@@ -71,6 +71,7 @@ add_executable(projectM-unittest
         PCMAudioBenchTest.cpp
         PerfGpuStageTest.cpp
         PerPixelEvaluationOrderTest.cpp
+        ParticleSystemTest.cpp
         PerPixelGlslLoweringTest.cpp
         PerPixelGpuRenderTest.cpp
         RaymarchPassTest.cpp
@@ -156,7 +157,7 @@ endif()
 if(ENABLE_WEBGPU)
     add_test(NAME WgpuDeviceSuites
             COMMAND projectM-unittest
-            --gtest_filter=RenderDeviceTest.*:FlashLimiterTest.*:FrameReadbackTest.*:PerfGpuStageRenderTest.*:ShaderPassTest.*:TransitionLooks*:FeedbackBuffers*:RaymarchPass*)
+            --gtest_filter=RenderDeviceTest.*:FlashLimiterTest.*:FrameReadbackTest.*:PerfGpuStageRenderTest.*:ShaderPassTest.*:TransitionLooks*:FeedbackBuffers*:RaymarchPass*:ParticleSystem*)
     # The device's own tests, most of which compare it with the GL one.
     if(XVFB_RUN_EXECUTABLE AND NOT DEFINED ENV{DISPLAY})
         add_test(NAME WgpuDevice COMMAND ${XVFB_RUN_EXECUTABLE} -a $<TARGET_FILE:projectM-unittest> --gtest_filter=Wgpu*)

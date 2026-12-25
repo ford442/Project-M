@@ -29,6 +29,7 @@
 #include "DarkenCenter.hpp"
 #include "FinalComposite.hpp"
 #include "MotionVectors.hpp"
+#include "ParticleSystem.hpp"
 #include "PerFrameContext.hpp"
 #include "PerPixelContext.hpp"
 #include "PerPixelMesh.hpp"
@@ -178,7 +179,8 @@ private:
     FeedbackBuffers m_feedbackBuffers;                                                  //!< The extra buffers of [pm_ext] feedback_count (#398 phase 5).
     Renderer::CopyTexture m_flipTexture;                                                //!< Texture flip filter
 
-    std::unique_ptr<RaymarchPass> m_raymarchPass; //!< The pass of a preset with a [pm_ext] raymarch block, else null.
+    std::unique_ptr<RaymarchPass> m_raymarchPass;                   //!< The pass of a preset with a [pm_ext] raymarch block, else null.
+    std::vector<std::unique_ptr<ParticleSystem>> m_particleSystems; //!< [pm_ext] particles_N_.
 
     FinalComposite m_finalComposite; //!< Final composite shader or filters.
 

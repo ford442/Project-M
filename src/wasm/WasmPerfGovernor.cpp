@@ -207,7 +207,9 @@ EM_JS(void, js_perf_report_frame, (
     double feedbackBytes,
     int raymarchWidth,
     int raymarchHeight,
-    int raymarchSteps
+    int raymarchSteps,
+    int particles,
+    int particlesOnGpu
 ), {
     // The GPU readings belong to the context current now (this host's); the
     // handler runs after the frame, when another host's may be.
@@ -260,6 +262,9 @@ EM_JS(void, js_perf_report_frame, (
             raymarchWidth: raymarchWidth,
             raymarchHeight: raymarchHeight,
             raymarchSteps: raymarchSteps,
+            // Particles simulated ([pm_ext] particles_N_), and those whose equations run on the GPU.
+            particles: particles,
+            particlesOnGpu: particlesOnGpu,
         });
     };
     const queue = Module['pmEventQueue'];

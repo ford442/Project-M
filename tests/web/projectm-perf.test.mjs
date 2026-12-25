@@ -653,6 +653,14 @@ test("the HUD shows what the preset's [pm_ext] blocks use", async () => {
         formatExtensionStats({ ...frame(), raymarchWidth: 640, raymarchHeight: 360, raymarchSteps: 96 }),
         ' · raymarch 640x360 96 steps',
     );
+    assert.equal(
+        formatExtensionStats({ ...frame(), particles: 65536, particlesOnGpu: 65536 }),
+        ' · 65536 particles',
+    );
+    assert.equal(
+        formatExtensionStats({ ...frame(), particles: 4096, particlesOnGpu: 0 }),
+        ' · 4096 particles (4096 cpu)',
+    );
 });
 
 test('the HUD shows the quality governor tier and its render scale', async () => {

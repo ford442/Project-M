@@ -145,6 +145,12 @@ def shader_list():
         name = path.stem.replace("TransitionShaderBuiltIn", "Transition").replace("Glsl330", "")
         shaders.append((name + "Fragment", "frag", header + "\n" + read(path) + "\n" + main))
 
+    # ParticleSystem::DrawShader() for the CPU path, the only one the WebGPU device runs.
+    particles = LIB / "MilkdropPreset" / "ParticleSystem.cpp"
+    shaders.append(("ParticleVertex", "vert", raw_string(particles, "ParticleVertexCommon") + raw_string(particles, "ParticleBufferVertexMain")))
+    shaders.append(("ParticleDotFragment", "frag", raw_string(particles, "ParticleDotFragmentShader")))
+    shaders.append(("ParticleSpriteFragment", "frag", raw_string(particles, "ParticleSpriteFragmentShader")))
+
     shaders.append(("CompositorVertex", "vert", raw_string(compositor, "kCompositorVertexShader")))
     shaders.append(("CompositorFragment", "frag", raw_string(compositor, "kCompositorFragmentShader")))
     return shaders

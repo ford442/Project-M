@@ -703,14 +703,8 @@ auto PerPixelMesh::GetDefaultWarpShader(const PresetState& presetState) -> std::
     return perPixelMeshShader;
 }
 
-void PerPixelMesh::WritePerPixelUniforms(const PresetState& presetState,
-                                         const PerFrameContext& perFrameContext)
+auto PerPixelMesh::PerFrameValues(const PresetState& presetState, const PerFrameContext& perFrameContext) -> PerPixelUniforms
 {
-    if (!UsesGpuPerPixel(presetState))
-    {
-        return;
-    }
-
     PerPixelUniforms block;
     block.seedTransforms = {static_cast<float>(*perFrameContext.zoom),
                             static_cast<float>(*perFrameContext.zoomexp),
@@ -756,8 +750,18 @@ void PerPixelMesh::WritePerPixelUniforms(const PresetState& presetState,
     {
         block.q.at(index) = static_cast<float>(*perFrameContext.q_vars[index]);
     }
+    return block;
+}
 
-    m_uniforms.Write(block);
+void PerPixelMesh::WritePerPixelUniforms(const PresetState& presetState,
+                                         const PerFrameContext& perFrameContext)
+{
+    if (!UsesGpuPerPixel(presetState))
+    {
+        return;
+    }
+
+    m_uniforms.Write(PerFrameValues(presetState, perFrameContext));
 }
 
 } // namespace MilkdropPreset

@@ -54,7 +54,7 @@ struct UniformBlockBinding {
 /**
  * @brief Every built-in block. Shader binds each one a program declares after every link.
  */
-inline constexpr std::array<UniformBlockBinding, 12> BuiltInUniformBlocks{{
+inline constexpr std::array<UniformBlockBinding, 14> BuiltInUniformBlocks{{
     {"_milkdrop_frame", UniformSlot::Frame},
     {"_pm_transform", UniformSlot::Draw},
     {"_pm_copy", UniformSlot::Draw},
@@ -65,6 +65,8 @@ inline constexpr std::array<UniformBlockBinding, 12> BuiltInUniformBlocks{{
     {"_pm_flash_limiter", UniformSlot::Draw},
     {"_pm_sprite", UniformSlot::Draw},
     {"_pm_compositor", UniformSlot::Draw},
+    {"_pm_particle_update", UniformSlot::Draw},
+    {"_pm_particle_draw", UniformSlot::Draw},
     {"_pm_per_pixel", UniformSlot::PerPixel},
     {"_pm_texsize", UniformSlot::TexSize},
 }};
@@ -112,6 +114,36 @@ struct alignas(16) CopyUniforms {
 static_assert(offsetof(CopyUniforms, transparencyEnabled) == 64);
 static_assert(offsetof(CopyUniforms, transparencyThreshold) == 68);
 static_assert(sizeof(CopyUniforms) == 80);
+
+/**
+ * @brief <tt>_pm_particle_update</tt>: a particle system's simulation pass (MilkdropPreset::ParticleSystem).
+ */
+struct alignas(16) ParticleUpdateUniforms {
+    static constexpr const char* BlockName = "_pm_particle_update";
+    static constexpr int Slot = UniformSlot::Draw;
+
+    std::array<uint32_t, 4> counts{}; //!< particle_counts: particles, state texture width, clock now, clock before
+    std::array<uint32_t, 4> setup{};  //!< particle_setup: seed, emitter
+    glm::vec4 time{};                 //!< particle_time: clock fraction now, before, life, dt
+    glm::vec4 aspect{};               //!< particle_aspect: aspectX, aspectY
+};
+static_assert(offsetof(ParticleUpdateUniforms, setup) == 16);
+static_assert(offsetof(ParticleUpdateUniforms, time) == 32);
+static_assert(offsetof(ParticleUpdateUniforms, aspect) == 48);
+static_assert(sizeof(ParticleUpdateUniforms) == 64);
+
+/**
+ * @brief <tt>_pm_particle_draw</tt>: a particle system's instanced sprites.
+ */
+struct alignas(16) ParticleDrawUniforms {
+    static constexpr const char* BlockName = "_pm_particle_draw";
+    static constexpr int Slot = UniformSlot::Draw;
+
+    glm::mat4 vertexTransformation{1.0f}; //!< vertex_transformation
+    glm::vec4 scale{};                    //!< particle_scale: invAspectX, invAspectY, smallest size, state texture width
+};
+static_assert(offsetof(ParticleDrawUniforms, scale) == 64);
+static_assert(sizeof(ParticleDrawUniforms) == 80);
 
 /**
  * @brief <tt>_pm_motion_vectors</tt>: the motion vector grid.

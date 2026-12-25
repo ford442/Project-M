@@ -307,6 +307,12 @@ export interface PerfFrameStats {
     raymarchWidth?: number;
     raymarchHeight?: number;
     raymarchSteps?: number;
+    /**
+     * Particles the preset's particle systems (`[pm_ext]` `particles_N_`) simulate, and those whose
+     * equations run on the GPU. Absent from older bundles.
+     */
+    particles?: number;
+    particlesOnGpu?: number;
     fps: number;
     /** Absent from bundles that predate KHR_parallel_shader_compile support. */
     shaderLinkPending?: boolean;

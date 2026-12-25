@@ -220,7 +220,7 @@ TEST(PresetExtensions, ParticleSystem)
     EXPECT_EQ(system.initCode, "vx = 0.01\n");
     EXPECT_EQ(system.perParticleCode, "px = px + vx;\n");
     EXPECT_TRUE(extensions.warnings.empty()) << extensions.warnings.front();
-    EXPECT_EQ(extensions.UnrenderedBlocks(), std::vector<std::string>{"particles_1"});
+    EXPECT_TRUE(extensions.UnrenderedBlocks().empty());
 }
 
 TEST(PresetExtensions, ParticleClampsAndDefaults)

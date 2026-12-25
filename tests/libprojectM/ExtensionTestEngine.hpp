@@ -16,11 +16,13 @@
 #include <array>
 #include <cstdint>
 #include <cstdlib>
+#include <filesystem>
 #include <fstream>
 #include <functional>
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <random>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -91,6 +93,53 @@ inline auto Near(const std::array<int, 3>& actual, const std::array<int, 3>& exp
     return testing::AssertionSuccess();
 }
 
+/** @brief A directory for a test's files, deleted with them. */
+class TemporaryDirectory
+{
+public:
+    explicit TemporaryDirectory(const std::string& name)
+        : m_path(std::filesystem::temp_directory_path() / (name + "-" + std::to_string(std::random_device{}())))
+    {
+        std::filesystem::create_directories(m_path);
+    }
+
+    ~TemporaryDirectory()
+    {
+        std::error_code ignored;
+        std::filesystem::remove_all(m_path, ignored);
+    }
+
+    TemporaryDirectory(const TemporaryDirectory&) = delete;
+    auto operator=(const TemporaryDirectory&) -> TemporaryDirectory& = delete;
+
+    auto Path() const -> const std::filesystem::path&
+    {
+        return m_path;
+    }
+
+    void Write(const std::string& name, const std::string& contents) const
+    {
+        std::ofstream(m_path / name, std::ios::binary) << contents;
+    }
+
+    /** @brief Writes an uncompressed 32-bit TGA. @p pixels are RGBA, the top row first. */
+    void WriteTga(const std::string& name, uint8_t width, uint8_t height, const std::vector<std::array<uint8_t, 4>>& pixels) const
+    {
+        std::string file{0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, static_cast<char>(width), 0, static_cast<char>(height), 0, 32, 0x28};
+        for (const auto& pixel : pixels)
+        {
+            for (const int channel : {2, 1, 0, 3})
+            {
+                file += static_cast<char>(pixel.at(channel));
+            }
+        }
+        Write(name, file);
+    }
+
+private:
+    std::filesystem::path m_path;
+};
+
 /** @brief One engine rendering into a TestTarget, recording switch failures and log lines. */
 class ExtensionTestEngine
 {
@@ -140,6 +189,14 @@ public:
     auto Handle() const -> projectm_handle
     {
         return m_instance;
+    }
+
+    /** @brief Where presets' images are looked for. Drops every loaded texture. */
+    void SetTextureDirectory(const std::filesystem::path& path)
+    {
+        const auto text = path.string();
+        const char* paths[] = {text.c_str()};
+        projectm_set_texture_search_paths(m_instance, paths, 1);
     }
 
     void Load(const std::string& preset)

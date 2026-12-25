@@ -111,6 +111,10 @@ void MilkdropPreset::Initialize(const Renderer::RenderContext& renderContext)
         // Last, so random textures and rand_preset fall as in the preset without the pass.
         m_raymarchPass->Compile(m_state);
     }
+    for (auto& particles : m_particleSystems)
+    {
+        particles->Compile(m_state);
+    }
 
     if (m_state.extensions.feedbackCount > 1 && !m_perPixelMesh.HasCustomWarpShader())
     {
@@ -122,13 +126,15 @@ void MilkdropPreset::Initialize(const Renderer::RenderContext& renderContext)
 auto MilkdropPreset::ShaderCompilePending() const -> bool
 {
     return m_perPixelMesh.IsWarpShaderCompilePending() || m_finalComposite.IsCompositeShaderCompilePending() ||
-           (m_raymarchPass && m_raymarchPass->IsCompilePending());
+           (m_raymarchPass && m_raymarchPass->IsCompilePending()) ||
+           std::any_of(m_particleSystems.begin(), m_particleSystems.end(), [](const auto& particles) { return particles->IsCompilePending(); });
 }
 
 auto MilkdropPreset::ShaderCompileComplete() const -> bool
 {
     return m_perPixelMesh.IsWarpShaderCompileComplete() && m_finalComposite.IsCompositeShaderCompileComplete() &&
-           (!m_raymarchPass || m_raymarchPass->IsCompileComplete());
+           (!m_raymarchPass || m_raymarchPass->IsCompileComplete()) &&
+           std::all_of(m_particleSystems.begin(), m_particleSystems.end(), [](const auto& particles) { return particles->IsCompileComplete(); });
 }
 
 void MilkdropPreset::FinishShaderCompile()
@@ -141,6 +147,10 @@ void MilkdropPreset::FinishShaderCompile()
     if (m_raymarchPass)
     {
         m_raymarchPass->FinishCompile(m_state);
+    }
+    for (auto& particles : m_particleSystems)
+    {
+        particles->FinishCompile();
     }
 }
 
@@ -347,6 +357,44 @@ void MilkdropPreset::RenderFrame(const libprojectM::Audio::FrameAudioData& audio
     };
     graph.AddPass("shapes and waves", {.target = current, .viewport = viewport}, shapesAndWaves);
 
+    // The particle systems ([pm_ext] particles_N_): all simulated here, drawn on top of the waves
+    // (layer=feedback, so they leave trails) or over the finished image below (layer=overlay).
+    auto updateParticles = [&](RenderGraph::PassContext&) {
+        PROJECTM_PERF_SCOPE(WaveformsShapes);
+        PROJECTM_PERF_GPU_STAGE(Shapes);
+        for (auto& particles : m_particleSystems)
+        {
+            particles->Update(m_state, m_perFrameContext);
+        }
+    };
+    const auto drawParticles = [&](ParticleSystemDesc::Layer layer) {
+        PROJECTM_PERF_SCOPE(WaveformsShapes);
+        PROJECTM_PERF_GPU_STAGE(Shapes);
+        for (auto& particles : m_particleSystems)
+        {
+            if (particles->Layer() == layer)
+            {
+                particles->Draw(m_state);
+            }
+        }
+    };
+    auto feedbackParticles = [&](RenderGraph::PassContext&) { drawParticles(ParticleSystemDesc::Layer::Feedback); };
+    auto overlayParticles = [&](RenderGraph::PassContext&) { drawParticles(ParticleSystemDesc::Layer::Overlay); };
+    const auto hasParticles = [&](ParticleSystemDesc::Layer layer) {
+        return std::any_of(m_particleSystems.begin(), m_particleSystems.end(), [layer](const auto& particles) { return particles->Enabled() && particles->Layer() == layer; });
+    };
+    const bool particlesInFeedback = hasParticles(ParticleSystemDesc::Layer::Feedback);
+    const bool particlesInOverlay = hasParticles(ParticleSystemDesc::Layer::Overlay);
+    const auto particleState = graph.Import("particle state", {});
+    if (particlesInFeedback || particlesInOverlay)
+    {
+        graph.AddPass("update particles", {.kind = PassKind::Encoder, .writes = {particleState}}, updateParticles);
+    }
+    if (particlesInFeedback)
+    {
+        graph.AddPass("particles", {.target = current, .viewport = viewport, .reads = {particleState}}, feedbackParticles);
+    }
+
     // y-flip the image for final compositing again
     // The CPU bucket covers the flips and the composite together (each pass adds to it); on the
     // GPU they are separate stages, because the flips are what #176 wants to rank.
@@ -394,6 +442,11 @@ void MilkdropPreset::RenderFrame(const libprojectM::Audio::FrameAudioData& audio
     {
         graph.AddPass(shaderCopies ? "flip composite back (shader)" : "flip composite back (blit)",
                       {.kind = PassKind::Encoder, .reads = {previous}, .writes = {previous}}, flipBack);
+    }
+
+    if (particlesInOverlay)
+    {
+        graph.AddPass("overlay particles", {.target = previous, .viewport = viewport, .reads = {particleState}}, overlayParticles);
     }
 
     if (graph.Compile())
@@ -452,6 +505,11 @@ auto MilkdropPreset::ExtensionStats() const -> PresetExtensionStats
         stats.raymarchWidth = m_raymarchPass->Width();
         stats.raymarchHeight = m_raymarchPass->Height();
         stats.raymarchSteps = m_raymarchPass->Steps();
+    }
+    for (const auto& particles : m_particleSystems)
+    {
+        stats.particles += particles->Count();
+        stats.particlesOnGpu += particles->OnGpu() ? particles->Count() : 0;
     }
     return stats;
 }
@@ -710,6 +768,12 @@ void MilkdropPreset::LoadShaderCode(MilkdropPreparedPreset* prepared)
     {
         m_raymarchPass = std::make_unique<RaymarchPass>();
         m_raymarchPass->Load(*m_state.extensions.raymarch, m_state.ShaderOptions());
+    }
+
+    m_particleSystems.clear();
+    for (const auto& desc : m_state.extensions.particles)
+    {
+        m_particleSystems.push_back(std::make_unique<ParticleSystem>(m_state, desc));
     }
 }
 

@@ -1314,6 +1314,8 @@ auto ProjectM::ExtensionStats() const -> PresetExtensionStats
             const auto stats = preset->ExtensionStats();
             total.feedbackBuffers += stats.feedbackBuffers;
             total.feedbackBytes += stats.feedbackBytes;
+            total.particles += stats.particles;
+            total.particlesOnGpu += stats.particlesOnGpu;
             if (stats.raymarchWidth * stats.raymarchSteps > total.raymarchWidth * total.raymarchSteps)
             {
                 total.raymarchWidth = stats.raymarchWidth;

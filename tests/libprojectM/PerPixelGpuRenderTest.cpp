@@ -17,6 +17,7 @@
  * cost is per-pixel equations, which are the ones the GPU path exists for.
  */
 
+#include "EvalPathOverride.hpp"
 #include "HeadlessGlContext.hpp"
 
 #include <MilkdropPreset/PerPixelContext.hpp>
@@ -145,22 +146,7 @@ struct FrameDifference
     double differingShare{}; //!< Share of channels differing by more than 8/255.
 };
 
-/** @brief Sets PROJECTM_PER_PIXEL_EVAL to @p value, or removes it when null (setenv is POSIX-only). */
-void SetPerPixelEvalOverride(const char* value)
-{
-#ifdef _WIN32
-    _putenv_s("PROJECTM_PER_PIXEL_EVAL", value != nullptr ? value : "");
-#else
-    if (value != nullptr)
-    {
-        setenv("PROJECTM_PER_PIXEL_EVAL", value, 1);
-    }
-    else
-    {
-        unsetenv("PROJECTM_PER_PIXEL_EVAL");
-    }
-#endif
-}
+using libprojectM::Test::SetPerPixelEvalOverride;
 
 /** @brief Called before each frame is rendered, e.g. to resize the instance mid-run. */
 using FrameHook = std::function<void(projectm_handle instance, int frame)>;

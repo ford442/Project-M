@@ -56,6 +56,10 @@ typedef struct {
     uint32_t raymarch_height;
     /** raymarch_steps: the loop bound its shader is compiled with, 0 without a pass. */
     uint32_t raymarch_steps;
+    /** Particles the particle systems (particles_N_) simulate every frame. */
+    uint32_t particles;
+    /** Those of them whose equations run on the GPU. The CPU path is capped at 4096 per system. */
+    uint32_t particles_on_gpu;
 } projectm_extension_stats;
 
 /**

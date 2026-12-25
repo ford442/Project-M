@@ -269,7 +269,7 @@ void PS(float4 _vDiffuse : COLOR,
                 for (int buffer = 1; buffer < writtenBuffers; buffer++)
                 {
                     const auto number = std::to_string(buffer);
-                    progEnd.append("_return_value" + number + " = float4(ret" + number + ".xyz, 1.0);\n");
+                    progEnd.append("_return_value").append(number).append(" = float4(ret").append(number).append(".xyz, 1.0);\n");
                 }
             }
             program.replace(int(found), 1, progEnd + "}\n");

@@ -52,6 +52,7 @@ public:
     void SetVertexInput(VertexInputHandle input) override;
     void Draw(int first, int count) override;
     void DrawIndexed(int count) override;
+    void DrawInstanced(int first, int count, int instances) override;
 
     void Blit(RenderTargetHandle source, AttachmentPoint sourceAttachment, const Rect& sourceRect,
               RenderTargetHandle destination, const Rect& destinationRect, FilterMode filter) override;
@@ -94,10 +95,10 @@ private:
     /// Opens the wgpu pass if it is not; false if the target has nothing to draw to.
     auto OpenPass() -> bool;
 
-    void DrawVertices(const char* call, int first, int count, bool indexed);
+    void DrawVertices(const char* call, int first, int count, bool indexed, int instances = 1);
     /// Sets the buffers in the order of WgpuDevice::RenderPipeline(). False if the draw reads past the end of one.
     auto SetVertexBuffers(const PipelineDesc& pipeline, const VertexInputDesc& input, const ProgramRecord& program, uint32_t validSlots,
-                          int first, int count, bool indexed) -> bool;
+                          int first, int count, bool indexed, int instances) -> bool;
     void SetBindGroups(const ProgramRecord& program);
     auto SamplesAttachment(const ProgramRecord& program) -> bool;
     void WarnOnce(const std::string& message);

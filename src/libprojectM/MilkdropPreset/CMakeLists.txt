@@ -75,6 +75,8 @@ add_library(MilkdropPreset OBJECT
         MilkdropStaticShaders.hpp.in
         MotionVectors.cpp
         MotionVectors.hpp
+        ParticleSystem.cpp
+        ParticleSystem.hpp
         PerFrameContext.cpp
         PerFrameContext.hpp
         PerPixelContext.cpp

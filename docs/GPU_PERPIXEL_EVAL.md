@@ -595,6 +595,21 @@ it lands, the vendored build is the only GPU-capable configuration.
 
 ---
 
+## Particle systems use the same compiler
+
+A `[pm_ext]` `particles_N_` block (#417 phase 2) runs its `init_` and `per_particle_` equations through
+`PerPixelGlslLowering::LowerParticles()`: the same printer and helpers, with a particle's variables
+(`ParticleVariables()`) in the place of a vertex's. The result is a fragment shader that `ParticleSystem` draws
+over the particles' state textures. Two things differ from per-pixel code:
+
+- **There is no CPU slice.** A statement the shader cannot run refuses the block, so that a preset never depends on
+  the order in which particles are evaluated.
+- **`rand()` never reaches the compiler.** `ParticleSystem::ReplaceRandCalls()` replaces each call by a variable that
+  holds a hash of (seed, particle, birth, call), on both paths. The CPU path therefore draws the same picture, and
+  `ParticleSystemTest.BothPathsAndTwoRunsDrawTheSamePicture` holds it to that.
+
+`PROJECTM_PER_PIXEL_EVAL=cpu` (`?perPixelEval=cpu`) moves particles to the CPU as well.
+
 ## Phase 2 spike — hlslparser WGSL emitter vs naga vs stay GLSL
 
 **Status (2026-11-26): implemented as decided below, for preset fragment shaders; see

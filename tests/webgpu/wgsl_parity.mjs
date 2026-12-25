@@ -341,7 +341,7 @@ async function runModule({ wgsl, glsl, reflection, size, tolerance }) {
         const glslType = (type) => ({ f32: 'float', vec2f: 'vec2', vec3f: 'vec3', vec4f: 'vec4' })[type];
         const varyings = [];
         const assignments = [];
-        for (const semantic of ['COLOR', 'TEXCOORD0', 'TEXCOORD1']) {
+        for (const semantic of ['COLOR', 'TEXCOORD0', 'TEXCOORD1', 'TEXCOORD2']) {
             const type = inputType(semantic);
             if (!type) {
                 continue;

@@ -32,6 +32,7 @@
 ^libprojectM::MilkdropPreset::MilkdropStaticShaders::Get\(\)::instance$  # shader source text + GLSL version; no GL objects
 ^libprojectM::MilkdropPreset::PerPixelGlslLowering::PerPixelBlockDeclaration\[abi:cxx11\]\(\)::declaration$  # the _pm_per_pixel block's GLSL text, built once; never written after
 ^libprojectM::Renderer::BuiltInUniformBlocks$                # constant table of block names and slots (relocated read-only data)
+^libprojectM::MilkdropPreset::ShaderTranspiler::TexSizeBlockName$  # constexpr string_view (pointer: relocated, so not rodata)
 
 # --- Third-party statics pulled in by headers (only the ENABLE_BOOST_FILESYSTEM legs) ---
 ^boost::(integral_constant<|system::detail::)               # boost::system/boost::filesystem header internals (error categories, std-category map): process-wide by nature, not ours

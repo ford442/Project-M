@@ -72,6 +72,7 @@ Supported platforms: Windows, Linux, macOS (including iOS/tvOS), BSD, Android, a
 │   ├── WasmRenderPathOverrides.cpp # ?blurPath / ?copyPath / ?perPixelEval switches
 │   ├── WasmGraphics.hpp        # Dual-FBO manager, GL state guard, compositing shader
 │   ├── WasmWebGLContext.cpp    # WebGL context create/destroy + canvas selectors
+│   ├── WasmWebGpu.hpp/.cpp     # The webgpu flavor's context, on the GPUDevice the page left on the canvas
 │   ├── WasmDualFbo.cpp         # dual_fbo_* / transition_* exports + WasmGraphics.hpp bodies
 │   ├── WasmAudioBridge.cpp     # Audio worklet + stream analyser + PCM feed
 │   ├── WasmPerfGovernor.cpp    # Perf HUD + adaptive quality governor + OpenMP info
@@ -197,8 +198,8 @@ sudo cmake --build . --target install
 | `ENABLE_FUZZING` | `OFF` | Build the libFuzzer targets in `tests/fuzz/` (`fuzz_preset_parser`, `fuzz_hlsl_transpile`, `fuzz_eval_compile`, `fuzz_shader_passes`, `fuzz_preset_ext`). Clang only; `cmake/FuzzingFlags.cmake` instruments **every** target with ASan + UBSan and forces `ENABLE_SYSTEM_PROJECTM_EVAL=OFF`. Without it, `BUILD_TESTING` builds the same harnesses as plain replay binaries for the `FuzzRegression.*` ctests. See `docs/FUZZING.md`. |
 | `ENABLE_HOST_KIT` | `OFF` | Build `projectm-host-kit` (`src/host-kit/`) and its tests (`tests/host-kit/`): audio adapters, frame output and transport sync for applications that embed projectM. CI turns it on for Linux, Windows and macOS. See `docs/HOST_KIT.md`. |
 | `ENABLE_RENDER_TOOL` | `OFF` | Build `projectm-render` (`src/tools/projectm-render`), the headless EGL offline renderer: preset + FLAC/WAV/MP3 in, raw RGBA frames and/or a pixel hash out. Linux/BSD only; CI's Linux matrix turns it on. See `docs/OFFLINE_RENDER.md`. |
-| `ENABLE_WGSL_EMIT` | `ON` (`OFF` for Emscripten) | Build `WGSLGenerator` (HLSL preset shaders to WGSL, the WebGPU backend's Phase C) and define `PROJECTM_WGSL_EMIT`, which enables `ShaderTranspiler::TranspileToWgsl()`, the `WgslGenerator`/`PresetCompatWgsl` tests and WGSL generation in the shader fuzz targets. Off in the Emscripten build so the WebGL 2 bundle does not carry it. See `docs/adr/0002-wgsl-shader-path.md`. |
-| `ENABLE_WEBGPU` | `OFF` | Build the WebGPU render device (`Renderer/Device/Wgpu/`) next to the GL one, define `PROJECTM_WEBGPU` and install `render_webgpu.h`. Native builds need Dawn: `scripts/fetch_dawn.sh <prefix>`, then `-DCMAKE_PREFIX_PATH=<prefix>`. Every engine-side line for it is under `#ifdef PROJECTM_WEBGPU`, so builds without it do not change. See `docs/RENDER_DEVICE.md` "The WebGPU backend". |
+| `ENABLE_WGSL_EMIT` | `ON` (`OFF` for Emscripten) | Build `WGSLGenerator` (HLSL preset shaders to WGSL, the WebGPU backend's Phase C) and define `PROJECTM_WGSL_EMIT`, which enables `ShaderTranspiler::TranspileToWgsl()`, the `WgslGenerator`/`PresetCompatWgsl` tests and WGSL generation in the shader fuzz targets. Off in the Emscripten build so the WebGL 2 bundle does not carry it; the `webgpu` flavor turns it on. See `docs/adr/0002-wgsl-shader-path.md`. |
+| `ENABLE_WEBGPU` | `OFF` | Build the WebGPU render device (`Renderer/Device/Wgpu/`) next to the GL one, define `PROJECTM_WEBGPU` and install `render_webgpu.h`. Native builds need Dawn: `scripts/fetch_dawn.sh <prefix>`, then `-DCMAKE_PREFIX_PATH=<prefix>`. With Emscripten it is emdawnwebgpu, and `scripts/build_wasm.sh --flavor webgpu` sets it. Every engine-side line for it is under `#ifdef PROJECTM_WEBGPU`, so builds without it do not change. See `docs/RENDER_DEVICE.md` "The WebGPU backend". |
 | `ENABLE_VERBOSE_LOGGING` | `OFF` | Compile `TRACE`/`DEBUG` log levels into release builds (hurts performance). |
 | `ENABLE_DEBUG_POSTFIX` | `ON` | Append `d` to debug binary names. |
 | `ENABLE_MACOS_FRAMEWORK` | `OFF` | Build macOS Framework bundles instead of plain dylibs. |
@@ -689,7 +690,7 @@ GitHub Actions workflows are in `.github/workflows/`:
 - `build_linux.yml` — Ubuntu 22.04/24.04 matrix (shared/static × stl/boost filesystem), runs unit tests and C++ interface test; an `openmp` job runs the unit suite with `ENABLE_OPENMP=ON`
 - `build_windows.yml` — Visual Studio / Ninja builds with vcpkg
 - `build_osx.yml` — macOS shared/static builds, with/without framework
-- `build_emscripten.yml` — Emscripten WASM build
+- `build_emscripten.yml` — Emscripten WASM build, its browser tests, and the same for the `webgpu` flavor (`tests/wasm-smoke/webgpu.mjs` against the WebGL 2 bundle's pictures, `tests/wasm-smoke/gpu_switch.mjs` for `?gpu=`)
 - `build_android.yml` — Android NDK build (arm64-v8a, armeabi-v7a, x86_64)
 - `upstream_sync_reminder.yml` — monthly upstream drift report + tracking issue (see [`docs/UPSTREAM_SYNC.md`](docs/UPSTREAM_SYNC.md))
 - `cpp_format_gate.yml`, `host_layer_gate.yml`, `web_host_tests.yml`, `web_lint_gate.yml` — the format/seam/globals checks, the browser host-layer tests and ESLint + Prettier + typecheck; none has a `paths:` filter, so they can be required checks
@@ -751,9 +752,11 @@ deployed binary is the one CI tested. Nothing may rewrite the bundle after the l
 pass, no minifier): see `docs/EMSCRIPTEN.md` "Building the bundle". The bundle is the
 `projectM_wasm` CMake target (`src/wasm/CMakeLists.txt`, Emscripten only, not in `ALL`); its TUs
 compile with the libraries' `config.h` and compile definitions, and the shell script only picks
-the link flavor and copies the output. `--flavor release|profile|debug` picks the bundle: `profile`
+the link flavor and copies the output. `--flavor release|webgpu|profile|debug` picks the bundle: `webgpu`
+is the one `?gpu=webgpu` loads (`projectm-v.<ver>webgpu-thread`, WebGPU only, its own build and install
+directory; docs/EMSCRIPTEN.md "The webgpu flavor"); `profile`
 keeps function names and splits DWARF into `projectm-v.030-thread.debug.wasm` for
-`scripts/symbolize_wasm_trace.mjs`; only `release` can be staged (docs/EMSCRIPTEN.md "Build flavors").
+`scripts/symbolize_wasm_trace.mjs`; only `release` and `webgpu` can be staged (docs/EMSCRIPTEN.md "Build flavors").
 
 **Build flags are snapshotted.** `scripts/check_wasm_link_flags.sh <emscripten-build-dir>` (in
 `build_emscripten.yml`) compares every flavor's compile and link lines with
@@ -869,6 +872,10 @@ node tests/wasm-smoke/run.mjs cmake-build/wasm-smoke/projectm-v.030-thread.js pr
 # runtime-checks flavor (ASSERTIONS=2, SAFE_HEAP, STACK_OVERFLOW_CHECK=2) + the host churn test:
 scripts/build_wasm.sh --link-only --debug
 node tests/wasm-smoke/host_churn.mjs --module cmake-build/wasm-smoke-debug/projectm-v.030-thread.js
+# WebGPU flavor (docs/EMSCRIPTEN.md "The webgpu flavor") on Chromium's SwiftShader adapter:
+scripts/build_wasm.sh --flavor webgpu
+node tests/wasm-smoke/webgpu.mjs --webgl-module cmake-build/wasm-smoke/projectm-v.030-thread.js
+node tests/wasm-smoke/gpu_switch.mjs
 ```
 
 ### Running the SDL2 developer test UI

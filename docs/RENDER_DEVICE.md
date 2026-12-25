@@ -493,8 +493,9 @@ the WebGPU port does not discover them one preset at a time.
 ## The WebGPU backend
 
 `-DENABLE_WEBGPU=ON` adds a second backend next to the GL one (Phase D, #416): `WgpuDevice` and
-`WgpuCommandList` in `Renderer/Device/Wgpu/`, written against `webgpu_cpp.h`. Natively that is Dawn,
-built from a pinned revision:
+`WgpuCommandList` in `Renderer/Device/Wgpu/`, written against `webgpu_cpp.h`. In the browser that is
+Emscripten's `emdawnwebgpu` port, in a bundle of its own: [`EMSCRIPTEN.md` "The webgpu
+flavor"](EMSCRIPTEN.md#the-webgpu-flavor). Natively it is Dawn, built from a pinned revision:
 
 ```sh
 scripts/fetch_dawn.sh ~/dawn-install
@@ -511,6 +512,7 @@ what it was. A host creates a context and instances on it with `projectM-4/rende
 | `WgpuDevice`, `WgpuCommandList` | The two interfaces, on a context. |
 | `WgslInterface` | The bindings of a WGSL module, read from its text, and which attributes and slots they are. |
 | `BuiltinShaders`, `Shaders/*.wgsl` | The built-in shaders in WGSL, found by the hash of their GLSL. |
+| `WgpuCanvas` | Emscripten only: a context on the `GPUDevice` the page stored on a canvas, and the canvas's own configure and present. |
 | `WgpuEnums` | Device enums to `wgpu::`, texture formats and the conversions uploads need. |
 
 **How the interface maps.** A `PipelineDesc` becomes a `wgpu::RenderPipeline` per target format,

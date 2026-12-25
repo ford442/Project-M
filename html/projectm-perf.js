@@ -11,7 +11,15 @@
 //   projectm-perf-crossfade.js     the crossfade benchmark's transition pump
 //   projectm-perf-preset-switch.js the preset-switch (shader cache) benchmark
 
-import { getGovernorRenderScale, getQualityTier, loadPresetFile, setPerfHud } from './generated/projectm-wasm-api.js';
+import {
+    getContextSnapshot,
+    getContextSnapshotExt,
+    getGovernorRenderScale,
+    getQualityTier,
+    loadPresetFile,
+    setPerfHud,
+} from './generated/projectm-wasm-api.js';
+import { decodeContextSnapshot } from './projectm-context-config.js';
 import { FORMAT_NAMES } from './projectm-fbo-format.js';
 import { paramsFrom } from './projectm-params.js';
 import { subscribeWasmCallback } from './projectm-wasm-callbacks.js';
@@ -73,6 +81,8 @@ export { setHudVisible };
  * @property {object} key Identity for the one-controller-per-engine rule.
  * @property {import('./projectm-params.js').ResolvedParams} params The page's resolved parameters.
  * @property {'main' | 'worker'} topology
+ * @property {() => import('@projectm/types/context-fields').ContextBackend} backend The
+ *   graphics API the engine draws with.
  * @property {ProjectMModule | null} module Only on the main thread; the
  *   crossfade and preset-switch benchmarks need synchronous engine access.
  * @property {(listener: (stats: PerfFrameStats) => void) => () => void} onPerfFrame
@@ -117,6 +127,10 @@ export function setupPerfTools(Module, options = {}) {
         key: Module,
         params: paramsFrom(options.params),
         topology: 'main',
+        backend: () =>
+            typeof Module._get_context_snapshot_ext === 'function'
+                ? backendOf(getContextSnapshot(Module), getContextSnapshotExt(Module))
+                : 'webgl',
         module: Module,
         onPerfFrame: (listener) => subscribeWasmCallback('pmOnPerfFrame', listener),
         onPerfHudEnabled: (listener) => subscribeWasmCallback('pmSetPerfHudEnabled', ({ enabled }) => listener(enabled)),
@@ -133,6 +147,23 @@ export function setupPerfTools(Module, options = {}) {
                   }
                 : null,
     });
+}
+
+/**
+ * The backend in a context snapshot (get_context_snapshot() and its version-2 word);
+ * WebGL 2 for a bundle that does not say, or says it in a version this page cannot read.
+ *
+ * @param {number | null} packed
+ * @param {number | null} ext
+ * @returns {import('@projectm/types/context-fields').ContextBackend}
+ */
+function backendOf(packed, ext) {
+    if (packed === null || ext === null) return 'webgl';
+    try {
+        return decodeContextSnapshot(packed, undefined, ext)?.backend ?? 'webgl';
+    } catch (_) {
+        return 'webgl';
+    }
 }
 
 /**
@@ -185,6 +216,7 @@ export function setupTransportPerfTools(transport, options = {}) {
         key: transport,
         params,
         topology: 'worker',
+        backend: () => backendOf(transport.contextSnapshot(), transport.contextSnapshotExt?.() ?? null),
         module: null,
         onPerfFrame: (listener) => transport.onPerfFrame(listener),
         onPerfHudEnabled: (listener) => transport.onPerfHudEnabled(listener),
@@ -240,7 +272,7 @@ function startPerfTools(source) {
 
     const unsubscribeHudToggle = source.onPerfHudEnabled(setHudVisible);
     const unsubscribeFrames = source.onPerfFrame((stats) => {
-        updateHud(stats, source.topology, source.governor);
+        updateHud(stats, source);
 
         if (samples && !benchmarkDone && (!crossfadeBench || crossfadeActive(Module))) {
             // Bound locally so the narrowing survives into the closure below.
@@ -312,6 +344,7 @@ function startPerfTools(source) {
             // The worker's frames are relayed over postMessage; the engine work
             // is the same, but a run is only like for like with its own topology.
             topology: source.topology,
+            backend: source.backend(),
             // Which per-pixel path produced breakdownMs.perPixelEvalMs. 'gpu' or 'cpu'
             // for a run that stayed on one, 'mixed' if the preset changed under the
             // benchmark. Two runs are only comparable when this matches, because the

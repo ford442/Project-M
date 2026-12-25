@@ -256,13 +256,18 @@ export function installTransportPcmWriter(transport) {
         transport.feedPcm(buffer, channels)
     );
 }
-export function canUseRenderWorker({ canvas, crossOriginIsolated = globalThis.crossOriginIsolated !== false } = {}) {
-    return !!crossOriginIsolated && isRenderWorkerSupported(canvas);
+export function canUseRenderWorker({
+    canvas,
+    backend,
+    crossOriginIsolated = globalThis.crossOriginIsolated !== false,
+} = {}) {
+    return !!crossOriginIsolated && isRenderWorkerSupported(canvas, backend);
 }
 export function selectRenderTopology({
     canvas,
     preferWorker,
     scriptSrc,
+    backend,
     width,
     height,
     targetFps,
@@ -281,11 +286,11 @@ export function selectRenderTopology({
     if (!preferWorker || signal?.aborted) {
         return Promise.resolve(null);
     }
-    if (!canUseRenderWorker({ canvas })) {
+    if (!canUseRenderWorker({ canvas, backend })) {
         const reason =
             globalThis.crossOriginIsolated === false
                 ? 'page is not cross-origin isolated'
-                : renderWorkerUnsupportedReason(canvas);
+                : renderWorkerUnsupportedReason(canvas, backend);
         onFallback?.(`OffscreenCanvas, Worker, or cross-origin isolation unavailable: ${String(reason)}`);
         return Promise.resolve(null);
     }
@@ -311,6 +316,7 @@ export function selectRenderTopology({
         handle = setupRenderWorker({
             canvas,
             scriptSrc,
+            backend,
             width,
             height,
             targetFps,

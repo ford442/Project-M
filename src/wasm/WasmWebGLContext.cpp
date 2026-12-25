@@ -162,6 +162,7 @@ bool WasmWebGLCanvasElementExists(const char* selector)
     // clang-format on
 }
 
+#ifndef PROJECTM_WEBGPU // The webgpu flavor's context is WasmWebGpu.cpp's.
 // Builds the WebGL context attributes from the host-supplied WasmContextConfig
 // (create_host_with_config() from the JS layer — see WasmWebGLContext.hpp).
 //
@@ -362,11 +363,19 @@ static void ProjectMApplyCanvasColorSpace()
     // clang-format on
 }
 
+#endif // PROJECTM_WEBGPU
+
 EMSCRIPTEN_WEBGL_CONTEXT_HANDLE WasmWebGLGetContext(WasmHost& H)
 {
+#ifdef PROJECTM_WEBGPU
+    return HostLacksContext(H) ? 0 : 1;
+#else
     auto& g_glCtx = H.glCtx;
     return g_glCtx;
+#endif
 }
+
+#ifndef PROJECTM_WEBGPU
 
 // The attributes a context created for requestedFlags really has when the
 // browser grants everything: the explicit-swap flavor renders through an
@@ -525,9 +534,10 @@ static int CreateAndActivate(WasmHost& H, const WasmContextConfig& cfg)
     return 0;
 }
 
+#endif // PROJECTM_WEBGPU
+
 int WasmWebGLCreateAndActivateContext(WasmHost& H)
 {
-    auto& g_glCtx = H.glCtx;
     auto& g_mainCanvasSelector = H.primarySelector;
     WasmWebGLDestroyContext(H);
 
@@ -561,6 +571,9 @@ int WasmWebGLCreateAndActivateContext(WasmHost& H)
     }
 #endif
 
+#ifdef PROJECTM_WEBGPU
+    return WasmWebGpuCreateContext(H);
+#else
     if (const int rc = CreateAndActivate(H, cfg); rc != 0)
     {
         return rc;
@@ -594,7 +607,7 @@ int WasmWebGLCreateAndActivateContext(WasmHost& H)
     // function pointers that remain NULL until GladLoader::Initialize() runs inside
     // projectm_create(). Calling glHint here raises RuntimeError: null function
     // (projectm-v.035-thread regression). Hints are set in start_render() after GLAD loads.
-    H.contextCaps = ProjectMEnableRequiredWebGLExtensions(g_glCtx);
+    H.contextCaps = ProjectMEnableRequiredWebGLExtensions(H.glCtx);
     ReadContextLimits(H.contextCaps);
     ReadContextAttributes(H.contextCaps, requestedFlags, cfg.powerPreference);
     if (H.contextCaps.attributesKnown &&
@@ -607,6 +620,7 @@ int WasmWebGLCreateAndActivateContext(WasmHost& H)
     }
     ProjectMApplyCanvasColorSpace();
     return 0;
+#endif
 }
 
 bool WasmWebGLCanvasHasAlpha(const WasmHost& H)
@@ -617,6 +631,9 @@ bool WasmWebGLCanvasHasAlpha(const WasmHost& H)
 
 void WasmWebGLCommitFrameIfExplicit(WasmHost& H)
 {
+#ifdef PROJECTM_WEBGPU
+    WasmWebGpuPresent(H);
+#endif
     if (H.glCtx == 0 || H.contextConfig.explicitSwapControl == 0)
     {
         return;
@@ -630,6 +647,9 @@ void WasmWebGLCommitFrameIfExplicit(WasmHost& H)
 
 void WasmWebGLDestroyContext(WasmHost& H)
 {
+#ifdef PROJECTM_WEBGPU
+    WasmWebGpuDestroyContext(H);
+#endif
     auto& g_glCtx = H.glCtx;
     if (g_glCtx)
     {
@@ -662,7 +682,7 @@ namespace WasmApi {
 // is also what JS gets before init().
 int get_context_snapshot(WasmHost& H)
 {
-    if (H.glCtx == 0)
+    if (HostLacksContext(H))
     {
         return 0;
     }
@@ -693,7 +713,14 @@ int get_context_snapshot(WasmHost& H)
 // get_context_snapshot() has kSnapshotAttributesKnown. 0 without a context.
 int get_context_snapshot_ext(WasmHost& H)
 {
-    if (H.glCtx == 0)
+#ifdef PROJECTM_WEBGPU
+    const bool noContext = HostLacksContext(H);
+#else
+    // Not through the helper: that compiles this function differently, and the WebGL 2 bundle is
+    // kept byte-identical to what it was before the webgpu flavor.
+    const bool noContext = H.glCtx == 0;
+#endif
+    if (noContext)
     {
         return 0;
     }
@@ -712,7 +739,7 @@ int get_context_snapshot_ext(WasmHost& H)
 // `which`.
 int get_context_limit(WasmHost& H, int which)
 {
-    if (H.glCtx == 0)
+    if (HostLacksContext(H))
     {
         return 0;
     }
@@ -740,4 +767,7 @@ void WasmWebGLResizeCanvases(WasmHost& H, int width, int height)
     {
         emscripten_set_canvas_element_size(g_secondaryCanvasSelector, width, height);
     }
+#ifdef PROJECTM_WEBGPU
+    WasmWebGpuResizeCanvas(H, width, height);
+#endif
 }

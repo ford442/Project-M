@@ -82,6 +82,7 @@ ALLOWED_FILES=(
     "html/worker/live-texture.js"
     "html/worker/message-handlers.js"
     "html/worker/stats.js"
+    "html/worker/webgpu.js"
 )
 
 # Modules under html/, plus the first-party host pages (their inline scripts

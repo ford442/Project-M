@@ -27,6 +27,9 @@
 #include "WasmGraphics.hpp"
 #include "WasmPresetPrepare.hpp"
 #include "WasmWebGLContext.hpp"
+#ifdef PROJECTM_WEBGPU
+#include "WasmWebGpu.hpp"
+#endif
 #include "generated/WasmApiImpl.hpp"
 
 #include <map>
@@ -230,6 +233,12 @@ struct WasmHost {
     int overBudgetFrames = 0;
     int underBudgetFrames = 0;
 
+#ifdef PROJECTM_WEBGPU
+    // The webgpu flavor's context; glCtx stays 0 there. Before the graphics below, which are
+    // released with its device. Everything else asks HostLacksContext() and HostContextLost().
+    WasmWebGpuContext webgpu;
+#endif
+
     // ---- WebGL context + graphics (was g_glCtx / g_dualFbo / g_compositorShader) ----
     EMSCRIPTEN_WEBGL_CONTEXT_HANDLE glCtx = 0;
     DualPingPongFramebuffer dualFbo;
@@ -293,6 +302,41 @@ struct WasmHost {
     int lastErrorCode = 0;
     std::string lastErrorMessage;
 };
+
+// Whether the host has no context to draw with. Asked this way round, and always inlined, so the
+// WebGL 2 bundle compiles to what `host.glCtx == 0` compiles to.
+[[gnu::always_inline]] inline bool HostLacksContext(const WasmHost& host)
+{
+#ifdef PROJECTM_WEBGPU
+    return host.webgpu.context == nullptr;
+#else
+    return host.glCtx == 0;
+#endif
+}
+
+// Whether the host has a context, and that context is lost: nothing may be drawn on it until the
+// page tore the host down (context_lost()) and brought it up again. On WebGPU the page reports the
+// loss, and draws on a lost device do nothing until then.
+[[gnu::always_inline]] inline bool HostContextLost(const WasmHost& host)
+{
+#ifdef PROJECTM_WEBGPU
+    return host.webgpu.context != nullptr && projectm_webgpu_context_is_lost(host.webgpu.context);
+#else
+    return host.glCtx != 0 && emscripten_is_webgl_context_lost(host.glCtx);
+#endif
+}
+
+// Makes a pass draw into the host's canvas: the default framebuffer, which a new RenderPassDesc
+// names already, or on WebGPU the image that takes its place.
+inline void DrawToCanvas(const WasmHost& host, RenderDevice::RenderPassDesc& pass)
+{
+#ifdef PROJECTM_WEBGPU
+    pass.target = host.webgpu.canvas;
+#else
+    static_cast<void>(host);
+    static_cast<void>(pass);
+#endif
+}
 
 // Process-global Emscripten main-loop registration flag. The loop services
 // every started host; start_render() registers it once. This is the one

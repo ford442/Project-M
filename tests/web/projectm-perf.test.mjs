@@ -13,8 +13,14 @@ import assert from 'node:assert/strict';
 import test, { afterEach } from 'node:test';
 
 import { setHudVisible, setupPerfTools, setupTransportPerfTools } from '../../html/projectm-perf.js';
+import { CONTEXT_CONFIG_ENUMS, CONTEXT_SNAPSHOT_LAYOUT } from '../../html/generated/projectm-context-fields.js';
 import { countWasmCallbackSubscribers } from '../../html/projectm-wasm-callbacks.js';
 import { installFakeDom } from './helpers/fake-dom.mjs';
+
+/** A context snapshot with a version-2 word, and that word saying WebGPU (projectm-context-config.js). */
+const SNAPSHOT_WITH_EXT = CONTEXT_SNAPSHOT_LAYOUT.extended | 1;
+const SNAPSHOT_EXT_WEBGPU =
+    (CONTEXT_SNAPSHOT_LAYOUT.version << CONTEXT_SNAPSHOT_LAYOUT.extVersionShift) | (1 << CONTEXT_CONFIG_ENUMS.backend.shift);
 
 /** Perf controllers started by a test; every one is disposed so none outlives it. */
 const started = [];
@@ -535,7 +541,7 @@ test('a disposed controller stops sampling and ends the crossfade pump', async (
 // in the worker's scope. These drive setupTransportPerfTools() with a fake worker
 // transport the way projectm-render-transport.js builds one.
 
-function fakeWorkerTransport({ lastStats = null, omp = [1, 8, 4, 0] } = {}) {
+function fakeWorkerTransport({ lastStats = null, omp = [1, 8, 4, 0], snapshot = null, snapshotExt = null } = {}) {
     const frameListeners = new Set();
     const hudListeners = new Set();
     /** @type {Array<{ name: string, args: unknown[] }>} */
@@ -547,6 +553,8 @@ function fakeWorkerTransport({ lastStats = null, omp = [1, 8, 4, 0] } = {}) {
         topology: 'worker',
         module: null,
         workerHandle: { getLastStats: () => lastStats },
+        contextSnapshot: () => snapshot,
+        contextSnapshotExt: () => snapshotExt,
         call: async (name) => answers[name],
         callVoid: (name, ...args) => voidCalls.push({ name, args }),
         onPerfFrame: (listener) => { frameListeners.add(listener); return () => frameListeners.delete(listener); },
@@ -581,6 +589,26 @@ test('?perfhud=1 in the worker topology turns the engine HUD on over the transpo
 
         tools.dispose();
         assert.equal(transport.frameListeners.size, 0, 'dispose unsubscribes from the transport');
+    } finally {
+        setHudVisible(false);
+        dom.restore();
+    }
+});
+
+test('on WebGPU the HUD says so, and that per-pixel code runs on the CPU for want of a GPU path', () => {
+    const dom = installFakeDom({ search: '?perfhud=1&benchmark=1&frames=1', now: 4_000_000 });
+    const transport = fakeWorkerTransport({ snapshot: SNAPSHOT_WITH_EXT, snapshotExt: SNAPSHOT_EXT_WEBGPU });
+    try {
+        started.push(setupTransportPerfTools(transport));
+        transport.emitHud(true);
+        transport.emitFrame(frame({ perPixelEvalPath: 'cpu' }));
+        const hud = dom.document.getElementById('pm-perf-hud');
+        assert.equal(hud.querySelector('[data-key="topology"]').textContent, ' · worker · webgpu');
+        assert.equal(
+            hud.querySelector('.pm-perf-hud-row[data-key="perPixel"]').querySelector('.pm-perf-hud-label').textContent,
+            'Per-pixel/warp [cpu: no WebGPU path yet]',
+        );
+        assert.equal(dom.posted[0].result.backend, 'webgpu');
     } finally {
         setHudVisible(false);
         dom.restore();

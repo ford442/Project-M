@@ -5,6 +5,10 @@
 #include "CApiGuard.hpp"
 
 #include "Renderer/Device/Wgpu/WgpuDevice.hpp"
+#ifdef __EMSCRIPTEN__
+#include "Renderer/Device/Wgpu/WgpuCanvas.hpp"
+#include "Renderer/Device/Wgpu/WgpuHostDevice.hpp"
+#endif
 
 #include <projectM-4/render_webgpu.h>
 
@@ -16,6 +20,9 @@ using namespace libprojectM::Renderer::Device;
 
 struct projectm_webgpu_context {
     std::shared_ptr<Wgpu::WgpuContext> context;
+#ifdef __EMSCRIPTEN__
+    std::unique_ptr<Wgpu::WgpuCanvas> canvas{};
+#endif
 };
 
 namespace {
@@ -142,3 +149,43 @@ bool projectm_webgpu_present(projectm_webgpu_context_handle context, uint32_t ta
         return image != nullptr && Context(context)->Present(*image, texture);
     });
 }
+
+#ifdef __EMSCRIPTEN__
+
+projectm_webgpu_context_handle projectm_webgpu_context_create_for_canvas(const char* selector)
+{
+    return CApiGuard(__func__, static_cast<projectm_webgpu_context_handle>(nullptr), [&]() -> projectm_webgpu_context_handle {
+        auto canvas = Wgpu::WgpuCanvas::Create(Required(selector, "null canvas selector"));
+        if (!canvas)
+        {
+            return nullptr;
+        }
+        auto context = canvas->Context();
+        return new projectm_webgpu_context{std::move(context), std::move(canvas)};
+    });
+}
+
+void projectm_webgpu_canvas_configure(projectm_webgpu_context_handle context, uint32_t width, uint32_t height, bool premultiplied_alpha)
+{
+    CApiGuard(__func__, [&] {
+        if (Context(context) && context->canvas && width > 0 && height > 0)
+        {
+            context->canvas->Configure(width, height, premultiplied_alpha);
+        }
+    });
+}
+
+bool projectm_webgpu_canvas_present(projectm_webgpu_context_handle context, uint32_t target)
+{
+    return CApiGuard(__func__, false, [&]() -> bool {
+        auto* image = Context(context)->Attachment(RenderTargetHandle{target}, AttachmentPoint::Color0);
+        return image != nullptr && context->canvas && context->canvas->Present(*image);
+    });
+}
+
+auto libprojectM::Renderer::Device::Wgpu::CreateHostDevice(projectm_webgpu_context_handle context) -> std::unique_ptr<IRenderDevice>
+{
+    return std::make_unique<WgpuDevice>(Context(context));
+}
+
+#endif

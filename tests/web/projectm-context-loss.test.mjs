@@ -13,6 +13,7 @@ import test from 'node:test';
 import { readFileSync } from 'node:fs';
 
 import { setupContextLossRecovery } from '../../html/projectm-context-loss.js';
+import { WEBGPU_LOST_EVENT, WEBGPU_RESTORED_EVENT } from '../../html/projectm-webgpu.js';
 import { FakeElement, createFakeDocument } from './helpers/fake-dom.mjs';
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -90,6 +91,20 @@ test('main thread: a lost context is prevented, torn down through the transport 
     assert.equal(event.defaultPrevented, true, 'without preventDefault the browser never restores the context');
     assert.deepEqual(transport.calls, [['supports', 'pmHandleContextLoss'], ['callVoid', 'pmHandleContextLoss']]);
     assert.equal(page.overlayVisible(), true);
+});
+
+test('main thread: a lost WebGPU device goes the same way as a lost WebGL context', async () => {
+    const transport = fakeTransport('main');
+    const page = setup(transport);
+
+    page.canvas.dispatch(WEBGPU_LOST_EVENT, domEvent());
+    assert.deepEqual(transport.calls, [['supports', 'pmHandleContextLoss'], ['callVoid', 'pmHandleContextLoss']]);
+    assert.equal(page.overlayVisible(), true);
+
+    page.canvas.dispatch(WEBGPU_RESTORED_EVENT, domEvent());
+    await flush();
+    assert.equal(transport.calls.filter((call) => call[0] === 'recoverContext').length, 1);
+    assert.equal(page.overlayVisible(), false);
 });
 
 test('main thread: a bundle without pm_handle_context_loss still shows the overlay and recovers', async () => {

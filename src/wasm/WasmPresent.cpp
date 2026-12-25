@@ -86,7 +86,7 @@ void PollPendingCapture(FrameCaptureState& capture)
 // that context current).
 FrameCaptureState* ContextCapture(WasmHost& H)
 {
-    if (H.glCtx == 0)
+    if (HostLacksContext(H))
     {
         return nullptr;
     }
@@ -102,6 +102,15 @@ void TakeRequestedFrameCapture(WasmHost& host)
     {
         return;
     }
+#ifdef PROJECTM_WEBGPU
+    const int width = host.webgpu.width;
+    const int height = host.webgpu.height;
+    if (!host.webgpu.canvas.Valid())
+    {
+        capture.status = FrameCaptureStatus::Failed;
+        return;
+    }
+#else
     int width = 0;
     int height = 0;
     if (host.glCtx == 0 || emscripten_webgl_get_drawing_buffer_size(host.glCtx, &width, &height) != EMSCRIPTEN_RESULT_SUCCESS ||
@@ -110,18 +119,28 @@ void TakeRequestedFrameCapture(WasmHost& host)
         capture.status = FrameCaptureStatus::Failed;
         return;
     }
+#endif
     capture.width = width;
     capture.height = height;
     capture.frameIndex = host.renderedFrameCount + 1;
 
+#ifdef PROJECTM_WEBGPU
+    // Nothing in a browser can wait for a WebGPU readback, so every capture is asynchronous.
+    const bool manualPresent = true;
+#else
     const bool manualPresent = host.contextConfig.explicitSwapControl != 0;
+#endif
     using RenderDevice::BufferKind;
     auto& device = RenderDevice::Current();
     auto& commands = device.Commands();
     // A manual-present context draws "FBO 0" into Emscripten's offscreen back
     // buffer, which is a real framebuffer object; the browser's own default
     // framebuffer reads from its back buffer.
+#ifdef PROJECTM_WEBGPU
+    const RenderDevice::RenderTargetHandle source = host.webgpu.canvas;
+#else
     const RenderDevice::RenderTargetHandle source{};
+#endif
     const auto sourceAttachment = manualPresent ? RenderDevice::AttachmentPoint::Color0 : RenderDevice::AttachmentPoint::Back;
 
     const RenderDevice::Rect area{0, 0, width, height};
@@ -303,6 +322,9 @@ int capture_frame_resolve(WasmHost& H, bool wait)
     {
         return static_cast<int>(H.capture.status);
     }
+#ifdef PROJECTM_WEBGPU
+    wait = false; // The pixels arrive between tasks: the caller polls.
+#endif
     if (wait != 0 && capture->status == FrameCaptureStatus::Pending)
     {
         ResolvePendingCapture(*capture);

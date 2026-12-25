@@ -18,6 +18,7 @@ Core behavior belongs in shared modules:
 - `projectm-external-pcm.js`: external MOD/FLAC `postMessage` PCM contract, origin allowlist, queued feeding, and preallocated transfer buffers.
 - `projectm-audio-source-router.js`: exclusive single-active-source policy (element / external / worklet).
 - `projectm-context.ts`: typed **embed context API** (`ProjectMContext`) — WASM bootstrap, resize/DPR, presets, audio modes, transparency. The class holds the state, the start/destroy sequence and the public methods; the work is split by responsibility: `context/options.ts` (configuration the constructor resolves), `context/session.ts` (lifecycle: the start gate and the teardown stack), `context/connect.ts` (event wiring around the engine, error reporting), `context/recovery.ts` (loss-replay), plus `context/boot.js` (glue, Module / render worker / engine creation), `context/audio.js` (audio router + source wiring), `context/presets.js` (preset loads, rhythm controls and events) and `context/render.js` (canvas sizing, resize, fps, snapshot, flash stats). Those keep no state and never read `import.meta.url`: the package build bundles into flat chunks, so the default WASM base is read in `projectm-context.ts` and passed down.
+- `projectm-webgpu.ts`: the `GPUDevice` behind a canvas for the webgpu bundle: requests it before the engine is created, and replaces it when it is lost. `worker/webgpu.ts` is the render worker's copy. Which bundle to load for `gpu` / `?gpu=` is `context/gpu.js`; see `docs/EMSCRIPTEN.md` "The webgpu flavor".
 - `projectm-render-transport.ts`: the stable main-thread and worker transport entry; `projectm-render-worker-textures.ts` handles worker-side texture transfer. The classic `projectm-render-worker.ts` loads its parts with `importScripts()`, including `worker/message-handlers.ts` for presets and calls and `worker/stats.ts` for telemetry. Their emitted JavaScript stays classic, including in the SDK asset closure.
 - `projectm-perf.js`: perf HUD + `?benchmark=1` harness. The HUD is `projectm-perf-hud.js`, the stats keys and summaries `projectm-perf-stats.js`, the crossfade benchmark's transition pump `projectm-perf-crossfade.js`, and `?presetSwitchBench=1` `projectm-perf-preset-switch.js`.
 - `projectm-commands.ts`: the one command registry (`SHELL_COMMANDS` + `createCommandRegistry()`): the panel buttons, keyboard shortcuts and the floating remote all run through `run(id, arg)`. The remote (`projectm-remote.html`, `projectm-remote.ts`, `projectm-remote-listener.ts`, `projectm-remote-protocol.ts`, types in `@projectm/types/remote`) pairs to one visualizer by `?target=<instance id>` and draws its controls from the registry; see `docs/HOST_LAYER.md` "Remote control protocol".
@@ -239,7 +240,7 @@ leaf modules stay JSDoc-typed `.js`.**
 
 `projectm-context.ts` and its split (`context/options.ts`, `context/session.ts`,
 `context/connect.ts`, `context/recovery.ts`), `projectm-render-transport.ts`,
-`projectm-render-worker.ts`, `projectm-render-worker-host.ts` and
+`projectm-render-worker.ts`, `projectm-render-worker-host.ts`, `projectm-webgpu.ts` and
 `projectm-pcm-ring.ts`. Each is emitted, by itself (esbuild, ES2020, no bundling,
 then Prettier), to the `.js` next to it, and **the `.js` is committed**: it is
 what deploys, what `tests/web` imports and what `packages/web` vendors, so the

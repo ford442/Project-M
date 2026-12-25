@@ -12,7 +12,7 @@
 // a missing field is one too.
 
 import type { HostHandle } from './wasm-api.js';
-import type { WasmContextConfig } from './context-fields.ts';
+import type { ContextBackend, WasmContextConfig } from './context-fields.ts';
 
 /**
  * Descriptor for the WASM-owned PCM ring (src/wasm/WasmPcmRing.cpp), as posted
@@ -74,6 +74,13 @@ export interface RenderWorkerInitMessage {
      * host falls back to the main thread.
      */
     contextConfig: WasmContextConfig;
+    /**
+     * What `scriptSrc` draws with; absent means WebGL 2. For `'webgpu'` the
+     * worker requests a GPUDevice for the canvas before it creates the engine:
+     * the page cannot send one, since a device does not cross postMessage. A
+     * worker that gets none answers `unsupported`.
+     */
+    backend?: ContextBackend;
     /** Applied with `set_render_path_overrides()` before `init()`. */
     renderPathOverrides?: RenderPathOverrides;
     /**

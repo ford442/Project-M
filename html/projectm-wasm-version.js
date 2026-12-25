@@ -73,6 +73,16 @@ export const PROJECTM_WASM_LISTED_STATUSES = Object.freeze(['stable', 'beta', 'l
  * @property {{ glue?: string, wasm?: string }} sha256 Hex digests of the deployed bytes.
  * @property {string[] | null} api Exported C symbols (no leading underscore); null when unknown.
  * @property {string} status `stable` | `beta` | `legacy` | `withdrawn`.
+ * @property {{ webgpu: WasmGpuBuildEntry } | null} gpu This version's builds for other graphics
+ *   APIs than WebGL 2, which the paths above are for. Null when there is none.
+ */
+
+/**
+ * @typedef {object} WasmGpuBuildEntry
+ * @property {string} glue Site-relative path of the UTF-8 glue.
+ * @property {string} wasm Site-relative path of the `.wasm`.
+ * @property {{ glue?: string, wasm?: string }} sha256
+ * @property {string[] | null} api Exported C symbols; null when unknown.
  */
 
 /**
@@ -103,21 +113,26 @@ export function parseWasmBuildsManifest(json) {
     if (raw.schema !== PROJECTM_WASM_BUILDS_SCHEMA || !raw.builds || typeof raw.builds !== 'object') {
         return null;
     }
+    // Paths are site-relative and plain: no scheme, no `..`, no leading slash.
+    const pathOk = (/** @type {unknown} */ p) => typeof p === 'string' && MANIFEST_PATH_RE.test(p) && !p.includes('..') && !p.startsWith('/');
+    /** @param {Record<string, any>} entry What the WebGL 2 and the WebGPU build of a version both have. */
+    const commonFields = (entry) => ({
+        glue: entry.glue,
+        wasm: entry.wasm,
+        sha256: entry.sha256 && typeof entry.sha256 === 'object' ? { ...entry.sha256 } : {},
+        api: Array.isArray(entry.api) ? entry.api.filter((/** @type {unknown} */ n) => typeof n === 'string') : null,
+    });
     /** @type {Record<string, WasmBuildEntry>} */
     const builds = {};
     for (const [version, entry] of Object.entries(raw.builds)) {
         if (!VERSION_TAG_RE.test(version) || !entry || typeof entry !== 'object') continue;
-        const { glue, wasm } = entry;
-        // Paths are site-relative and plain: no scheme, no `..`, no leading slash.
-        const pathOk = (/** @type {unknown} */ p) => typeof p === 'string' && MANIFEST_PATH_RE.test(p) && !p.includes('..') && !p.startsWith('/');
-        if (!pathOk(glue) || !pathOk(wasm)) continue;
+        if (!pathOk(entry.glue) || !pathOk(entry.wasm)) continue;
+        const webgpu = entry.gpu?.webgpu;
         builds[version] = {
-            glue,
-            wasm,
+            ...commonFields(entry),
             worker: pathOk(entry.worker) ? entry.worker : null,
-            sha256: entry.sha256 && typeof entry.sha256 === 'object' ? { ...entry.sha256 } : {},
-            api: Array.isArray(entry.api) ? entry.api.filter((/** @type {unknown} */ n) => typeof n === 'string') : null,
             status: typeof entry.status === 'string' ? entry.status : 'stable',
+            gpu: webgpu && pathOk(webgpu.glue) && pathOk(webgpu.wasm) ? { webgpu: commonFields(webgpu) } : null,
         };
     }
     const versions = Object.keys(builds);
@@ -285,6 +300,35 @@ export function buildWasmBundlePaths(version = PROJECTM_WASM_VERSION, manifest =
         api: null,
         status: null,
     };
+}
+
+/**
+ * The WebGPU build of a version, in the shape {@link buildWasmBundlePaths} gives its
+ * WebGL 2 one, or null when the manifest lists none. There is no built-in guess: a
+ * page without the manifest draws with WebGL 2.
+ *
+ * @param {string} [version] Defaults to the default version.
+ * @param {WasmBuildsManifest | null} [manifest]
+ * @returns {{ pmScript: string, rootScript: string, api: string[] | null } | null}
+ */
+export function buildWebGpuBundlePaths(version, manifest = registeredManifest) {
+    const wanted = normalizeWasmVersion(version, manifest) || PROJECTM_WASM_VERSION;
+    const entry = manifest?.builds[wanted]?.gpu?.webgpu;
+    if (!entry) {
+        return null;
+    }
+    const script = `./${entry.glue}`;
+    return { pmScript: script, rootScript: script, api: entry.api };
+}
+
+/**
+ * The bundle name in a glue URL (`projectm-v.040webgpu-thread`), or null when it has none.
+ *
+ * @param {string} url
+ * @returns {string | null}
+ */
+export function wasmBundleNameOf(url) {
+    return /projectm-v\.[0-9a-z]+-thread/.exec(url)?.[0] ?? null;
 }
 
 /**

@@ -43,8 +43,17 @@ Engine and C API
   `projectm-render --device wgpu` renders with it. `scripts/fetch_dawn.sh` builds the pinned Dawn. Per-pixel equations run
   on the CPU there. Of the 95 presets of `presets/tests` and `presets/custom`, 67 render within 1/255 of GL ES in every
   pixel of the three compared frames and 94 with at most 1% of the pixels further off; `presets/weeks` drifts further, as
-  it does between two GL runs that only filter differently (ADR 0002 section 7). Not in the browser yet: the WASM bundle has no WebGPU
-  in it and is not changed by this.
+  it does between two GL runs that only filter differently (ADR 0002 section 7).
+- **A WebGPU build of the bundle, and `?gpu=webgl|webgpu|auto` to pick it** (part of #416, phases D and F of ADR 0002;
+  `docs/EMSCRIPTEN.md` "The webgpu flavor"). `scripts/build_wasm.sh --flavor webgpu` builds
+  `projectm-v.<ver>webgpu-thread.{js,wasm}`, which draws with WebGPU only; with `--stage`, `pm/builds.json` lists it under the
+  version's new `gpu` field and `deploy.py` uploads it. Pages choose with `?gpu=`, embedders with the `gpu`, `webgpuWasmScriptUrl` and
+  `onGpuFallback` options of `ProjectMContext` or the `gpu` and `webgpu-wasm-script-url` attributes of
+  `<project-m-visualizer>`; `contextSnapshot.backend` says what a context draws with. The default stays `webgl`. `auto`
+  takes WebGPU where the browser gives out an adapter and the version has the build, and WebGL 2 otherwise. It works in the render worker and on the main
+  thread, and a lost device is replaced and the preset replayed, as after a lost WebGL context. On WebGPU, per-pixel equations run on
+  the CPU (the perf HUD says so), frame captures are always asynchronous and there is no manual present. Hosts that call the exports themselves store a `GPUDevice`
+  on the canvas first; without one, init fails with the new code `10`. The WebGL 2 bundle does not change.
 - **Milkdrop+ presets: the `[pm_ext]` section and audio textures** (#398 phases 0 and 1; `docs/MILK_PRESET_GUIDE.md`
   "The [pm_ext] section"). A preset can put projectM-only keys in a `[pm_ext]` section after its own keys, with
   `pm_ext_version=1`. The parser keeps that section's keys apart, so they never shadow a preset key, and checks them:

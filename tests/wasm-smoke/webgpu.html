@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>projectM WebGPU flavor</title>
+  <style>
+    html, body { margin: 0; background: #000; }
+    canvas { display: block; }
+  </style>
+</head>
+<body>
+  <!--
+    The webgpu flavor of the bundle, driven by tests/wasm-smoke/webgpu.mjs. ?gpu=webgl runs the
+    same frames on a WebGL 2 bundle, for the comparison.
+
+      presets: every ?preset= renders on a host with a pinned clock and seed, and the frames of
+        ?frames= are read back with capture_frame_*().
+      shown: what the canvas presents, drawn into a 2D canvas in the task that rendered it, next
+        to the capture of the same frame.
+      crossfade: a soft cut between two presets, which goes through the host's own compositor.
+      lost: device.destroy() while a host renders. The host is torn down with pm_context_lost(),
+        refuses to come back before the canvas has a new device, and renders again with one.
+      noDevice: a canvas without a device is init code 10, not a crash.
+  -->
+  <canvas id="pm-a" width="96" height="72"></canvas>
+  <canvas id="pm-b" width="32" height="24"></canvas>
+  <script type="module">
+    import { feedPcmToModule, generateDeterministicBlock, PROJECTM_ANALYSIS_WINDOW } from '../../html/projectm-synthetic-audio.js';
+
+    const params = new URLSearchParams(location.search);
+    const webgpu = params.get('gpu') !== 'webgl';
+    const frames = params.get('frames').split(',').map(Number);
+    const WIDTH = 96;
+    const HEIGHT = 72;
+    const DEVICE = Symbol.for('projectm.webgpuDevice');
+    const FLAGS = 1 << 5; // premultipliedAlpha, an opaque canvas: resolveWasmContextConfig()'s defaults.
+    const READY = 3;
+    const FAILED = 4;
+
+    const deviceErrors = [];
+    const consoleErrors = [];
+    const nativeError = console.error.bind(console);
+    console.error = (...args) => { consoleErrors.push(args.map(String).join(' ')); nativeError(...args); };
+
+    const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+    async function storeDevice(selector) {
+      const adapter = await navigator.gpu?.requestAdapter();
+      if (!adapter) throw new Error('no WebGPU adapter');
+      const optional = ['float32-filterable', 'float32-blendable'].filter((name) => adapter.features.has(name));
+      const device = await adapter.requestDevice({ requiredFeatures: optional });
+      device.addEventListener('uncapturederror', (event) => { deviceErrors.push(event.error.message); });
+      document.querySelector(selector)[DEVICE] = device;
+      return device;
+    }
+
+    async function createHost(Module, selector) {
+      if (webgpu && !document.querySelector(selector)[DEVICE]) await storeDevice(selector);
+      const host = Module.ccall('create_host_with_config', 'number',
+        ['string', 'string', 'number', 'number', 'number'], [selector, '', FLAGS, 2, 0]);
+      if (!host) throw new Error('create_host_with_config() failed with init code ' + Module._get_last_init_error());
+      Module._pm_start_render(host, WIDTH, HEIGHT);
+      Module._set_render_loop_paused(1);
+      Module._pm_set_quality_governor(host, 0);
+      Module._pm_set_mesh(host, 48, 36);
+      Module._pm_set_host_deterministic_clock(host, 1, 60);
+      // The engine adopts the virtual clock in the first frame it renders.
+      Module._pm_render_frame(host);
+      Module._pm_set_host_deterministic_clock(host, 1, 60);
+      return host;
+    }
+
+    async function loadPreset(Module, host, url, hard = true) {
+      const response = await fetch(url);
+      if (!response.ok) throw new Error('Preset fetch failed: ' + url + ' ' + response.status);
+      const path = '/presets/' + decodeURIComponent(url.split('/').pop());
+      try { Module.FS.mkdir('/presets'); } catch (_) {}
+      Module.FS.writeFile(path, new Uint8Array(await response.arrayBuffer()));
+      Module.ccall(hard ? 'pm_load_preset_file_hard' : 'pm_load_preset_file', null, ['number', 'string'], [host, path]);
+      const deadline = performance.now() + 20000;
+      while (!Module._pm_preset_switch_failed(host) && !Module._pm_is_preset_ready(host, 0)) {
+        if (performance.now() > deadline) throw new Error('Preset load did not complete: ' + url);
+        await sleep(2);
+      }
+      if (Module._pm_preset_switch_failed(host)) throw new Error('Preset switch failed: ' + url);
+    }
+
+    async function captureFrame(Module, host) {
+      if (!Module._pm_capture_frame_request(host)) throw new Error('capture_frame_request() refused');
+      Module._pm_render_frame(host);
+      return takeCapture(Module, host);
+    }
+
+    async function takeCapture(Module, host) {
+      const deadline = performance.now() + 20000;
+      let status = Module._pm_capture_frame_status(host);
+      while (status !== READY) {
+        if (status === FAILED || performance.now() > deadline) throw new Error('capture failed (status ' + status + ')');
+        await sleep(1);
+        status = Module._pm_capture_frame_status(host);
+      }
+      const bytes = Module._pm_capture_frame_width(host) * Module._pm_capture_frame_height(host) * 4;
+      const at = Module._pm_capture_frame_data_ptr(host);
+      const pixels = Array.from(Module.HEAPU8.slice(at, at + bytes));
+      Module._pm_capture_frame_release(host);
+      return pixels;
+    }
+
+    let audioBlock = 0;
+    function feed(Module) {
+      feedPcmToModule(Module, generateDeterministicBlock(audioBlock++, { frames: PROJECTM_ANALYSIS_WINDOW }), 1);
+    }
+
+    async function runPresets(Module) {
+      const captures = {};
+      for (const url of params.getAll('preset')) {
+        audioBlock = 0;
+        const host = await createHost(Module, '#pm-a');
+        Module._set_active_host(host);
+        try {
+          await loadPreset(Module, host, url);
+          captures[url] = {};
+          for (let frame = 0; frame <= Math.max(...frames); frame += 1) {
+            feed(Module);
+            if (frames.includes(frame)) {
+              captures[url][frame] = await captureFrame(Module, host);
+            } else {
+              Module._pm_render_frame(host);
+              // Leaves the event loop a turn now and then, as a page does.
+              if (frame % 8 === 0) await sleep(0);
+            }
+          }
+        } finally {
+          Module._destroy_host(host);
+        }
+      }
+      return captures;
+    }
+
+    async function shownFrame(Module) {
+      const host = await createHost(Module, '#pm-a');
+      try {
+        await loadPreset(Module, host, params.getAll('preset').at(-1));
+        if (!Module._pm_capture_frame_request(host)) throw new Error('capture_frame_request() refused');
+        Module._pm_render_frame(host);
+        const copy = new OffscreenCanvas(WIDTH, HEIGHT).getContext('2d', { willReadFrequently: true });
+        copy.drawImage(document.querySelector('#pm-a'), 0, 0);
+        const canvas = Array.from(copy.getImageData(0, 0, WIDTH, HEIGHT).data);
+        return { canvas, capture: await takeCapture(Module, host) };
+      } finally {
+        Module._destroy_host(host);
+      }
+    }
+
+    async function crossfade(Module) {
+      const [first, second] = params.getAll('preset').slice(-2);
+      const host = await createHost(Module, '#pm-a');
+      try {
+        await loadPreset(Module, host, first);
+        for (let i = 0; i < 10; i += 1) Module._pm_render_frame(host);
+        const before = await captureFrame(Module, host);
+        Module._pm_transition_set_duration(host, 0.5);
+        const allocated = Module._pm_dual_fbo_begin_transition(host);
+        await loadPreset(Module, host, second, false);
+        Module._pm_transition_start(host);
+        const active = Module._pm_transition_is_active(host);
+        for (let i = 0; i < 15; i += 1) Module._pm_render_frame(host);
+        const during = await captureFrame(Module, host);
+        for (let i = 0; i < 40; i += 1) Module._pm_render_frame(host);
+        const after = await captureFrame(Module, host);
+        return { allocated, active, stillActive: Module._pm_transition_is_active(host), before, during, after };
+      } finally {
+        Module._destroy_host(host);
+      }
+    }
+
+    async function lostDevice(Module) {
+      const canvas = document.querySelector('#pm-a');
+      const preset = params.getAll('preset').at(-1);
+      const host = await createHost(Module, '#pm-a');
+      try {
+        await loadPreset(Module, host, preset);
+        const before = await captureFrame(Module, host);
+        const device = canvas[DEVICE];
+        device.destroy();
+        const { reason } = await device.lost;
+        // Frames between the loss and the page's handler draw nowhere and must not throw.
+        for (let i = 0; i < 3; i += 1) Module._pm_render_frame(host);
+        delete canvas[DEVICE];
+        Module._pm_context_lost(host);
+        const refused = Module._pm_init(host);
+        await storeDevice('#pm-a');
+        const reinit = Module._pm_init(host);
+        Module._pm_start_render(host, WIDTH, HEIGHT);
+        Module._set_render_loop_paused(1);
+        await loadPreset(Module, host, preset);
+        for (let i = 0; i < 5; i += 1) Module._pm_render_frame(host);
+        return { reason, refused, reinit, before, after: await captureFrame(Module, host) };
+      } finally {
+        Module._destroy_host(host);
+      }
+    }
+
+    function noDevice(Module) {
+      const known = consoleErrors.length;
+      const host = Module.ccall('create_host_with_config', 'number',
+        ['string', 'string', 'number', 'number', 'number'], ['#pm-b', '', FLAGS, 2, 0]);
+      const code = Module._get_last_init_error();
+      consoleErrors.length = known;
+      return { host, code };
+    }
+
+    async function run() {
+      await new Promise((resolve, reject) => {
+        const script = document.createElement('script');
+        script.src = params.get('module');
+        script.onload = resolve;
+        script.onerror = () => reject(new Error('Failed to load ' + script.src));
+        document.body.appendChild(script);
+      });
+      const Module = await createModule({
+        audioWorkletUrl: '../../html/worklets/projectm-audio-processor.js',
+        noInitialRun: true,
+        locateFile: (path, prefix) => prefix + path,
+      });
+      Module._set_deterministic_seed(1, 1234);
+      const result = { ok: true, presets: await runPresets(Module) };
+      if (webgpu) {
+        const host = await createHost(Module, '#pm-a');
+        result.snapshot = Module._pm_get_context_snapshot(host) >>> 0;
+        result.snapshotExt = Module._pm_get_context_snapshot_ext(host) >>> 0;
+        result.maxTextureSize = Module._pm_get_context_limit(host, 0);
+        Module._destroy_host(host);
+        result.shown = await shownFrame(Module);
+        result.crossfade = await crossfade(Module);
+        result.noDevice = noDevice(Module);
+        result.errorsBeforeLoss = { device: [...deviceErrors], console: [...consoleErrors] };
+        result.lost = await lostDevice(Module);
+      }
+      return { ...result, deviceErrors, consoleErrors };
+    }
+
+    run().then(
+      (result) => { window.__projectMWebGpuResult = result; },
+      (error) => { window.__projectMWebGpuResult = { ok: false, error: String((error && error.stack) || error), deviceErrors, consoleErrors }; },
+    );
+  </script>
+</body>
+</html>

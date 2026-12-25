@@ -9,7 +9,7 @@ This fork's flags are not a list to copy from here. They are defined once, in
 [`cmake/EmscriptenWasmFlags.cmake`](../cmake/EmscriptenWasmFlags.cmake); `scripts/wasm_link_common.inc.sh` (the
 wrapper link) and `cmake/generated/ProjectMWasmBuildConfig.hpp` are generated from it
 ([Emscripten flag single source of truth](#emscripten-flag-single-source-of-truth)). The values in force, with what
-each is for, are in the [flag matrix](#flag-matrix-cmake-lib-link-vs-shell-wrapper-link) and, for the heap, in
+each is for, are in the [flag matrix](#flag-matrix-cmake-lib-link-vs-bundle-link) and, for the heap, in
 [Heap model](#heap-model). Do not carry settings over from older Emscripten notes: the heap is fixed
 (`ALLOW_MEMORY_GROWTH=0`) and the GL emulation layers are off (`FULL_ES2=0`, `FULL_ES3=0`).
 
@@ -353,16 +353,17 @@ redirected to Emscripten's offscreen back buffer.
 
 ### Build flavors
 
-`scripts/build_wasm.sh --flavor release|profile|debug` picks the bundle (`--debug` is `--flavor debug`). A
-non-release flavor writes to `cmake-build/wasm-smoke-<flavor>/`, so it never replaces the release link, and its
-build-id carries a tag (`+profile`, `+debug`), so `scripts/build_wasm.sh --stage`, `scripts/prepare_deploy_bundle.sh`
-and `deploy.py` refuse to ship it. The flavors are `projectM_wasm` cache options, which
+`scripts/build_wasm.sh --flavor release|webgpu|profile|debug` picks the bundle (`--debug` is `--flavor debug`). A
+non-release flavor writes to `cmake-build/wasm-smoke-<flavor>/`, so it never replaces the release link. `release` and
+`webgpu` are the two that deploy; the build-id of any other carries a tag (`+profile`, `+debug`), so
+`scripts/build_wasm.sh --stage`, `scripts/prepare_deploy_bundle.sh` and `deploy.py` refuse to ship it. The flavors are `projectM_wasm` cache options, which
 `scripts/build_wasm_smoke_wrapper.sh` sets from the environment variables of the same name and resets on every run;
 the link options below can be combined with any flavor.
 
 | Flavor / option | Adds | For |
 |-----------------|------|-----|
 | `release` (default) | nothing | The deployed bundle. `--emit-symbol-map` writes `<bundle>.js.symbols` beside it |
+| `webgpu` | Libraries built with `ENABLE_WEBGPU=ON` and `ENABLE_WGSL_EMIT=ON`, in a build and an install directory of their own (`cmake-build-wasm-webgpu`, `install-wasm-webgpu`); `--use-port=emdawnwebgpu`; `WasmWebGpu.cpp` | The bundle `?gpu=webgpu` and `?gpu=auto` load; see [The webgpu flavor](#the-webgpu-flavor). Deployed next to the release one |
 | `profile` (`PROJECTM_WASM_PROFILE=1`) | wrapper TUs `-g`; link `-g2 --profiling-funcs -gseparate-dwarf=<bundle>.debug.wasm -sSEPARATE_DWARF_URL=<bundle>.debug.wasm`. A full `--flavor profile` build also compiles the libraries with `-g` (`PROJECTM_WASM_DEBUG_INFO`) | DevTools profiles and stack traces with function names (the name section stays in the `.wasm`), and file:line through the split DWARF ([Symbolizing a production stack trace](#symbolizing-a-production-stack-trace)). Still `-O3` and `NDEBUG`, but the link warns `-Wlimited-postlink-optimizations`: wasm-opt keeps the DWARF valid, so it is not the release binary (2.87 MB `.wasm` against 1.96 MB, glue unminified). Never deployed |
 | `debug` (`PROJECTM_WASM_DEBUG=1`) | `-sASSERTIONS=2 -sSAFE_HEAP=1 -sSTACK_OVERFLOW_CHECK=2` | Runtime checks: wild pointers, stack overflow on any thread, pthread-pool exhaustion warnings. CI runs the smoke, the host churn test (`tests/wasm-smoke/host_churn.mjs`) and the deepest-nesting presets (`scripts/deepest_presets.mjs`) on it |
 | `PROJECTM_WASM_GL_DEBUG=1` | `-sGL_TRACK_ERRORS=1 -sGL_ASSERTIONS=1` | A bad context attribute or GL call is reported instead of showing as a black canvas. Production keeps `GL_TRACK_ERRORS=0` (`+gl-debug`) |
@@ -377,6 +378,66 @@ the name section still names every function.
 
 The [flag matrix](#flag-matrix-cmake-lib-link-vs-bundle-link) has the settings every flavor shares, and
 `tests/wasm-smoke/link-flags/<flavor>.txt` the exact compile and link lines of each one.
+
+#### The webgpu flavor
+
+The same host wrapper and engine, drawing with `WgpuDevice` ([`RENDER_DEVICE.md` "The WebGPU
+backend"](RENDER_DEVICE.md#the-webgpu-backend)) instead of WebGL. It is a second bundle, not a second renderer in the
+first one: it draws with WebGPU only, and the release bundle has nothing of it.
+
+```bash
+scripts/build_wasm.sh --flavor webgpu            # -> cmake-build/wasm-smoke-webgpu/
+scripts/build_wasm.sh --flavor webgpu --stage    # ... staged as projectm-v.<ver>webgpu-thread.{js,wasm}
+```
+
+**The device comes from the page.** `requestAdapter()` and `requestDevice()` resolve on the event loop, and C++ cannot
+wait for that without `ASYNCIFY` or JSPI. The bundle links neither, and an init split in two calls would have changed
+the ABI for every host. So the page requests the device *before* it creates the host and stores it on the canvas:
+
+```js
+canvas[Symbol.for('projectm.webgpuDevice')] = device;   // null while there is none
+const host = Module._create_host_with_config(...);      // one synchronous call, as on WebGL
+```
+
+`projectm_webgpu_context_create_for_canvas()` (`Device/Wgpu/WgpuCanvas.cpp`) finds the canvas by the host's selector and
+imports that `GPUDevice`. Without one, or when the canvas has already given out a WebGL context, create fails with
+init code `10`. `html/projectm-webgpu.ts` does the page's half for the main thread and `html/worker/webgpu.ts` for the
+render worker, where the device has to be requested in the worker: a `GPUDevice` cannot be posted. `ProjectMContext`
+calls them, so an embedder only sets `gpu`. A host that calls the exports itself has to do the same.
+
+**A frame** is drawn into a target of the host and copied to the canvas at its end. That copy holds the one Y flip.
+
+**A lost device never comes back**, unlike a WebGL context. The page hears `device.lost`, tears the engine down
+(`pm_context_lost(host)`), requests a new device, stores it and calls `init()` again, which returns `5` until the new
+device is there. The overlay, the replay of the last preset and the settings are those of
+[WebGL Context Loss Recovery](#webgl-context-loss-recovery).
+
+What differs from the WebGL 2 bundle:
+
+- Per-pixel equations run on the CPU: the compute path is Phase E of [ADR 0002](adr/0002-wgsl-shader-path.md). The
+  perf HUD says so, and `?perPixelEval=gpu` changes nothing.
+- `capture_frame_*()` is always asynchronous: nothing in a browser can wait for a readback. Poll it, as after
+  a manual present.
+- There is no manual present. `explicitSwapControl` and `presentMode: 'manual'` keep the WebGL 2 bundle.
+- The canvas has no MSAA, depth or stencil. A request for one is listed in `contextSnapshot.mismatches`;
+  `contextSnapshot.backend` is `'webgpu'`.
+- There are no GPU stage timings in the HUD (`timestamp-query` is not used yet).
+
+Size, 2026-12-25: 2.68 MB of `.wasm` and 186 KB of glue against 2.00 MB and 203 KB, or 645 KB against 558 KB as
+Brotli.
+
+**Picking it.** `?gpu=webgl|webgpu|auto` (or the `gpu` option, or the stored setting) in
+[the parameter registry](HOST_LAYER.md); the default is `webgl`. `auto` loads this bundle when `requestAdapter()`
+gives out an adapter and `pm/builds.json` lists a WebGPU build of the version, and otherwise the WebGL 2 bundle, with an
+info line in the log. `webgpu` makes the same choice and warns when it falls back. `onGpuFallback` gets the reason
+either way.
+
+**Tests.** `tests/wasm-smoke/webgpu.mjs` draws presets with both bundles in Chromium (SwiftShader's WebGPU adapter)
+and compares the frames, then crossfades, destroys the device and leaves a canvas without one.
+`tests/wasm-smoke/gpu_switch.mjs` goes through `ProjectMContext` on both topologies: `?gpu=webgpu`, `?gpu=auto` with and
+without an adapter, and recovery from `device.destroy()`. Both run in `build_emscripten.yml`.
+
+#### Settings every flavor shares
 
 The production `-s` settings are otherwise unchanged: `MIN/MAX_WEBGL_VERSION=2`, `FULL_ES2=0`,
 `FULL_ES3=0`, `GL_ENABLE_GET_PROC_ADDRESS=1`, `GL_TRACK_ERRORS=0`, `ALLOW_MEMORY_GROWTH=0`,
@@ -549,6 +610,7 @@ One command builds what CI tests and what `deploy.py` uploads:
 source /path/to/emsdk/emsdk_env.sh        # 6.0.6, see "Emscripten SDK version"
 scripts/build_wasm.sh                     # libraries + link + checks -> cmake-build/wasm-smoke/
 scripts/build_wasm.sh --stage             # ... and stage for deploy.py (repo root + pm/)
+scripts/build_wasm.sh --flavor webgpu     # the WebGPU bundle -> cmake-build/wasm-smoke-webgpu/
 scripts/build_wasm.sh --lto               # whole-program LTO (rebuilds the libraries)
 scripts/build_wasm.sh --link-only --debug # runtime-checks flavor -> cmake-build/wasm-smoke-debug/
 ```
@@ -583,7 +645,7 @@ target's command lines from `compile_commands.json`.
 
 **`<bundle>.build-id`.** Line 1 is the source fingerprint (`scripts/wasm_source_fingerprint.sh`)
 plus the flavor tags. Then `key=value` facts: `wasm-sha256` and `js-sha256` of the linked
-binary and glue, `lto-libs` / `lto-link`, `ndebug`, `emcc`. Staging rewrites the glue's bundle name,
+binary and glue, `lto-libs` / `lto-link`, `ndebug`, `gpu` (`webgl` or `webgpu`), `emcc`. Staging rewrites the glue's bundle name,
 so the staged id carries the staged `js-sha256` and the link's as `link-js-sha256`. Two builds of the
 same tree with the same SDK give the same hashes, in any build directory (checked 2026-10-23: a
 fresh `cmake-build-wasm-repro` and an incremental `cmake-build-wasm-bw` both produced
@@ -751,6 +813,9 @@ the id as `<bundle>.build-id`. `deploy.py` refuses to upload:
   `.1ijs`/`.3ijs`) that does not decode to the build-id's `wasm-sha256` / `js-sha256`. Not
   overridable: that file is a binary nobody tested.
 
+The WebGPU bundle (`<bundle>webgpu-thread`) goes through the same checks when it is staged, against its own
+build-id.
+
 `python3 deploy.py --check-bundle` runs both checks without the network; `build_emscripten.yml` runs
 it after `scripts/build_wasm.sh --stage`. `PROJECTM_DEPLOY_REUSE_BUILD=1` lets
 `prepare_deploy_bundle.sh` skip the rebuild, but only for outputs whose fingerprint matches.
@@ -771,6 +836,7 @@ Emscripten/projectM/GL includes and the small amount of cross-TU state:
 | `WasmRenderPathOverrides.cpp` | `?blurPath` / `?copyPath` / `?perPixelEval` ablation switches: `set_render_path_overrides()` from the host (the only route into the render worker), else the page URL, handed to each new engine from `init()` (`projectm_set_render_path_flags()`) |
 | `WasmEvents.hpp` / `WasmEvents.cpp` | The page-event queue: every page callback is queued and delivered once no engine code is on the stack (`EngineCallScope`, opened by every barrier and the render loop's tick) |
 | `WasmWebGLContext.cpp` | WebGL 2 context create/destroy, extension enablement, configurable canvas CSS selectors |
+| `WasmWebGpu.hpp` / `WasmWebGpu.cpp` | The `webgpu` flavor's context: takes the device the page left on the canvas, sizes the canvas, shows the frame. Not compiled in any other flavor (see [The webgpu flavor](#the-webgpu-flavor)) |
 | `WasmGraphics.hpp` | Declarations shared by the render loop and the dual-FBO exports: dual ping-pong FBO manager, `RenderStateGuard`, `reset_render_state_between_pipelines()`, compositing/crossfade shader |
 | `WasmDualFbo.cpp` | The bodies of `WasmGraphics.hpp`'s classes, and the `dual_fbo_*` and `transition_*` exports (per-host FBO/compositor instances live on `WasmHost`) |
 | `WasmPresent.cpp` | The end of a frame: flash-limiter switches (forwarding to libprojectM's C API), per-host frame readback (`capture_frame_*`, taken in `render_frame()` before a manual-present commit) and the commit counter. See [FLASH_LIMITER.md](FLASH_LIMITER.md) |
@@ -841,7 +907,7 @@ names to one wasm export.
 ### Flag matrix (CMake lib link vs. bundle link)
 
 The table is the summary; the record is `tests/wasm-smoke/link-flags/<flavor>.txt`, one per flavor (`release`,
-`profile`, `debug`, `gl-debug`, `explicit-swap`, `dlmalloc`, `lto`): the exact wrapper-TU compile, library-TU compile
+`profile`, `debug`, `gl-debug`, `explicit-swap`, `dlmalloc`, `lto`, `webgpu`): the exact wrapper-TU compile, library-TU compile
 and bundle link lines, one argument per line, paths as `<src>`/`<build>`. `scripts/check_wasm_link_flags.sh
 <emscripten-build-dir>` reconfigures the build dir once per flavor, reads the commands Ninja would run
 (`ninja -t commands`, nothing is built), compares them with the snapshots and restores the dir's options;
@@ -871,6 +937,7 @@ until the snapshots are regenerated with `--update` and committed with the chang
 | `-g` (`PROJECTM_WASM_DEBUG_INFO`) | compile, `--flavor profile` only | — | DWARF for the profile flavor's `.debug.wasm`; links against these libraries are tagged `+debug-info` |
 | `-g` wrapper TUs; `-g2 --profiling-funcs -gseparate-dwarf -sSEPARATE_DWARF_URL` | — | profile flavor | See [Build flavors](#build-flavors) |
 | `-sASSERTIONS=2 -sSAFE_HEAP=1 -sSTACK_OVERFLOW_CHECK=2` / `-sGL_TRACK_ERRORS=1 -sGL_ASSERTIONS=1` / `-sOFFSCREEN_FRAMEBUFFER=1` | — | debug / gl-debug / explicit-swap flavors | Never deployed |
+| `--use-port=emdawnwebgpu`, `PROJECTM_WEBGPU`, `PROJECTM_WGSL_EMIT` | compile, `--flavor webgpu` only (`ENABLE_WEBGPU`, `ENABLE_WGSL_EMIT`) | webgpu flavor | See [The webgpu flavor](#the-webgpu-flavor) |
 | `-Wall -Wextra -Wno-invalid-pp-token` (+ `-Werror` with `PROJECTM_WASM_WERROR=1`) | the libraries' own set (`-Wall -Wextra -Wpedantic -Wshadow ...`) | wrapper TUs | See AGENTS.md "Warnings ratchet" |
 | OpenMP cap in `projectM_emscripten.cpp` | — | — | `omp_set_num_threads(min(kWasmOpenMpThreads, hardwareConcurrency - 1))`; see below |
 | OpenMP blocktime in `projectM_emscripten.cpp` | — | — | `kmp_set_blocktime(0)` — see "OpenMP blocktime" below |
@@ -1004,6 +1071,7 @@ only a `stderr` message in the console.
 | `7` | WebGL | The context was created but `emscripten_webgl_make_context_current` failed. Was part of `2`. | GPU process trouble; context lost between create and activate. |
 | `8` | WebGL | `failIfMajorPerformanceCaveat` refused the context, and a probe on a throwaway 1×1 `OffscreenCanvas` shows WebGL 2 *would* come up without it — i.e. only a software renderer (SwiftShader, llvmpipe) is available. | Hardware acceleration off, blocklisted GPU/driver, headless browser. Only possible when the host opted in. |
 | `9` | WebGL | `explicitSwapControl` was requested from a bundle linked without `OFFSCREEN_FRAMEBUFFER`. | Page needs the explicit-swap link flavor ([Build flavors](#build-flavors)). |
+| `10` | WebGPU | *(webgpu flavor only)* The page stored no `GPUDevice` on the canvas, or the canvas cannot give out a `webgpu` context. | A host that calls `create_host*()` itself without requesting a device first, or a canvas that already has a WebGL context ([The webgpu flavor](#the-webgpu-flavor)). |
 
 ### Main-thread freeze on 033/034 (OpenMP vs. pthread pool)
 
@@ -1238,6 +1306,8 @@ To confirm an external source feels comparable to local playback on a bass-heavy
    similarly to an external player at matched gain.
 
 ## WebGL Context Loss Recovery
+
+A lost WebGPU device takes the same path with other events: [The webgpu flavor](#the-webgpu-flavor).
 
 Long-running sessions (hours of preset switching, mobile tab backgrounding, GPU driver resets)
 can lose the WebGL context underlying `#mcanvas`. Without handling, this leaves a frozen or

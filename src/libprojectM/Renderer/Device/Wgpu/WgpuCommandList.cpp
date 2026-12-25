@@ -733,8 +733,12 @@ void WgpuCommandList::ReadPixels(RenderTargetHandle source, AttachmentPoint sour
     {
         return;
     }
+#ifdef __EMSCRIPTEN__
+    m_context.PollRead(*from, area, static_cast<uint8_t*>(destination));
+#else
     const auto read = m_context.RecordRead(*from, area);
     m_context.FinishRead(*read, static_cast<uint8_t*>(destination));
+#endif
 }
 
 void WgpuCommandList::ReadPixelsToBuffer(RenderTargetHandle source, AttachmentPoint sourceAttachment, const Rect& area,

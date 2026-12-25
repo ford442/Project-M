@@ -485,6 +485,9 @@ void CompositingBlendShader::Draw(RenderDevice::TextureHandle texA, RenderDevice
     RenderDevice::RenderPassDesc pass{{}, RenderDevice::Rect{0, 0, width, height}};
     pass.dither = dither;
     pass.label = "compositor";
+#ifdef PROJECTM_WEBGPU
+    pass.target = m_canvas;
+#endif
     commands.BeginRenderPass(pass);
 
     // No blending, no depth test or writes: the quad replaces the canvas.

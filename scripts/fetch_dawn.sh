@@ -74,7 +74,8 @@ cmake -G Ninja -S . -B out \
     -DDAWN_USE_WAYLAND=OFF \
     -DDAWN_USE_GLFW=OFF \
     -DDAWN_SUPPORTS_CXX_MODULES=OFF
-cmake --build out --target webgpu_dawn --parallel
+# The install step also copies the upstream C++ headers, which the library does not depend on.
+cmake --build out --target webgpu_dawn webgpu_upstream_cpp_headers_gen --parallel
 cmake --install out --strip
 echo "$DAWN_REVISION" > "$stamp"
 echo "fetch_dawn.sh: installed Dawn $DAWN_REVISION in $prefix."

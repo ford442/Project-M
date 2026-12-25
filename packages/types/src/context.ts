@@ -69,6 +69,19 @@ export interface ProjectMRhythmInfo {
  */
 export type ProjectMPresentMode = 'browser' | 'manual';
 
+/**
+ * Which graphics API to draw with, i.e. which bundle to load:
+ *
+ * - `'webgl'` (the default): the WebGL 2 bundle.
+ * - `'auto'`: the WebGPU bundle when the browser gives out a WebGPU adapter and
+ *   this version has a WebGPU build, else the WebGL 2 one.
+ * - `'webgpu'`: the same choice, and falling back is logged as a warning.
+ *
+ * `contextSnapshot.backend` says which one a started context got. See
+ * docs/EMSCRIPTEN.md "The webgpu flavor".
+ */
+export type ProjectMGpu = 'webgl' | 'webgpu' | 'auto';
+
 /** Settings of the temporal flash limiter; see `ProjectMContextOptions.flashLimit`. */
 export interface ProjectMFlashLimitOptions {
     /**
@@ -132,7 +145,7 @@ export interface ProjectMContextSnapshot {
      * `get_context_snapshot_ext()` (nine attribute bits, no backend), 2 after.
      */
     readonly version: 1 | 2;
-    /** The rendering backend. Always `'webgl'` before #370 (and on a version-1 bundle). */
+    /** What the bundle draws with. `'webgl'` on a version-1 bundle. */
     readonly backend: ContextBackend;
 }
 
@@ -322,6 +335,23 @@ export interface ProjectMContextOptions {
     sharedModule?: import('./wasm-api.js').ProjectMModule | null;
     /** Override resolved WASM glue URL (absolute or site-relative). */
     wasmScriptUrl?: string;
+    /**
+     * Graphics API; see {@link ProjectMGpu}. Defaults to the page's `?gpu=`
+     * (then its stored setting), else `'webgl'`. Not read for a
+     * {@link sharedModule}, which is one bundle already.
+     */
+    gpu?: ProjectMGpu;
+    /**
+     * The WebGPU build's glue, for a host that names the bundle itself:
+     * `wasmScriptUrl` is always the WebGL 2 one. When both are omitted the
+     * build manifest names them.
+     */
+    webgpuWasmScriptUrl?: string;
+    /**
+     * Called with the reason when `gpu` asked for WebGPU and the context draws
+     * with WebGL 2 instead. Informational: start() carries on.
+     */
+    onGpuFallback?: (reason: string) => void;
     /** Base URL for `resolveWasmScriptUrl()` when `wasmScriptUrl` is omitted. */
     wasmBaseUrl?: string;
     /**

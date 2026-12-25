@@ -62,6 +62,12 @@ set(PROJECTM_WASM_WRAPPER_SOURCES
         generated/WasmApiExports.cpp
         )
 
+# The webgpu flavor is a build of the libraries too (ENABLE_WEBGPU, a build dir of its own), not a
+# relink: it draws with WebGPU and nothing else. docs/EMSCRIPTEN.md "The WebGPU flavor".
+if(ENABLE_WEBGPU)
+    list(APPEND PROJECTM_WASM_WRAPPER_SOURCES WasmWebGpu.cpp WasmWebGpu.hpp)
+endif()
+
 # Not in ALL: scripts/build_wasm_install.sh builds and installs the libraries,
 # then scripts/build_wasm_smoke_wrapper.sh builds this target once the link
 # flavor is chosen.
@@ -135,6 +141,10 @@ target_compile_options(projectM_wasm PRIVATE
         -fopenmp=libomp
         ${PROJECTM_WASM_EXCEPTION_ARGS}
         )
+if(ENABLE_WEBGPU)
+    # Dawn's webgpu.h over the browser's WebGPU, at the revision the emsdk pins.
+    target_link_options(projectM_wasm PRIVATE --use-port=emdawnwebgpu)
+endif()
 
 set(_projectm_wasm_link_s "")
 foreach(_setting IN LISTS PROJECTM_WASM_SHARED_S_LINK_SETTINGS PROJECTM_WASM_WRAPPER_ONLY_S_LINK_SETTINGS)

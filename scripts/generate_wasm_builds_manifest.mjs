@@ -9,6 +9,11 @@
  * its `Module["_name"] = wasmExports[...]` table, since the .wasm export
  * names are minified). Hosts gate optional calls on that list.
  *
+ * A `pm/projectm-v.<ver>webgpu-thread.{js,wasm}` pair is that version's WebGPU
+ * build (scripts/build_wasm.sh --flavor webgpu --stage), listed inside its entry
+ * as `gpu.webgpu`. Rebuilding a version without it drops the listing: the live
+ * one is of older sources, and hosts fall back to WebGL 2.
+ *
  * Builds deployed earlier and not present locally are carried over from
  * --merge (the live manifest, a URL or a file). On the first run there is no
  * live manifest: --fetch-missing <site> downloads each selectable version's
@@ -66,7 +71,7 @@ const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
  * @param {string} version
  * @param {Buffer} glue
  * @param {Buffer} wasm
- * @param {{ worker?: string | null, status?: string, buildId?: string | null }} extra
+ * @param {{ worker?: string | null, status?: string, buildId?: string | null, gpu?: object | null }} extra
  */
 export function buildEntry(version, glue, wasm, extra = {}) {
     const bundle = `projectm-v.${version}-thread`;
@@ -87,8 +92,17 @@ export function buildEntry(version, glue, wasm, extra = {}) {
         bytes: { glue: glue.length, wasm: wasm.length },
         api: extractGlueApi(glueText),
         status: extra.status || null,
+        ...(extra.gpu ? { gpu: extra.gpu } : {}),
         ...(extra.buildId ? { buildId: extra.buildId } : {}),
     };
+}
+
+/** The WebGPU build of `version` in `pm`, as the entry's `gpu.webgpu`, or null. */
+function scanWebGpu(pm, version) {
+    const [glue, wasm] = ['js', 'wasm'].map((ext) => join(pm, `projectm-v.${version}webgpu-thread.${ext}`));
+    if (!existsSync(glue) || !existsSync(wasm)) return null;
+    const entry = buildEntry(`${version}webgpu`, readFileSync(glue), readFileSync(wasm));
+    return { glue: entry.glue, wasm: entry.wasm, sha256: entry.sha256, bytes: entry.bytes, api: entry.api };
 }
 
 /** Local builds: every UTF-8 glue in <root>/pm with its .wasm next to it. */
@@ -111,9 +125,11 @@ function scanLocal(root) {
         // Emscripten >= 3.1.58 runs pthreads from the main glue; a worker
         // script only counts when it is real JS (not a saved 302 page).
         const worker = existsSync(workerPath) && statSync(workerPath).size > 1024 ? `pm/${bundle}.worker.js` : null;
+        const webgpu = scanWebGpu(pm, version);
         const buildIdPath = [join(root, `${bundle}.build-id`), join(pm, `${bundle}.build-id`)].find(existsSync);
         builds[version] = buildEntry(version, readFileSync(join(pm, name)), readFileSync(wasmPath), {
             worker,
+            gpu: webgpu ? { webgpu } : null,
             // Line 1 is the source fingerprint; the key=value lines after it
             // (binary hashes, build settings) are deploy.py's, and the hashes
             // are in the entry already.
@@ -271,7 +287,9 @@ async function main() {
     if (opts.precompress) {
         precompress(opts.out);
         for (const version of Object.keys(local)) {
-            for (const rel of [local[version].glue, local[version].wasm]) precompress(join(opts.root, rel));
+            const webgpu = local[version].gpu?.webgpu;
+            const files = [local[version].glue, local[version].wasm, ...(webgpu ? [webgpu.glue, webgpu.wasm] : [])];
+            for (const rel of files) precompress(join(opts.root, rel));
         }
     }
 
@@ -279,7 +297,8 @@ async function main() {
     for (const version of versions) {
         const entry = builds[version];
         const from = local[version] ? 'local' : (merged[version] ? 'merged' : 'fetched');
-        console.log(`  ${version.padEnd(5)} ${entry.status.padEnd(9)} ${from.padEnd(7)} ${entry.api ? `${entry.api.length} exports` : 'exports unknown'}`);
+        const exportCount = entry.api ? `${entry.api.length} exports` : 'exports unknown';
+        console.log(`  ${version.padEnd(5)} ${entry.status.padEnd(9)} ${from.padEnd(7)} ${exportCount}${entry.gpu?.webgpu ? ' + webgpu' : ''}`);
     }
     for (const line of skipped) console.warn(`  skipped ${line}`);
 }

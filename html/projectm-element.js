@@ -1,6 +1,7 @@
 import { buildProjectMWasmUrls } from './projectm-wasm-version.js';
 import { ProjectMContext } from './projectm-context.js';
 import { parseContextProfile } from './projectm-context-config.js';
+import { parseGpu } from './context/gpu.js';
 import { ELEMENT_TAG, OBSERVED_ATTRIBUTES } from './projectm-element-attributes.js';
 import { createLogger } from './projectm-log.js';
 
@@ -307,6 +308,8 @@ export class ProjectMVisualizerElement extends HTMLElement {
         const renderTopology = /** @type {ProjectMRenderTopology} */ (
             this.getAttribute('render-topology') || 'auto'
         );
+        // gpu="auto" | "webgpu" | "webgl", the same way: the attribute, else the page's ?gpu=.
+        const gpu = parseGpu(this.getAttribute('gpu')) ?? undefined;
         // A context profile (context-profile="battery" | "quality" | "balanced" |
         // "low-latency"; docs/EMSCRIPTEN.md "Context profiles"), read once at boot
         // like the topology. An unknown name is ignored.
@@ -328,6 +331,8 @@ export class ProjectMVisualizerElement extends HTMLElement {
                 sharedModule,
                 wasmBaseUrl: wasmBaseUrl || import.meta.url,
                 wasmScriptUrl: wasmScriptUrl || undefined,
+                webgpuWasmScriptUrl: this.getAttribute('webgpu-wasm-script-url') || undefined,
+                gpu,
                 requireCrossOriginIsolation,
                 meshQuality: /** @type {ProjectMMeshQuality} */ (this.getAttribute('mesh-quality') || 'auto'),
                 targetFps: parseNumber(this.getAttribute('target-fps'), 60),

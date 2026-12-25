@@ -178,6 +178,7 @@ check:html-build` fails when it is stale.
 | `?capture` | bool | `false` | — | main + worker | Keep a readable back buffer (`preserveDrawingBuffer`) and skip non-deterministic network I/O. `window.__projectMCaptureMode` does the same. |
 | `?fboPrecision` | `high` / `byte` / `half` | — | — | main + worker | Dual-FBO format. Unset: `half`, or the profile’s. |
 | `?depth` | bool | `false` | — | main + worker | Depth + stencil attachment on the canvas (off by default). |
+| `?gpu` | `webgl` / `webgpu` / `auto` | `webgl` | `gpu` | main + worker | Graphics API, which picks the bundle: `webgl`, `webgpu`, or `auto` (WebGPU where the browser has an adapter). Without WebGPU, or without a WebGPU build of this version, both draw with WebGL 2. |
 | `?transparent` | bool | `false` | `projectm:transparencyMode` | main | Start with the glass layer transparent (core page). |
 | `?targetFps` | int ≥ 1 | `60` | `targetFps` | main + worker | Frame-rate target for the adaptive governor. |
 | `?governor` | bool | `true` | `qualityGovernor` | main + worker | Adaptive quality governor. An empty `?governor=` is ignored. |
@@ -225,7 +226,6 @@ check:html-build` fails when it is stale.
 | `?crossfadeSec` | float ≥ 0.5 | `20` | — | main | Length of the crossfade benchmark in seconds (>= 0.5). |
 | `?crossfadePresets` | string | — | — | main | Comma-separated presets the crossfade benchmark alternates between. |
 | `?presetSwitchBench` | bool | `false` | — | main | Benchmark preset switching (needs the main-thread topology). |
-| `?gpu` (reserved) | `webgl` / `webgpu` / `auto` | `webgl` | — | main + worker | Reserved for the WebGPU backend (#384). Parsed, not yet read. |
 | `?xr` (reserved) | bool | `false` | — | main | Reserved for WebXR (`xrCompatible`, #288). Parsed, not yet read. |
 <!-- params-table:end -->
 
@@ -275,7 +275,8 @@ The rule:
   `projectm-render-transport.ts`, the render worker
   (`projectm-render-worker.ts`, `projectm-render-worker-host.ts`,
   `projectm-render-worker-textures.ts`, and the classic-script halves
-  `worker/message-handlers.ts` and `worker/stats.ts`), `projectm-pcm-ring.ts`,
+  `worker/message-handlers.ts`, `worker/stats.ts` and `worker/webgpu.ts`), the holder of the
+  WebGPU device (`projectm-webgpu.ts`), `projectm-pcm-ring.ts`,
   the external-PCM protocol (`projectm-pcm-bridge.ts`,
   `projectm-external-pcm.ts`, `projectm-pcm-test-sender.ts`, all against
   `@projectm/types/external-pcm`) and the settings registry

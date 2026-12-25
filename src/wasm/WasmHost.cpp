@@ -132,7 +132,7 @@ uintptr_t ActiveHostHandle() noexcept
 static bool IsUnusedImplicitDefault(const WasmHost* host)
 {
     return host != nullptr && host->implicitDefault &&
-           host->appData.projectm_engine == nullptr && host->glCtx == 0;
+           host->appData.projectm_engine == nullptr && HostLacksContext(*host);
 }
 
 void SetActiveHost(WasmHost* host)
@@ -158,10 +158,14 @@ void SetActiveHost(WasmHost* host)
 
 void BindHost(WasmHost& host)
 {
+#ifdef PROJECTM_WEBGPU
+    RenderDevice::MakeCurrent(host.webgpu.device.get());
+#else
     if (host.glCtx != 0 && emscripten_webgl_get_current_context() != host.glCtx)
     {
         emscripten_webgl_make_context_current(host.glCtx);
     }
+#endif
     // libprojectM's transpiled-GLSL cache key is process-wide; keep it on the
     // driven host's in-flight load so a compile never sees a sibling's key.
     ArmShaderCacheKeyForHost(host);

@@ -310,6 +310,14 @@ public:
     //! Compiles the program and uploads the fullscreen quad; safe to call again (releases first).
     bool Init();
 
+#ifdef PROJECTM_WEBGPU
+    //! What Draw() draws into on a device without a default framebuffer.
+    void SetCanvas(RenderDevice::RenderTargetHandle canvas)
+    {
+        m_canvas = canvas;
+    }
+#endif
+
     //! Blends texA and texB (texB invalid: texA alone) into the default framebuffer.
     void Draw(RenderDevice::TextureHandle texA, RenderDevice::TextureHandle texB, RenderDevice::FilterMode filter, float blend, int width, int height,
               bool dither = false, bool transparencyMode = false, float transparencyThreshold = 0.01f);
@@ -324,6 +332,9 @@ public:
 
 private:
     bool m_initialized = false;
+#ifdef PROJECTM_WEBGPU
+    RenderDevice::RenderTargetHandle m_canvas;
+#endif
     std::unique_ptr<libprojectM::Renderer::Shader> m_program;
     static constexpr uint8_t kPositionLocation = 0; //!< aPosition's layout(location).
     static constexpr int kTexAUnit = 0;

@@ -292,6 +292,14 @@ Presets
   the nightly, not by those numbers.
   The two `presets/custom/milk011` WASM goldens (frames 60 and 300) were captured while it rendered the black
   fallback; they are re-captured from the repaired preset (CI's own render, reviewed: an eye with an orange orb).
+- **13 new Weeks on Fire presets** (#380; `presets/weeks/wof/`, now 17). Episode 1: `wof_house_of_mirrors`,
+  `wof_fire_wheel`. Episode 2: `wof_laundry_room`, `wof_studio_huddle`. Episode 3: `wof_laser_snake_battle`. Episode 4:
+  `wof_hoa_item_three`. Episode 5: `wof_long_way_up`, `wof_night_highway`. Cutaways: `wof_cabaret_ballroom`,
+  `wof_snow_on_glass`, `wof_neon_pachinko`, `wof_basketball_buzzer_beater`, `wof_lace_waterfall_live`. They follow the
+  folder's rules (shared q bridge on `pm_*` with a fallback, no blowout, a full picture on frame 1, GPU per-pixel
+  path, audit tier medium). The folder README lists each scene and pairs all 17 with the show's tracks. Its
+  `ctest -R 'WeeksOnFire|...'` command matched no test (ctest registers whole suites) and is now a gtest filter.
+  `PerPixelGpuRenderTest.WeeksOnFirePresetsRender` renders every preset in the folder instead of a fixed list.
 - **Weeks on Fire presets, production pass** (`presets/weeks/wof/`): `wof_laser_serpent`, `wof_burning_cabaret`,
   `wof_hoa_morning_after` and `wof_night_basketball_court` are rewritten. The first drafts added light in the
   warp shader every frame and washed out to flat yellow or white (mean 130-238 of 255 on the synthetic test

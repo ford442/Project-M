@@ -1,0 +1,208 @@
+// Weeks on Fire | episode 1 | Fire Wheel
+// tags: weeks-on-fire, fire, wheel, gala, night, estate, sparks, pm-rhythm, medium
+// tier: medium
+// reactivity: high
+// author: weeks-on-fire-2026-12
+// version: 1
+// project: weeks-on-fire
+// music: dark cabaret / glam rock, any tempo (The Roof Knows How to Wait, 72 BPM; Whatever Lets Us Be, 60 BPM)
+// Look: "The wheel is on fire, darling." A burning spoked wheel turns in front of the gothic
+// estate and kicks forward on every beat. The warp lifts and drags the flames along the rim,
+// cools them white to gold to ember to smoke and feeds them only where rim, spokes and hub are
+// (max-injection, so it never saturates). Sparks (custom wave 0) are flung off the rim and fall
+// as ash. The composite draws the castle with lit lancet windows, a wet cobbled drive that
+// mirrors the fire, heat shimmer, smoke, bloom and grain.
+// Q bridge: q1 kick envelope, q2 mid energy, q3 treble/hi-hat sparkle, q4 music clock, q5 warp
+// decay, q6 bar phase, q7 wave y extent, q8 section look (pm_section % 3: which windows are
+// lit), q9 loudness, q10 wheel angle, q11/q15 wheel centre, q12 wheel radius, q13/q14 shape-
+// space scale.
+// Transition-friendly: estate, moonlit sky and drive come from the composite on frame 1, and the
+// wheel is already lit.
+MILKDROP_PRESET_VERSION=201
+PSVERSION=3
+PSVERSION_WARP=3
+PSVERSION_COMP=3
+[preset00]
+presetname=WoF - Fire Wheel
+fRating=5.000000
+fGammaAdj=1.000
+fDecay=0.950
+fVideoEchoZoom=1.000
+fVideoEchoAlpha=0.000
+nVideoEchoOrientation=0
+nWaveMode=0
+bAdditiveWaves=1
+bWaveDots=0
+bWaveThick=0
+bModWaveAlphaByVolume=0
+bMaximizeWaveColor=0
+bTexWrap=0
+bDarkenCenter=0
+bRedBlueStereo=0
+bBrighten=0
+bDarken=0
+bSolarize=0
+bInvert=0
+fWaveAlpha=0.000
+fWaveScale=1.000
+fWaveSmoothing=0.750
+fWaveParam=0.000
+fModWaveAlphaStart=0.750
+fModWaveAlphaEnd=0.950
+fWarpAnimSpeed=1.000
+fWarpScale=1.000
+fZoomExponent=1.000
+fShader=0.000
+zoom=1.000
+rot=0.000
+cx=0.500
+cy=0.500
+dx=0.000
+dy=0.000
+warp=0.000
+sx=1.000
+sy=1.000
+wave_r=0.200
+wave_g=1.000
+wave_b=0.400
+wave_x=0.500
+wave_y=0.500
+ob_size=0.000
+ob_r=0.000
+ob_g=0.000
+ob_b=0.000
+ob_a=0.000
+ib_size=0.000
+ib_r=0.000
+ib_g=0.000
+ib_b=0.000
+ib_a=0.000
+nMotionVectorsX=12.000
+nMotionVectorsY=9.000
+mv_dx=0.000
+mv_dy=0.000
+mv_l=0.000
+mv_r=0.000
+mv_g=0.000
+mv_b=0.000
+mv_a=0.000
+b1n=0.000
+b1x=1.000
+b2n=0.000
+b2x=1.000
+b3n=0.000
+b3x=1.000
+wavecode_0_enabled=1
+wavecode_0_samples=150
+wavecode_0_sep=0
+wavecode_0_bSpectrum=0
+wavecode_0_bUseDots=1
+wavecode_0_bDrawThick=1
+wavecode_0_bAdditive=1
+wavecode_0_scaling=1.000
+wavecode_0_smoothing=0.000
+wavecode_0_r=1.000
+wavecode_0_g=0.700
+wavecode_0_b=0.250
+wavecode_0_a=0.800
+wave_0_per_frame1=t1=q10; t2=q4; t3=q3; t4=q1; t5=q11; t6=q15; t7=q12;
+wave_0_per_point1=h1=sin(sample*91.37+0.5)*43758.5; h1=abs(h1-int(h1)); h2=sin(sample*47.11+3.1)*24634.6; h2=abs(h2-int(h2));
+wave_0_per_point2=life=t2*(0.22+0.3*h2)+h1; cyc=int(life); life=life-cyc;
+wave_0_per_point3=an=h1*6.2832+cyc*2.4+(t1-life*1.6); v=0.10+0.22*h2;
+wave_0_per_point4=px=t5+t7*cos(an)-sin(an)*v*life; py=t6+t7*sin(an)+cos(an)*v*life+0.26*life*life-0.05*life;
+wave_0_per_point5=x=0.5+px; y=0.5-py; r=1; g=0.75-0.5*life; b=0.4*(1-life)*(1-life); a=(1-life)*(0.35+0.4*t3+0.35*t4)*below(py,0.158);
+per_frame_init_1=mt=0; lt=0; e=0.5; sk=0; wa=0;
+per_frame_1=dt=min(max(time-lt,0),0.1); lt=time; conf=pm_rhythm_conf;
+per_frame_2=beatk=pow(1-pm_beat_phase,4)*(0.35+0.55*min(bass_att,1.2));
+per_frame_3=fallk=min(max(bass_att-0.8,0)*1.5,1);
+per_frame_4=k=conf*beatk+(1-conf)*fallk; sk=max(k,sk*0.87);
+per_frame_5=e=e+(min(vol_att,2.5)*0.5-e)*min(dt*2.0,1);
+per_frame_6=mt=mt+dt*(0.35+0.75*e);
+per_frame_7=fb=time*0.125-int(time*0.125);
+per_frame_8=q1=min(sk,1.2); q2=min(mid_att,2)*0.5;
+per_frame_9=q3=min(min(max(treb_att-0.6,0),1.5)*0.7+0.6*pm_onset_hi*conf,1.5);
+per_frame_10=q4=mt; q6=conf*pm_bar_phase+(1-conf)*fb; q7=1/aspecty; q8=pm_section%3; q9=e;
+per_frame_11=q13=aspecty; q14=aspectx;
+per_frame_12=wa=wa+dt*(0.55+1.5*e+3.2*q1); q10=wa;
+per_frame_13=q11=0.07*sin(mt*0.21); q12=0.170+0.008*q1; q15=-0.022+0.004*q1;
+per_frame_14=q5=0.955+0.012*min(e,1); zoom=1; rot=0;
+per_pixel_1=rot=rot+0.0025*sin(q4*0.4+y*4)*q2;
+per_pixel_2=zoom=zoom-0.002*q1*(1-rad);
+warp_1=`shader_body
+warp_2=`{
+warp_3=`    float2 p = (uv - 0.5) * aspect.xy;
+warp_4=`    float2 pw = p - float2(q11, q15);
+warp_5=`    float r = length(pw);
+warp_6=`    float a = atan2(pw.y, pw.x);
+warp_7=`    float2 n = tex2D(sampler_noise_hq, p * 1.1 + float2(q4 * 0.03, q4 * 0.13)).xy - 0.5;
+warp_8=`    float drag = exp(-abs(r - q12) * 13.0);
+warp_9=`    float2 tang = float2(-pw.y, pw.x) / (r + 0.001);
+warp_10=`    float2 flow = tang * drag * (0.0022 + 0.004 * q1) + float2(n.x * 0.0052, -0.0021 - 0.0016 * q2 + n.y * 0.003);
+warp_11=`    float2 suv = uv - flow * aspect.zw;
+warp_12=`    float3 c = tex2D(sampler_main, suv).xyz;
+warp_13=`    c = lerp(c, GetBlur1(suv), 0.05) * float3(0.995, 0.962, 0.88) * q5;
+warp_14=`    float fuel = tex2D(sampler_noise_mq, float2(pw.x * 1.5, pw.y * 1.5) + float2(q4 * 0.17, -q4 * 0.30)).x;
+warp_15=`    float rim = exp(-pow((r - q12) / 0.0085, 2.0)) + 0.5 * exp(-pow((r - q12 * 0.86) / 0.004, 2.0));
+warp_16=`    float sp = abs(frac((a - q10) * 1.5915494 + 0.5) - 0.5) * r * 0.6283;
+warp_17=`    float spoke = smoothstep(0.0055, 0.0015, sp) * step(r, q12) * step(0.022, r);
+warp_18=`    float hub = smoothstep(0.030, 0.022, r);
+warp_19=`    float heat = saturate(max(rim, max(spoke * 0.62, hub * 0.8)) * (0.42 + 0.5 * q1 + 0.75 * fuel * fuel));
+warp_20=`    float3 flame = lerp(float3(0.85, 0.16, 0.02), float3(1.0, 0.72, 0.32), heat);
+warp_21=`    ret = max(c - 0.0015, flame * heat);
+warp_22=`}
+comp_1=`float tower(float2 p, float cx, float hw, float top)
+comp_2=`{
+comp_3=`    float battlement = 0.010 * step(0.5, frac((p.x - cx) * 46.0));
+comp_4=`    return step(abs(p.x - cx), hw) * step(top + battlement, p.y);
+comp_5=`}
+comp_6=`float lancet(float2 p, float2 c)
+comp_7=`{
+comp_8=`    float2 q = p - c;
+comp_9=`    float arch = 0.0085 - max(-q.y - 0.006, 0.0) * 0.75;
+comp_10=`    return step(abs(q.x), arch) * step(q.y, 0.020) * step(-0.018, q.y) * step(0.0011, abs(q.x));
+comp_11=`}
+comp_12=`shader_body
+comp_13=`{
+comp_14=`    float2 p = (uv - 0.5) * aspect.xy;
+comp_15=`    float gy = 0.160;
+comp_16=`    float below = max(p.y - gy, 0.0);
+comp_17=`    float isFloor = step(gy, p.y);
+comp_18=`    float z = 0.10 / (below + 0.02);
+comp_19=`    float cob = tex2D(sampler_noise_hq, float2(p.x * z * 0.9, z * 0.55)).x;
+comp_20=`    float2 m = p;
+comp_21=`    m.y = lerp(p.y, gy - below * 1.55, isFloor);
+comp_22=`    m.x += isFloor * (cob - 0.5) * 0.020;
+comp_23=`    float2 sh = tex2D(sampler_noise_hq, p * 0.9 + float2(0.0, q4 * 0.12)).xy - 0.5;
+comp_24=`    float2 muv = m * aspect.zw + 0.5 + sh * 0.004;
+comp_25=`    float3 fire = tex2D(sampler_main, muv).xyz;
+comp_26=`    float3 halo = GetBlur1(muv) * 0.7 + GetBlur2(muv) * 1.2;
+comp_27=`    float3 sky = lerp(float3(0.022, 0.036, 0.095), float3(0.13, 0.075, 0.085), saturate((p.y + 0.28) * 2.3));
+comp_28=`    sky += float3(0.08, 0.08, 0.10) * sh.x * sh.x * 2.0;
+comp_29=`    float2 md = p - float2(-0.215, -0.205);
+comp_30=`    sky += float3(0.5, 0.55, 0.65) * (smoothstep(0.0195, 0.0175, length(md)) * 0.8 + exp(-dot(md, md) * 120.0) * 0.12);
+comp_31=`    float keep = tower(p, 0.0, 0.9, -0.030);
+comp_32=`    keep = max(keep, max(tower(p, -0.355, 0.050, -0.165), tower(p, 0.345, 0.062, -0.135)));
+comp_33=`    keep = max(keep, max(tower(p, -0.455, 0.030, -0.095), tower(p, 0.452, 0.026, -0.185)));
+comp_34=`    float ax = abs(p.x);
+comp_35=`    float2 wp = float2(frac(p.x * 17.857 + 0.5) / 17.857 - 0.028, p.y);
+comp_36=`    float wid = floor(p.x * 17.857 + 0.5);
+comp_37=`    float lit = step(0.35, frac(sin(wid * 12.9 + q8 * 4.7) * 43.7)) * step(0.19, ax);
+comp_38=`    float win = lancet(wp, float2(0.0, 0.045)) + lancet(wp, float2(0.0, -0.085)) * step(0.312, ax) * step(ax, 0.40);
+comp_39=`    float3 stone = float3(0.020, 0.020, 0.030) + halo * 0.10 * (0.6 + 0.8 * cob);
+comp_40=`    stone += float3(1.0, 0.62, 0.24) * win * lit * (0.55 + 0.12 * q2);
+comp_41=`    float3 scene = lerp(sky, stone, keep);
+comp_42=`    float3 drive = float3(0.022, 0.022, 0.030) * (0.5 + 1.3 * cob);
+comp_43=`    scene = lerp(scene, drive, isFloor);
+comp_44=`    float gain = lerp(1.0, saturate(0.75 - below * 3.2) * (0.35 + 0.8 * cob), isFloor);
+comp_45=`    float2 wq = p - float2(q11, q15);
+comp_46=`    float disc = smoothstep(q12 + 0.012, q12 - 0.02, length(wq)) * (1.0 - isFloor);
+comp_47=`    scene = lerp(scene, float3(0.030, 0.016, 0.014), disc * 0.92);
+comp_48=`    float cover = saturate(lum(fire) * 1.6);
+comp_49=`    float3 col = scene * (1.0 - cover * 0.8 * (1.0 - isFloor)) + (fire + halo * float3(1.0, 0.52, 0.22) * (0.65 + 0.4 * q1)) * gain;
+comp_50=`    col = 1.0 - exp(-col * 1.4);
+comp_51=`    float l = lum(col);
+comp_52=`    col = lerp(col, col * float3(0.80, 0.93, 1.18), saturate(1.0 - l * 3.0));
+comp_53=`    col *= 1.0 - 0.5 * pow(saturate(length(p) * 1.4), 2.4);
+comp_54=`    col += (tex2D(sampler_noise_lq, uv * float2(5.1, 2.9) + rand_frame.zw).x - 0.5) * 0.028;
+comp_55=`    ret = saturate(col);
+comp_56=`}

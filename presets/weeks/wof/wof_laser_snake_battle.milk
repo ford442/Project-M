@@ -1,0 +1,282 @@
+// Weeks on Fire | episode 3 | Laser Snake Battle
+// tags: weeks-on-fire, lasers, serpents, halloween, battle, multicolor, yard, pm-rhythm, medium
+// tier: medium
+// reactivity: high
+// author: weeks-on-fire-2026-12
+// version: 1
+// project: weeks-on-fire
+// music: thrash metal / fast electronic, 130-180 BPM (Halloween Snake Battle, 170 BPM; The Monster Mash Finale, 138 BPM)
+// Look: The Halloween backyard from the Episode 3 still, denser than Laser Serpent. Three
+// serpents in the still's yellow, red and blue (custom waves 0-2), each a scaled 300-point body
+// that follows its head and packs its trail. From the hedge, six laser beams in three colours
+// cross and hit the lawn; the pair that fires changes on every beat, and sparks (custom wave 3)
+// jump from the three impact points. The composite adds a full moon, bare trees, jack-o'-lantern
+// glow, ground fog lit by the beams, chromatic aberration on the kick and grain.
+// Q bridge: q1 kick envelope, q2 mid energy, q3 treble/hi-hat sparkle, q4 music clock, q5 warp
+// decay, q6 bar phase, q7 wave y extent, q8 section look (pm_section % 3), q9 loudness,
+// q10/q11/q12 yellow, red and blue beam level, q13/q14 shape-space scale, q15/q16/q17 yellow,
+// red and blue impact point on the lawn.
+// Transition-friendly: moon, trees, lawn and beams are composite, so the yard is there on frame
+// 1.
+MILKDROP_PRESET_VERSION=201
+PSVERSION=3
+PSVERSION_WARP=3
+PSVERSION_COMP=3
+[preset00]
+presetname=WoF - Laser Snake Battle
+fRating=5.000000
+fGammaAdj=1.000
+fDecay=0.960
+fVideoEchoZoom=1.000
+fVideoEchoAlpha=0.000
+nVideoEchoOrientation=0
+nWaveMode=0
+bAdditiveWaves=1
+bWaveDots=0
+bWaveThick=0
+bModWaveAlphaByVolume=0
+bMaximizeWaveColor=0
+bTexWrap=0
+bDarkenCenter=0
+bRedBlueStereo=0
+bBrighten=0
+bDarken=0
+bSolarize=0
+bInvert=0
+fWaveAlpha=0.000
+fWaveScale=1.000
+fWaveSmoothing=0.750
+fWaveParam=0.000
+fModWaveAlphaStart=0.750
+fModWaveAlphaEnd=0.950
+fWarpAnimSpeed=1.000
+fWarpScale=1.000
+fZoomExponent=1.000
+fShader=0.000
+zoom=1.000
+rot=0.000
+cx=0.500
+cy=0.500
+dx=0.000
+dy=0.000
+warp=0.000
+sx=1.000
+sy=1.000
+wave_r=0.200
+wave_g=1.000
+wave_b=0.400
+wave_x=0.500
+wave_y=0.500
+ob_size=0.000
+ob_r=0.000
+ob_g=0.000
+ob_b=0.000
+ob_a=0.000
+ib_size=0.000
+ib_r=0.000
+ib_g=0.000
+ib_b=0.000
+ib_a=0.000
+nMotionVectorsX=12.000
+nMotionVectorsY=9.000
+mv_dx=0.000
+mv_dy=0.000
+mv_l=0.000
+mv_r=0.000
+mv_g=0.000
+mv_b=0.000
+mv_a=0.000
+b1n=0.000
+b1x=1.000
+b2n=0.000
+b2x=1.000
+b3n=0.000
+b3x=1.000
+wavecode_0_enabled=1
+wavecode_0_samples=300
+wavecode_0_sep=0
+wavecode_0_bSpectrum=0
+wavecode_0_bUseDots=0
+wavecode_0_bDrawThick=1
+wavecode_0_bAdditive=1
+wavecode_0_scaling=1.000
+wavecode_0_smoothing=0.500
+wavecode_0_r=1.000
+wavecode_0_g=0.720
+wavecode_0_b=0.100
+wavecode_0_a=0.800
+wave_0_per_frame1=t1=q4*0.95+0.0; t3=q3; t4=q10;
+wave_0_per_point1=u=t1-sample*3.4; c1=0.5-0.5*cos(min(sample*7,1)*3.1416);
+wave_0_per_point2=px=0.37*sin(u*0.81)+0.055*sin(u*3.1+0.0); py=-0.055+0.15*sin(u*1.21+1.1)+0.030*cos(u*4.3);
+wave_0_per_point3=w=0.016*sin(sample*70-t1*9)*(1-sample*0.6)*c1+value1*0.05;
+wave_0_per_point4=x=0.5+px+w*0.45; y=0.5-(py+w);
+wave_0_per_point5=fade=pow(1-sample,1.3); sc=0.62+0.38*sin(sample*260);
+wave_0_per_point6=r=1.0; g=0.72; b=0.1; a=sc*(0.10+fade*(0.28+0.55*t4+0.15*t3));
+wavecode_1_enabled=1
+wavecode_1_samples=300
+wavecode_1_sep=0
+wavecode_1_bSpectrum=0
+wavecode_1_bUseDots=0
+wavecode_1_bDrawThick=1
+wavecode_1_bAdditive=1
+wavecode_1_scaling=1.000
+wavecode_1_smoothing=0.500
+wavecode_1_r=1.000
+wavecode_1_g=0.130
+wavecode_1_b=0.100
+wavecode_1_a=0.800
+wave_1_per_frame1=t1=q4*0.88+2.6; t3=q3; t4=q11;
+wave_1_per_point1=u=t1-sample*3.4; c1=0.5-0.5*cos(min(sample*7,1)*3.1416);
+wave_1_per_point2=px=0.39*sin(u*0.93)+0.055*sin(u*3.1+2.6); py=-0.055+0.14*sin(u*1.07+1.1)+0.030*cos(u*4.3);
+wave_1_per_point3=w=0.016*sin(sample*70-t1*9)*(1-sample*0.6)*c1+value1*0.05;
+wave_1_per_point4=x=0.5+px+w*0.45; y=0.5-(py+w);
+wave_1_per_point5=fade=pow(1-sample,1.3); sc=0.62+0.38*sin(sample*260);
+wave_1_per_point6=r=1.0; g=0.13; b=0.1; a=sc*(0.10+fade*(0.28+0.55*t4+0.15*t3));
+wavecode_2_enabled=1
+wavecode_2_samples=300
+wavecode_2_sep=0
+wavecode_2_bSpectrum=0
+wavecode_2_bUseDots=0
+wavecode_2_bDrawThick=1
+wavecode_2_bAdditive=1
+wavecode_2_scaling=1.000
+wavecode_2_smoothing=0.500
+wavecode_2_r=0.160
+wavecode_2_g=0.480
+wavecode_2_b=1.000
+wavecode_2_a=0.800
+wave_2_per_frame1=t1=q4*1.03+4.9; t3=q3; t4=q12;
+wave_2_per_point1=u=t1-sample*3.4; c1=0.5-0.5*cos(min(sample*7,1)*3.1416);
+wave_2_per_point2=px=0.35*sin(u*0.71)+0.055*sin(u*3.1+4.9); py=-0.055+0.155*sin(u*1.37+1.1)+0.030*cos(u*4.3);
+wave_2_per_point3=w=0.016*sin(sample*70-t1*9)*(1-sample*0.6)*c1+value1*0.05;
+wave_2_per_point4=x=0.5+px+w*0.45; y=0.5-(py+w);
+wave_2_per_point5=fade=pow(1-sample,1.3); sc=0.62+0.38*sin(sample*260);
+wave_2_per_point6=r=0.16; g=0.48; b=1.0; a=sc*(0.10+fade*(0.28+0.55*t4+0.15*t3));
+wavecode_3_enabled=1
+wavecode_3_samples=132
+wavecode_3_sep=0
+wavecode_3_bSpectrum=0
+wavecode_3_bUseDots=1
+wavecode_3_bDrawThick=1
+wavecode_3_bAdditive=1
+wavecode_3_scaling=1.000
+wavecode_3_smoothing=0.000
+wavecode_3_r=1.000
+wavecode_3_g=0.800
+wavecode_3_b=0.400
+wavecode_3_a=0.900
+wave_3_per_frame1=t1=q15; t2=q16; t3=q17; t4=q10; t5=q11; t6=q12; t7=time;
+wave_3_per_point1=j=int(sample*2.999); h1=sin(sample*91.37+0.5)*43758.5; h1=abs(h1-int(h1)); h2=sin(sample*47.11+3.1)*24634.6; h2=abs(h2-int(h2));
+wave_3_per_point2=life=t7*(1.1+0.9*h2)+h1; life=life-int(life); lv=if(equal(j,0),t4,if(equal(j,1),t5,t6));
+wave_3_per_point3=cx=if(equal(j,0),t1,if(equal(j,1),t2,t3)); vx=(h1-0.5)*0.34; vy=0.14+0.22*h2;
+wave_3_per_point4=x=0.5+cx+vx*life; y=0.5-(0.172-vy*life+0.34*life*life);
+wave_3_per_point5=r=if(equal(j,2),0.55,1); g=if(equal(j,0),0.85,if(equal(j,1),0.45,0.8)); b=if(equal(j,2),1,0.35); a=lv*lv*(1-life)*0.95*above(y,0.31);
+per_frame_init_1=mt=0; lt=0; e=0.5; sk=0; ey=0.6; er=0.6; eb=0.6;
+per_frame_1=dt=min(max(time-lt,0),0.1); lt=time; conf=pm_rhythm_conf;
+per_frame_2=beatk=pow(1-pm_beat_phase,4)*(0.35+0.55*min(bass_att,1.2));
+per_frame_3=fallk=min(max(bass_att-0.8,0)*1.5,1);
+per_frame_4=k=conf*beatk+(1-conf)*fallk; sk=max(k,sk*0.87);
+per_frame_5=e=e+(min(vol_att,2.5)*0.5-e)*min(dt*2.0,1);
+per_frame_6=mt=mt+dt*(0.4+1.0*e);
+per_frame_7=fb=time*0.125-int(time*0.125);
+per_frame_8=q1=min(sk,1.2); q2=min(mid_att,2)*0.5;
+per_frame_9=q3=min(min(max(treb_att-0.6,0),1.5)*0.7+0.6*pm_onset_hi*conf,1.5);
+per_frame_10=q4=mt; q6=conf*pm_bar_phase+(1-conf)*fb; q7=1/aspecty; q8=pm_section%3; q9=e;
+per_frame_11=q13=aspecty; q14=aspectx;
+per_frame_12=sure=above(conf,0.5); bi=if(sure,pm_beat_index,int(time*2)); bp=if(sure,pm_beat_phase,time*2-int(time*2));
+per_frame_13=trio=bi%3;
+per_frame_14=ey=max(ey*0.90,equal(trio,0)*(0.45+0.55*q1)); er=max(er*0.90,equal(trio,1)*(0.45+0.55*q1)); eb=max(eb*0.90,equal(trio,2)*(0.45+0.55*q1));
+per_frame_15=q10=0.16+0.84*min(ey,1); q11=0.16+0.84*min(er,1); q12=0.16+0.84*min(eb,1);
+per_frame_16=q15=0.03+0.15*sin(mt*0.83); q16=-0.05+0.16*sin(mt*0.67+2.1); q17=0.24*sin(mt*0.51+4.0);
+per_frame_17=q5=0.955+0.02*min(e,1); zoom=1+0.004*q1; rot=0.0018*sin(mt*0.33);
+per_pixel_1=rot=rot+0.004*sin(rad*8-q4*1.9)*(0.4+q2);
+per_pixel_2=zoom=zoom+0.008*q1*(0.6-rad);
+warp_1=`shader_body
+warp_2=`{
+warp_3=`    float2 p = (uv - 0.5) * aspect.xy;
+warp_4=`    float2 n = tex2D(sampler_noise_hq, uv * 0.35 + float2(q4 * 0.015, q4 * 0.009)).xy - 0.5;
+warp_5=`    float2 flow = float2(sin(p.y * 11.0 + q4 * 1.4), cos(p.x * 8.0 - q4 * 1.2)) * 0.0012 + n * 0.0026 * (0.6 + q2);
+warp_6=`    float2 suv = uv + flow * aspect.zw;
+warp_7=`    float3 c = lerp(tex2D(sampler_main, suv).xyz, GetBlur1(suv), 0.14);
+warp_8=`    float l = lum(c);
+warp_9=`    c = lerp(float3(l, l, l), c, 1.012);
+warp_10=`    ret = max(c * q5 - 0.0035, 0.0);
+warp_11=`}
+comp_1=`float3 bolt(float2 p, float2 a, float2 b, float3 tint, float lv)
+comp_2=`{
+comp_3=`    float2 pa = p - a;
+comp_4=`    float2 ba = b - a;
+comp_5=`    float h = saturate(dot(pa, ba) / dot(ba, ba));
+comp_6=`    float2 d = pa - ba * h;
+comp_7=`    float s = dot(d, d);
+comp_8=`    float w = 0.0000026 * (0.5 + lv);
+comp_9=`    return (float3(1.0, 1.0, 1.0) * 0.7 * w / (s + w) + tint * (w * 9.0 / (s + w * 9.0) + 0.14 * w * 260.0 / (s + w * 260.0))) * lv;
+comp_10=`}
+comp_11=`float limb(float2 p, float2 a, float2 b, float w0, float w1)
+comp_12=`{
+comp_13=`    float2 pa = p - a;
+comp_14=`    float2 ba = b - a;
+comp_15=`    float h = saturate(dot(pa, ba) / dot(ba, ba));
+comp_16=`    return length(pa - ba * h) - lerp(w0, w1, h);
+comp_17=`}
+comp_18=`shader_body
+comp_19=`{
+comp_20=`    float2 p = (uv - 0.5) * aspect.xy;
+comp_21=`    float ca = 0.005 * q1;
+comp_22=`    float3 col;
+comp_23=`    col.x = tex2D(sampler_main, uv - (uv - 0.5) * ca).x;
+comp_24=`    col.y = tex2D(sampler_main, uv).y;
+comp_25=`    col.z = tex2D(sampler_main, uv + (uv - 0.5) * ca).z;
+comp_26=`    col += (GetBlur1(uv) * 0.7 + GetBlur2(uv) * 1.2) * (0.6 + 0.5 * q1);
+comp_27=`    float fog = tex2D(sampler_noise_hq, p * float2(0.55, 1.0) + float2(q4 * 0.02, -q4 * 0.006)).x;
+comp_28=`    float gy = 0.165;
+comp_29=`    float3 sky = lerp(float3(0.012, 0.020, 0.055), float3(0.045, 0.045, 0.085), saturate((p.y + 0.28) * 2.2));
+comp_30=`    float2 md = p - float2(0.235, -0.185);
+comp_31=`    float moon = smoothstep(0.036, 0.0335, length(md));
+comp_32=`    float mare = tex2D(sampler_noise_hq, md * 3.5 + 0.3).x;
+comp_33=`    sky += float3(0.80, 0.85, 0.95) * (moon * (0.45 + 0.65 * mare) + 0.16 * exp(-dot(md, md) * 55.0));
+comp_34=`    float2 t = float2(abs(p.x), p.y);
+comp_35=`    float bend = 0.010 * sin(p.y * 24.0 + sign(p.x));
+comp_36=`    t.x += bend;
+comp_37=`    float tree = limb(t, float2(0.440, 0.20), float2(0.425, -0.09), 0.024, 0.012);
+comp_38=`    tree = min(tree, limb(t, float2(0.428, -0.05), float2(0.320, -0.215), 0.010, 0.003));
+comp_39=`    tree = min(tree, limb(t, float2(0.425, -0.09), float2(0.490, -0.26), 0.011, 0.004));
+comp_40=`    tree = min(tree, limb(t, float2(0.372, -0.135), float2(0.275, -0.150), 0.005, 0.0015));
+comp_41=`    float hedge = 0.125 - 0.035 * fog - 0.05 * smoothstep(0.2, 0.5, abs(p.x));
+comp_42=`    float dark = max(smoothstep(0.003, 0.0, tree), smoothstep(hedge - 0.004, hedge + 0.004, p.y));
+comp_43=`    float3 back = lerp(sky, float3(0.006, 0.010, 0.012), dark);
+comp_44=`    float2 yT = float2(q15, gy + 0.008);
+comp_45=`    float2 rT = float2(q16, gy + 0.012);
+comp_46=`    float2 bT = float2(q17, gy + 0.004);
+comp_47=`    float grass = tex2D(sampler_noise_lq, float2(p.x * 2.6, p.y * 0.7)).x;
+comp_48=`    float below = saturate((p.y - gy) * 40.0);
+comp_49=`    float2 sq = float2(1.0, 3.2);
+comp_50=`    float3 pool = float3(1.0, 0.66, 0.12) * q10 * exp(-dot((p - yT) * sq, (p - yT) * sq) * 120.0);
+comp_51=`    pool += float3(1.0, 0.14, 0.08) * q11 * exp(-dot((p - rT) * sq, (p - rT) * sq) * 120.0);
+comp_52=`    pool += float3(0.15, 0.45, 1.0) * q12 * exp(-dot((p - bT) * sq, (p - bT) * sq) * 120.0);
+comp_53=`    back = lerp(back, float3(0.010, 0.022, 0.014) * (0.4 + 1.4 * grass), below) + pool * (0.35 + 0.9 * grass * below);
+comp_54=`    float lx = (p.x + 0.5) * 7.0;
+comp_55=`    float2 jk = float2((frac(lx) - 0.5) / 7.0, p.y - 0.118);
+comp_56=`    float flick = 0.75 + 0.25 * sin(q4 * 9.0 + floor(lx) * 2.0);
+comp_57=`    float jack = step(0.45, frac(sin(floor(lx) * 21.7 + 1.3) * 91.3)) * flick;
+comp_58=`    float2 je = float2(abs(jk.x) - 0.0075, jk.y + 0.004);
+comp_59=`    float eye = step(abs(je.x), 0.0042 * saturate((je.y + 0.0045) / 0.0065)) * step(je.y, 0.002);
+comp_60=`    float grin = smoothstep(0.0034, 0.0022, abs(jk.y - 0.0085 + jk.x * jk.x * 22.0 + 0.0016 * step(0.5, frac(jk.x * 190.0)))) * step(abs(jk.x), 0.0145);
+comp_61=`    float face = saturate(eye + grin);
+comp_62=`    back += float3(1.0, 0.45, 0.06) * jack * (0.85 * face + 0.13 * exp(-dot(jk, jk) * 2600.0));
+comp_63=`    float cover = saturate(lum(col) * 1.4);
+comp_64=`    col += back * (1.0 - 0.75 * cover);
+comp_65=`    float lit = 0.6 + 0.8 * fog;
+comp_66=`    float3 las = bolt(p, float2(-0.335, -0.160), yT, float3(1.0, 0.70, 0.10), q10) + bolt(p, float2(-0.325, -0.165), yT + float2(0.13, 0.004), float3(1.0, 0.70, 0.10), q10 * 0.8);
+comp_67=`    las += bolt(p, float2(0.325, -0.150), rT, float3(1.0, 0.10, 0.07), q11) + bolt(p, float2(0.335, -0.145), rT + float2(0.12, 0.005), float3(1.0, 0.10, 0.07), q11 * 0.8);
+comp_68=`    las += bolt(p, float2(0.300, 0.060), bT, float3(0.12, 0.42, 1.0), q12) + bolt(p, float2(-0.300, 0.050), bT, float3(0.12, 0.42, 1.0), q12 * 0.8);
+comp_69=`    col += las * lit;
+comp_70=`    float mist = exp(-pow((p.y - 0.17) * 11.0, 2.0)) * fog * fog;
+comp_71=`    col += (float3(0.05, 0.06, 0.09) + pool * 0.5) * mist;
+comp_72=`    col = 1.0 - exp(-col * 1.5);
+comp_73=`    float l = lum(col);
+comp_74=`    col = lerp(col, col * float3(0.86, 0.95, 1.16), saturate(1.0 - l * 2.4));
+comp_75=`    col *= 1.0 - 0.5 * pow(saturate(length(p) * 1.4), 2.6);
+comp_76=`    col += (tex2D(sampler_noise_lq, uv * float2(5.3, 3.1) + rand_frame.xy).x - 0.5) * 0.025;
+comp_77=`    ret = saturate(col);
+comp_78=`}

@@ -1,0 +1,209 @@
+// Weeks on Fire | episode 2 | Laundry Room, 2 AM
+// tags: weeks-on-fire, laundry, dryers, building, fluorescent, tumbling, vortex, pm-rhythm, medium
+// tier: medium
+// reactivity: high
+// author: weeks-on-fire-2026-12
+// version: 1
+// project: weeks-on-fire
+// music: slow waltz, soft rock or anything with a thump (The Laundromat Saints, 66 BPM; Rinse Cycle, 78 BPM; Glam-Sham-Poo Ultra Screech, 128 BPM)
+// Look: The building's laundry room at two in the morning. Eight dryers in two rows; every drum
+// is its own small vortex in the warp shader, turning against its neighbour and spinning up on
+// the kick, and the clothes (shape 0, four to a drum) smear into rings of colour behind the
+// glass. One dryer is not level: it glows amber and thumps on the beat, and the section change
+// picks a different one. The composite draws enamel, chrome, control lights chasing on the bar,
+// buzzing fluorescent tubes, steam and a mopped floor.
+// Q bridge: q1 kick envelope, q2 mid energy, q3 treble/hi-hat sparkle, q4 music clock, q5 drum
+// decay, q6 bar phase, q7 wave y extent, q8 section look (pm_section % 3), q9 loudness, q10 drum
+// turn this frame, q11 which dryer is off balance, q12 tumble angle of the clothes, q13/q14
+// shape-space scale, q15 thump offset, q16 tube flicker.
+// Transition-friendly: machines, tubes and floor are all composite, and the clothes are in the
+// drums from frame 1.
+MILKDROP_PRESET_VERSION=201
+PSVERSION=3
+PSVERSION_WARP=3
+PSVERSION_COMP=3
+[preset00]
+presetname=WoF - Laundry Room, 2 AM
+fRating=5.000000
+fGammaAdj=1.000
+fDecay=0.970
+fVideoEchoZoom=1.000
+fVideoEchoAlpha=0.000
+nVideoEchoOrientation=0
+nWaveMode=0
+bAdditiveWaves=1
+bWaveDots=0
+bWaveThick=0
+bModWaveAlphaByVolume=0
+bMaximizeWaveColor=0
+bTexWrap=0
+bDarkenCenter=0
+bRedBlueStereo=0
+bBrighten=0
+bDarken=0
+bSolarize=0
+bInvert=0
+fWaveAlpha=0.000
+fWaveScale=1.000
+fWaveSmoothing=0.750
+fWaveParam=0.000
+fModWaveAlphaStart=0.750
+fModWaveAlphaEnd=0.950
+fWarpAnimSpeed=1.000
+fWarpScale=1.000
+fZoomExponent=1.000
+fShader=0.000
+zoom=1.000
+rot=0.000
+cx=0.500
+cy=0.500
+dx=0.000
+dy=0.000
+warp=0.000
+sx=1.000
+sy=1.000
+wave_r=0.200
+wave_g=1.000
+wave_b=0.400
+wave_x=0.500
+wave_y=0.500
+ob_size=0.000
+ob_r=0.000
+ob_g=0.000
+ob_b=0.000
+ob_a=0.000
+ib_size=0.000
+ib_r=0.000
+ib_g=0.000
+ib_b=0.000
+ib_a=0.000
+nMotionVectorsX=12.000
+nMotionVectorsY=9.000
+mv_dx=0.000
+mv_dy=0.000
+mv_l=0.000
+mv_r=0.000
+mv_g=0.000
+mv_b=0.000
+mv_a=0.000
+b1n=0.000
+b1x=1.000
+b2n=0.000
+b2x=1.000
+b3n=0.000
+b3x=1.000
+shapecode_0_enabled=1
+shapecode_0_sides=5
+shapecode_0_additive=0
+shapecode_0_thickOutline=0
+shapecode_0_textured=0
+shapecode_0_num_inst=32
+shapecode_0_x=0.500
+shapecode_0_y=0.500
+shapecode_0_rad=0.050
+shapecode_0_ang=0.000
+shapecode_0_r=1.000
+shapecode_0_g=1.000
+shapecode_0_b=1.000
+shapecode_0_a=0.850
+shapecode_0_r2=0.600
+shapecode_0_g2=0.600
+shapecode_0_b2=0.600
+shapecode_0_a2=0.350
+shapecode_0_border_r=0.000
+shapecode_0_border_g=0.000
+shapecode_0_border_b=0.000
+shapecode_0_border_a=0.000
+shape_0_per_frame1=d=int(instance*0.25); k=instance-d*4; col=d%4; row=int(d*0.25); dir=1-2*((col+row)%2);
+shape_0_per_frame2=th=dir*q12*(1.6+0.25*k)+k*1.7+d*0.9; lift=max(-sin(th),0);
+shape_0_per_frame3=px=(col-1.5)*0.24+0.053*cos(th)*(0.75+0.08*k); py=(row-0.5)*0.236+0.012+0.046*sin(th)-0.01*lift*k*0.3;
+shape_0_per_frame4=x=0.5+px*q14; y=0.5-py*q13; ang=th*1.3; rad=2*(0.017+0.004*k)*q13; sides=3+(k+d)%4;
+shape_0_per_frame5=hu=(d*4+k)*2.399; r=0.55+0.45*sin(hu); g=0.5+0.4*sin(hu+2.1); b=0.55+0.45*sin(hu+4.2); r2=r*0.6; g2=g*0.6; b2=b*0.6;
+per_frame_init_1=mt=0; lt=0; e=0.5; sk=0; q12a=0;
+per_frame_1=dt=min(max(time-lt,0),0.1); lt=time; conf=pm_rhythm_conf;
+per_frame_2=beatk=pow(1-pm_beat_phase,4)*(0.35+0.55*min(bass_att,1.2));
+per_frame_3=fallk=min(max(bass_att-0.8,0)*1.5,1);
+per_frame_4=k=conf*beatk+(1-conf)*fallk; sk=max(k,sk*0.87);
+per_frame_5=e=e+(min(vol_att,2.5)*0.5-e)*min(dt*2.0,1);
+per_frame_6=mt=mt+dt*(0.3+0.6*e);
+per_frame_7=fb=time*0.125-int(time*0.125);
+per_frame_8=q1=min(sk,1.2); q2=min(mid_att,2)*0.5;
+per_frame_9=q3=min(min(max(treb_att-0.6,0),1.5)*0.7+0.6*pm_onset_hi*conf,1.5);
+per_frame_10=q4=mt; q6=conf*pm_bar_phase+(1-conf)*fb; q7=1/aspecty; q8=pm_section%3; q9=e;
+per_frame_11=q13=aspecty; q14=aspectx;
+per_frame_12=q10=min(dt,0.05)*(1.1+1.7*e+3.0*q1);
+per_frame_13=q11=q8; q12=q12a; q12a=q12a+dt*(0.9+1.2*e+1.5*q1);
+per_frame_14=q15=0.0045*q1*sin(time*47); q16=1-0.10*above(sin(time*1.3)*sin(time*0.37),0.93);
+per_frame_15=q5=0.972+0.008*min(e,1); zoom=1; rot=0;
+per_pixel_1=dx=dx+0.0004*q1*sin(y*30+q4*3);
+per_pixel_2=dy=dy+0.0003*q2*sin(x*24-q4*2);
+warp_1=`shader_body
+warp_2=`{
+warp_3=`    float2 p = (uv - 0.5) * aspect.xy;
+warp_4=`    float2 s = float2(0.24, 0.236);
+warp_5=`    float2 id = floor(p / s);
+warp_6=`    float2 lc = p - (id + 0.5) * s;
+warp_7=`    float r = length(lc);
+warp_8=`    float dir = 1.0 - 2.0 * fmod(abs(id.x + id.y), 2.0);
+warp_9=`    float turn = dir * q10 * (0.55 + 5.5 * r);
+warp_10=`    float2 sc = float2(lc.x * cos(turn) + lc.y * sin(turn), lc.y * cos(turn) - lc.x * sin(turn)) * 0.996;
+warp_11=`    float2 suv = (sc + (id + 0.5) * s) * aspect.zw + 0.5 + (uv - uv_orig);
+warp_12=`    float3 c = tex2D(sampler_main, suv).xyz;
+warp_13=`    c = lerp(c, GetBlur1(suv), 0.06);
+warp_14=`    ret = max(c * q5 - 0.002, 0.0) * smoothstep(0.086, 0.080, r) * step(abs(id.y + 0.5), 1.0);
+warp_15=`}
+comp_1=`shader_body
+comp_2=`{
+comp_3=`    float2 p = (uv - 0.5) * aspect.xy;
+comp_4=`    float2 s = float2(0.24, 0.236);
+comp_5=`    float2 id = floor(p / s);
+comp_6=`    float off = step(abs(id.x + 1.0 - q11), 0.1) * step(abs(id.y - fmod(q11, 2.0) + 1.0), 0.1);
+comp_7=`    float2 pt = p + float2(q15, abs(q15) * 0.7) * off;
+comp_8=`    float2 lc = pt - (id + 0.5) * s;
+comp_9=`    float r = length(lc);
+comp_10=`    float a = atan2(lc.y, lc.x);
+comp_11=`    float room = step(abs(id.y + 0.5), 1.0);
+comp_12=`    float2 duv = pt * aspect.zw + 0.5;
+comp_13=`    float3 drum = tex2D(sampler_main, duv).xyz;
+comp_14=`    float3 halo = GetBlur1(duv) * 0.6 + GetBlur2(duv) * 0.9;
+comp_15=`    float tube = (0.8 + 0.2 * q2) * q16;
+comp_16=`    float fall = exp(-(p.y + 0.5 * aspect.y) * 2.6);
+comp_17=`    float grime = tex2D(sampler_noise_hq, p * float2(1.6, 2.4)).x;
+comp_18=`    float3 enamel = float3(0.21, 0.29, 0.30) * (0.42 + 0.75 * fall * tube) * (0.86 + 0.28 * grime);
+comp_19=`    float2 e = abs(lc) - 0.5 * s;
+comp_20=`    float seam = smoothstep(0.0045, 0.001, abs(max(e.x, e.y)));
+comp_21=`    enamel *= 1.0 - 0.75 * seam;
+comp_22=`    float inside = smoothstep(0.084, 0.081, r);
+comp_23=`    float ring = smoothstep(0.0795, 0.083, r) * smoothstep(0.1015, 0.098, r);
+comp_24=`    float chrome = 0.30 + 0.55 * pow(0.5 + 0.5 * cos(a * 2.0 + 1.1), 3.0) + 0.35 * pow(0.5 + 0.5 * cos(a * 3.0 - 2.0), 8.0);
+comp_25=`    float3 warm = lerp(float3(0.045, 0.085, 0.10), float3(0.62, 0.30, 0.07) * (0.55 + 0.75 * q1), off);
+comp_26=`    float vanes = smoothstep(0.93, 1.0, cos(a * 3.0 - q12 * 1.6 * (1.0 - 2.0 * fmod(abs(id.x + id.y), 2.0))));
+comp_27=`    float3 glass = warm * (0.45 + 6.0 * (0.09 - r)) + vanes * float3(0.03, 0.045, 0.05) * step(0.045, r);
+comp_28=`    glass += drum * (0.95 + 0.35 * q1) + halo * 0.35;
+comp_29=`    float shine = smoothstep(0.020, 0.0, abs(length(lc - float2(0.022, 0.030)) - 0.086)) * step(lc.x + lc.y, -0.02);
+comp_30=`    glass += float3(0.5, 0.6, 0.62) * shine * 0.16;
+comp_31=`    float3 col = lerp(enamel, glass, inside);
+comp_32=`    col = lerp(col, float3(0.80, 0.88, 0.92) * chrome * (0.35 + 0.5 * fall * tube) + halo * 0.35, ring);
+comp_33=`    float led = floor((lc.x + 0.06) / 0.02);
+comp_34=`    float2 lp = float2(lc.x + 0.05 - led * 0.02, lc.y + 0.108);
+comp_35=`    float chase = step(0.5, frac(led * 0.25 + id.x * 0.25 - q6 * 4.0));
+comp_36=`    float dot0 = exp(-dot(lp, lp) * 90000.0) * step(0.0, led) * step(led, 4.5);
+comp_37=`    col += lerp(float3(0.1, 0.9, 0.5), float3(1.0, 0.45, 0.1), off) * dot0 * (0.25 + chase * (0.8 + 0.6 * q3));
+comp_38=`    float3 wall = float3(0.10, 0.135, 0.135) * (0.35 + 1.1 * fall * tube);
+comp_39=`    col = lerp(wall, col, room);
+comp_40=`    float under = step(0.236, p.y);
+comp_41=`    float2 ruv = float2(uv.x + (grime - 0.5) * 0.03, 0.5 + (0.236 - (p.y - 0.236) * 2.2) * aspect.w);
+comp_42=`    float3 tile = float3(0.055, 0.075, 0.08) + GetBlur1(ruv) * 0.6 + float3(0.5, 0.24, 0.06) * exp(-pow((p.x - (q11 - 0.5) * 0.24) * 7.0, 2.0)) * (0.12 + 0.3 * q1);
+comp_43=`    col = lerp(col, tile, under);
+comp_44=`    float ty = p.y + 0.5 * aspect.y - 0.018;
+comp_45=`    float tb = smoothstep(0.0048, 0.0032, abs(ty)) * smoothstep(0.21, 0.205, abs(frac(p.x * 2.0) - 0.5) * 0.5);
+comp_46=`    col += float3(0.85, 1.0, 0.95) * (tb * 1.5 + 0.0009 / (ty * ty + 0.0024) * 0.42) * tube;
+comp_47=`    float steam = tex2D(sampler_noise_hq, p * 0.8 + float2(q4 * 0.02, q4 * 0.06)).x;
+comp_48=`    col += float3(0.32, 0.36, 0.36) * steam * steam * (0.10 + 0.10 * q9) * saturate(0.6 - p.y);
+comp_49=`    col = 1.0 - exp(-col * 1.18);
+comp_50=`    float l = lum(col);
+comp_51=`    col = lerp(col, col * float3(0.86, 1.03, 1.05), saturate(1.0 - l * 1.6));
+comp_52=`    col *= 1.0 - 0.5 * pow(saturate(length(p) * 1.38), 2.6);
+comp_53=`    col += (tex2D(sampler_noise_lq, uv * float2(5.5, 3.3) + rand_frame.xy).x - 0.5) * 0.025;
+comp_54=`    ret = saturate(col);
+comp_55=`}

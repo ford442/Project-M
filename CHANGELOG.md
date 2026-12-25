@@ -64,6 +64,9 @@ Engine and C API
   `.glb`/`.gltf` files with the textures. They are untrusted: parsed from memory with cgltf (`vendor/cgltf`, MIT), sizes
   capped, every range checked, no other file ever opened, and fuzzed by the new sixth target, `fuzz_gltf_mesh`.
   `projectm_get_extension_stats()` and the perf HUD report `mesh_triangles`. Every `[pm_ext]` block is now rendered.
+- **Four Milkdrop+ showcase presets**, one per block (`docs/SIGNATURE_SERIES_MILKDROP_PLUS.md`):
+  `cinematic_pedal_steel_ripples` (feedback buffers), `orbital_rave_gyroid` (raymarch pass), `shader_swarm_confetti`
+  (particles) and `redwood_dreams_grove` (meshes). `deploy.py --with-presets` uploads a preset's `.glb` to `textures/`.
 - **Depth attachments work on OpenGL ES and WebGL 2.** `TextureFormat::Depth24` was allocated with a pixel type ES
   refuses, so a target with a depth texture had none. Nothing used one there before the mesh layers.
 - **A WebGPU render device, natively on Dawn** (part of #416, phase D of ADR 0002; `docs/RENDER_DEVICE.md` "The WebGPU

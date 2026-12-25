@@ -1,9 +1,9 @@
 {
-  "generatedAt": "2026-12-24T20:39:00.392Z",
+  "generatedAt": "2026-12-25T08:03:18.105Z",
   "root": ".",
   "totals": {
-    "presets": 466,
-    "ok": 466,
+    "presets": 470,
+    "ok": 470,
     "error": 0,
     "warn": 3,
     "info": 0
@@ -12,17 +12,17 @@
     {
       "dir": "presets/custom",
       "summary": {
-        "total": 40,
-        "ok": 40,
+        "total": 44,
+        "ok": 44,
         "error": 0,
         "warn": 0,
         "info": 0,
         "tiers": {
-          "light": 35,
-          "medium": 5,
+          "light": 37,
+          "medium": 7,
           "heavy": 0
         },
-        "reactive": 39
+        "reactive": 43
       },
       "results": [
         {
@@ -89,6 +89,29 @@
             "shaderLines": 32,
             "tex2d": 6,
             "cost": 24.5
+          },
+          "findings": [],
+          "waived": [],
+          "counts": {}
+        },
+        {
+          "path": "presets/custom/cinematic_pedal_steel_ripples.milk",
+          "name": "cinematic_pedal_steel_ripples.milk",
+          "ok": true,
+          "version": "201",
+          "psWarp": "3",
+          "psComp": "3",
+          "description": "Signature Series | cinematic_pedal_steel | Watershed tags: cinematic, lake, sunset, pm-ext, feedback-buffers, medium author: projectM-signature-batch-2026-12-ext project: watershed",
+          "author": null,
+          "reactive": true,
+          "tier": "medium",
+          "metrics": {
+            "perFrameInit": 0,
+            "perFrame": 11,
+            "perPixel": 0,
+            "shaderLines": 56,
+            "tex2d": 14,
+            "cost": 53.4
           },
           "findings": [],
           "waived": [],
@@ -670,6 +693,29 @@
           "counts": {}
         },
         {
+          "path": "presets/custom/orbital_rave_gyroid.milk",
+          "name": "orbital_rave_gyroid.milk",
+          "ok": true,
+          "version": "201",
+          "psWarp": "3",
+          "psComp": "3",
+          "description": "Signature Series | orbital_rave | Zephyr Orbital tags: rave, orbital, 3d, sdf, pm-ext, raymarch, medium author: projectM-signature-batch-2026-12-ext project: zephyr-orbital",
+          "author": null,
+          "reactive": true,
+          "tier": "light",
+          "metrics": {
+            "perFrameInit": 0,
+            "perFrame": 10,
+            "perPixel": 0,
+            "shaderLines": 23,
+            "tex2d": 2,
+            "cost": 10.8
+          },
+          "findings": [],
+          "waived": [],
+          "counts": {}
+        },
+        {
           "path": "presets/custom/orbital_rave_neon.milk",
           "name": "orbital_rave_neon.milk",
           "ok": true,
@@ -808,6 +854,29 @@
           "counts": {}
         },
         {
+          "path": "presets/custom/redwood_dreams_grove.milk",
+          "name": "redwood_dreams_grove.milk",
+          "ok": true,
+          "version": "201",
+          "psWarp": "3",
+          "psComp": "3",
+          "description": "Signature Series | redwood_dreams | Redwood tags: nature, forest, mist, 3d, pm-ext, mesh, light author: projectM-signature-batch-2026-12-ext project: redwood",
+          "author": null,
+          "reactive": true,
+          "tier": "medium",
+          "metrics": {
+            "perFrameInit": 0,
+            "perFrame": 5,
+            "perPixel": 0,
+            "shaderLines": 25,
+            "tex2d": 6,
+            "cost": 23.1
+          },
+          "findings": [],
+          "waived": [],
+          "counts": {}
+        },
+        {
           "path": "presets/custom/redwood_dreams_stream.milk",
           "name": "redwood_dreams_stream.milk",
           "ok": true,
@@ -848,6 +917,29 @@
             "shaderLines": 24,
             "tex2d": 2,
             "cost": 11
+          },
+          "findings": [],
+          "waived": [],
+          "counts": {}
+        },
+        {
+          "path": "presets/custom/shader_swarm_confetti.milk",
+          "name": "shader_swarm_confetti.milk",
+          "ok": true,
+          "version": "201",
+          "psWarp": "3",
+          "psComp": "3",
+          "description": "Signature Series | shader_swarm | Candy World tags: candy, confetti, party, pm-ext, particles, medium author: projectM-signature-batch-2026-12-ext project: candy-world",
+          "author": null,
+          "reactive": true,
+          "tier": "light",
+          "metrics": {
+            "perFrameInit": 0,
+            "perFrame": 7,
+            "perPixel": 0,
+            "shaderLines": 24,
+            "tex2d": 2,
+            "cost": 10.9
           },
           "findings": [],
           "waived": [],

@@ -747,7 +747,7 @@ upstream ships a release. Deliberate divergences (WASM glue, OpenMP, AI presets,
 `deploy.py` uploads the compiled WASM/JS bundle to `storage.noahcohn.com` /
 `projectm.1ink.us/`. `--with-presets` also uploads the preset corpora under the
 names the site fetches them by (`presets/custom/` → `custom_milk_fixed/`,
-`presets/weeks/` → `weeks_presets/`). It requires `DEPLOY_TOKEN` as an environment variable (no default —
+`presets/weeks/` → `weeks_presets/`), and the `.glb` files their mesh layers name to `textures/`. It requires `DEPLOY_TOKEN` as an environment variable (no default —
 see [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) for usage and token rotation).
 
 **One build command.** `scripts/build_wasm.sh` (libraries, wrapper link, bundle checks; `--stage`

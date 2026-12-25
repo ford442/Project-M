@@ -42,39 +42,85 @@ def cube():
     return vertices, indices
 
 
-def glb(vertices, indices, name, color):
-    """A one-mesh GLB: interleaving nothing, 16-bit indices, tightly packed views."""
-    positions = b"".join(struct.pack("<3f", *vertex[0]) for vertex in vertices)
-    normals = b"".join(struct.pack("<3f", *vertex[1]) for vertex in vertices)
-    coordinates = b"".join(struct.pack("<2f", *vertex[2]) for vertex in vertices)
-    index_bytes = struct.pack(f"<{len(indices)}H", *indices)
-    blobs = [positions, normals, coordinates, index_bytes]
-    views, offset = [], 0
-    for index, blob in enumerate(blobs):
-        views.append({"buffer": 0, "byteOffset": offset, "byteLength": len(blob), "target": 34963 if index == 3 else 34962})
-        offset += len(blob) + -len(blob) % 4
-    binary = b"".join(blob + b"\0" * (-len(blob) % 4) for blob in blobs)
-    packed = [struct.unpack("<3f", positions[i : i + 12]) for i in range(0, len(positions), 12)]
-    document = {
-        "asset": {"version": "2.0", "generator": "projectM scripts/generate_preset_meshes.py"},
-        "scene": 0,
-        "scenes": [{"nodes": [0]}],
-        "nodes": [{"mesh": 0, "name": name}],
-        "materials": [{"pbrMetallicRoughness": {"baseColorFactor": color}}],
-        "meshes": [{"name": name, "primitives": [{"attributes": {"POSITION": 0, "NORMAL": 1, "TEXCOORD_0": 2}, "indices": 3, "material": 0}]}],
-        "accessors": [
+def faceted(triangles):
+    """Flat-shaded triangles: ((position, uv) x 3) each, counter-clockwise from outside."""
+    vertices, indices = [], []
+    for corners in triangles:
+        a, b, c = (corner[0] for corner in corners)
+        normal = normalized(cross(tuple(b[i] - a[i] for i in range(3)), tuple(c[i] - a[i] for i in range(3))))
+        for position, uv in corners:
+            indices.append(len(vertices))
+            vertices.append((position, normal, uv))
+    return vertices, indices
+
+
+def frustum(sides, low, high, low_radius, high_radius, twist=0.0):
+    """The side of a cone or a cone's stump around the y axis, closed at the bottom. u goes around, v is 0 at the top."""
+    triangles = []
+
+    def corner(side, y, radius, v):
+        angle = 2.0 * math.pi * side / sides + twist
+        return (radius * math.cos(angle), y, -radius * math.sin(angle)), (side / sides, v)
+
+    for side in range(sides):
+        a, b = corner(side, low, low_radius, 1.0), corner(side + 1, low, low_radius, 1.0)
+        c, d = corner(side + 1, high, high_radius, 0.0), corner(side, high, high_radius, 0.0)
+        triangles.append((a, b, c))
+        if high_radius > 0.0:
+            triangles.append((a, c, d))
+        triangles.append((((0.0, low, 0.0), (0.5, 1.0)), b, a))
+    return triangles
+
+
+def tree():
+    """A low-poly redwood: a trunk and five tiers of needles, each a material of its own."""
+    trunk = frustum(6, 0.0, 1.5, 0.14, 0.1)
+    needles = []
+    for tier in range(5):
+        low = 0.9 + tier * 0.62
+        needles += frustum(7, low, low + 1.15, 0.92 - tier * 0.16, 0.0, tier * 0.55)
+    return [(*faceted(trunk), [0.19, 0.07, 0.035, 1.0]), (*faceted(needles), [0.035, 0.19, 0.085, 1.0])]
+
+
+def glb(parts, name):
+    """A one-mesh GLB of (vertices, indices, color) parts: 16-bit indices, tightly packed views."""
+    blobs, views, accessors, primitives, materials = [], [], [], [], []
+    offset = 0
+    for vertices, indices, color in parts:
+        positions = b"".join(struct.pack("<3f", *vertex[0]) for vertex in vertices)
+        normals = b"".join(struct.pack("<3f", *vertex[1]) for vertex in vertices)
+        coordinates = b"".join(struct.pack("<2f", *vertex[2]) for vertex in vertices)
+        packed = [struct.unpack("<3f", positions[i : i + 12]) for i in range(0, len(positions), 12)]
+        base = len(views)
+        for index, blob in enumerate([positions, normals, coordinates, struct.pack(f"<{len(indices)}H", *indices)]):
+            views.append({"buffer": 0, "byteOffset": offset, "byteLength": len(blob), "target": 34963 if index == 3 else 34962})
+            blobs.append(blob + b"\0" * (-len(blob) % 4))
+            offset += len(blobs[-1])
+        accessors += [
             {
-                "bufferView": 0,
+                "bufferView": base,
                 "componentType": 5126,
                 "count": len(vertices),
                 "type": "VEC3",
                 "min": [min(position[i] for position in packed) for i in range(3)],
                 "max": [max(position[i] for position in packed) for i in range(3)],
             },
-            {"bufferView": 1, "componentType": 5126, "count": len(vertices), "type": "VEC3"},
-            {"bufferView": 2, "componentType": 5126, "count": len(vertices), "type": "VEC2"},
-            {"bufferView": 3, "componentType": 5123, "count": len(indices), "type": "SCALAR"},
-        ],
+            {"bufferView": base + 1, "componentType": 5126, "count": len(vertices), "type": "VEC3"},
+            {"bufferView": base + 2, "componentType": 5126, "count": len(vertices), "type": "VEC2"},
+            {"bufferView": base + 3, "componentType": 5123, "count": len(indices), "type": "SCALAR"},
+        ]
+        attributes = {"POSITION": base, "NORMAL": base + 1, "TEXCOORD_0": base + 2}
+        primitives.append({"attributes": attributes, "indices": base + 3, "material": len(materials)})
+        materials.append({"pbrMetallicRoughness": {"baseColorFactor": color}})
+    binary = b"".join(blobs)
+    document = {
+        "asset": {"version": "2.0", "generator": "projectM scripts/generate_preset_meshes.py"},
+        "scene": 0,
+        "scenes": [{"nodes": [0]}],
+        "nodes": [{"mesh": 0, "name": name}],
+        "materials": materials,
+        "meshes": [{"name": name, "primitives": primitives}],
+        "accessors": accessors,
         "bufferViews": views,
         "buffers": [{"byteLength": len(binary)}],
     }
@@ -92,7 +138,8 @@ def glb(vertices, indices, name, color):
 
 def meshes():
     """(path, contents) of every mesh."""
-    yield ROOT / "presets/tests/ext/test-cube.glb", glb(*cube(), "test-cube", [0.8, 0.2, 0.1, 1.0])
+    yield ROOT / "presets/tests/ext/test-cube.glb", glb([(*cube(), [0.8, 0.2, 0.1, 1.0])], "test-cube")
+    yield ROOT / "presets/custom/redwood_tree.glb", glb(tree(), "redwood-tree")
 
 
 def main():

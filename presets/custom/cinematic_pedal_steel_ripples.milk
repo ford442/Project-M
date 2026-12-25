@@ -1,0 +1,102 @@
+// Signature Series | cinematic_pedal_steel | Watershed
+// tags: cinematic, lake, sunset, pm-ext, feedback-buffers, medium
+// author: projectM-signature-batch-2026-12-ext
+// project: watershed
+// music: pedal steel / slow ballads
+// Rain on a lake at sunset. The water is a wave equation in two [pm_ext] feedback buffers: its height
+// now and one frame ago, 16 bits each. Every bass hit drops something in. Without them the lake is calm.
+MILKDROP_PRESET_VERSION=201
+PSVERSION=3
+PSVERSION_WARP=3
+PSVERSION_COMP=3
+[preset00]
+presetname=Pedal Steel Ripples
+fRating=4.500000
+fGammaAdj=1.000000
+fDecay=0.950000
+fVideoEchoZoom=1.000000
+fVideoEchoAlpha=0.000000
+nWaveMode=0
+bAdditiveWaves=0
+fWaveAlpha=0.001000
+fWarpScale=1.000000
+zoom=1.000000
+rot=0.000000
+warp=0.000000
+cx=0.500000
+cy=0.500000
+mv_a=0.000000
+
+per_frame_1=hit = above(bass, 1.25) * above(time - last, 0.3);
+per_frame_2=hit = max(hit, above(time - last, 2.2));
+per_frame_3=last = if(hit, time, last);
+per_frame_4=dropx = if(hit, 0.15 + 0.7 * rand(1000) / 1000, dropx);
+per_frame_5=dropy = if(hit, 0.1 + 0.75 * rand(1000) / 1000, dropy);
+per_frame_6=q1 = dropx;
+per_frame_7=q2 = dropy;
+per_frame_8=q3 = hit * min(0.5 + 0.35 * bass, 1.2);
+per_frame_9=q4 = min(mid_att, 1.8);
+per_frame_10=q5 = min(treb_att, 1.8);
+per_frame_11=q6 = time * 0.012;
+
+warp_1=`float height(float3 texel) { return texel.z < 0.5 ? 0.5 : (texel.x * 255 + texel.y) / 256; }
+warp_2=`float3 stored(float h) { float s = clamp(h, 0, 0.9999) * 256; return float3(floor(s) / 255, frac(s), 1); }
+warp_3=`shader_body
+warp_4=`{
+warp_5=`    float down = uv_orig.y;
+warp_6=`    float cloud = tex2D(sampler_noise_mq, uv_orig * float2(0.05, 0.30) + float2(q6 * 0.3, 0)).x;
+warp_7=`    cloud = cloud * 0.6 + tex2D(sampler_noise_mq, uv_orig * float2(0.10, 0.75) + float2(q6 * 0.5, 0.3)).y * 0.4;
+warp_8=`    float3 sky = lerp(float3(0.10, 0.09, 0.24), float3(0.95, 0.42, 0.20), pow(saturate(down * 1.05), 1.8));
+warp_9=`    sky += float3(0.55, 0.22, 0.10) * smoothstep(0.45, 0.75, cloud) * (0.3 + down) * (0.6 + 0.25 * q4);
+warp_10=`    float sun = length((uv_orig - float2(0.62, 0.80)) * float2(aspect.x / aspect.y, 1));
+warp_11=`    sky += float3(1.0, 0.72, 0.38) * (exp(-sun * 7) * 0.55 + 0.8 * smoothstep(0.075, 0.068, sun));
+warp_12=`    ret = lerp(tex2D(sampler_main, uv_orig).xyz, saturate(sky), 0.12);
+warp_13=`#ifdef PM_FEEDBACK_COUNT
+warp_14=`    float2 d = max(1, floor(texsize.y / 300 + 0.5)) * texsize.zw;
+warp_15=`    float now = height(tex2D(sampler_pc_pm_fb1, uv_orig).xyz);
+warp_16=`    float before = height(tex2D(sampler_pc_pm_fb2, uv_orig).xyz);
+warp_17=`    float around = height(tex2D(sampler_pc_pm_fb1, uv_orig + float2(d.x, 0)).xyz) + height(tex2D(sampler_pc_pm_fb1, uv_orig - float2(d.x, 0)).xyz);
+warp_18=`    around += height(tex2D(sampler_pc_pm_fb1, uv_orig + float2(0, d.y)).xyz) + height(tex2D(sampler_pc_pm_fb1, uv_orig - float2(0, d.y)).xyz);
+warp_19=`    float next = 0.5 + (2 * now - before + 0.4 * (around - 4 * now) - 0.5) * 0.992;
+warp_20=`    float2 drop = (uv_orig - float2(q1, q2)) * float2(aspect.x / aspect.y, 1);
+warp_21=`    next -= q3 * 0.22 * exp(-dot(drop, drop) * 900);
+warp_22=`    ret1 = stored(next);
+warp_23=`    ret2 = stored(now);
+warp_24=`#endif
+warp_25=`}
+
+comp_1=`float level(float2 place) { float3 texel = tex2D(sampler_pc_pm_fb1, place).xyz; return texel.z < 0.5 ? 0.5 : (texel.x * 255 + texel.y) / 256; }
+comp_2=`float surface(float2 place)
+comp_3=`{
+comp_4=`    float2 at = place * texsize.xy - 0.5;
+comp_5=`    float2 f = frac(at);
+comp_6=`    float2 corner = (floor(at) + 0.5) * texsize.zw;
+comp_7=`    float above_ = lerp(level(corner), level(corner + float2(texsize.z, 0)), f.x);
+comp_8=`    float below_ = lerp(level(corner + float2(0, texsize.w)), level(corner + texsize.zw), f.x);
+comp_9=`    return lerp(above_, below_, f.y);
+comp_10=`}
+comp_11=`shader_body
+comp_12=`{
+comp_13=`    float shore = 0.42;
+comp_14=`    float d = saturate((uv.y - shore) / (1 - shore));
+comp_15=`    float2 place = float2(0.5 + (uv.x - 0.5) * lerp(1.0, 0.5, d), sqrt(d));
+comp_16=`    float2 e = 1.5 * max(1, floor(texsize.y / 300 + 0.5)) * texsize.zw;
+comp_17=`    float2 slope;
+comp_18=`    slope.x = surface(place + float2(e.x, 0)) - surface(place - float2(e.x, 0));
+comp_19=`    slope.y = surface(place + float2(0, e.y)) - surface(place - float2(0, e.y));
+comp_20=`    slope *= smoothstep(0.0, 0.08, d);
+comp_21=`    float breeze = tex2D(sampler_noise_mq, place * float2(0.12, 1.1) + float2(0, time * 0.008)).x - 0.5;
+comp_22=`    slope.y += breeze * 0.012;
+comp_23=`    float2 mirror = float2(uv.x + slope.x * 1.6, 1 - d * 0.75 + slope.y * 2.2);
+comp_24=`    float3 water = tex2D(sampler_fc_main, mirror).xyz * lerp(0.85, 0.5, d) * float3(0.85, 0.92, 1.05);
+comp_25=`    water += float3(1.0, 0.8, 0.55) * pow(saturate(slope.y * 9 + slope.x * 3), 2) * (0.35 + 0.25 * q5);
+comp_26=`    float3 air = tex2D(sampler_fc_main, float2(uv.x, saturate(uv.y / shore))).xyz;
+comp_27=`    float ridge = shore - 0.03 - 0.05 * tex2D(sampler_noise_lq, float2(uv.x * 0.06 + 0.2, 0.5)).x - 0.012 * sin(uv.x * 9 + 1);
+comp_28=`    air = lerp(air, float3(0.07, 0.05, 0.11) + air * 0.12, smoothstep(ridge - 0.003, ridge + 0.003, uv.y));
+comp_29=`    ret = uv.y < shore ? air : water;
+comp_30=`    ret *= 1 - 0.55 * dot(uv - 0.5, uv - 0.5);
+comp_31=`}
+
+[pm_ext]
+pm_ext_version=1
+feedback_count=3

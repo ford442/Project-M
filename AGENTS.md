@@ -32,7 +32,8 @@ Supported platforms: Windows, Linux, macOS (including iOS/tvOS), BSD, Android, a
 │   │   ├── MilkdropPreset/ # Preset parsing, Milkdrop equation/shader evaluation, waveforms
 │   │   ├── Renderer/       # Rendering, textures, shader cache, transitions
 │   │   │   ├── Device/     # The render-device seam (IRenderDevice/ICommandList); Device/Gl/ is the
-│   │   │   │               # only GL backend code (docs/RENDER_DEVICE.md)
+│   │   │   │               # only GL backend code, Device/Wgpu/ (ENABLE_WEBGPU) the only WebGPU
+│   │   │   │               # one, with the built-in shaders' generated WGSL (docs/RENDER_DEVICE.md)
 │   │   │   └── Platform/   # GL context/loader glue
 │   │   ├── UserSprites/    # User sprite rendering
 │   │   ├── ProjectM.hpp    # Main C++ class
@@ -197,6 +198,7 @@ sudo cmake --build . --target install
 | `ENABLE_HOST_KIT` | `OFF` | Build `projectm-host-kit` (`src/host-kit/`) and its tests (`tests/host-kit/`): audio adapters, frame output and transport sync for applications that embed projectM. CI turns it on for Linux, Windows and macOS. See `docs/HOST_KIT.md`. |
 | `ENABLE_RENDER_TOOL` | `OFF` | Build `projectm-render` (`src/tools/projectm-render`), the headless EGL offline renderer: preset + FLAC/WAV/MP3 in, raw RGBA frames and/or a pixel hash out. Linux/BSD only; CI's Linux matrix turns it on. See `docs/OFFLINE_RENDER.md`. |
 | `ENABLE_WGSL_EMIT` | `ON` (`OFF` for Emscripten) | Build `WGSLGenerator` (HLSL preset shaders to WGSL, the WebGPU backend's Phase C) and define `PROJECTM_WGSL_EMIT`, which enables `ShaderTranspiler::TranspileToWgsl()`, the `WgslGenerator`/`PresetCompatWgsl` tests and WGSL generation in the shader fuzz targets. Off in the Emscripten build so the WebGL 2 bundle does not carry it. See `docs/adr/0002-wgsl-shader-path.md`. |
+| `ENABLE_WEBGPU` | `OFF` | Build the WebGPU render device (`Renderer/Device/Wgpu/`) next to the GL one, define `PROJECTM_WEBGPU` and install `render_webgpu.h`. Native builds need Dawn: `scripts/fetch_dawn.sh <prefix>`, then `-DCMAKE_PREFIX_PATH=<prefix>`. Every engine-side line for it is under `#ifdef PROJECTM_WEBGPU`, so builds without it do not change. See `docs/RENDER_DEVICE.md` "The WebGPU backend". |
 | `ENABLE_VERBOSE_LOGGING` | `OFF` | Compile `TRACE`/`DEBUG` log levels into release builds (hurts performance). |
 | `ENABLE_DEBUG_POSTFIX` | `ON` | Append `d` to debug binary names. |
 | `ENABLE_MACOS_FRAMEWORK` | `OFF` | Build macOS Framework bundles instead of plain dylibs. |
@@ -228,6 +230,9 @@ Defines the stable **C API** used by all language bindings and frontends. Header
 - `offline_render.h` — fork extension: `projectm_render_offline_frame()` adds one frame's audio and
   renders it at a given time on a virtual clock, shaders compiled synchronously, so two runs with the
   same seed, presets, audio and frame times give the same pixels (`src/tools/projectm-render` drives it)
+- `render_webgpu.h` — fork extension, `ENABLE_WEBGPU` builds only: a WebGPU context, instances that draw
+  with it (`projectm_create_webgpu()`), its render targets and `projectm_webgpu_present()`. See
+  `docs/RENDER_DEVICE.md` "The WebGPU backend"
 - `live_input.h` — fork extension: live textures a host feeds by name
   (`projectm_texture_slot_register/update/unregister()`, sampled as `sampler_<name>`, updated in
   place every frame) and host values for per-frame variables (`projectm_eval_set/clear()`: q1..q32,
@@ -344,7 +349,11 @@ Third-party code that is compiled as part of the project:
   in `GlDevice` (see [`docs/RENDER_DEVICE.md`](docs/RENDER_DEVICE.md)).
   `scripts/check_gl_seam.sh` enforces it over its `PATHS` list (`src/libprojectM`,
   `src/wasm`), and `cpp_format_gate.yml` runs it. Comments are ignored, but string
-  literals are not.
+  literals are not. The same script keeps `wgpu*()` calls, `wgpu::` names and `webgpu/`
+  includes inside `Renderer/Device/Wgpu/`.
+- A new `IRenderDevice`/`ICommandList` call is implemented in `WgpuDevice` or `WgpuCommandList` too.
+  After changing or adding a built-in GLSL shader, run `scripts/generate_builtin_wgsl.py` (naga-cli
+  30.0.2) and commit the WGSL it writes; never edit `Device/Wgpu/Shaders/` by hand.
 - No GL shape in the interface either (WebGPU Phase D0, #396): textures reach a draw only
   through bind groups, a program's sampler units and block slots come from its
   `ShaderModuleDesc`'s `BindGroupLayoutDesc`, buffers are written and read by handle,
@@ -489,6 +498,7 @@ ctest --test-dir <build-dir> --verbose --build-config <Debug|Release>
 | `tests/libprojectM/` | Google Test | HLSL parser, logging, preset file parser, waveform aligner, preset compat, shader cache, temporal flash limiter (`FlashLimiterTest`, GPU, see `docs/FLASH_LIMITER.md`), the color output contract (`ColorOutputTest`, GPU: canvas alpha opaque or valid premultiplied, Display-P3 encode order; see `docs/EMSCRIPTEN.md` "Canvas alpha"), GPU-timer stage markers (`PerfGpuStageTest`: where each Y-flip falls), the render-device seam (`RenderDeviceTest`: the feedback-hazard tracker without GL, `GlDevice` clear/readback, state capture/restore and a real feedback draw on GPU), the user-sprite C API (`UserSpriteApiTest`, GPU), extra shader passes in presets (`ShaderPassTest`: `warp_nPasses`/`comp_nPasses` parsing without GL, pass output, refusals and leaks on GPU; see `docs/MILK_SHADER_PASSES.md`), the Shatter/StarWipe transitions and the host wipe mask for `Masked` (`TransitionLooksTest`, GPU) and the experimental `pm_depth` sampler plus `projectm_reload_texture()` (`ExperimentalDepthSamplerTest`: header parsing and rewrite without GL, in-place reload on GPU), the `[pm_ext]` section (`PresetExtensionsTest`: section split, versions, clamps, without GL) and its audio textures (`AudioTexturesTest`: spectrum levels, smoothing, history and the `audio_tex=1` gate, GPU; see `docs/MILK_PRESET_GUIDE.md` "The [pm_ext] section"), GPU per-pixel lowering and CPU-vs-GPU render (need SDL2 + a display or `xvfb-run` on Linux, and a vendored projectM-eval, see `ENABLE_SYSTEM_PROJECTM_EVAL`), per-pixel evaluation order (`PerPixelThreadEquivalence`: which programs may run on the OpenMP pool, and `presets/tests/` rendering the same pixels on 1 and 4 threads; the thread half needs `ENABLE_OPENMP=ON`, which `build_linux.yml`'s `openmp` job sets) |
 | `tests/playlist/` | Google Test | Playlist API, filter logic, item handling |
 | `tests/libprojectM/` (WGSL) | Google Test + naga + Chromium | `WgslGeneratorTest` (the generator: frame-block layout against `MilkdropFrameUniforms`, bindings, swizzle stores, the GLSL path's quirks; validated with naga when `PROJECTM_NAGA` names it) and `PresetCompatWgsl` (every GLSL-passing preset of `presets/tests`, `presets/custom`, `presets/weeks` transpiles to WGSL, except `data/PresetCompat/wgsl_known_failures.txt`; `PROJECTM_WGSL_OUT_DIR` writes the modules). `scripts/check_wgsl_corpus.sh <build-dir>` adds naga validation; `node tests/webgpu/wgsl_parity.mjs <out-dir>` compiles each module with Tint and diffs WebGPU against WebGL 2. `ENABLE_WGSL_EMIT` builds only. See `docs/adr/0002-wgsl-shader-path.md` |
+| `tests/libprojectM/`, `tests/host-kit/`, `tests/tools/` (WebGPU) | Google Test on Dawn | The `*Wgpu*` ctests (`ENABLE_WEBGPU` builds, any Vulkan driver, e.g. `mesa-vulkan-drivers`): the GPU suites whose device comes from `TestDevice.hpp`, the host kit and `RenderPassValidation` again with `PROJECTM_TEST_DEVICE=wgpu`, and `WgpuDeviceTest` (draw by draw against GL). `scripts/check_wgpu_parity.py <projectm-render>` compares whole frames of the preset corpora on both devices of a GLES + WebGPU build, with the ledger `tests/webgpu/wgpu_parity_known.txt`, which only shrinks. New GPU tests should draw through `TestDevice`. |
 | `tests/fuzz/` | libFuzzer / replay main | Five fuzz targets for untrusted preset input (`fuzz_preset_ext` also checks the `[pm_ext]` clamps). `FuzzRegression.<target>` (ctest label `fuzz`) replays `tests/fuzz/regressions/<target>/` and the seeds in every `BUILD_TESTING` build. A fixed crasher's input goes into `regressions/` in the same change. See `docs/FUZZING.md` |
 | `tests/host-kit/` | Google Test | `projectM-host-kit-test` (ctest `HostKit`, `ENABLE_HOST_KIT` builds only): resampler accuracy and alias rejection, layouts/formats, overflow and a two-thread SPSC ring without GL; on GPU the frame output (BGRA/NV12 against a synchronous read), the transport bridge, feeding, and two complete hosts on two threads rendering what they render alone. Links `libprojectM::projectM` + `libprojectM::host-kit` like a host. `integrations/host-kit-smoke` (C99, against the install prefix) runs in `build_linux.yml` after `install` |
 | `tests/cxx-interface/` | CMake compile test | Verifies installed C++ headers can be consumed by an external project. It sets C++20 itself and fails at configure time if the installed target does not export `cxx_std_20`, so the install must come from a build with `-DENABLE_CXX_INTERFACE=ON` (as in `build_linux.yml`) |
@@ -687,6 +697,7 @@ GitHub Actions workflows are in `.github/workflows/`:
 - `nightly_preset_screenshots.yml` — captures `presets/custom/` in headless Chromium; the job **fails on any capture failure not listed in `tests/wasm-smoke/known_capture_failures.txt`** (and on a listed preset that now captures fine), judged by `scripts/check_capture_report.mjs`. That ledger only shrinks: repair the preset and delete its line in the same change, never add a line to make the nightly green
 - `fuzz_smoke.yml` — the five `tests/fuzz/` libFuzzer targets for 60 s each with ASan + UBSan on every push/PR, after replaying the regression corpus; no `paths:` filter, so it can be a required check. `fuzz_nightly.yml` runs each one for 30 min (fork mode, corpus cached across runs) and uploads findings as artifacts. See `docs/FUZZING.md`
 - `wgsl_corpus.yml` — the WGSL shader path: generator tests, `scripts/check_wgsl_corpus.sh` (transpile + pinned naga over the three corpora) and `tests/webgpu/wgsl_parity.mjs` (Tint compile + WebGPU vs WebGL 2 pixel diff on SwiftShader; gating for `presets/tests` + `presets/custom`, report-only for `presets/weeks`); no `paths:` filter. See `docs/adr/0002-wgsl-shader-path.md`
+- `webgpu_device.yml` — the native WebGPU device on Dawn (built from its pinned revision, cached) and lavapipe: the `*Wgpu*` ctests, the GL suites on GLES, and `scripts/check_wgpu_parity.py` (gating for `presets/tests` + `presets/custom`, report-only for `presets/weeks`); no `paths:` filter
 - `pr_honesty.yml` — fails a PR whose body says "Not started" or "[WIP]", or whose diff is empty while the body has `Closes/Fixes/Resolves #N` (#387 closed #386 that way, with nothing built); no `paths:` filter
 - `hazard_inventory.yml` — renders every preset corpus with `PROJECTM_DEVICE_VALIDATION=1` (`scripts/hazard_inventory.sh`) and uploads the feedback-hazard list (the WebGPU risk list, #315 B0); report-only
 

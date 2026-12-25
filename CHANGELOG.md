@@ -35,6 +35,16 @@ whose registration commit comes after it on `main`: "in the tree when that bundl
 ## Unreleased (after 039, up to 2026-11-08; the next bundle is not cut)
 
 Engine and C API
+- **A WebGPU render device, natively on Dawn** (part of #416, phase D of ADR 0002; `docs/RENDER_DEVICE.md` "The WebGPU
+  backend"). `-DENABLE_WEBGPU=ON` (default off) builds it next to the GL one, and a host picks it per instance with the new
+  `render_webgpu.h`: `projectm_webgpu_context_create()` on its own `WGPUDevice` or one projectM makes,
+  `projectm_create_webgpu()`, render targets, and `projectm_webgpu_present()` into a surface texture. Framebuffer
+  ids, `frame_readback.h`, the host kit and offline rendering work with it unchanged, and
+  `projectm-render --device wgpu` renders with it. `scripts/fetch_dawn.sh` builds the pinned Dawn. Per-pixel equations run
+  on the CPU there. Of the 95 presets of `presets/tests` and `presets/custom`, 67 render within 1/255 of GL ES in every
+  pixel of the three compared frames and 94 with at most 1% of the pixels further off; `presets/weeks` drifts further, as
+  it does between two GL runs that only filter differently (ADR 0002 section 7). Not in the browser yet: the WASM bundle has no WebGPU
+  in it and is not changed by this.
 - **Milkdrop+ presets: the `[pm_ext]` section and audio textures** (#398 phases 0 and 1; `docs/MILK_PRESET_GUIDE.md`
   "The [pm_ext] section"). A preset can put projectM-only keys in a `[pm_ext]` section after its own keys, with
   `pm_ext_version=1`. The parser keeps that section's keys apart, so they never shadow a preset key, and checks them:

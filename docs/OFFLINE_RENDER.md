@@ -57,6 +57,7 @@ build/src/tools/projectm-render/projectm-render \
 | `--fps` | 60 | |
 | `--seed` | 0 | |
 | `--texture-path DIR` | none | Where presets find their textures. |
+| `--device gl\|wgpu` | `gl` | `wgpu` renders with the WebGPU device, on Dawn, and needs a Vulkan driver instead of EGL. `ENABLE_WEBGPU` builds only ([`RENDER_DEVICE.md`](RENDER_DEVICE.md#the-webgpu-backend)). |
 | `--output FILE` | none | Raw RGBA frames, bottom row first (hence `vflip`); `-` for stdout. |
 | `--hash` | off | Prints `frames N fnv1a64 H` over every pixel (to stderr when frames go to stdout). |
 | `--log` | off | Prints the engine's warnings and errors to stderr as `projectm: [warn] ...`. |

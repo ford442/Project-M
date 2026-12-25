@@ -9,7 +9,7 @@ This fork's flags are not a list to copy from here. They are defined once, in
 [`cmake/EmscriptenWasmFlags.cmake`](../cmake/EmscriptenWasmFlags.cmake); `scripts/wasm_link_common.inc.sh` (the
 wrapper link) and `cmake/generated/ProjectMWasmBuildConfig.hpp` are generated from it
 ([Emscripten flag single source of truth](#emscripten-flag-single-source-of-truth)). The values in force, with what
-each is for, are in the [flag matrix](#flag-matrix-cmake-lib-link-vs-shell-wrapper-link) and, for the heap, in
+each is for, are in the [flag matrix](#flag-matrix-cmake-lib-link-vs-bundle-link) and, for the heap, in
 [Heap model](#heap-model). Do not carry settings over from older Emscripten notes: the heap is fixed
 (`ALLOW_MEMORY_GROWTH=0`) and the GL emulation layers are off (`FULL_ES2=0`, `FULL_ES3=0`).
 

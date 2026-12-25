@@ -1004,12 +1004,25 @@ TEST_F(PerPixelGpuRenderTest, WeeksOnFirePresetsRender)
         saturatedShare = channels > 0 ? static_cast<double>(saturated) / static_cast<double>(channels) : 0.0;
     };
 
-    for (const char* name : {"wof_burning_cabaret.milk", "wof_hoa_morning_after.milk",
-                             "wof_laser_serpent.milk", "wof_night_basketball_court.milk"})
+    // The whole folder, so a new preset is covered without being listed here.
+    const std::filesystem::path wofDir = std::filesystem::path(PROJECTM_WEEKS_PRESETS_DIR) / "wof";
+    ASSERT_TRUE(std::filesystem::is_directory(wofDir)) << wofDir.string();
+    std::vector<std::filesystem::path> presets;
+    for (const auto& entry : std::filesystem::directory_iterator(wofDir))
     {
+        if (entry.path().extension() == ".milk")
+        {
+            presets.push_back(entry.path());
+        }
+    }
+    std::sort(presets.begin(), presets.end());
+    ASSERT_FALSE(presets.empty()) << "no presets in " << wofDir.string();
+
+    for (const auto& preset : presets)
+    {
+        const auto name = preset.filename().string();
+        const auto path = preset.string();
         SCOPED_TRACE(name);
-        const auto path = std::string(PROJECTM_WEEKS_PRESETS_DIR) + "/wof/" + name;
-        ASSERT_TRUE(std::filesystem::exists(path)) << path;
 
         std::string reason;
         bool cpuSlice = false;

@@ -1,0 +1,255 @@
+// Weeks on Fire | episode 4 | HOA Item Three
+// tags: weeks-on-fire, hoa, purple-light, portal, blinds, bureaucracy, tentacles, deadpan, pm-rhythm, medium
+// tier: medium
+// reactivity: high
+// author: weeks-on-fire-2026-12
+// version: 1
+// project: weeks-on-fire
+// music: bureaucratic bossa nova, lounge, ska (Permit for the Purple Light, 96 BPM; I Second Peggy Babcock, 100 BPM; Recycling Bin Rebellion, 168 BPM)
+// Look: Item three is the light. It is a decorative accent and does not require a permit. The
+// emergency session sits in fluorescent beige while the feedback buffer, seen only through
+// horizontal blinds, holds a turning violet portal and something that waves (custom waves 0 and
+// 1). The kick opens the slats and throws purple stripes over the ceiling and the residents; the
+// section change bruises the colour from violet to blue-green to a sick magenta. On the wall:
+// three swatches of recycling-bin blue under one lamp and a memo board. At the back, not
+// sitting: two tall figures in black with wine that did not come from this building.
+// Q bridge: q1 kick envelope, q2 mid energy, q3 treble/hi-hat sparkle, q4 music clock, q5 portal
+// decay, q6 bar phase, q7 wave y extent, q8 section look (pm_section % 3), q9 loudness, q10 slow
+// sway, q11 how far the slats are open, q12 eased section hue, q13/q14 shape-space scale, q15
+// fluorescent flicker, q16 slat rattle.
+// Transition-friendly: the room, blinds and residents are composite, and the window has its own
+// violet base light on frame 1.
+MILKDROP_PRESET_VERSION=201
+PSVERSION=3
+PSVERSION_WARP=3
+PSVERSION_COMP=3
+[preset00]
+presetname=WoF - HOA Item Three
+fRating=5.000000
+fGammaAdj=1.000
+fDecay=0.960
+fVideoEchoZoom=1.000
+fVideoEchoAlpha=0.000
+nVideoEchoOrientation=0
+nWaveMode=0
+bAdditiveWaves=1
+bWaveDots=0
+bWaveThick=0
+bModWaveAlphaByVolume=0
+bMaximizeWaveColor=0
+bTexWrap=0
+bDarkenCenter=0
+bRedBlueStereo=0
+bBrighten=0
+bDarken=0
+bSolarize=0
+bInvert=0
+fWaveAlpha=0.000
+fWaveScale=1.000
+fWaveSmoothing=0.750
+fWaveParam=0.000
+fModWaveAlphaStart=0.750
+fModWaveAlphaEnd=0.950
+fWarpAnimSpeed=1.000
+fWarpScale=1.000
+fZoomExponent=1.000
+fShader=0.000
+zoom=1.000
+rot=0.000
+cx=0.500
+cy=0.500
+dx=0.000
+dy=0.000
+warp=0.000
+sx=1.000
+sy=1.000
+wave_r=0.200
+wave_g=1.000
+wave_b=0.400
+wave_x=0.500
+wave_y=0.500
+ob_size=0.000
+ob_r=0.000
+ob_g=0.000
+ob_b=0.000
+ob_a=0.000
+ib_size=0.000
+ib_r=0.000
+ib_g=0.000
+ib_b=0.000
+ib_a=0.000
+nMotionVectorsX=12.000
+nMotionVectorsY=9.000
+mv_dx=0.000
+mv_dy=0.000
+mv_l=0.000
+mv_r=0.000
+mv_g=0.000
+mv_b=0.000
+mv_a=0.000
+b1n=0.000
+b1x=1.000
+b2n=0.000
+b2x=1.000
+b3n=0.000
+b3x=1.000
+wavecode_0_enabled=1
+wavecode_0_samples=190
+wavecode_0_sep=0
+wavecode_0_bSpectrum=0
+wavecode_0_bUseDots=0
+wavecode_0_bDrawThick=1
+wavecode_0_bAdditive=1
+wavecode_0_scaling=1.000
+wavecode_0_smoothing=0.600
+wavecode_0_r=0.800
+wavecode_0_g=0.350
+wavecode_0_b=1.000
+wavecode_0_a=0.800
+wave_0_per_frame1=t1=q4; t2=q1; t3=q2; t4=q3;
+wave_0_per_point1=s=sample; sw=sin(t1*0.8+0.0-s*2.6)*0.14*s+sin(t1*1.9+0.0-s*7)*0.030*s;
+wave_0_per_point2=px=-0.075+sw*(0.8+0.5*t2)+value1*0.05*s; py=0.115-s*(0.235+0.03*t2)+0.03*sin(s*9-t1*2.2+0.0)*s;
+wave_0_per_point3=x=0.5+px; y=0.5-py; cup=0.6+0.4*sin(s*150);
+wave_0_per_point4=r=0.8; g=0.35; b=1.0; a=(0.20+0.45*t2+0.2*t4)*cup*(1-0.55*s);
+wavecode_1_enabled=1
+wavecode_1_samples=190
+wavecode_1_sep=0
+wavecode_1_bSpectrum=0
+wavecode_1_bUseDots=0
+wavecode_1_bDrawThick=1
+wavecode_1_bAdditive=1
+wavecode_1_scaling=1.000
+wavecode_1_smoothing=0.600
+wavecode_1_r=0.950
+wavecode_1_g=0.300
+wavecode_1_b=0.750
+wavecode_1_a=0.800
+wave_1_per_frame1=t1=q4; t2=q1; t3=q2; t4=q3;
+wave_1_per_point1=s=sample; sw=sin(t1*0.8+2.4-s*2.6)*0.14*s+sin(t1*1.9+2.4-s*7)*0.030*s;
+wave_1_per_point2=px=0.095+sw*(0.8+0.5*t2)+value1*0.05*s; py=0.115-s*(0.235+0.03*t2)+0.03*sin(s*9-t1*2.2+2.4)*s;
+wave_1_per_point3=x=0.5+px; y=0.5-py; cup=0.6+0.4*sin(s*150);
+wave_1_per_point4=r=0.95; g=0.3; b=0.75; a=(0.20+0.45*t2+0.2*t4)*cup*(1-0.55*s);
+per_frame_init_1=mt=0; lt=0; e=0.5; sk=0; op=0.4; hu=0;
+per_frame_1=dt=min(max(time-lt,0),0.1); lt=time; conf=pm_rhythm_conf;
+per_frame_2=beatk=pow(1-pm_beat_phase,4)*(0.35+0.55*min(bass_att,1.2));
+per_frame_3=fallk=min(max(bass_att-0.8,0)*1.5,1);
+per_frame_4=k=conf*beatk+(1-conf)*fallk; sk=max(k,sk*0.87);
+per_frame_5=e=e+(min(vol_att,2.5)*0.5-e)*min(dt*2.0,1);
+per_frame_6=mt=mt+dt*(0.3+0.65*e);
+per_frame_7=fb=time*0.125-int(time*0.125);
+per_frame_8=q1=min(sk,1.2); q2=min(mid_att,2)*0.5;
+per_frame_9=q3=min(min(max(treb_att-0.6,0),1.5)*0.7+0.6*pm_onset_hi*conf,1.5);
+per_frame_10=q4=mt; q6=conf*pm_bar_phase+(1-conf)*fb; q7=1/aspecty; q8=pm_section%3; q9=e;
+per_frame_11=q13=aspecty; q14=aspectx;
+per_frame_12=q10=0.5+0.5*sin(mt*0.4); op=op+(0.34+0.30*q1+0.10*q2-op)*0.25; q11=op;
+per_frame_13=hu=hu+(q8-hu)*min(dt*0.7,1); q12=hu; q15=1-0.18*above(sin(time*1.7)*sin(time*0.41),0.9); q16=0.0012*q1*sin(time*39);
+per_frame_14=q5=0.955+0.02*min(e,1); zoom=1; rot=0;
+per_pixel_1=rot=rot+0.010*(0.4-rad)*(0.6+q2);
+per_pixel_2=zoom=zoom+0.006*q1*(0.5-rad)-0.002;
+warp_1=`shader_body
+warp_2=`{
+warp_3=`    float2 p = (uv - 0.5) * aspect.xy - float2(0.0, -0.065);
+warp_4=`    float r = length(p);
+warp_5=`    float a = atan2(p.y, p.x);
+warp_6=`    float2 n = tex2D(sampler_noise_hq, p * 0.8 + float2(q4 * 0.012, -q4 * 0.025)).xy - 0.5;
+warp_7=`    float2 tang = float2(-p.y, p.x) / (r + 0.002);
+warp_8=`    float2 flow = tang * 0.0024 * (0.6 + q2) + n * 0.0050 - p * 0.0030 * (1.0 - 2.0 * q1);
+warp_9=`    float2 suv = uv - flow * aspect.zw;
+warp_10=`    float3 c = tex2D(sampler_main, suv).xyz;
+warp_11=`    c = lerp(c, GetBlur1(suv), 0.08) * float3(0.985, 0.955, 1.0) * q5;
+warp_12=`    float swirl = tex2D(sampler_noise_mq, float2(a * 0.31831 + r * 1.3 - q4 * 0.05, r * 1.5 - q4 * 0.09)).x;
+warp_13=`    float ring = exp(-pow((r - 0.105 - 0.02 * q1 - 0.03 * (swirl - 0.5)) / 0.017, 2.0));
+warp_14=`    float3 violet = float3(0.52, 0.16, 0.92);
+warp_15=`    float3 bruise = float3(0.10, 0.42, 0.62);
+warp_16=`    float3 sick = float3(0.88, 0.14, 0.50);
+warp_17=`    float3 hue = lerp(lerp(violet, bruise, saturate(q12)), sick, saturate(q12 - 1.0));
+warp_18=`    c = max(c, hue * ring * (0.32 + 0.55 * q1 + 0.35 * swirl));
+warp_19=`    ret = max(c - 0.0022, 0.0);
+warp_20=`}
+comp_1=`float box(float2 q, float2 c, float2 h)
+comp_2=`{
+comp_3=`    float2 d = abs(q - c) - h;
+comp_4=`    return max(d.x, d.y);
+comp_5=`}
+comp_6=`float sitter(float2 p, float k, float w, float base)
+comp_7=`{
+comp_8=`    float i = floor(p.x / w + k);
+comp_9=`    float h = frac(sin(i * 37.7 + k * 9.1) * 143.7);
+comp_10=`    float2 q = float2(p.x - (i + 0.5 - k) * w - (h - 0.5) * 0.02, p.y - base - h * 0.016);
+comp_11=`    float head = length(q * float2(1.12, 0.95)) - 0.0175 - 0.004 * h;
+comp_12=`    float torso = length(max(abs(q - float2(0.0, 0.074)) - float2(0.016 + 0.006 * h, 0.030), 0.0)) - 0.022;
+comp_13=`    return min(head, torso);
+comp_14=`}
+comp_15=`float vale(float2 p, float2 c)
+comp_16=`{
+comp_17=`    float2 q = p - c;
+comp_18=`    float head = length(q * float2(1.25, 1.0)) - 0.0145;
+comp_19=`    float hair = box(q, float2(0.0, 0.016), float2(0.0135, 0.024));
+comp_20=`    float gown = max(abs(q.x) - 0.0125 - 0.055 * pow(saturate((q.y - 0.05) * 4.0), 2.0) - 0.006 * exp(-pow((q.y - 0.034) * 60.0, 2.0)), abs(q.y - 0.130) - 0.108);
+comp_21=`    return min(min(head, hair), gown);
+comp_22=`}
+comp_23=`shader_body
+comp_24=`{
+comp_25=`    float2 p = (uv - 0.5) * aspect.xy;
+comp_26=`    float3 violet = float3(0.52, 0.16, 0.92);
+comp_27=`    float3 hue = lerp(lerp(violet, float3(0.10, 0.42, 0.62), saturate(q12)), float3(0.88, 0.14, 0.50), saturate(q12 - 1.0));
+comp_28=`    float2 wc = float2(0.0, -0.065);
+comp_29=`    float2 wh = float2(0.235, 0.118);
+comp_30=`    float win = box(p, wc, wh);
+comp_31=`    float3 view = tex2D(sampler_main, uv).xyz;
+comp_32=`    float3 halo = GetBlur1(uv) * 0.6 + GetBlur2(uv) * 1.1;
+comp_33=`    view += halo * (0.7 + 0.6 * q1) + hue * 0.13 * (0.7 + 0.5 * q10);
+comp_34=`    float sy = (p.y + q16) * 64.0;
+comp_35=`    float slat = abs(frac(sy) - 0.5) * 2.0;
+comp_36=`    float gap = smoothstep(1.0 - q11 - 0.12, 1.0 - q11 + 0.05, slat);
+comp_37=`    float3 blind = float3(0.16, 0.15, 0.125) * (0.55 + 0.45 * slat) * q15 + hue * 0.10 * (1.0 - slat) * (0.4 + q1);
+comp_38=`    float cord = smoothstep(0.0022, 0.001, abs(abs(p.x) - 0.145));
+comp_39=`    float3 window = lerp(blind, view, gap * (1.0 - cord));
+comp_40=`    float wear = tex2D(sampler_noise_hq, p * float2(1.3, 2.1)).x;
+comp_41=`    float ceil0 = -0.215;
+comp_42=`    float lamp = exp(-abs(p.y - ceil0) * 3.4) * q15;
+comp_43=`    float3 wall = float3(0.225, 0.215, 0.165) * (0.30 + 0.62 * lamp) * (0.88 + 0.24 * wear);
+comp_44=`    wall *= 1.0 - 0.35 * smoothstep(0.0025, 0.0005, abs(p.y - 0.085));
+comp_45=`    float spill = exp(-max(win, 0.0) * 9.0);
+comp_46=`    wall += hue * spill * (0.10 + 0.30 * q1) * (0.45 + 0.55 * gap);
+comp_47=`    float cz = 0.045 / max(ceil0 - p.y + 0.012, 0.004);
+comp_48=`    float2 ct = float2(p.x * cz * 2.6, cz * 1.6);
+comp_49=`    float grid = smoothstep(0.06, 0.02, min(abs(frac(ct.x) - 0.5), abs(frac(ct.y) - 0.5)));
+comp_50=`    float lampA = step(box(float2(abs(p.x * cz), cz), float2(0.17, 0.95), float2(0.075, 0.30)), 0.0);
+comp_51=`    float3 tiles = float3(0.20, 0.205, 0.185) * (0.75 - 0.35 * grid) * q15 + float3(0.95, 1.0, 0.92) * lampA * 1.6 * q15 + hue * 0.12 * q1;
+comp_52=`    wall = lerp(wall, tiles, step(p.y, ceil0));
+comp_53=`    float3 col = lerp(window, wall, smoothstep(0.0, 0.002, win));
+comp_54=`    float trim = smoothstep(0.0055, 0.0035, abs(win - 0.004));
+comp_55=`    col = lerp(col, float3(0.30, 0.28, 0.23) * (0.5 + 0.5 * q15), trim);
+comp_56=`    float sw = floor((p.x + 0.434) / 0.044);
+comp_57=`    float swb = box(p, float2(-0.412 + sw * 0.044, -0.085), float2(0.0165, 0.024));
+comp_58=`    float3 bin = float3(0.05 + 0.03 * sw, 0.20 + 0.07 * sw, 0.52 + 0.06 * sw);
+comp_59=`    float inSw = step(swb, 0.0) * step(0.0, sw) * step(sw, 2.5);
+comp_60=`    col = lerp(col, bin * (0.65 + 0.45 * lamp) * (0.85 + 0.35 * step(abs(sw - q8), 0.5)), inSw);
+comp_61=`    float board = box(p, float2(0.368, -0.080), float2(0.072, 0.056));
+comp_62=`    float2 mp = float2(p.x - 0.296, p.y + 0.136) / float2(0.036, 0.0373);
+comp_63=`    float2 mi = floor(mp);
+comp_64=`    float mh = frac(sin(mi.x * 17.3 + mi.y * 7.9 + 2.0) * 51.3);
+comp_65=`    float2 mf = frac(mp) - 0.5 + (mh - 0.5) * 0.12;
+comp_66=`    float memo = step(max(abs(mf.x), abs(mf.y)), 0.36) * step(0.18, mh);
+comp_67=`    float ink = step(0.55, frac(mf.y * 7.0)) * step(abs(mf.x), 0.25);
+comp_68=`    float3 cork = lerp(float3(0.17, 0.105, 0.055), float3(0.50, 0.49, 0.44) * (1.0 - 0.45 * ink), memo) * (0.5 + 0.5 * lamp);
+comp_69=`    col = lerp(col, cork, step(board, 0.0));
+comp_70=`    float two = min(vale(p, float2(-0.292, -0.098)), vale(p, float2(0.268, -0.092)));
+comp_71=`    float rimV = smoothstep(0.006, 0.0, abs(two));
+comp_72=`    col = lerp(float3(0.010, 0.008, 0.013), col, smoothstep(0.0, 0.0022, two)) + hue * rimV * (0.18 + 0.5 * q1);
+comp_73=`    float2 wg = float2(min(abs(p.x + 0.270), abs(p.x - 0.246)), p.y + 0.028);
+comp_74=`    col += float3(0.70, 0.02, 0.06) * smoothstep(0.0055, 0.0035, length(wg)) * (0.8 + 0.4 * q1);
+comp_75=`    float rowA = sitter(p, 0.0, 0.092, 0.108);
+comp_76=`    float rowB = sitter(p, 0.5, 0.118, 0.168);
+comp_77=`    float rimA = smoothstep(0.0055, 0.0, abs(rowA)) * step(p.y, 0.20);
+comp_78=`    float rimB = smoothstep(0.0065, 0.0, abs(rowB)) * step(p.y, 0.26);
+comp_79=`    col = lerp(float3(0.045, 0.043, 0.048), col, smoothstep(0.0, 0.0025, rowA)) + (hue * (0.20 + 0.75 * q1) + 0.05) * rimA * exp(-p.x * p.x * 7.0);
+comp_80=`    col = lerp(float3(0.018, 0.017, 0.022), col, smoothstep(0.0, 0.0025, rowB)) + (hue * (0.12 + 0.55 * q1) + 0.04) * rimB * exp(-p.x * p.x * 6.0) * smoothstep(-0.001, 0.0025, rowB + 0.004);
+comp_81=`    col = 1.0 - exp(-col * 1.55);
+comp_82=`    float l = lum(col);
+comp_83=`    col = lerp(float3(l, l, l), col, 1.08);
+comp_84=`    col *= 1.0 - 0.48 * pow(saturate(length(p) * 1.4), 2.6);
+comp_85=`    col += (tex2D(sampler_noise_lq, uv * float2(6.1, 3.7) + rand_frame.xy).x - 0.5) * 0.028;
+comp_86=`    ret = saturate(col);
+comp_87=`}

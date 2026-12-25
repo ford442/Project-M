@@ -1,0 +1,244 @@
+// Weeks on Fire | cutaway | Neon Pachinko
+// tags: weeks-on-fire, pachinko, neon, arcade, balls, pins, jackpot, seoul, pm-rhythm, medium
+// tier: medium
+// reactivity: high
+// author: weeks-on-fire-2026-12
+// version: 1
+// project: weeks-on-fire
+// music: city pop, electro house, future funk, 100-130 BPM (Neon Nightfall, 108 BPM; Seoul at Night, 128 BPM)
+// Look: A parlour at the end of the block that never closes. Eight chrome balls (shape 0) walk
+// down a staggered field of brass pins, one row per eighth note, going left or right at each
+// pin, and every pin glows with the ball that just hit it. The three reels in the middle spin on
+// the beat and always come up 7 7 7 on the downbeat, when coins (custom wave 0) jump out of the
+// tray. Neon tubes frame the board and swap colours with the section; the wet street in front
+// mirrors it.
+// Q bridge: q1 kick envelope, q2 mid energy, q3 treble/hi-hat sparkle, q4 music clock, q5 trail
+// decay, q6 bar phase, q7 wave y extent, q8 section look (pm_section % 3: neon palette), q9
+// loudness, q10 eighth-note clock, q11 eighth-note number, q12 reel spin, q13/q14 shape-space
+// scale, q15 jackpot envelope, q16 the three reel digits as one number.
+// Transition-friendly: board, pins, tubes and reels are composite, so the machine is switched on
+// at frame 1.
+MILKDROP_PRESET_VERSION=201
+PSVERSION=3
+PSVERSION_WARP=3
+PSVERSION_COMP=3
+[preset00]
+presetname=WoF - Neon Pachinko
+fRating=5.000000
+fGammaAdj=1.000
+fDecay=0.900
+fVideoEchoZoom=1.000
+fVideoEchoAlpha=0.000
+nVideoEchoOrientation=0
+nWaveMode=0
+bAdditiveWaves=1
+bWaveDots=0
+bWaveThick=0
+bModWaveAlphaByVolume=0
+bMaximizeWaveColor=0
+bTexWrap=0
+bDarkenCenter=0
+bRedBlueStereo=0
+bBrighten=0
+bDarken=0
+bSolarize=0
+bInvert=0
+fWaveAlpha=0.000
+fWaveScale=1.000
+fWaveSmoothing=0.750
+fWaveParam=0.000
+fModWaveAlphaStart=0.750
+fModWaveAlphaEnd=0.950
+fWarpAnimSpeed=1.000
+fWarpScale=1.000
+fZoomExponent=1.000
+fShader=0.000
+zoom=1.000
+rot=0.000
+cx=0.500
+cy=0.500
+dx=0.000
+dy=0.000
+warp=0.000
+sx=1.000
+sy=1.000
+wave_r=0.200
+wave_g=1.000
+wave_b=0.400
+wave_x=0.500
+wave_y=0.500
+ob_size=0.000
+ob_r=0.000
+ob_g=0.000
+ob_b=0.000
+ob_a=0.000
+ib_size=0.000
+ib_r=0.000
+ib_g=0.000
+ib_b=0.000
+ib_a=0.000
+nMotionVectorsX=12.000
+nMotionVectorsY=9.000
+mv_dx=0.000
+mv_dy=0.000
+mv_l=0.000
+mv_r=0.000
+mv_g=0.000
+mv_b=0.000
+mv_a=0.000
+b1n=0.000
+b1x=1.000
+b2n=0.000
+b2x=1.000
+b3n=0.000
+b3x=1.000
+wavecode_0_enabled=1
+wavecode_0_samples=110
+wavecode_0_sep=0
+wavecode_0_bSpectrum=0
+wavecode_0_bUseDots=1
+wavecode_0_bDrawThick=1
+wavecode_0_bAdditive=1
+wavecode_0_scaling=1.000
+wavecode_0_smoothing=0.000
+wavecode_0_r=1.000
+wavecode_0_g=0.800
+wavecode_0_b=0.300
+wavecode_0_a=0.900
+wave_0_per_frame1=t1=q15; t2=time; t3=q3;
+wave_0_per_point1=h1=sin(sample*91.37+0.5)*43758.5; h1=abs(h1-int(h1)); h2=sin(sample*47.11+3.1)*24634.6; h2=abs(h2-int(h2));
+wave_0_per_point2=lf=(1-t1)*1.25; an=(h1-0.5)*1.5; v=0.22+0.26*h2; px=sin(an)*v*lf; py=0.205-cos(an)*v*lf*1.5+0.46*lf*lf;
+wave_0_per_point3=x=0.5+px; y=0.5-py; r=1; g=0.78; b=0.25; a=min(t1*2.2,1)*(0.45+0.5*abs(sin(t2*20+h1*40)))*above(t1,0.18);
+shapecode_0_enabled=1
+shapecode_0_sides=20
+shapecode_0_additive=0
+shapecode_0_thickOutline=0
+shapecode_0_textured=0
+shapecode_0_num_inst=8
+shapecode_0_x=0.500
+shapecode_0_y=0.500
+shapecode_0_rad=0.050
+shapecode_0_ang=0.000
+shapecode_0_r=1.000
+shapecode_0_g=1.000
+shapecode_0_b=1.000
+shapecode_0_a=1.000
+shapecode_0_r2=1.000
+shapecode_0_g2=0.400
+shapecode_0_b2=0.900
+shapecode_0_a2=1.000
+shapecode_0_border_r=0.000
+shapecode_0_border_g=0.000
+shapecode_0_border_b=0.000
+shapecode_0_border_a=0.000
+shape_0_per_frame1=tb=q10+instance*1.375; dn=int(tb/11); lc=tb-dn*11; row=int(lc); f=lc-row; sd=instance*7.3+dn*3.17;
+shape_0_per_frame2=n=0; xs=int(abs(sin(sd*5.1))*4.99)-2; loop(row, st=if(above(sin(sd*12.9+n*78.2),0),0.5,-0.5); xs=if(above(abs(xs+st),4.6),xs-st,xs+st); n=n+1;);
+shape_0_per_frame3=st=if(above(sin(sd*12.9+row*78.2),0),0.5,-0.5); st=if(above(abs(xs+st),4.6),0-st,st);
+shape_0_per_frame4=px=(xs+st*f)*0.056; py=-0.247+(row+f*f*1.0-0.22*sin(f*3.1416)*(1-f))*0.045; x=0.5+px*q14; y=0.5-py*q13; rad=2*0.0098*q13;
+shape_0_per_frame5=r=1; g=0.96; b=0.92; r2=if(equal(q8,1),0.35,0.95); g2=if(equal(q8,1),0.85,0.50); b2=if(equal(q8,2),0.4,0.95); a=below(row,10.5);a2=a;
+per_frame_init_1=mt=0; lt=0; e=0.5; sk=0; jp=0; d3=7;
+per_frame_1=dt=min(max(time-lt,0),0.1); lt=time; conf=pm_rhythm_conf;
+per_frame_2=beatk=pow(1-pm_beat_phase,4)*(0.35+0.55*min(bass_att,1.2));
+per_frame_3=fallk=min(max(bass_att-0.8,0)*1.5,1);
+per_frame_4=k=conf*beatk+(1-conf)*fallk; sk=max(k,sk*0.87);
+per_frame_5=e=e+(min(vol_att,2.5)*0.5-e)*min(dt*2.0,1);
+per_frame_6=mt=mt+dt*(0.35+0.8*e);
+per_frame_7=fb=time*0.125-int(time*0.125);
+per_frame_8=q1=min(sk,1.2); q2=min(mid_att,2)*0.5;
+per_frame_9=q3=min(min(max(treb_att-0.6,0),1.5)*0.7+0.6*pm_onset_hi*conf,1.5);
+per_frame_10=q4=mt; q6=conf*pm_bar_phase+(1-conf)*fb; q7=1/aspecty; q8=pm_section%3; q9=e;
+per_frame_11=q13=aspecty; q14=aspectx;
+per_frame_12=sure=above(conf,0.5); bi=if(sure,pm_beat_index,int(time*2)); bp=if(sure,pm_beat_phase,time*2-int(time*2));
+per_frame_13=q10=(bi+bp)*2; q11=int((bi+int(bp*2)*0.5)*2); rl=pow(max(1-bp,0),3); q12=rl;
+per_frame_14=bu=if(sure,pm_bar_phase,time*0.5-int(time*0.5))*4; bt=min(int(bu),3); jp=if(equal(bt,0)*above(rl,0.8),1,jp*0.955); q15=jp;
+per_frame_15=d1=if(above(bt,0),int(abs(sin(bi*1.7))*9.99),7); d2=if(above(bt,1),int(abs(sin(bi*2.3))*9.99),7); d3=if(above(bt,2),int(abs(sin(bi*3.1))*9.99),if(above(bt,0),d3,7));
+per_frame_16=q16=if(equal(bt,0),777,d1*100+d2*10+d3);
+per_frame_17=q5=0.885+0.03*min(e,1); zoom=1; rot=0;
+per_pixel_1=dy=dy-0.0012*(0.5+q1);
+per_pixel_2=dx=dx+0.0006*sin(y*22+q4*2)*q2;
+warp_1=`shader_body
+warp_2=`{
+warp_3=`    float2 p = (uv - 0.5) * aspect.xy;
+warp_4=`    float3 c = tex2D(sampler_main, uv).xyz;
+warp_5=`    float3 g = GetBlur1(uv);
+warp_6=`    c = lerp(c, g, 0.18);
+warp_7=`    c *= float3(0.97, 0.93, 1.0) * q5;
+warp_8=`    float in0 = step(abs(p.x), 0.296);
+warp_9=`    ret = max(c - 0.003, 0.0) * lerp(0.9, 1.0, in0);
+warp_10=`}
+comp_1=`float seg7(float2 q, float d)
+comp_2=`{
+comp_3=`    float m = lerp(126.0, 48.0, step(0.5, d));
+comp_4=`    m = lerp(lerp(m, 109.0, step(1.5, d)), 121.0, step(2.5, d));
+comp_5=`    m = lerp(lerp(m, 51.0, step(3.5, d)), 91.0, step(4.5, d));
+comp_6=`    m = lerp(lerp(m, 95.0, step(5.5, d)), 112.0, step(6.5, d));
+comp_7=`    m = lerp(lerp(m, 127.0, step(7.5, d)), 123.0, step(8.5, d));
+comp_8=`    float hx = step(abs(q.x), 0.36);
+comp_9=`    float hv = step(abs(abs(q.y) - 0.5), 0.36);
+comp_10=`    float lo = step(0.0, q.y);
+comp_11=`    float ri = step(0.0, q.x);
+comp_12=`    float bar = hx * (step(abs(q.y + 1.0), 0.12) * fmod(floor(m / 64.0), 2.0) + step(abs(q.y), 0.12) * fmod(m, 2.0) + step(abs(q.y - 1.0), 0.12) * fmod(floor(m / 8.0), 2.0));
+comp_13=`    float up = lerp(fmod(floor(m / 2.0), 2.0), fmod(floor(m / 32.0), 2.0), ri);
+comp_14=`    float dn = lerp(fmod(floor(m / 4.0), 2.0), fmod(floor(m / 16.0), 2.0), ri);
+comp_15=`    return saturate(bar + step(abs(abs(q.x) - 0.5), 0.12) * hv * lerp(up, dn, lo));
+comp_16=`}
+comp_17=`shader_body
+comp_18=`{
+comp_19=`    float2 p0 = (uv - 0.5) * aspect.xy;
+comp_20=`    float gy = 0.243;
+comp_21=`    float wet = step(gy, p0.y);
+comp_22=`    float2 p = float2(p0.x + wet * 0.006 * sin(p0.y * 420.0 + q4 * 3.0), lerp(p0.y, 2.0 * gy - p0.y, wet));
+comp_23=`    float2 puv = p * aspect.zw + 0.5;
+comp_24=`    float3 na = lerp(lerp(float3(1.0, 0.10, 0.50), float3(0.10, 0.80, 1.0), step(0.5, q8)), float3(1.0, 0.45, 0.08), step(1.5, q8));
+comp_25=`    float3 nb = lerp(lerp(float3(0.10, 0.70, 1.0), float3(0.75, 0.20, 1.0), step(0.5, q8)), float3(0.15, 1.0, 0.55), step(1.5, q8));
+comp_26=`    float2 bq = abs(p) - float2(0.262, 0.222);
+comp_27=`    float board = length(max(bq, 0.0)) + min(max(bq.x, bq.y), 0.0) - 0.018;
+comp_28=`    float inside = smoothstep(0.001, -0.001, board);
+comp_29=`    float tex = tex2D(sampler_noise_hq, p * float2(0.9, 1.4) + 0.2).x;
+comp_30=`    float ray = 0.5 + 0.5 * cos(atan2(p.x, p.y + 0.02) * 18.0 + q4 * 0.5);
+comp_31=`    float3 felt = lerp(na, nb, saturate(p.y * 2.0 + 0.5)) * (0.050 + 0.045 * ray * (0.5 + q2) + 0.05 * tex);
+comp_32=`    float3 wall = float3(0.020, 0.016, 0.034) * (0.5 + tex) + lerp(na, nb, step(0.0, p.x)) * exp(-max(board, 0.0) * 11.0) * 0.17 * (0.8 + 0.4 * q1);
+comp_33=`    float sg = floor((abs(p.x) - 0.30) / 0.052);
+comp_34=`    float2 sq = float2(frac((abs(p.x) - 0.30) / 0.052) - 0.5, frac((p.y + 0.30) / 0.085) - 0.5);
+comp_35=`    float sh = frac(sin(sg * 7.7 + floor((p.y + 0.30) / 0.085) * 3.9 + step(0.0, p.x) * 5.0) * 77.7);
+comp_36=`    float sign0 = abs(max(abs(sq.x) - 0.30, abs(sq.y) - 0.34));
+comp_37=`    float gl = floor((sq.y + 0.25) * 8.0);
+comp_38=`    float glyph = step(abs(frac((sq.y + 0.25) * 8.0) - 0.45), 0.24) * step(abs(sq.y), 0.25) * step(abs(sq.x), 0.05 + 0.15 * frac(sin(gl * 5.3 + sh * 61.0) * 17.0)) * step(0.15, frac(sh * 37.0 + gl * 0.37));
+comp_39=`    wall += lerp(na, nb, step(0.5, sh)) * step(0.0, sg) * step(0.35, sh) * (smoothstep(0.045, 0.01, sign0) * 0.5 + glyph * 0.32) * (0.6 + 0.4 * sin(q4 * (1.0 + 3.0 * sh) + sh * 30.0)) * 0.8;
+comp_40=`    float2 pin = float2(p.x / 0.056, (p.y + 0.202) / 0.045);
+comp_41=`    float prow = floor(pin.y + 0.5);
+comp_42=`    float off = 0.5 * step(0.5, frac(prow * 0.5 + 0.25));
+comp_43=`    float2 pc = float2((floor(pin.x + off + 0.5) - off) * 0.056, prow * 0.045 - 0.202);
+comp_44=`    float2 pd = p - pc;
+comp_45=`    float gap = step(0.056, max(abs(pc.x) * 0.62, abs(pc.y - 0.000)));
+comp_46=`    float has = step(-0.5, prow) * step(prow, 8.5) * step(abs(pc.x), 0.262) * gap;
+comp_47=`    float3 hit = GetBlur1(pc * aspect.zw + 0.5);
+comp_48=`    float pr = length(pd);
+comp_49=`    float3 brass = float3(1.0, 0.78, 0.42) * (0.35 + 0.65 * smoothstep(0.004, 0.0, length(pd + float2(0.0012, 0.0014))));
+comp_50=`    felt = lerp(felt, brass, smoothstep(0.0052, 0.0038, pr) * has);
+comp_51=`    felt += (hit * 2.4 + 0.02) * exp(-pr * pr * 9000.0) * has;
+comp_52=`    float2 dq = abs(p - float2(0.0, 0.0)) - float2(0.078, 0.036);
+comp_53=`    float lcd = max(dq.x, dq.y);
+comp_54=`    float cell = clamp(floor(p.x / 0.050 + 0.5), -1.0, 1.0);
+comp_55=`    float digit = lerp(lerp(floor(fmod(q16 / 10.0 + 0.001, 10.0)), floor(q16 / 100.0 + 0.001), step(cell, -0.5)), fmod(q16 + 0.01, 10.0) - 0.01, step(0.5, cell));
+comp_56=`    float slide = q12 * 3.0;
+comp_57=`    float2 gq = float2((p.x - cell * 0.050) / 0.024, (frac((p.y / 0.072) + 0.5 - slide) - 0.5) * 0.072 / 0.0205);
+comp_58=`    float num = seg7(gq, floor(digit + 0.5));
+comp_59=`    float3 lcdc = float3(0.030, 0.008, 0.016) + float3(1.0, 0.16, 0.10) * num * (0.85 + 0.6 * q15) + na * 0.08;
+comp_60=`    lcdc *= 1.0 - 0.6 * smoothstep(0.0022, 0.0012, abs(abs(p.x) - 0.025));
+comp_61=`    felt = lerp(felt, lcdc, step(lcd, 0.0)) + float3(1.0, 0.80, 0.35) * smoothstep(0.0042, 0.0022, abs(lcd - 0.003)) * (0.55 + 0.7 * q15);
+comp_62=`    float tray = max(abs(p.x) - 0.075, abs(p.y - 0.219) - 0.008);
+comp_63=`    felt = lerp(felt, float3(1.0, 0.62, 0.20) * (0.10 + 0.9 * q15) * (0.6 + 0.4 * tex), smoothstep(0.001, -0.001, tray));
+comp_64=`    float3 col = lerp(wall, felt, inside);
+comp_65=`    float run = 0.55 + 0.45 * sin(atan2(p.y, p.x) * 8.0 - q4 * 4.0);
+comp_66=`    col += (na * exp(-abs(board - 0.006) * 520.0) + nb * exp(-abs(board - 0.018) * 520.0)) * (0.75 + 0.45 * run + 0.35 * q1);
+comp_67=`    col += float3(1.0, 0.95, 0.95) * (exp(-abs(board - 0.006) * 1500.0) + exp(-abs(board - 0.018) * 1500.0)) * 0.45;
+comp_68=`    float3 fx = tex2D(sampler_main, puv).xyz + GetBlur1(puv) * 0.5 + GetBlur2(puv) * 0.6;
+comp_69=`    col += fx * inside * (0.85 + 0.35 * q1) + fx * (1.0 - inside) * 0.45;
+comp_70=`    col += na * inside * q15 * 0.10;
+comp_71=`    col *= lerp(1.0, 0.45 + 0.35 * tex, wet);
+comp_72=`    col = 1.0 - exp(-col * 1.55);
+comp_73=`    col *= 1.0 - 0.42 * pow(saturate(length(p0) * 1.4), 2.6);
+comp_74=`    col += (tex2D(sampler_noise_lq, uv * float2(5.3, 3.1) + rand_frame.xy).x - 0.5) * 0.022;
+comp_75=`    ret = saturate(col);
+comp_76=`}

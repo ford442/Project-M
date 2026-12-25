@@ -49,6 +49,11 @@ class ShaderCache;
 class UniformRingBuffer;
 class RenderGraph;
 class TransitionShaderManager;
+#ifdef PROJECTM_WEBGPU
+namespace Device {
+class IRenderDevice;
+} // namespace Device
+#endif
 } // namespace Renderer
 
 namespace UserSprites {
@@ -90,6 +95,13 @@ public:
      * SetSeed() afterwards does not reach those.
      */
     explicit ProjectM(std::optional<uint32_t> seed);
+
+#ifdef PROJECTM_WEBGPU
+    /**
+     * @brief An engine that renders with @a device instead of the current GL context.
+     */
+    ProjectM(std::optional<uint32_t> seed, std::unique_ptr<Renderer::Device::IRenderDevice> device);
+#endif
 
     ProjectM(const ProjectM& other) = delete;
     ProjectM(ProjectM&& other) noexcept = delete;

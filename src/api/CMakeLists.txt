@@ -43,6 +43,10 @@ set(PROJECTM_PUBLIC_HEADERS
         "${CMAKE_CURRENT_SOURCE_DIR}/include/projectM-4/user_sprites.h"
         )
 
+if(ENABLE_WEBGPU)
+    list(APPEND PROJECTM_PUBLIC_HEADERS "${CMAKE_CURRENT_SOURCE_DIR}/include/projectM-4/render_webgpu.h")
+endif()
+
 if(ENABLE_CXX_INTERFACE)
     list(APPEND PROJECTM_PUBLIC_HEADERS ${PROJECTM_CXX_EXPORT_HEADER})
 endif()

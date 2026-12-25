@@ -47,6 +47,12 @@ else()
     add_test(NAME HostKit COMMAND projectM-host-kit-test)
 endif()
 
+# Everything again with a WebGPU context as the host's.
+if(ENABLE_WEBGPU)
+    add_test(NAME HostKitWgpu COMMAND projectM-host-kit-test)
+    set_tests_properties(HostKitWgpu PROPERTIES ENVIRONMENT "PROJECTM_TEST_DEVICE=wgpu")
+endif()
+
 if(USE_GLES)
     target_compile_definitions(projectM-host-kit-test PRIVATE USE_GLES)
 endif()

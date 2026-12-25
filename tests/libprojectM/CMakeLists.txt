@@ -1,6 +1,9 @@
 find_package(GTest 1.10 REQUIRED NO_MODULE)
 
 # Compile-test C API headers
+if(ENABLE_WEBGPU)
+    set(PROJECTM_WEBGPU_API_HEADER ${CMAKE_SOURCE_DIR}/src/api/include/projectM-4/render_webgpu.h)
+endif()
 set(INCLUDE_FILES
         ${CMAKE_SOURCE_DIR}/src/api/include/projectM-4/types.h
 
@@ -19,6 +22,8 @@ set(INCLUDE_FILES
         ${CMAKE_SOURCE_DIR}/src/api/include/projectM-4/texture_reload.h
         ${CMAKE_SOURCE_DIR}/src/api/include/projectM-4/touch.h
         ${CMAKE_SOURCE_DIR}/src/api/include/projectM-4/user_sprites.h
+
+        ${PROJECTM_WEBGPU_API_HEADER}
 
         # Convenience header last, so it doesn't obscure issues with a single header above.
         ${CMAKE_SOURCE_DIR}/src/api/include/projectM-4/projectM.h
@@ -76,12 +81,14 @@ add_executable(projectM-unittest
         ShaderCacheTest.cpp
         ShaderPassTest.cpp
         ShaderTranspileCacheTest.cpp
+        TestDevice.cpp
         TransitionLooksTest.cpp
         UniformBlockLayoutTest.cpp
         UserSpriteApiTest.cpp
         UtilsTest.cpp
         WaveformAlignerTest.cpp
         WgslGeneratorTest.cpp
+        $<$<BOOL:${ENABLE_WEBGPU}>:WgpuDeviceTest.cpp>
 
         $<TARGET_OBJECTS:Audio>
         $<TARGET_OBJECTS:MilkdropPreset>
@@ -140,6 +147,21 @@ if(XVFB_RUN_EXECUTABLE AND NOT DEFINED ENV{DISPLAY})
             COMMAND ${XVFB_RUN_EXECUTABLE} -a $<TARGET_FILE:projectM-unittest>)
 else()
     add_test(NAME projectM-unittest COMMAND projectM-unittest)
+endif()
+
+# The suites that draw through TestDevice, a second time on the WebGPU device. No display needed.
+if(ENABLE_WEBGPU)
+    add_test(NAME WgpuDeviceSuites
+            COMMAND projectM-unittest
+            --gtest_filter=RenderDeviceTest.*:FlashLimiterTest.*:FrameReadbackTest.*:PerfGpuStageRenderTest.*:ShaderPassTest.*:TransitionLooks*)
+    # The device's own tests, most of which compare it with the GL one.
+    if(XVFB_RUN_EXECUTABLE AND NOT DEFINED ENV{DISPLAY})
+        add_test(NAME WgpuDevice COMMAND ${XVFB_RUN_EXECUTABLE} -a $<TARGET_FILE:projectM-unittest> --gtest_filter=Wgpu*)
+    else()
+        add_test(NAME WgpuDevice COMMAND projectM-unittest --gtest_filter=Wgpu*)
+    endif()
+    # With this set, a missing device fails the tests instead of skipping them.
+    set_tests_properties(WgpuDevice WgpuDeviceSuites PROPERTIES ENVIRONMENT "PROJECTM_TEST_DEVICE=wgpu")
 endif()
 
 # Allows running just the preset compatibility harness via "ctest -R PresetCompat".

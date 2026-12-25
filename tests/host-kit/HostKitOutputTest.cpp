@@ -85,17 +85,13 @@ protected:
 
     void SetUp() override
     {
-        if (!libprojectM::Test::HeadlessGlContext::IsAvailable())
+        m_context = std::make_unique<HostKitTest::GraphicsContext>();
+        if (!m_context->Valid())
         {
-            GTEST_SKIP() << "no headless OpenGL context";
+            GTEST_SKIP() << "could not create a headless graphics context";
         }
-        m_context = std::make_unique<libprojectM::Test::HeadlessGlContext>();
-        if (!m_context->Valid() || !m_context->InitializeGlad())
-        {
-            GTEST_SKIP() << "could not create a headless OpenGL context";
-        }
-        m_framebuffer = std::make_unique<HostKitTest::Framebuffer>(kWidth, kHeight);
-        m_instance = HostKitTest::CreateInstance(kWidth, kHeight, 11);
+        m_framebuffer = std::make_unique<HostKitTest::Framebuffer>(*m_context, kWidth, kHeight);
+        m_instance = m_context->CreateInstance(kWidth, kHeight, 11);
         if (m_instance == nullptr)
         {
             GTEST_SKIP() << "projectm_create() is unavailable with this context";
@@ -122,7 +118,7 @@ protected:
         ASSERT_TRUE(projectm_render_offline_frame(m_instance, samples.data(), 735, frame / 60.0, m_framebuffer->Id()));
     }
 
-    std::unique_ptr<libprojectM::Test::HeadlessGlContext> m_context;
+    std::unique_ptr<HostKitTest::GraphicsContext> m_context;
     std::unique_ptr<HostKitTest::Framebuffer> m_framebuffer;
     projectm_handle m_instance{nullptr};
 };

@@ -140,6 +140,35 @@ target_link_libraries(Renderer
         ${PROJECTM_OPENGL_LIBRARIES}
         )
 
+if(ENABLE_WEBGPU)
+    # The built-in shaders in WGSL, generated from the GLSL by scripts/generate_builtin_wgsl.py.
+    file(GLOB BUILTIN_WGSL_FILES CONFIGURE_DEPENDS RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/Device/Wgpu/Shaders/*.wgsl"
+            )
+    generate_binary_resources(${CMAKE_CURRENT_BINARY_DIR}/BuiltinWgsl.cpp libprojectM::Renderer::Device::Wgpu::BuiltinWgsl
+            ${BUILTIN_WGSL_FILES}
+            )
+    target_sources(Renderer
+            PRIVATE
+            ${CMAKE_CURRENT_BINARY_DIR}/BuiltinWgsl.cpp
+            Device/Wgpu/BuiltinShaders.cpp
+            Device/Wgpu/BuiltinShaders.hpp
+            Device/Wgpu/WgpuCommandList.cpp
+            Device/Wgpu/WgpuCommandList.hpp
+            Device/Wgpu/WgpuContext.cpp
+            Device/Wgpu/WgpuContext.hpp
+            Device/Wgpu/WgpuDevice.cpp
+            Device/Wgpu/WgpuDevice.hpp
+            Device/Wgpu/WgpuEnums.cpp
+            Device/Wgpu/WgpuEnums.hpp
+            Device/Wgpu/WgslInterface.cpp
+            Device/Wgpu/WgslInterface.hpp
+            )
+    if(NOT ENABLE_EMSCRIPTEN)
+        target_link_libraries(Renderer PUBLIC Dawn::webgpu_dawn)
+    endif()
+endif()
+
 if(PROJECTM_FILESYSTEM_USE_BOOST)
     target_link_libraries(Renderer
         PRIVATE

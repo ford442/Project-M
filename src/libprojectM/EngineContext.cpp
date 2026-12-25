@@ -59,6 +59,14 @@ EngineContext::EngineContext()
     m_device = std::make_unique<Renderer::Device::Gl::GlDevice>();
 }
 
+#ifdef PROJECTM_WEBGPU
+EngineContext::EngineContext(std::unique_ptr<Renderer::Device::IRenderDevice> device)
+    : EngineContext(ProcessDefaultTag{})
+{
+    m_device = std::move(device);
+}
+#endif
+
 EngineContext::EngineContext(ProcessDefaultTag)
     : m_renderPathFlags(RenderPathFlagsFromEnvironment())
 {

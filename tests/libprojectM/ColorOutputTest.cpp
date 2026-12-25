@@ -281,6 +281,13 @@ auto ReferenceDisplayP3(const Rgba& c) -> Rgba
 
 constexpr float kOneLevel = 1.0f / 255.0f;
 
+/** The error of an exact result. GLES samplers default to lowp, which Mesa reads as 16-bit floats. */
+#ifdef USE_GLES
+constexpr float kExact = 1.0f / 2048.0f;
+#else
+constexpr float kExact = 1e-6f;
+#endif
+
 // --- Compositor -------------------------------------------------------------------------
 
 /** @brief The compositor's GLSL ES 3.00 source, made to compile on this context. */
@@ -356,9 +363,9 @@ void ExpectPremultiplied(const std::vector<Rgba>& pixels)
     for (size_t i = 0; i < pixels.size(); i++)
     {
         const Rgba& p = pixels[i];
-        EXPECT_LE(p[0], p[3] + 1e-6f) << "pixel " << i << " red exceeds alpha";
-        EXPECT_LE(p[1], p[3] + 1e-6f) << "pixel " << i << " green exceeds alpha";
-        EXPECT_LE(p[2], p[3] + 1e-6f) << "pixel " << i << " blue exceeds alpha";
+        EXPECT_LE(p[0], p[3] + kExact) << "pixel " << i << " red exceeds alpha";
+        EXPECT_LE(p[1], p[3] + kExact) << "pixel " << i << " green exceeds alpha";
+        EXPECT_LE(p[2], p[3] + kExact) << "pixel " << i << " blue exceeds alpha";
     }
 }
 
@@ -572,13 +579,13 @@ TEST_F(ColorOutputTest, CompositorWritesOpaqueAlphaWithoutTransparency)
     // A preset's alpha is blend-mode leftovers; it must not reach the canvas as coverage.
     auto pixels = RunCompositor({{0.8f, 0.6f, 0.4f, 0.2f}, {0.8f, 0.6f, 0.4f, 0.2f}}, error);
     ASSERT_TRUE(error.empty()) << error;
-    ExpectEveryPixel(pixels, {0.8f, 0.6f, 0.4f, 1.0f}, 1e-6f);
+    ExpectEveryPixel(pixels, {0.8f, 0.6f, 0.4f, 1.0f}, kExact);
 
     CompositorInputs dithered{{0.5f, 0.5f, 0.5f, 0.0f}, {0.5f, 0.5f, 0.5f, 0.0f}};
     dithered.dither = true;
     pixels = RunCompositor(dithered, error);
     ASSERT_TRUE(error.empty()) << error;
-    ExpectEveryPixel(pixels, {0.5f, 0.5f, 0.5f, 1.0f}, 0.5f * kOneLevel + 1e-6f);
+    ExpectEveryPixel(pixels, {0.5f, 0.5f, 0.5f, 1.0f}, 0.5f * kOneLevel + kExact);
 }
 
 TEST_F(ColorOutputTest, CompositorWritesPremultipliedAlphaWithTransparency)
@@ -588,7 +595,7 @@ TEST_F(ColorOutputTest, CompositorWritesPremultipliedAlphaWithTransparency)
     opaque.transparency = true;
     auto pixels = RunCompositor(opaque, error);
     ASSERT_TRUE(error.empty()) << error;
-    ExpectEveryPixel(pixels, {0.8f, 0.6f, 0.4f, 1.0f}, 1e-6f);
+    ExpectEveryPixel(pixels, {0.8f, 0.6f, 0.4f, 1.0f}, kExact);
 
     CompositorInputs nearBlack{{0.004f, 0.004f, 0.004f, 1.0f}, {0.004f, 0.004f, 0.004f, 1.0f}};
     nearBlack.transparency = true;
@@ -602,7 +609,7 @@ TEST_F(ColorOutputTest, CompositorWritesPremultipliedAlphaWithTransparency)
     crossfade.transparency = true;
     pixels = RunCompositor(crossfade, error);
     ASSERT_TRUE(error.empty()) << error;
-    ExpectEveryPixel(pixels, {0.3f, 0.2f, 0.1f, 0.5f}, 1e-6f);
+    ExpectEveryPixel(pixels, {0.3f, 0.2f, 0.1f, 0.5f}, kExact);
 
     // Whatever comes in (here straight alpha) and with the dither pushing it up, the
     // colour never exceeds the alpha.
@@ -612,7 +619,7 @@ TEST_F(ColorOutputTest, CompositorWritesPremultipliedAlphaWithTransparency)
     pixels = RunCompositor(straight, error);
     ASSERT_TRUE(error.empty()) << error;
     ExpectPremultiplied(pixels);
-    ExpectEveryPixel(pixels, {0.3f, 0.3f, 0.3f, 0.3f}, 1e-6f);
+    ExpectEveryPixel(pixels, {0.3f, 0.3f, 0.3f, 0.3f}, kExact);
 
     CompositorInputs ditheredEdge{{0.5f, 0.5f, 0.5f, 0.5f}, {0.5f, 0.5f, 0.5f, 0.5f}};
     ditheredEdge.transparency = true;

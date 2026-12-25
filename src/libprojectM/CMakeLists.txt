@@ -31,6 +31,10 @@ set(PROJECTM_C_API_SOURCES
         CApiUserSprites.cpp
         )
 
+if(ENABLE_WEBGPU)
+    list(APPEND PROJECTM_C_API_SOURCES CApiRenderWebgpu.cpp)
+endif()
+
 add_library(projectM_main OBJECT
         "${PROJECTM_EXPORT_HEADER}"
         Logging.cpp
@@ -147,6 +151,11 @@ target_link_libraries(projectM
 
 if(ENABLE_OPENMP AND OpenMP_CXX_FOUND)
     target_link_libraries(projectM PUBLIC OpenMP::OpenMP_CXX)
+endif()
+
+if(ENABLE_WEBGPU AND NOT ENABLE_EMSCRIPTEN)
+    # Not in the public headers: projectM-4/render_webgpu.h only names Dawn's handle types.
+    target_link_libraries(projectM PRIVATE Dawn::webgpu_dawn)
 endif()
 
 if(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
@@ -324,6 +333,15 @@ if(ENABLE_INSTALL)
                 INSTALL_DESTINATION "${PROJECTM_LIB_DIR}/cmake/projectM4"
                 PATH_VARS PROJECTM_BIN_DIR PROJECTM_INCLUDE_DIR
                 )
+
+    if(ENABLE_WEBGPU AND NOT ENABLE_EMSCRIPTEN AND NOT BUILD_SHARED_LIBS)
+        # Whoever links the static library links Dawn too.
+        install(FILES
+                "${PROJECTM_SOURCE_DIR}/cmake/FindDawn.cmake"
+                DESTINATION "${PROJECTM_LIB_DIR}/cmake/projectM4"
+                COMPONENT Devel
+                )
+    endif()
 
     install(FILES
             "${CMAKE_CURRENT_BINARY_DIR}/libprojectM/projectM4ConfigVersion.cmake"

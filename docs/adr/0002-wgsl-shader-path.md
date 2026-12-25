@@ -3,9 +3,8 @@
 - **Status:** accepted. Phase C (this ADR's decision) is implemented: the generator, the
   `PresetCompatWgsl` corpus mode, naga validation and the Tint/WebGL parity harness, all in CI
   (`wgsl_corpus.yml`). Phases D0 and D0.5 (the device interface without GL's shape or bound
-  state) are in. Phases D–F
-  (`WgpuDevice`, compute per-pixel, the host switch) are not built; their constraints from this
-  phase are at the end, and [Phases](#phases) lists what landed where.
+  state) are in, and so is Phase D's native half, `WgpuDevice` on Dawn (section 7).
+  [Phases](#phases) lists what landed where and what is left.
 - **Date:** 2026-11-26
 - **Scope:** `vendor/hlslparser/src/WGSLGenerator.{h,cpp}`, `ShaderTranspiler::TranspileToWgsl()`,
   the `ENABLE_WGSL_EMIT` option, `tests/libprojectM/WgslGeneratorTest.cpp`,
@@ -61,8 +60,8 @@ parity reference. Neither is linked into anything.
   means the same thing on both paths and only the printer differs. It returns the WGSL and a
   `WGSLGenerator::Reflection`.
 - Fragment shaders only. The built-in GLSL shaders (warp/composite vertex shaders, blur, copy,
-  transitions, sprites: about 40 files) are authored in GLSL and get hand-written WGSL twins in
-  Phase D, as the spike planned.
+  transitions, sprites: about 40 files) are authored in GLSL. Their WGSL is generated from it
+  (section 7).
 
 ### 2. The module the generator writes
 
@@ -169,6 +168,51 @@ section 4, the same run found the two presets whose `clamp` Tint rejected.
 The three checks share `tests/libprojectM/data/PresetCompat/wgsl_known_failures.txt`
 (`transpile`/`validate`/`parity` lines), which only shrinks. It is empty.
 
+### 7. Phase D: the device on Dawn
+
+**The built-in shaders: one source, and it stays GLSL.** The issue offered (a) porting the ~43 shaders to
+the HLSL dialect that feeds both generators, or (b) hand-written `.wgsl` twins. (a) changes the GLSL text
+the WebGL 2 bundle carries, which has to stay byte-identical, and (b) is two sources to keep alike. What
+is built instead: `scripts/generate_builtin_wgsl.py` translates the GLSL with naga (30.0.2, the version
+that validates the corpus) into committed WGSL files, and CI fails when they are not what the GLSL
+translates to. naga runs at development time only, so the size argument against it above does not apply.
+The script writes the entry points, bindings, `Y` convention and point expansion around naga's output
+itself. It writes `pow(x, 2.0)` as a product: WGSL's `pow()` of a negative base is NaN on some
+drivers, where the GLSL compilers folded the constant exponent.
+
+**Dawn.** `scripts/fetch_dawn.sh` clones the revision of release `v20261223.164059`, builds the monolithic
+shared library with the Vulkan backend only and installs it in a prefix; `find_package(Dawn)` takes it from
+there. Not `FetchContent`: it would put Dawn's 791 build steps and 1.4 GB of source and objects into every
+new build directory. The release's prebuilt archives were not evaluated: they could not be downloaded where
+this was written. The cost is one build of about seven minutes on four cores, which CI
+caches by the script's hash, and 16 MB installed (`libwebgpu_dawn.so` is 14.5 MB). Nothing of it is in a
+build without `ENABLE_WEBGPU`.
+
+**The adapter in CI is lavapipe, not SwiftShader.** It is a package (`mesa-vulkan-drivers`), and it shares its
+rasterizer with llvmpipe, which draws the GL side of the whole-frame check. Two different rasterizers would
+differ by more than the tolerance before projectM does anything.
+
+**Whole-frame parity** (`scripts/check_wgpu_parity.py`, 256x192, seed 1, frames 1, 8 and 15, WebGPU against
+GL ES 3.2, all four channels). Measured on 2026-12-25 with Mesa 25.2.8:
+
+| Corpus | Presets | Every pixel within 1/255 | At most 1% of the pixels over 1/255 | Gate |
+|---|---|---|---|---|
+| `presets/tests` + `presets/custom` | 95 | 67 | 94 | fails CI |
+| `presets/weeks/wof` | 17 | 4 | 17 | reports |
+| `presets/weeks` | 422 | 44 | 157 | reports |
+
+The issue asked for 1/255 in every pixel. The gate allows 1% of the pixels more because presets feed their
+frame back: one rounding step in a pixel of frame 1 is moved, scaled and sharpened by every later frame. The
+measure for how much of that is rounding is GL against itself: two GL runs, of which only one has llvmpipe's 8-bit
+shortcut for bilinear filtering, agree within the same tolerance on **29** of the 426 `presets/weeks`,
+9 of them exactly. The one preset in the ledger, `milk013`, differs by at most 5/255 in 1.7% of the pixels here
+and by 9/255 in 9% between the two GL runs. Four `presets/weeks` cannot be compared, because GL rejects one of
+their shaders (section 4) and shows the fallback.
+
+Soft transitions are not in it. Eight of their shaders turn a 31-bit random number into a position or angle
+with `mod(x * 0.001, 0.6)`, where a float's step is as large as the result; `WgpuDeviceParityTest` compares the
+others.
+
 ## Consequences
 
 - A change to the GLSL generator's semantics now needs the same change in `WGSLGenerator.cpp`;
@@ -194,7 +238,8 @@ without anything built). A phase is done when its pull request is merged.
 | C | Float literals printed with the author's digits in both generators | #392 |
 | D0 | The interface without GL's shape: `ShaderModuleDesc` + `BindGroupLayoutDesc`, textures only through bind groups, buffers by handle, vertex inputs and the layout in `PipelineDesc`, copies on handles, scissor/dither as pass state, no line width; `check_gl_shape.sh` ([`RENDER_DEVICE.md`](../RENDER_DEVICE.md) "No GL shape") | #406 |
 | D0.5 | No bound state: render targets as attachment sets named by the pass, reads that name their source; uniforms only through std140 blocks (`texsize_*` as `_pm_texsize`); a draw's constant colour as an instance-step buffer; clear colour as an argument; host GL state on `IGlInterop`; `check_gl_shape.sh` extended ([`RENDER_DEVICE.md`](../RENDER_DEVICE.md) "No bound state") | #418 |
-| D | `WgpuDevice` on Dawn / emdawnwebgpu | not started |
+| D | `WgpuDevice` natively, on Dawn: the device, the built-in shaders in WGSL, `render_webgpu.h`, the GPU suites and the whole-frame parity check on WebGPU (section 7; [`RENDER_DEVICE.md`](../RENDER_DEVICE.md) "The WebGPU backend") | #423 |
+| D | `WgpuDevice` in the browser, on emdawnwebgpu: the `webgpu` bundle flavor | not started |
 | E | Compute per-pixel | not started |
 | F | The `?gpu=` host switch | not started |
 
@@ -202,14 +247,8 @@ without anything built). A phase is done when its pull request is merged.
 
 1. Print float literals exactly in both generators (up to nine significant digits), with the
    golden images and the corpus hashes checked in the same change. Done: section 3.
-2. Phase D, `WgpuDevice` (`Renderer/Device/Wgpu/`, `ENABLE_WEBGPU`): emdawnwebgpu
-   (`--use-port=emdawnwebgpu`) in the browser, Dawn natively; bind group layouts from the
-   reflection; the pipeline cache keyed by `Device::Hash(PipelineDesc)`; hand-written WGSL twins
-   of the built-in shaders; clip-space y negated (section 5); the whole-frame pixel diff over
-   `presets/tests` + `presets/custom` with this ADR's budget. The built-in shaders read no
-   default-block uniforms any more: every value is a std140 block member, whose struct in
-   `Renderer/UniformBlocks.hpp` is the layout their WGSL twins declare
-   ([`RENDER_DEVICE.md`](../RENDER_DEVICE.md) "The built-in shaders' blocks").
+2. Phase D in the browser: `WgpuDevice` with emdawnwebgpu (`--use-port=emdawnwebgpu`), a `webgpu`
+   flavor of the bundle and a device that arrives asynchronously. The native half is done: section 7.
 3. Phase E: a WGSL printer for `PerPixelGlslLowering`'s plan, writing the warp mesh from a
    compute shader.
 4. Phase F: `?gpu=webgpu|webgl` with auto-detect, device-lost replay, GPU timestamps

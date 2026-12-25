@@ -1,0 +1,124 @@
+name: WebGPU device
+
+# The native WebGPU render device (docs/RENDER_DEVICE.md "The WebGPU backend"), on Dawn and Mesa's
+# software Vulkan driver, lavapipe:
+#   1. the GPU test suites with PROJECTM_TEST_DEVICE=wgpu, the device's own tests and projectm-render
+#      under device validation (the *Wgpu* ctests);
+#   2. scripts/check_wgpu_parity.py: whole frames of every preset of presets/tests and presets/custom
+#      on WebGPU against GL, within 1/255 per channel for 99% of the pixels. presets/weeks runs too
+#      but only reports (its feedback presets drift as far between two GL runs).
+# The build is a GLES one, the API of the browser build, so both devices are in one binary.
+# Dawn is built from its pinned revision (scripts/fetch_dawn.sh) and cached.
+# No paths: filter, so it can be a required check.
+
+on:
+  push:
+      branches:
+        - "*"
+      tags:
+        - "*"
+
+  pull_request:
+      branches:
+        - "*"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') }}
+
+permissions:
+  contents: read
+
+jobs:
+  webgpu-device:
+    name: "WebGPU: GPU suites and GL parity on Dawn"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          submodules: 'recursive'
+
+      - name: Install Packages
+        run: |
+          # The runner image's Microsoft apt source 403s intermittently and aborts the update; nothing here uses it.
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.*
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends \
+            libegl-dev \
+            libegl-mesa0 \
+            libgl1-mesa-dev \
+            libgl1-mesa-dri \
+            libglm-dev \
+            libgmock-dev \
+            libgtest-dev \
+            libsdl2-dev \
+            libvulkan-dev \
+            mesa-common-dev \
+            mesa-vulkan-drivers \
+            ninja-build \
+            python3-numpy \
+            xvfb
+
+      - name: Restore Dawn
+        id: dawn-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: dawn-install
+          key: dawn-${{ runner.os }}-24.04-${{ hashFiles('scripts/fetch_dawn.sh') }}
+
+      - name: Build Dawn
+        if: steps.dawn-cache.outputs.cache-hit != 'true'
+        run: scripts/fetch_dawn.sh dawn-install "${{ runner.temp }}/dawn"
+
+      - name: Save Dawn
+        if: steps.dawn-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: dawn-install
+          key: dawn-${{ runner.os }}-24.04-${{ hashFiles('scripts/fetch_dawn.sh') }}
+
+      - name: Configure
+        run: |
+          cmake -G Ninja -S . -B cmake-build \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_PREFIX_PATH="${{ github.workspace }}/dawn-install" \
+            -DBUILD_TESTING=ON \
+            -DENABLE_WEBGPU=ON \
+            -DENABLE_GLES=ON \
+            -DENABLE_HOST_KIT=ON \
+            -DENABLE_RENDER_TOOL=ON \
+            -DENABLE_SYSTEM_PROJECTM_EVAL=OFF \
+            -DENABLE_WERROR_RATCHET=ON
+
+      - name: Build
+        run: cmake --build cmake-build --parallel
+
+      # These run with PROJECTM_TEST_DEVICE=wgpu: a missing Vulkan driver fails them instead of skipping.
+      - name: Tests on WebGPU
+        run: ctest --test-dir cmake-build --output-on-failure -R 'Wgpu'
+
+      - name: Tests on GL ES
+        run: ctest --test-dir cmake-build --output-on-failure -E 'Wgpu|Fuzz|playlist'
+
+      - name: Parity (presets/tests, presets/custom)
+        run: |
+          scripts/check_wgpu_parity.py cmake-build/src/tools/projectm-render/projectm-render \
+            --known tests/webgpu/wgpu_parity_known.txt --report cmake-build/wgpu-parity.json
+
+      - name: Parity (presets/weeks, report only)
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 30
+        run: |
+          scripts/check_wgpu_parity.py cmake-build/src/tools/projectm-render/projectm-render \
+            presets/weeks presets/weeks/wof --report-only --report cmake-build/wgpu-parity-weeks.json
+
+      - name: Upload Reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: wgpu-parity
+          path: cmake-build/wgpu-parity*.json
+          if-no-files-found: ignore

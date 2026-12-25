@@ -2,10 +2,14 @@
 
 #if defined(__linux__) && !defined(__ANDROID__) && !defined(__EMSCRIPTEN__)
 
+// Not TestGl.hpp: the host-kit tests build this file without the renderer headers.
+#ifdef USE_GLES
+#include <glad/gles2.h>
+#else
 #include <glad/gl.h>
+#endif
 
 #include <SDL.h>
-#include <SDL_opengl.h>
 
 namespace libprojectM {
 namespace Test {
@@ -40,8 +44,13 @@ HeadlessGlContext::HeadlessGlContext()
     }
 
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
+#ifdef USE_GLES
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 2);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
+#else
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
+#endif
     SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
 
     m_window = SDL_CreateWindow("projectM-unittest",
@@ -134,7 +143,11 @@ auto HeadlessGlContext::InitializeGlad() -> bool
         return false;
     }
 
+#ifdef USE_GLES
+    return gladLoadGLES2(reinterpret_cast<GLADloadfunc>(SDL_GL_GetProcAddress)) != 0;
+#else
     return gladLoadGL(reinterpret_cast<GLADloadfunc>(SDL_GL_GetProcAddress)) != 0;
+#endif
 }
 
 } // namespace Test

@@ -280,6 +280,16 @@ public:
         return nullptr;
     }
 
+#ifdef PROJECTM_WEBGPU
+    /**
+     * @brief The end of an entry point that draws: hands the recorded commands to the GPU.
+     *        Nothing on GL, whose driver takes them as they come.
+     */
+    virtual void EndFrame()
+    {
+    }
+#endif
+
     // ---- Capabilities ----------------------------------------------------------------
 
     /**
@@ -590,7 +600,7 @@ private:
 
 /**
  * @brief Calls IGlInterop::ResetPipelineState() on the current device when it goes out of
- *        scope; nothing on a device that is not GL.
+ *        scope; on a device that is not GL, EndFrame().
  *
  * Entry points that draw hold one, so the host's GL code finds GL's default blend, depth and
  * cull state afterwards, whatever pipeline drew last.
@@ -605,6 +615,9 @@ public:
 
     ~ScopedPipelineReset()
     {
+#ifdef PROJECTM_WEBGPU
+        Current().EndFrame();
+#endif
         if (m_gl != nullptr)
         {
             m_gl->ResetPipelineState();

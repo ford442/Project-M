@@ -1,9 +1,10 @@
 # Render device
 
-Every GPU call projectM makes goes through one seam, `Renderer::Device`. Today it
-has one backend, `Gl::GlDevice` (OpenGL 3.3 core, GLES 3, WebGL 2). It is Phase A
-of the WebGPU backend: with the renderer and the WASM host both on the seam, a
-second backend means implementing two interfaces, not editing forty files.
+Every GPU call projectM makes goes through one seam, `Renderer::Device`. It has two
+backends: `Gl::GlDevice` (OpenGL 3.3 core, GLES 3, WebGL 2) and, with `ENABLE_WEBGPU`,
+[`Wgpu::WgpuDevice`](#the-webgpu-backend). The seam is Phase A of the WebGPU backend: with
+the renderer and the WASM host both on it, a second backend meant implementing two
+interfaces, not editing forty files.
 
 Phase A changes no behaviour. `GlDevice` issues the GL calls the renderer used to
 make itself, in the same order (see [Equivalence](#equivalence)).
@@ -19,9 +20,8 @@ against. Phase C, the shader path (HLSL to WGSL, with reflection from the tree),
 ([No GL shape](#no-gl-shape), #396): textures only through bind groups, sampler units from each
 program's layout, buffers by handle, vertex inputs, scissor and dither on the pass. D0.5 took out
 what was left that depended on something bound earlier ([No bound state](#no-bound-state-d05)): render
-targets, uniforms, constant vertex attributes and the host's GL state. Phase D
-(`WgpuDevice`) implements the interface as it now is; the ADR lists what it inherits (bind group
-layouts from the reflection, clip-space y negated).
+targets, uniforms, constant vertex attributes and the host's GL state. Phase D is
+[`WgpuDevice`](#the-webgpu-backend).
 
 ## Layout
 
@@ -33,6 +33,7 @@ layouts from the reflection, clip-space y negated).
 | `Renderer/Device/Gl/GlEnums.hpp/.cpp` | Device enums to `GL_*`. The only place a `GL_*` constant appears for the renderer. |
 | `Renderer/Device/Gl/GlDevice.hpp/.cpp` | The GL backend: `GlDevice` (resources, programs, pipelines, queries). |
 | `Renderer/Device/Gl/GlCommandList.cpp` | The GL backend's `GlCommandList` (render passes, state, draws, copies), declared in `GlDevice.hpp`. |
+| `Renderer/Device/Wgpu/` | The WebGPU backend, only in `ENABLE_WEBGPU` builds (see [The WebGPU backend](#the-webgpu-backend)). |
 | `Renderer/UniformRingBuffer.hpp/.cpp` | The ring per-draw uniform blocks are written to; each engine owns one (`EngineContext::UniformRing()`). |
 | `Renderer/UniformBlocks.hpp/.cpp` | The built-in shaders' std140 blocks: slots, the block registry, the C++ mirrors, `UniformBlockWriter`. |
 | `Renderer/RenderGraph.hpp/.cpp` | The frame as declared passes, transient targets and their pool. |
@@ -227,7 +228,7 @@ bind group entry). `Renderer/UniformBlocks.hpp` lists them:
   built-in block of every program an engine links while it draws all of them, on both copy and blur
   paths, and compares each member's offset, the block size and its slot with the struct. A block no
   program declared fails it, so a renamed one cannot go unchecked.
-- For Phase D these structs are what the hand-written WGSL twins of the built-in shaders declare:
+- These structs are also what the built-in shaders' WGSL declares ([The WebGPU backend](#the-webgpu-backend)):
   each struct is already a WGSL uniform-address-space layout (vec3 at 16-byte alignment, a `mat4`
   as four columns, `ivec4` as `vec4i`).
 
@@ -489,13 +490,91 @@ the WebGPU port does not discover them one preset at a time.
   locations are read at link time. The tracker is not thread-safe, so enable it only
   while one thread renders.
 
+## The WebGPU backend
+
+`-DENABLE_WEBGPU=ON` adds a second backend next to the GL one (Phase D, #416): `WgpuDevice` and
+`WgpuCommandList` in `Renderer/Device/Wgpu/`, written against `webgpu_cpp.h`. Natively that is Dawn,
+built from a pinned revision:
+
+```sh
+scripts/fetch_dawn.sh ~/dawn-install
+cmake -S . -B build -DENABLE_WEBGPU=ON -DCMAKE_PREFIX_PATH=$HOME/dawn-install
+```
+
+Everything the engine has for it is under `#ifdef PROJECTM_WEBGPU`, so a build without the option is
+what it was. A host creates a context and instances on it with `projectM-4/render_webgpu.h`;
+`projectm_create()` still makes GL instances, and both kinds can live in one process.
+
+| File | What it holds |
+|---|---|
+| `WgpuContext` | What a GL context is to `GlDevice`: the `wgpu::Device` and queue, every resource by id, the commands recorded and not yet submitted, the buffer pool, the pipeline, layout and bind group caches, the utility pipelines (blit, present, fill) and the lost flag. Devices share it. |
+| `WgpuDevice`, `WgpuCommandList` | The two interfaces, on a context. |
+| `WgslInterface` | The bindings of a WGSL module, read from its text, and which attributes and slots they are. |
+| `BuiltinShaders`, `Shaders/*.wgsl` | The built-in shaders in WGSL, found by the hash of their GLSL. |
+| `WgpuEnums` | Device enums to `wgpu::`, texture formats and the conversions uploads need. |
+
+**How the interface maps.** A `PipelineDesc` becomes a `wgpu::RenderPipeline` per target format,
+cached by the same hash as on GL. Bind groups: 0 the fragment stage's uniform blocks (the binding is
+the slot), 1 its textures (`2k` the texture, `2k + 1` the sampler), 2 the vertex stage's blocks, 3 its
+textures. Blocks are bound with dynamic offsets into the uniform ring; a block nobody bound reads
+zeros, as on GL. A `RenderPassDesc` is one `BeginRenderPass()`. A fence is
+`queue.OnSubmittedWorkDone()`, and the readback ring's pixel-pack buffers are `CopyTextureToBuffer()`
+plus `MapAsync()`.
+
+**Y.** There is one flip, in `projectm_webgpu_present()`. Clip-space y is negated in every vertex
+stage and the front face is turned with it, so row 0 of every image is GL's bottom row, and
+`@builtin(position)`, `dpdy()`, texture coordinates, copies and readbacks agree with GL without the
+rest of the renderer knowing. `PerfGpuStageRenderTest` pins where the engine's own Y-flips fall on
+both devices.
+
+**What WebGPU does not have, and what happens instead:**
+
+- *A default framebuffer.* A host renders into a target of the context
+  (`projectm_webgpu_target_create()`) and presents that. Drawing to target 0 is skipped, with one
+  warning.
+- *Points larger than a pixel, line loops, triangle fans.* A vertex shader that sets `gl_PointSize`
+  has a second entry point, `vs_points`, that draws each point as a square. Loops and fans are drawn
+  as strips and lists with an index buffer.
+- *Undefined feedback.* A draw that samples its own target would fail validation. It is skipped, with
+  one warning; no preset of the corpora has one (see [Validation](#validation-feedback-hazards)).
+- *Waiting, in a browser.* Natively a synchronous read waits for the GPU. With Emscripten it returns
+  zeros: use `frame_readback.h`.
+- *Per-pixel code on the GPU.* That is Phase E. The evaluator runs it on the CPU and the mesh is
+  uploaded, as with `PROJECTM_PER_PIXEL_EVAL=cpu`.
+- *Smooth lines, dithering*: ignored.
+
+**The built-in shaders** have one source, the GLSL files. `scripts/generate_builtin_wgsl.py` writes
+their WGSL with a pinned naga, and `wgsl_corpus.yml` fails if the committed files are not what it
+writes. After a change to a built-in shader, or a new one, run it (`cargo install naga-cli --version
+30.0.2 --locked`) and commit the result. [ADR 0002](adr/0002-wgsl-shader-path.md) section 7 says why.
+
+**Tests.** The GPU suites take their device from `tests/libprojectM/TestDevice.hpp`; the `*Wgpu*` ctests
+run them with `PROJECTM_TEST_DEVICE=wgpu`, where a missing Vulkan driver is a failure, not a skip.
+Mesa's lavapipe (`mesa-vulkan-drivers`) is enough. `WgpuDeviceTest.cpp` compares the two devices draw by
+draw. `webgpu_device.yml` runs all of it, then the whole-frame check:
+
+```sh
+cmake -S . -B build -DENABLE_WEBGPU=ON -DENABLE_GLES=ON -DENABLE_RENDER_TOOL=ON -DCMAKE_PREFIX_PATH=...
+cmake --build build
+scripts/check_wgpu_parity.py build/src/tools/projectm-render/projectm-render \
+    --known tests/webgpu/wgpu_parity_known.txt
+```
+
+It renders each preset with `projectm-render --device gl` and `--device wgpu` and compares the frames
+at three times. Its header lists what it does to make Mesa's two rasterizers follow the same rules, so
+that a difference is projectM's.
+
+**Still GL only:** desktop GL ignores `gl_PointSize` (nothing enables `GL_PROGRAM_POINT_SIZE`), so thick
+dots are one pixel there and two on GLES, WebGL and WebGPU.
+
 ## The seam gate
 
 `scripts/check_gl_seam.sh` (run by `cpp_format_gate.yml`) fails when a file under
 its `PATHS` list, outside `Renderer/Device/Gl/` and `Renderer/Platform/`, has a
 direct GL call (`\bgl[A-Z]\w*\(`) or includes `Renderer/OpenGL.h` or a glad
-header. Comments are ignored. String literals are not, so a log message names a
-GL function without its parentheses.
+header, or, outside `Renderer/Device/Wgpu/`, has a `wgpu*()` call or a `wgpu::` name
+or includes a `webgpu/` or `dawn/` header. Comments are ignored. String literals are not,
+so a log message names a GL function without its parentheses.
 
 `PATHS` is ratcheted like `check_cpp_format.sh`: today it is `src/libprojectM` and
 `src/wasm`, both clean. Before Phase A the same check found 441 lines there. Add a
@@ -505,7 +584,8 @@ owns its own context) and the tests are deliberately outside it.
 ## Adding to the interface
 
 - Add the call to `ICommandList` or `IRenderDevice` in Milkdrop's terms, then
-  implement it in `GlDevice`, mapping enums in `GlEnums.cpp`.
+  implement it in `GlDevice`, mapping enums in `GlEnums.cpp`, and in `WgpuDevice` or
+  `WgpuCommandList`, mapping them in `WgpuEnums.cpp`.
 - If the call reads or writes a texture through a render target or a unit, give
   `ResourceStateTracker` a hook for it.
 - Before adding a GL-only switch, ask what WebGPU would do with it. If the answer

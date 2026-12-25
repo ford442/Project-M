@@ -60,6 +60,9 @@ struct PreparedMilkdropShader {
     bool transpileSucceeded{false};            //!< Result of the speculative transpile.
     std::string glsl;                          //!< Transpiled GLSL, if the transpile succeeded.
     std::string transpileError;                //!< Transpiler error message, if it failed.
+#ifdef PROJECTM_WEBGPU
+    std::vector<std::string> texSizeMembers; //!< Set when PresetPrepareContext::wgsl asked for WGSL, which `glsl` then holds.
+#endif
 
     std::optional<std::string> transpileCacheKey; //!< PresetPrepareContext::transpileCacheKey; nullopt: read the key at compile time.
     std::optional<std::string> cachedGlsl;        //!< The cached GLSL for this shader when the load began, if any.

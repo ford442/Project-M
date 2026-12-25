@@ -19,3 +19,15 @@ add_test(NAME RenderPassValidation
         -DAUDIO=${CMAKE_CURRENT_SOURCE_DIR}/data/beat-10s.flac
         -P ${CMAKE_CURRENT_SOURCE_DIR}/PassValidation.cmake
         )
+
+# The same on the WebGPU device, where a pass violation would be a validation error.
+if(ENABLE_WEBGPU)
+    add_test(NAME RenderPassValidationWgpu
+            COMMAND ${CMAKE_COMMAND}
+            -DRENDER=$<TARGET_FILE:projectm-render>
+            -DPRESET_DIR=${PROJECTM_SOURCE_DIR}/presets/tests
+            -DAUDIO=${CMAKE_CURRENT_SOURCE_DIR}/data/beat-10s.flac
+            -DDEVICE=wgpu
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/PassValidation.cmake
+            )
+endif()

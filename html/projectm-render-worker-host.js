@@ -28,6 +28,7 @@ export function setupRenderWorker({
     targetFps,
     governor,
     meshQuality,
+    backend,
     contextConfig,
     renderPathOverrides,
     flashLimit = null,
@@ -37,8 +38,8 @@ export function setupRenderWorker({
     onError,
     onStats,
 }) {
-    if (!isRenderWorkerSupported(canvas)) {
-        if (onUnsupported) onUnsupported(renderWorkerUnsupportedReason(canvas) ?? 'render worker unsupported');
+    if (!isRenderWorkerSupported(canvas, backend)) {
+        if (onUnsupported) onUnsupported(renderWorkerUnsupportedReason(canvas, backend) ?? 'render worker unsupported');
         return null;
     }
     let offscreen;
@@ -209,6 +210,7 @@ export function setupRenderWorker({
             type: 'init',
             canvas: offscreen,
             scriptSrc,
+            ...(backend !== void 0 ? { backend } : {}),
             width,
             height,
             ...(targetFps !== void 0 ? { targetFps } : {}),

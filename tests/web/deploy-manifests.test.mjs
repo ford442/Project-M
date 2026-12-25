@@ -3,7 +3,9 @@
 // scripts/check_production_headers.mjs): the parts that decide what the
 // manifests say and what counts as a correct response.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
@@ -17,9 +19,11 @@ import {
     renderListingHtml,
 } from '../../scripts/generate_songs_manifest.mjs';
 import { decodeBody } from '../../scripts/check_production_headers.mjs';
+import { buildWebGpuBundlePaths, parseWasmBuildsManifest } from '../../html/projectm-wasm-version.js';
 import { parseSongDirectoryListing } from '../../html/projectm-song-loader.js';
 
 const fixtures = join(dirname(fileURLToPath(import.meta.url)), 'fixtures/flac');
+const GENERATOR = fileURLToPath(new URL('../../scripts/generate_wasm_builds_manifest.mjs', import.meta.url));
 const WASM_MAGIC = Buffer.from([0, 0x61, 0x73, 0x6d, 1, 0, 0, 0]);
 
 /** Glue in the shape Emscripten emits: minified wasm export names, readable Module keys. */
@@ -47,6 +51,35 @@ test('buildEntry refuses UTF-16 glue, a non-wasm binary, and a glue still pointi
     assert.throws(() => buildEntry('033', utf16, WASM_MAGIC), /UTF-16/);
     assert.throws(() => buildEntry('039', glue('039', []), Buffer.from('<html>')), /magic/);
     assert.throws(() => buildEntry('039', glue('030', []), WASM_MAGIC), /does not reference projectm-v\.039-thread\.wasm/);
+});
+
+test('a WebGPU build is listed inside its version, precompressed with it, and never as a version', () => {
+    const root = mkdtempSync(join(tmpdir(), 'pm-builds-'));
+    const generate = () => {
+        execFileSync(process.execPath, [GENERATOR, '--root', root, '--merge', join(root, 'pm/builds.json'), '--precompress'], { stdio: 'pipe' });
+        return JSON.parse(readFileSync(join(root, 'pm/builds.json'), 'utf8'));
+    };
+    try {
+        mkdirSync(join(root, 'pm'));
+        for (const name of ['040', '040webgpu']) {
+            writeFileSync(join(root, `pm/projectm-v.${name}-thread.js`), glue(name, ['init']));
+            writeFileSync(join(root, `pm/projectm-v.${name}-thread.wasm`), WASM_MAGIC);
+        }
+        const manifest = generate();
+        assert.deepEqual(Object.keys(manifest.builds), ['040']);
+        assert.equal(manifest.latest, '040');
+        const { webgpu } = manifest.builds['040'].gpu;
+        assert.equal(webgpu.glue, 'pm/projectm-v.040webgpu-thread.js');
+        assert.deepEqual(Object.keys(webgpu).sort(), ['api', 'bytes', 'glue', 'sha256', 'wasm']);
+        assert.equal(existsSync(join(root, 'pm/projectm-v.040webgpu-thread.wasm.br')), true);
+        assert.equal(buildWebGpuBundlePaths('040', parseWasmBuildsManifest(manifest))?.pmScript, './pm/projectm-v.040webgpu-thread.js');
+
+        // Rebuilding the version without its WebGPU half must not keep pointing at the old one.
+        rmSync(join(root, 'pm/projectm-v.040webgpu-thread.js'));
+        assert.equal(generate().builds['040'].gpu, undefined);
+    } finally {
+        rmSync(root, { recursive: true, force: true });
+    }
 });
 
 test('parseFlacHead reads STREAMINFO from a real FLAC, and after an ID3v2 prefix', () => {

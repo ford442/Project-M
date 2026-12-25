@@ -30,8 +30,11 @@ WASM artifacts at the **repo root** (after `scripts/prepare_deploy_bundle.sh`):
 - `projectm-v.<ver>-thread.wasm`
 - `projectm-v.<ver>-thread.js` (UTF-8 glue; the only glue format deployed now)
 - `projectm-v.<ver>-thread.worker.js` (when Emscripten emits a separate worker)
+- `projectm-v.<ver>webgpu-thread.{js,wasm}`: the WebGPU build of the same version, when
+  `scripts/build_wasm.sh --flavor webgpu --stage` ran after the release one. Optional: without
+  it `?gpu=webgpu` and `?gpu=auto` draw with WebGL 2
 - `pm/builds.json`: the build manifest hosts load (glue/wasm paths, sha256,
-  exported API, status, default version), from
+  exported API, status, default version, the WebGPU build under `gpu`), from
   `scripts/generate_wasm_builds_manifest.mjs`
 - `.br` / `.gz` siblings of the `pm/` glue, wasm and manifest, which
   `html/.htaccess` serves to clients that accept them

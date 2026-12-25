@@ -513,6 +513,15 @@ public:
  */
 auto Current() -> IRenderDevice&;
 
+#ifdef PROJECTM_WEBGPU
+/**
+ * @brief Makes @a device this thread's current device outside every ScopedDevice, nullptr the GL
+ *        device again: for a host that draws with a WebGPU context itself, where a GL host makes
+ *        its GL context current.
+ */
+void MakeCurrent(IRenderDevice* device);
+#endif
+
 /**
  * @brief Makes @a device this thread's current device until destroyed.
  */

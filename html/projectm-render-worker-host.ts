@@ -23,6 +23,7 @@ import {
 } from './projectm-render-worker-support.js';
 import { DEFAULT_HOST } from './generated/projectm-wasm-api.js';
 import type { HostHandle } from './generated/projectm-wasm-api.js';
+import type { ContextBackend } from '@projectm/types/context-fields';
 import type {
     CcallArgType,
     CcallReturnType,
@@ -69,6 +70,8 @@ export interface SetupRenderWorkerOptions {
     targetFps?: number | undefined;
     governor?: boolean | undefined;
     meshQuality?: string | undefined;
+    /** What `scriptSrc` draws with; WebGL 2 when absent. */
+    backend?: ContextBackend | undefined;
     /** create_host_with_config() arguments, applied in the worker before init(). */
     contextConfig?: WasmContextConfig | undefined;
     /** The page's render-path switches, applied in the worker before init(). */
@@ -107,6 +110,7 @@ export function setupRenderWorker({
     targetFps,
     governor,
     meshQuality,
+    backend,
     contextConfig,
     renderPathOverrides,
     flashLimit = null,
@@ -116,8 +120,8 @@ export function setupRenderWorker({
     onError,
     onStats,
 }: SetupRenderWorkerOptions): RenderWorkerHandle | null {
-    if (!isRenderWorkerSupported(canvas)) {
-        if (onUnsupported) onUnsupported(renderWorkerUnsupportedReason(canvas) ?? 'render worker unsupported');
+    if (!isRenderWorkerSupported(canvas, backend)) {
+        if (onUnsupported) onUnsupported(renderWorkerUnsupportedReason(canvas, backend) ?? 'render worker unsupported');
         return null;
     }
 
@@ -331,6 +335,7 @@ export function setupRenderWorker({
             type: 'init',
             canvas: offscreen,
             scriptSrc,
+            ...(backend !== undefined ? { backend } : {}),
             width,
             height,
             ...(targetFps !== undefined ? { targetFps } : {}),

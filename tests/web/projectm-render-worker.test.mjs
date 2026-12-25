@@ -33,7 +33,7 @@ const WORKER_SOURCE = readFileSync(WORKER_PATH, 'utf8');
 // The parts the entry importScripts() from html/worker/ (classic scripts in the
 // same worker scope). The fake importScripts() evaluates them in the vm context
 // under their real paths, so they run - and are covered - like the entry.
-const WORKER_PARTS = ['engine-hooks.js', 'pcm-ring.js', 'capture.js', 'live-texture.js', 'message-handlers.js', 'stats.js'].map((name) => {
+const WORKER_PARTS = ['engine-hooks.js', 'pcm-ring.js', 'capture.js', 'live-texture.js', 'message-handlers.js', 'stats.js', 'webgpu.js'].map((name) => {
     const path = fileURLToPath(new URL(`../../html/worker/${name}`, import.meta.url));
     return { url: `./worker/${name}`, path, source: readFileSync(path, 'utf8') };
 });
@@ -154,6 +154,7 @@ function loadWorker({
     sharedArrayBuffer = true,
     bundlerScope = false,
     offscreenCanvasClass = null,
+    gpu = undefined,
 } = {}) {
     /** @type {any[]} */
     const posted = [];
@@ -164,6 +165,7 @@ function loadWorker({
 
     const self = {
         onmessage: null,
+        navigator: { gpu },
         // Spread into an object from this realm: messages built inside the vm
         // context carry that context's Object.prototype, which deepEqual reads
         // as a different type.
@@ -1405,6 +1407,97 @@ test('context loss: the worker prevents default, tears down the engine and tells
     assert.equal(event.defaultPrevented, true, 'without preventDefault the browser never restores the context');
     assert.deepEqual(calls, ['pm_handle_context_loss']);
     assert.deepEqual(worker.posted, [{ type: 'context-lost' }]);
+});
+
+// ---- WebGPU ---------------------------------------------------------------
+//
+// A webgpu bundle's engine takes its GPUDevice from the canvas, and a GPUDevice
+// cannot be posted, so the worker asks for its own (html/worker/webgpu.ts;
+// projectm-webgpu.test.mjs covers the holder itself).
+
+/** navigator.gpu with devices a test can lose. */
+function fakeWorkerGpu({ adapter = true } = {}) {
+    const devices = [];
+    return {
+        devices,
+        requestAdapter: async () => adapter ? {
+            features: new Set(),
+            limits: {},
+            requestDevice: async () => {
+                const device = { destroyed: false, addEventListener() {}, destroy() { device.destroyed = true; } };
+                device.lost = new Promise((resolve) => { device.lose = () => resolve({ reason: 'unknown' }); });
+                devices.push(device);
+                return device;
+            },
+        } : null,
+    };
+}
+
+const WEBGPU_DEVICE_KEY = Symbol.for('projectm.webgpuDevice');
+const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
+
+test('webgpu: the device is on the canvas when the engine is created, and goes with the worker', async () => {
+    const module = fakeRingModule();
+    const gpu = fakeWorkerGpu();
+    const canvas = fakeEventCanvas();
+    const { ccall } = module;
+    let deviceAtCreate;
+    module.ccall = (name, ...rest) => {
+        if (name === 'create_host_with_config') deviceAtCreate = canvas[WEBGPU_DEVICE_KEY];
+        return ccall.call(module, name, ...rest);
+    };
+    const worker = loadWorker({ createModule: async () => module, gpu });
+    await worker.send(initMessage({ canvas, backend: 'webgpu' }));
+    await settle();
+    assert.ok(worker.posted.some((m) => m.type === 'ready'));
+    assert.equal(gpu.devices.length, 1);
+    assert.equal(deviceAtCreate, gpu.devices[0]);
+
+    await worker.send({ type: 'shutdown' });
+    assert.equal(gpu.devices[0].destroyed, true);
+    assert.equal(worker.posted.at(-1).type, 'shutdown-complete');
+});
+
+test('webgpu: a worker without a device says unsupported, so the host can draw on the main thread', async () => {
+    for (const gpu of [undefined, fakeWorkerGpu({ adapter: false })]) {
+        const worker = loadWorker({ createModule: async () => fakeRingModule(), gpu });
+        await worker.send(initMessage({ canvas: fakeEventCanvas(), backend: 'webgpu' }));
+        await settle();
+        assert.deepEqual(worker.posted.map((m) => m.type), ['unsupported']);
+        assert.match(worker.posted[0].reason, /WebGPU/);
+    }
+});
+
+test('webgpu: a shutdown while the device is requested answers shutdown-complete and nothing after it', async () => {
+    const gpu = fakeWorkerGpu();
+    const { requestAdapter } = gpu;
+    let grant;
+    gpu.requestAdapter = () => new Promise((resolve) => { grant = () => resolve(requestAdapter()); });
+    const worker = loadWorker({ createModule: async () => fakeRingModule(), gpu });
+    await worker.send(initMessage({ canvas: fakeEventCanvas(), backend: 'webgpu' }));
+    await worker.send({ type: 'shutdown' });
+    grant();
+    await settle();
+    assert.deepEqual(worker.posted.map((m) => m.type), ['shutdown-complete']);
+    assert.ok(gpu.devices.every((device) => device.destroyed));
+});
+
+test('webgpu: a lost device is relayed like a lost WebGL context', async () => {
+    const module = fakeRingModule();
+    const { calls } = instrumentRecovery(module);
+    const gpu = fakeWorkerGpu();
+    const canvas = fakeEventCanvas();
+    const worker = loadWorker({ createModule: async () => module, gpu });
+    await worker.send(initMessage({ canvas, backend: 'webgpu' }));
+    await settle();
+    worker.posted.length = 0;
+    calls.length = 0;
+
+    gpu.devices[0].lose();
+    await settle();
+    assert.deepEqual(calls, ['pm_handle_context_loss'], 'the host drives the re-init');
+    assert.deepEqual(worker.posted, [{ type: 'context-lost' }, { type: 'context-restored' }]);
+    assert.equal(canvas[WEBGPU_DEVICE_KEY], gpu.devices[1]);
 });
 
 test('context restore: the worker only notifies — the host drives the re-init', async () => {

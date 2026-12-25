@@ -74,8 +74,8 @@ test('defaults, and a frozen result', () => {
     assert.equal(p.meshQuality, 'low', 'one core: auto is low');
     assert.equal(p.profile, null);
     assert.equal(p.rhythmLatency, 'auto');
-    assert.equal(p.gpu, 'webgl', 'reserved keys resolve too');
-    assert.equal(p.xr, false);
+    assert.equal(p.gpu, 'webgl');
+    assert.equal(p.xr, false, 'reserved keys resolve too');
     assert.deepEqual(p.explicit, []);
     assert.ok(Object.isFrozen(p) && Object.isFrozen(p.explicit));
     assert.ok(isResolvedParams(p));

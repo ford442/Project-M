@@ -24,10 +24,14 @@
 #
 # Usage:
 #   source /path/to/emsdk/emsdk_env.sh
-#   scripts/build_wasm.sh [--flavor release|profile|debug] [--lto] [--stage] [--link-only] [--version NNN]
+#   scripts/build_wasm.sh [--flavor release|webgpu|profile|debug] [--lto] [--stage] [--link-only] [--version NNN]
 #
 #   --flavor     which bundle (docs/EMSCRIPTEN.md "Build flavors"):
-#                  release  the deployed bundle (default)
+#                  release  the deployed WebGL 2 bundle (default)
+#                  webgpu   the bundle ?gpu=webgpu loads: it draws with WebGPU only.
+#                           The libraries differ too (ENABLE_WEBGPU, ENABLE_WGSL_EMIT),
+#                           so its build and install dirs are its own
+#                           (cmake-build-wasm-webgpu, install-wasm-webgpu).
 #                  profile  -O3 with function names kept (-g2 --profiling-funcs)
 #                           and DWARF split into projectm-v.030-thread.debug.wasm;
 #                           a full build also compiles the libraries with -g
@@ -41,8 +45,9 @@
 #   --lto        whole-program LTO: the libraries are compiled to bitcode and the
 #                link optimises across them (cmake/EmscriptenWasmFlags.cmake).
 #                Switching it in an existing build dir rebuilds the libraries.
-#   --stage      also stage the bundle for deploy.py (release only; refused with any
-#                other flavor or link option).
+#   --stage      also stage the bundle for deploy.py (release and webgpu only; refused
+#                with any other flavor or link option). The webgpu one goes next to the
+#                release one of the same version, which has to be staged first.
 #   --link-only  relink against the libraries already in INSTALL_DIR (e.g. a second
 #                link flavor in CI).
 #   --version    deploy version for --stage (default: PROJECTM_WASM_VERSION, else
@@ -74,7 +79,7 @@ while [[ $# -gt 0 ]]; do
         --lto) lto=1 ;;
         --debug) flavor=debug ;;
         --flavor)
-            flavor="${2:?--flavor needs a value: release, profile or debug}"
+            flavor="${2:?--flavor needs a value: release, webgpu, profile or debug}"
             shift
             ;;
         --flavor=*) flavor="${1#--flavor=}" ;;
@@ -98,9 +103,9 @@ while [[ $# -gt 0 ]]; do
 done
 
 case "$flavor" in
-    release | profile | debug) ;;
+    release | webgpu | profile | debug) ;;
     *)
-        echo "build_wasm.sh: unknown --flavor '$flavor' (release, profile or debug)" >&2
+        echo "build_wasm.sh: unknown --flavor '$flavor' (release, webgpu, profile or debug)" >&2
         exit 2
         ;;
 esac
@@ -108,10 +113,18 @@ debug=0
 profile=0
 [[ "$flavor" == "debug" ]] && debug=1
 [[ "$flavor" == "profile" ]] && profile=1
+webgpu=0
+default_install=install
+default_build=cmake-build-wasm
+if [[ "$flavor" == "webgpu" ]]; then
+    webgpu=1
+    default_install=install-wasm-webgpu
+    default_build=cmake-build-wasm-webgpu
+fi
 
-if [[ "$stage" == "1" && ( "$flavor" != "release" || "${PROJECTM_WASM_GL_DEBUG:-0}" == "1" || "${PROJECTM_WASM_EXPLICIT_SWAP:-0}" == "1" \
+if [[ "$stage" == "1" && ( ( "$flavor" != "release" && "$flavor" != "webgpu" ) || "${PROJECTM_WASM_GL_DEBUG:-0}" == "1" || "${PROJECTM_WASM_EXPLICIT_SWAP:-0}" == "1" \
     || "${PROJECTM_WASM_MALLOC:-mimalloc}" != "mimalloc" || -n "${PROJECTM_WASM_EXTRA_LINK_FLAGS:-}" ) ]]; then
-    echo "build_wasm.sh: --stage builds the deployable bundle; use --flavor release and drop the PROJECTM_WASM_GL_DEBUG /" >&2
+    echo "build_wasm.sh: --stage builds a deployable bundle; use --flavor release or webgpu and drop the PROJECTM_WASM_GL_DEBUG /" >&2
     echo "PROJECTM_WASM_EXPLICIT_SWAP / PROJECTM_WASM_MALLOC / PROJECTM_WASM_EXTRA_LINK_FLAGS link flavors." >&2
     exit 2
 fi
@@ -127,8 +140,8 @@ if ! command -v em++ >/dev/null 2>&1; then
 fi
 
 export PROJECT_ROOT
-export INSTALL_DIR="${INSTALL_DIR:-$PROJECT_ROOT/install}"
-export CMAKE_BUILD_DIR="${CMAKE_BUILD_DIR:-$PROJECT_ROOT/cmake-build-wasm}"
+export INSTALL_DIR="${INSTALL_DIR:-$PROJECT_ROOT/$default_install}"
+export CMAKE_BUILD_DIR="${CMAKE_BUILD_DIR:-$PROJECT_ROOT/$default_build}"
 if [[ -z "${OUT_DIR:-}" ]]; then
     if [[ "$flavor" != "release" ]]; then
         OUT_DIR="$PROJECT_ROOT/cmake-build/wasm-smoke-$flavor"
@@ -141,8 +154,8 @@ export OUT_DIR
 if [[ "$link_only" == "0" ]]; then
     # DWARF in the libraries only for the profile flavor; any other full build
     # clears it, like LTO, so a build dir never silently keeps it.
-    echo "=== [1/3] Static libraries (LTO=$lto, DWARF=$profile) -> $INSTALL_DIR ===" >&2
-    PROJECTM_WASM_LTO="$lto" PROJECTM_WASM_DEBUG_INFO="$profile" bash "$PROJECT_ROOT/scripts/build_wasm_install.sh"
+    echo "=== [1/3] Static libraries (LTO=$lto, DWARF=$profile, WebGPU=$webgpu) -> $INSTALL_DIR ===" >&2
+    PROJECTM_WASM_LTO="$lto" PROJECTM_WASM_DEBUG_INFO="$profile" PROJECTM_WASM_WEBGPU="$webgpu" bash "$PROJECT_ROOT/scripts/build_wasm_install.sh"
 fi
 
 echo "=== [2/3] Wrapper link ($flavor) -> $OUT_DIR ===" >&2
@@ -155,7 +168,7 @@ bash "$PROJECT_ROOT/scripts/check_wasm_bundle_features.sh" "$OUT_DIR/projectm-v.
 
 if [[ "$stage" == "1" ]]; then
     echo "=== Staging for deploy.py ===" >&2
-    stage_env=(PROJECTM_DEPLOY_REUSE_BUILD=1)
+    stage_env=(PROJECTM_DEPLOY_REUSE_BUILD=1 PROJECTM_DEPLOY_FLAVOR="$flavor")
     if [[ -n "$version" ]]; then
         stage_env+=(PROJECTM_WASM_VERSION="$version")
     fi

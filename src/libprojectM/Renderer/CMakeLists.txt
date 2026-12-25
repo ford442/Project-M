@@ -164,7 +164,16 @@ if(ENABLE_WEBGPU)
             Device/Wgpu/WgslInterface.cpp
             Device/Wgpu/WgslInterface.hpp
             )
-    if(NOT ENABLE_EMSCRIPTEN)
+    if(ENABLE_EMSCRIPTEN)
+        # Dawn's webgpu.h and webgpu_cpp.h over the browser's WebGPU, at the revision the emsdk pins.
+        # The bundle's link passes the same flag (src/wasm/CMakeLists.txt).
+        target_compile_options(Renderer PUBLIC --use-port=emdawnwebgpu)
+        target_sources(Renderer
+                PRIVATE
+                Device/Wgpu/WgpuCanvas.cpp
+                Device/Wgpu/WgpuCanvas.hpp
+                )
+    else()
         target_link_libraries(Renderer PUBLIC Dawn::webgpu_dawn)
     endif()
 endif()

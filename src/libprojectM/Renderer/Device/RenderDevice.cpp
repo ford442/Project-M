@@ -25,6 +25,13 @@ auto Current() -> IRenderDevice&
     return t_currentDevice != nullptr ? *t_currentDevice : DefaultDevice();
 }
 
+#ifdef PROJECTM_WEBGPU
+void MakeCurrent(IRenderDevice* device)
+{
+    t_currentDevice = device;
+}
+#endif
+
 ScopedDevice::ScopedDevice(IRenderDevice& device)
     : m_previous(t_currentDevice)
 {

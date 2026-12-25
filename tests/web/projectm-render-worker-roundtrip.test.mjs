@@ -29,7 +29,7 @@ import { createWorkerTransport, selectRenderTopology } from '../../html/projectm
 const WORKER_PATH = fileURLToPath(new URL('../../html/projectm-render-worker.js', import.meta.url));
 const WORKER_SOURCE = readFileSync(WORKER_PATH, 'utf8');
 // The parts the entry importScripts() from html/worker/, by the URL it asks for.
-const WORKER_PARTS = new Map(['engine-hooks.js', 'pcm-ring.js', 'capture.js', 'live-texture.js', 'message-handlers.js', 'stats.js'].map((name) => {
+const WORKER_PARTS = new Map(['engine-hooks.js', 'pcm-ring.js', 'capture.js', 'live-texture.js', 'message-handlers.js', 'stats.js', 'webgpu.js'].map((name) => {
     const path = fileURLToPath(new URL(`../../html/worker/${name}`, import.meta.url));
     return [`./worker/${name}`, { path, source: readFileSync(path, 'utf8') }];
 }));

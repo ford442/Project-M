@@ -114,7 +114,12 @@ void DeterministicFrameTick(WasmHost& H)
 
 projectm_handle CreateHostEngine(const WasmHost& host)
 {
+#ifdef PROJECTM_WEBGPU
+    return host.deterministicSeed ? projectm_create_webgpu_seeded(host.webgpu.context, *host.deterministicSeed)
+                                  : projectm_create_webgpu(host.webgpu.context);
+#else
     return host.deterministicSeed ? projectm_create_seeded(*host.deterministicSeed) : projectm_create();
+#endif
 }
 
 void ApplyDeterministicClock(WasmHost& host)

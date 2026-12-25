@@ -3,7 +3,8 @@
 - **Status:** accepted. Phase C (this ADR's decision) is implemented: the generator, the
   `PresetCompatWgsl` corpus mode, naga validation and the Tint/WebGL parity harness, all in CI
   (`wgsl_corpus.yml`). Phases D0 and D0.5 (the device interface without GL's shape or bound
-  state) are in, and so is Phase D's native half, `WgpuDevice` on Dawn (section 7).
+  state) are in, and so are Phase D, `WgpuDevice` on Dawn (section 7) and in the browser
+  (section 8), and Phase F, the `?gpu=` switch. Phase E, compute per-pixel, is not.
   [Phases](#phases) lists what landed where and what is left.
 - **Date:** 2026-11-26
 - **Scope:** `vendor/hlslparser/src/WGSLGenerator.{h,cpp}`, `ShaderTranspiler::TranspileToWgsl()`,
@@ -199,19 +200,51 @@ GL ES 3.2, all four channels). Measured on 2026-12-25 with Mesa 25.2.8:
 |---|---|---|---|---|
 | `presets/tests` + `presets/custom` | 95 | 67 | 94 | fails CI |
 | `presets/weeks/wof` | 17 | 4 | 17 | reports |
-| `presets/weeks` | 422 | 44 | 157 | reports |
+| `presets/weeks` | 420 | 44 | 157 | reports |
 
 The issue asked for 1/255 in every pixel. The gate allows 1% of the pixels more because presets feed their
 frame back: one rounding step in a pixel of frame 1 is moved, scaled and sharpened by every later frame. The
 measure for how much of that is rounding is GL against itself: two GL runs, of which only one has llvmpipe's 8-bit
 shortcut for bilinear filtering, agree within the same tolerance on **29** of the 426 `presets/weeks`,
 9 of them exactly. The one preset in the ledger, `milk013`, differs by at most 5/255 in 1.7% of the pixels here
-and by 9/255 in 9% between the two GL runs. Four `presets/weeks` cannot be compared, because GL rejects one of
+and by 9/255 in 9% between the two GL runs. Six more `presets/weeks` cannot be compared, because GL rejects one of
 their shaders (section 4) and shows the fallback.
 
 Soft transitions are not in it. Eight of their shaders turn a 31-bit random number into a position or angle
 with `mod(x * 0.001, 0.6)`, where a float's step is as large as the result; `WgpuDeviceParityTest` compares the
 others.
+
+### 8. Phases D and F in the browser: the `webgpu` bundle and `?gpu=`
+
+**One backend per bundle.** `scripts/build_wasm.sh --flavor webgpu` links the same wrapper and engine with
+emdawnwebgpu, and its hosts draw with `WgpuDevice` only. The release bundle has none of it: its `.wasm` and its glue
+are byte for byte what they were before Phase D.
+A bundle with both would have made every WebGL 2 visitor download Dawn's bindings, the generator and the WGSL shaders. The flavor's
+libraries are compiled differently, so it has a build directory of its own.
+
+**The page brings the device.** Of the ways to get a `GPUDevice` into a module that cannot wait, the issue named two:
+request it in JS before the module starts and pass it to `preinitializedWebGPUDevice`, or split `create_host` in
+begin and finish. The first is one device per module, while the bundle has several hosts, and one lost device would
+take all of them down. The second changes the ABI for every host. What is built is the first, per canvas:
+the page requests the device and stores it on the canvas object, and `create_host_with_config()`, which already names
+its canvas, imports it from there. Creation stays one synchronous call, a lost device concerns one host, and there is no
+ASYNCIFY and no JSPI. `docs/EMSCRIPTEN.md` "The webgpu flavor" has the contract.
+
+**A lost device** is replaced by a new one, where WebGL restores the same context. So the page's holder
+(`html/projectm-webgpu.ts`, and `html/worker/webgpu.ts` in the render worker) asks for the new one and announces
+it with two events, and everything after that, the overlay, the engine's teardown and the replay, is the code that
+handles a lost WebGL context.
+
+**`?gpu=webgl|webgpu|auto`** chooses the bundle before anything is loaded. `pm/builds.json` lists the WebGPU build in
+the version's own entry (`gpu.webgpu`), so there is still one version number per release. The default is `webgl`.
+`auto` is for the page that wants WebGPU where it is available. Falling back is never an error.
+
+**Parity in the browser** is looser than section 7's. In Chromium the WebGL side is ANGLE and the WebGPU side
+Dawn, and even on one SwiftShader the two put pixels along edges and lines differently. `tests/wasm-smoke/webgpu.mjs`
+asks for a mean SSIM of 0.96 and a mean colour within 3/255 over six presets at three frames; it measured 0.967 to 0.997. A picture
+that is one pixel off scores 0.958 or less, a flipped one 0.86.
+
+**Size.** 2.68 MB of `.wasm` and 186 KB of glue, against 2.00 MB and 203 KB: 30% more, or 16% more as Brotli.
 
 ## Consequences
 
@@ -219,8 +252,10 @@ others.
   the parity harness shows a mismatch as a pixel diff on the corpus.
 - Preset input reaches one more code path. `fuzz_hlsl_transpile` and `fuzz_shader_passes` run
   every shader that transpiles to GLSL through the WGSL generator as well.
-- The WebGL 2 bundle does not change. A WebGPU flavor would carry the generator (about 110 KB
-  before compression); the spike's budget for that flavor is 30% over today's bundle.
+- The WebGL 2 bundle does not change. The WebGPU flavor carries the generator and the built-in WGSL; it is
+  30% over the WebGL 2 bundle, which was the spike's budget for it. Phase E has to fit in that or raise it.
+- A release has two bundles to build, test and deploy. The second is optional: a version without one draws with
+  WebGL 2 whatever `?gpu=` says.
 
 ## Phases
 
@@ -239,17 +274,18 @@ without anything built). A phase is done when its pull request is merged.
 | D0 | The interface without GL's shape: `ShaderModuleDesc` + `BindGroupLayoutDesc`, textures only through bind groups, buffers by handle, vertex inputs and the layout in `PipelineDesc`, copies on handles, scissor/dither as pass state, no line width; `check_gl_shape.sh` ([`RENDER_DEVICE.md`](../RENDER_DEVICE.md) "No GL shape") | #406 |
 | D0.5 | No bound state: render targets as attachment sets named by the pass, reads that name their source; uniforms only through std140 blocks (`texsize_*` as `_pm_texsize`); a draw's constant colour as an instance-step buffer; clear colour as an argument; host GL state on `IGlInterop`; `check_gl_shape.sh` extended ([`RENDER_DEVICE.md`](../RENDER_DEVICE.md) "No bound state") | #418 |
 | D | `WgpuDevice` natively, on Dawn: the device, the built-in shaders in WGSL, `render_webgpu.h`, the GPU suites and the whole-frame parity check on WebGPU (section 7; [`RENDER_DEVICE.md`](../RENDER_DEVICE.md) "The WebGPU backend") | #423 |
-| D | `WgpuDevice` in the browser, on emdawnwebgpu: the `webgpu` bundle flavor | not started |
+| D | `WgpuDevice` in the browser, on emdawnwebgpu: the `webgpu` bundle flavor (section 8; [`EMSCRIPTEN.md`](../EMSCRIPTEN.md) "The webgpu flavor") | #424 |
 | E | Compute per-pixel | not started |
-| F | The `?gpu=` host switch | not started |
+| F | The `?gpu=` host switch, `gpu` in `pm/builds.json`, device-lost recovery, WebGPU in the render worker (section 8) | #424 |
 
 ### Follow-ups
 
 1. Print float literals exactly in both generators (up to nine significant digits), with the
    golden images and the corpus hashes checked in the same change. Done: section 3.
 2. Phase D in the browser: `WgpuDevice` with emdawnwebgpu (`--use-port=emdawnwebgpu`), a `webgpu`
-   flavor of the bundle and a device that arrives asynchronously. The native half is done: section 7.
+   flavor of the bundle and a device that arrives asynchronously. Done: section 8.
 3. Phase E: a WGSL printer for `PerPixelGlslLowering`'s plan, writing the warp mesh from a
    compute shader.
-4. Phase F: `?gpu=webgpu|webgl` with auto-detect, device-lost replay, GPU timestamps
-   (`timestamp-query`) in the perf HUD. WebGL stays the default until the Phase D parity holds.
+4. Phase F: `?gpu=webgpu|webgl` with auto-detect and device-lost replay. Done: section 8. Still open:
+   GPU timestamps (`timestamp-query`) in the perf HUD. WebGL stays the default until the WebGPU bundle has
+   run on real GPUs: every measurement here is from software rasterizers.

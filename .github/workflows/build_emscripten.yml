@@ -130,7 +130,7 @@ jobs:
         run: scripts/verify_wasm_link_common.sh
 
       # Every flavor's compile and link flags (release, profile, debug, gl-debug,
-      # explicit-swap, dlmalloc, lto) against tests/wasm-smoke/link-flags/: a
+      # explicit-swap, dlmalloc, lto, webgpu) against tests/wasm-smoke/link-flags/: a
       # change to what the bundle is built with is a reviewed diff, not a
       # surprise. Configure-only (ninja -t commands), and the build dir's own
       # options are put back afterwards. docs/EMSCRIPTEN.md "Flag matrix".
@@ -255,6 +255,39 @@ jobs:
 
       - name: Present pass (manual present)
         run: node tests/wasm-smoke/present_pass.mjs --module "${{ github.workspace }}/cmake-build/wasm-smoke-explicit-swap/projectm-v.030-thread.js" --explicit-swap
+
+      # The WebGPU bundle (docs/EMSCRIPTEN.md "The webgpu flavor"): its libraries
+      # are built differently, so it has a build and an install dir of its own. It
+      # is staged next to the WebGL 2 bundle, where deploy.py finds it, and goes
+      # through the same checks.
+      - name: Build, link and stage the webgpu flavor
+        env:
+          CMAKE_BUILD_DIR: ${{ github.workspace }}/cmake-build-wasm-webgpu
+          INSTALL_DIR: ${{ github.workspace }}/install-wasm-webgpu
+          OUT_DIR: ${{ github.workspace }}/cmake-build/wasm-smoke-webgpu
+          PROJECTM_WASM_WERROR: '1'
+          PROJECTM_BUILDS_MERGE_URL: ''
+        run: |
+          scripts/build_wasm.sh --flavor webgpu --stage
+          python3 deploy.py --check-bundle
+          node scripts/check_wasm_api_dts.mjs --no-dts --glue cmake-build/wasm-smoke-webgpu/projectm-v.030-thread.js
+          node tests/wasm-smoke/host_contract_names.mjs cmake-build/wasm-smoke-webgpu/projectm-v.030-thread.js
+          scripts/check_no_asyncify.sh cmake-build/wasm-smoke-webgpu/projectm-v.030-thread.js
+
+      # On SwiftShader's WebGPU adapter: 000-empty and presets with waves, shaders,
+      # blur, noise and extra passes against the WebGL 2 bundle's pictures, a
+      # crossfade, a destroyed device, and a canvas without one (init code 10).
+      - name: WebGPU bundle smoke
+        run: |
+          node tests/wasm-smoke/webgpu.mjs \
+            --module cmake-build/wasm-smoke-webgpu/projectm-v.030-thread.js \
+            --webgl-module cmake-build/wasm-smoke/projectm-v.030-thread.js
+
+      # The page's side, through ProjectMContext on both render topologies: ?gpu=webgpu
+      # and ?gpu=auto pick the bundle, device.destroy() recovers, and ?gpu=auto on a
+      # browser without an adapter loads WebGL 2 and logs nothing.
+      - name: "?gpu= switch"
+        run: node tests/wasm-smoke/gpu_switch.mjs
 
       # Debug leg: the same wrapper relinked with Emscripten's runtime checks.
       # SAFE_HEAP traps on a null or wild pointer the release build would

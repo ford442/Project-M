@@ -289,6 +289,8 @@ The `.wasm`/glue artifacts are still **not** in the tarball — fetch them with
 | `audio-element` | CSS selector or `#id` for `HTMLMediaElement` when `audio-source="element"` |
 | `wasm-base-url` | Base URL for WASM glue resolution (defaults to module URL) |
 | `wasm-script-url` | Explicit glue `.1ijs` URL (skips pm/ probe) |
+| `gpu` | Read at boot: `webgl` (default), `webgpu`, or `auto` (WebGPU where the browser has an adapter). Unset: the page's `?gpu=`. Without WebGPU both draw with WebGL 2; the reason goes to the `onGpuFallback` option of `createProjectMContext()` ([docs/EMSCRIPTEN.md](../../docs/EMSCRIPTEN.md#the-webgpu-flavor)) |
+| `webgpu-wasm-script-url` | Glue of the WebGPU bundle, for a page that names its bundle with `wasm-script-url`; without that, the build manifest names both |
 | `mesh-quality` | `auto`, `high`, or `low` |
 | `target-fps` | Target frame rate (default `60`) |
 | `transparent` | Enable near-black transparency mode |

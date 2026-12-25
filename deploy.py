@@ -465,6 +465,15 @@ def canonical_bundle() -> str | None:
     return f"projectm-v.{match.group(1)}-thread" if match else None
 
 
+def staged_bundles() -> list[str]:
+    """The bundles of the canonical version staged here: the WebGL 2 one and its WebGPU build."""
+    bundle = canonical_bundle()
+    if bundle is None:
+        return []
+    names = [bundle, bundle.replace("-thread", "webgpu-thread")]
+    return [name for name in names if (HERE / f"{name}.wasm").exists()]
+
+
 def read_build_id(path: Path) -> tuple[str, dict[str, str]]:
     """Line 1 (source fingerprint + flavor tags) and the key=value lines after it."""
     lines = path.read_text(encoding="utf-8").splitlines()
@@ -473,21 +482,21 @@ def read_build_id(path: Path) -> tuple[str, dict[str, str]]:
 
 
 def check_staged_bundle_is_current() -> str | None:
-    """Return an error if the canonical staged bundle was not built from this tree.
+    """Return an error if a staged bundle of the canonical version was not built from this tree.
 
     scripts/prepare_deploy_bundle.sh stages ``<bundle>.build-id`` next to the
     bundle: line 1 is the source fingerprint (scripts/wasm_source_fingerprint.sh)
     the link was made from. Uploading a bundle older than its sources is the
     worst failure this repo has, because the golden-image gate runs in CI, not here.
     """
-    bundle = canonical_bundle()
-    if bundle is None:
+    if canonical_bundle() is None:
         return "could not read PROJECTM_WASM_VERSION from html/projectm-wasm-version.js"
-    if not (HERE / f"{bundle}.wasm").exists():
+    bundles = staged_bundles()
+    if not bundles:
         return None  # nothing staged for the canonical version; host files only
-    stamp = HERE / f"{bundle}.build-id"
-    if not stamp.exists():
-        return f"{stamp.name} is missing: stage with scripts/prepare_deploy_bundle.sh"
+    for bundle in bundles:
+        if not (HERE / f"{bundle}.build-id").exists():
+            return f"{bundle}.build-id is missing: stage with scripts/prepare_deploy_bundle.sh"
     try:
         current = subprocess.run(
             ["bash", str(HERE / "scripts" / "wasm_source_fingerprint.sh")],
@@ -498,13 +507,15 @@ def check_staged_bundle_is_current() -> str | None:
     except (OSError, subprocess.CalledProcessError) as error:
         detail = getattr(error, "stderr", "") or str(error)
         return f"could not fingerprint this tree (needs bash + git): {detail.strip()}"
-    recorded, _ = read_build_id(stamp)
-    if recorded != current:
-        return (
-            f"{bundle}.wasm was built from a different tree "
-            f"(build-id {recorded}, this tree {current}); "
-            "re-run scripts/prepare_deploy_bundle.sh"
-        )
+    for bundle in bundles:
+        recorded, _ = read_build_id(HERE / f"{bundle}.build-id")
+        if recorded != current:
+            flavor = "webgpu" if "webgpu" in bundle else "release"
+            return (
+                f"{bundle}.wasm was built from a different tree "
+                f"(build-id {recorded}, this tree {current}); "
+                f"re-run scripts/build_wasm.sh --flavor {flavor} --stage"
+            )
     return None
 
 
@@ -527,7 +538,12 @@ def _decompress_brotli(data: bytes) -> bytes:
 
 
 def check_staged_bundle_binaries() -> list[str]:
-    """Every staged copy of the canonical bundle must be the binary the link produced.
+    """What check_bundle_binaries() finds in every staged bundle of the canonical version."""
+    return [error for bundle in staged_bundles() for error in check_bundle_binaries(bundle)]
+
+
+def check_bundle_binaries(bundle: str) -> list[str]:
+    """Every staged copy of a bundle must be the binary the link produced.
 
     ``<bundle>.build-id`` records the sha256 of the .wasm and of the staged glue.
     The repo-root and pm/ copies, the .br/.gz siblings html/.htaccess serves to
@@ -536,9 +552,6 @@ def check_staged_bundle_binaries() -> list[str]:
     optimiser, a minifier, a hand copy) would otherwise ship a binary no gate
     saw, and a different one depending on the client's Accept-Encoding.
     """
-    bundle = canonical_bundle()
-    if bundle is None or not (HERE / f"{bundle}.wasm").exists():
-        return []
     stamp = HERE / f"{bundle}.build-id"
     if not stamp.exists():
         return []  # check_staged_bundle_is_current() reports it
@@ -631,7 +644,7 @@ def main():
             report = "\n  ".join(problems)
             print(f"ERROR: staged bundle check failed:\n  {report}", file=sys.stderr)
             sys.exit(1)
-        print(f"Staged bundle {canonical_bundle()} matches this tree and its build-id.")
+        print(f"Staged: {', '.join(staged_bundles())}. Each matches this tree and its build-id.")
         sys.exit(0)
 
     if requests is None:

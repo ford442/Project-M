@@ -111,6 +111,7 @@ background.png
 # CMake install-prefix build output dirs (see docs/EMSCRIPTEN.md)
 /install/
 /install-wasm/
+/install-wasm-webgpu/
 
 # Graphics harness scratch output. Per-commit frame-budget records
 # (benchmark-results/<sha>.json) ARE committed — they are the history the

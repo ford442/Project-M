@@ -15,7 +15,7 @@ export interface WasmContextConfig {
     powerPreference: number;
     /** 0 half, 1 high, 2 byte: preferred dual-FBO format (FboFloatFormat: RGBA16F, RGBA32F, RGBA8); the snapshot reports the active one. */
     fboPrecision: number;
-    /** 0 webgl, 1 webgpu: rendering backend; only webgl exists until #370. Not passed to the engine until #370. */
+    /** 0 webgl, 1 webgpu: rendering backend: what the bundle was built for, not a request. */
     backend?: number;
 }
 

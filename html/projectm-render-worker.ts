@@ -9,7 +9,7 @@
 //
 // Message protocol (host -> worker):
 //   { type: 'init', canvas, scriptSrc, width, height, targetFps, governor, meshQuality,
-//     contextConfig, renderPathOverrides }
+//     contextConfig, renderPathOverrides, backend }
 //   { type: 'resize', width, height, host }
 //   { type: 'pcm', buffer, channels }                 // only when the ring cannot be shared
 //   { type: 'preset', vfsPath, bytes, mode, host }
@@ -33,8 +33,8 @@
 //   { type: 'ccall-result', requestId, result }
 //   { type: 'ccall-rejected', requestId, message }    // the ccall with that requestId threw
 //   { type: 'shutdown-complete' }                     // answer to 'shutdown'; terminate now
-//   { type: 'context-lost' }                          // webglcontextlost on the OffscreenCanvas
-//   { type: 'context-restored' }                      // webglcontextrestored; engine not rebuilt yet
+//   { type: 'context-lost' }                          // webglcontextlost on the OffscreenCanvas, or the GPUDevice was lost
+//   { type: 'context-restored' }                      // webglcontextrestored, or a new GPUDevice; engine not rebuilt yet
 //   { type: 'context-recovered', status }             // outcome of 'recover-context' (init() code)
 //   { type: 'perf-frames', frames }                   // perf-HUD frames, batched (~100 ms)
 //   { type: 'perf-hud', enabled }                     // set_perf_hud() toggled the instrumentation
@@ -99,6 +99,7 @@ interface WorkerGlobalScope {
     createWorkerLiveTexture: typeof createWorkerLiveTexture;
     createWorkerMessageHandlers: typeof createWorkerMessageHandlers;
     createWorkerStats: typeof createWorkerStats;
+    createWorkerWebGpu: typeof createWorkerWebGpu;
 }
 
 /** DEFAULT_HOST (generated/projectm-wasm-api.js), which this script cannot import. */
@@ -270,7 +271,8 @@ importScripts(
     './worker/capture.js',
     './worker/live-texture.js',
     './worker/message-handlers.js',
-    './worker/stats.js'
+    './worker/stats.js',
+    './worker/webgpu.js'
 );
 
 const { flushPerfFrames } = self.installWorkerEngineHooks({
@@ -296,6 +298,21 @@ const postStats = self.createWorkerStats({
     postToHost,
 });
 
+/** The engine's graphics context is gone: tear down what it had on it, and tell the host. */
+function handleContextLost(): void {
+    const module = Module;
+    if (module && typeof module._pm_handle_context_loss === 'function') {
+        module._pm_handle_context_loss();
+    }
+    postToHost({ type: 'context-lost' });
+}
+
+const webGpu = self.createWorkerWebGpu({
+    onLost: handleContextLost,
+    onRestored: () => postToHost({ type: 'context-restored' }),
+    onError: (message) => postToHost({ type: 'error', message }),
+});
+
 /**
  * `webglcontextlost` / `webglcontextrestored` fire on the OffscreenCanvas, which
  * lives in this scope — the page gave the canvas away and cannot hear them. So
@@ -310,11 +327,7 @@ function installContextLossHandlers(canvas: OffscreenCanvas): void {
     canvas.addEventListener('webglcontextlost', (event) => {
         // Required for the browser to consider restoring the context at all.
         event.preventDefault();
-        const module = Module;
-        if (module && typeof module._pm_handle_context_loss === 'function') {
-            module._pm_handle_context_loss();
-        }
-        postToHost({ type: 'context-lost' });
+        handleContextLost();
     });
     canvas.addEventListener('webglcontextrestored', () => {
         postToHost({ type: 'context-restored' });
@@ -390,6 +403,11 @@ function contextSnapshotField(): { contextSnapshot?: number; contextLimits?: num
 type BootState = 'idle' | 'booting' | 'ready' | 'failed' | 'shut-down';
 let bootState = 'idle' as BootState;
 
+/** For code after an `await`: shutdown may have run meanwhile, which the compiler's narrowing does not see. */
+function isShutDown(): boolean {
+    return bootState === 'shut-down';
+}
+
 function stopStats(): void {
     if (statsInterval) {
         clearInterval(statsInterval);
@@ -461,6 +479,7 @@ function shutdown(): void {
             postToHost({ type: 'error', message: `engine shutdown failed: ${String(error)}` });
         }
     }
+    webGpu.release();
     Module = null;
     engineHost = NO_HOST;
     surface = null;
@@ -511,7 +530,7 @@ async function init(msg: RenderWorkerInitMessage): Promise<boolean> {
             // does not 404 to the UTF-16 HTML ErrorDocument.
             locateFile(path: string, prefix = '') {
                 const smoke = 'projectm-v.030-thread';
-                const match = /projectm-v\.\d+-thread/.exec(msg.scriptSrc || '');
+                const match = /projectm-v\.[0-9a-z]+-thread/.exec(msg.scriptSrc || '');
                 const target = match ? match[0] : null;
                 let remapped = path;
                 if (target && target !== smoke && typeof path === 'string' && path.includes(smoke)) {
@@ -558,6 +577,17 @@ async function init(msg: RenderWorkerInitMessage): Promise<boolean> {
         return false;
     }
     targets['#mcanvas'] = msg.canvas;
+
+    if (msg.backend === 'webgpu') {
+        try {
+            await webGpu.holdDevice(msg.canvas, msg.contextConfig.powerPreference);
+        } catch (error) {
+            if (!isShutDown()) {
+                postToHost({ type: 'unsupported', reason: `no WebGPU device in the render worker: ${String(error)}` });
+            }
+            return false;
+        }
+    }
 
     // Both are decided when the engine is created — the context attributes are
     // baked into the context it creates, the render paths are fixed before the

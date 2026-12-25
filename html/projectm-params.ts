@@ -137,6 +137,15 @@ export const PARAM_DEFS = {
         topologies: BOTH,
         doc: 'Depth + stencil attachment on the canvas (off by default).',
     },
+    gpu: {
+        kind: 'enum',
+        values: ['webgl', 'webgpu', 'auto'],
+        default: 'webgl',
+        storageKey: 'gpu',
+        ignoreCase: true,
+        topologies: BOTH,
+        doc: 'Graphics API, which picks the bundle: `webgl`, `webgpu`, or `auto` (WebGPU where the browser has an adapter). Without WebGPU, or without a WebGPU build of this version, both draw with WebGL 2.',
+    },
     transparent: {
         kind: 'bool',
         default: false,
@@ -454,15 +463,6 @@ export const PARAM_DEFS = {
         doc: 'Benchmark preset switching (needs the main-thread topology).',
     },
     // ---- Reserved ---------------------------------------------------------------------------
-    gpu: {
-        kind: 'enum',
-        values: ['webgl', 'webgpu', 'auto'],
-        default: 'webgl',
-        ignoreCase: true,
-        reserved: true,
-        topologies: BOTH,
-        doc: 'Reserved for the WebGPU backend (#384). Parsed, not yet read.',
-    },
     xr: {
         kind: 'bool',
         default: false,

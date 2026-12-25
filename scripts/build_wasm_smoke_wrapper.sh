@@ -93,6 +93,12 @@ case "$(cache_value PROJECTM_WASM_DEBUG_INFO)" in
     ON | TRUE | 1) lib_debug_info=1 build_id_suffix+="+debug-info" ;;
     *) lib_debug_info=0 ;;
 esac
+# The webgpu flavor is a configure of its own (build_wasm.sh --flavor webgpu), read back like LTO.
+# It deploys, so the build-id says which bundle it is without a flavor tag.
+case "$(cache_value ENABLE_WEBGPU)" in
+    ON | TRUE | 1) lib_gpu=webgpu ;;
+    *) lib_gpu=webgl ;;
+esac
 wasm_malloc="${PROJECTM_WASM_MALLOC:-mimalloc}"
 case "$wasm_malloc" in
     mimalloc) ;;
@@ -159,5 +165,6 @@ fi
     echo "ndebug=$lib_ndebug"
     echo "debug-info-libs=$lib_debug_info"
     echo "malloc=$wasm_malloc"
+    echo "gpu=$lib_gpu"
     echo "emcc=$(em++ --version 2>/dev/null | head -n1 | sed -E 's/.* ([0-9]+\.[0-9]+\.[0-9]+).*/\1/')"
 } > "$OUT_DIR/projectm-v.030-thread.build-id"

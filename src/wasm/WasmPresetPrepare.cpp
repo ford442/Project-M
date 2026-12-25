@@ -340,7 +340,7 @@ void ActivatePreparedPreset(WasmHost& host)
     // unwinding through the C API's catch (...) ends in std::terminate(). The
     // completed result stays queued; once the context is restored, the rebuilt
     // engine's frames pick it up like any other.
-    if (host.glCtx != 0 && emscripten_is_webgl_context_lost(host.glCtx))
+    if (HostContextLost(host))
     {
         return;
     }

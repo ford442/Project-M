@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>?gpu= switch smoke</title>
+  <style>
+    body { margin: 0; background: #000; }
+    #view { width: 320px; height: 180px; position: relative; }
+    canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  </style>
+</head>
+<body>
+  <!-- Driven by tests/wasm-smoke/gpu_switch.mjs. The page's own ?gpu= is under test, so it is not
+       passed to the context; ?webgl= and ?webgpu= are the two bundles, ?topology= and ?preset= the rest. -->
+  <div id="view">
+    <canvas id="main-canvas" width="320" height="180"></canvas>
+    <canvas id="second-canvas" width="320" height="180"></canvas>
+  </div>
+  <script type="module">
+    import { ProjectMContext } from '../../html/projectm-context.js';
+    import { WEBGPU_DEVICE_KEY } from '../../html/projectm-webgpu.js';
+
+    const params = new URLSearchParams(location.search);
+    const errors = [];
+    const gpuFallbacks = [];
+    const workerFallbacks = [];
+
+    // The device lives where the engine does. In the worker topology that is the worker, which has no
+    // test hook, so its script is wrapped: load the real one, and add one message that destroys the device.
+    // (Its importScripts() are relative to its own URL, which a blob: URL is not; see context_loss.html.)
+    const realWorker = globalThis.Worker;
+    let renderWorker = null;
+    globalThis.Worker = class extends realWorker {
+      constructor(url, options) {
+        const scriptUrl = new URL(String(url), document.baseURI).href;
+        const preamble = `
+          const realScriptUrl = ${JSON.stringify(scriptUrl)};
+          const nativeImportScripts = self.importScripts.bind(self);
+          self.importScripts = (...urls) => nativeImportScripts(...urls.map((u) => new URL(u, realScriptUrl).href));
+          importScripts(realScriptUrl);
+          const realOnMessage = self.onmessage;
+          self.onmessage = (event) => {
+            if (event.data?.type === '__destroy-device') {
+              Module.specialHTMLTargets['#mcanvas'][Symbol.for('projectm.webgpuDevice')].destroy();
+              return;
+            }
+            realOnMessage(event);
+          };
+        `;
+        if (scriptUrl.includes('projectm-render-worker')) {
+          super(URL.createObjectURL(new Blob([preamble], { type: 'text/javascript' })), options);
+          renderWorker = this;
+        } else {
+          super(url, options);
+        }
+      }
+    };
+
+    const context = new ProjectMContext({
+      canvas: document.getElementById('main-canvas'),
+      secondaryCanvas: document.getElementById('second-canvas'),
+      wasmScriptUrl: params.get('webgl'),
+      webgpuWasmScriptUrl: params.get('webgpu'),
+      presetUrl: params.get('preset'),
+      renderTopology: params.get('topology'),
+      onError: (detail) => errors.push(detail.message),
+      onGpuFallback: (reason) => gpuFallbacks.push(reason),
+      onRenderWorkerFallback: (reason) => workerFallbacks.push(reason),
+    });
+
+    // The new device comes back at once, too fast to poll for the overlay: count its appearances.
+    let overlayShown = 0;
+    new MutationObserver((records) => {
+      for (const { target } of records) {
+        if (target.id === 'pm-context-lost' && target.classList.contains('visible')) overlayShown += 1;
+      }
+    }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class'] });
+
+    let snapshotBefore = null;
+    window.__gpuSwitch = {
+      state: () => ({
+        topology: context.getRenderTopology(),
+        backend: context.contextSnapshot?.backend ?? null,
+        errors,
+        gpuFallbacks,
+        workerFallbacks,
+      }),
+      destroyDevice() {
+        snapshotBefore = context.contextSnapshot;
+        if (renderWorker) renderWorker.postMessage({ type: '__destroy-device' });
+        else context.canvas[WEBGPU_DEVICE_KEY].destroy();
+      },
+      recovered: () => overlayShown > 0
+        && !document.getElementById('pm-context-lost').classList.contains('visible')
+        && context.contextSnapshot !== null && context.contextSnapshot !== snapshotBefore,
+      engineHandle: () => context.transport.call('getProjectmHandle'),
+    };
+    context.start().then(
+      () => { window.__gpuSwitchReady = true; },
+      (error) => { errors.push(String(error)); window.__gpuSwitchReady = false; },
+    );
+  </script>
+</body>
+</html>

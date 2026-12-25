@@ -86,7 +86,8 @@ importScripts(
     './worker/capture.js',
     './worker/live-texture.js',
     './worker/message-handlers.js',
-    './worker/stats.js'
+    './worker/stats.js',
+    './worker/webgpu.js'
 );
 const { flushPerfFrames } = self.installWorkerEngineHooks({
     getEngineHost: () => engineHost,
@@ -110,15 +111,23 @@ const postStats = self.createWorkerStats({
     readPcmRingCounters,
     postToHost,
 });
+function handleContextLost() {
+    const module = Module;
+    if (module && typeof module._pm_handle_context_loss === 'function') {
+        module._pm_handle_context_loss();
+    }
+    postToHost({ type: 'context-lost' });
+}
+const webGpu = self.createWorkerWebGpu({
+    onLost: handleContextLost,
+    onRestored: () => postToHost({ type: 'context-restored' }),
+    onError: (message) => postToHost({ type: 'error', message }),
+});
 function installContextLossHandlers(canvas) {
     if (typeof canvas.addEventListener !== 'function') return;
     canvas.addEventListener('webglcontextlost', (event) => {
         event.preventDefault();
-        const module = Module;
-        if (module && typeof module._pm_handle_context_loss === 'function') {
-            module._pm_handle_context_loss();
-        }
-        postToHost({ type: 'context-lost' });
+        handleContextLost();
     });
     canvas.addEventListener('webglcontextrestored', () => {
         postToHost({ type: 'context-restored' });
@@ -165,6 +174,9 @@ function contextSnapshotField() {
     return field;
 }
 let bootState = 'idle';
+function isShutDown() {
+    return bootState === 'shut-down';
+}
 function stopStats() {
     if (statsInterval) {
         clearInterval(statsInterval);
@@ -218,6 +230,7 @@ function shutdown() {
             postToHost({ type: 'error', message: `engine shutdown failed: ${String(error)}` });
         }
     }
+    webGpu.release();
     Module = null;
     engineHost = NO_HOST;
     surface = null;
@@ -263,7 +276,7 @@ async function init(msg) {
             // does not 404 to the UTF-16 HTML ErrorDocument.
             locateFile(path, prefix = '') {
                 const smoke = 'projectm-v.030-thread';
-                const match = /projectm-v\.\d+-thread/.exec(msg.scriptSrc || '');
+                const match = /projectm-v\.[0-9a-z]+-thread/.exec(msg.scriptSrc || '');
                 const target = match ? match[0] : null;
                 let remapped = path;
                 if (target && target !== smoke && typeof path === 'string' && path.includes(smoke)) {
@@ -293,6 +306,16 @@ async function init(msg) {
         return false;
     }
     targets['#mcanvas'] = msg.canvas;
+    if (msg.backend === 'webgpu') {
+        try {
+            await webGpu.holdDevice(msg.canvas, msg.contextConfig.powerPreference);
+        } catch (error) {
+            if (!isShutDown()) {
+                postToHost({ type: 'unsupported', reason: `no WebGPU device in the render worker: ${String(error)}` });
+            }
+            return false;
+        }
+    }
     const overrides = msg.renderPathOverrides;
     if (overrides && Module._set_render_path_overrides) {
         Module._set_render_path_overrides(

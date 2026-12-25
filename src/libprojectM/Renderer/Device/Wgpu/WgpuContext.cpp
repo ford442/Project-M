@@ -13,8 +13,14 @@ namespace Wgpu {
 
 namespace {
 
+#ifdef __EMSCRIPTEN__
+/// Delivered by the browser between tasks, on the thread that uses the context. The host's device
+/// belongs to no instance, so ProcessEvents() would never find its events.
+constexpr auto kCallbackMode = wgpu::CallbackMode::AllowSpontaneous;
+#else
 /// Delivered by Poll() or while waiting for the future, on the thread that uses the context.
 constexpr auto kCallbackMode = wgpu::CallbackMode::AllowProcessEvents;
+#endif
 
 constexpr uint32_t kCopyRowAlignment = 256; //!< WebGPU's bytesPerRow alignment for texture to buffer copies.
 constexpr uint64_t kSmallestBuffer = 256;
@@ -736,6 +742,24 @@ auto WgpuContext::RecordRead(TextureRecord& source, const Rect& area) -> std::sh
     m_recordedReads.push_back(read);
     return read;
 }
+
+#ifdef __EMSCRIPTEN__
+void WgpuContext::PollRead(TextureRecord& source, const Rect& area, uint8_t* destination)
+{
+    auto& polled = m_polledReads[{area.x, area.y, area.width, area.height}];
+    polled.pixels.resize(static_cast<size_t>(std::max(area.width, 0)) * static_cast<size_t>(std::max(area.height, 0)) * 4);
+    if (polled.read != nullptr && (polled.read->state == PixelRead::State::Mapped || polled.read->state == PixelRead::State::Failed))
+    {
+        FinishRead(*polled.read, polled.pixels.data());
+        polled.read = nullptr;
+    }
+    if (polled.read == nullptr)
+    {
+        polled.read = RecordRead(source, area);
+    }
+    std::memcpy(destination, polled.pixels.data(), polled.pixels.size());
+}
+#endif
 
 void WgpuContext::StartMap(const std::shared_ptr<PixelRead>& read)
 {

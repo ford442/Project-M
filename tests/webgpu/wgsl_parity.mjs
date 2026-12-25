@@ -609,7 +609,7 @@ async function main() {
     const presets = new Map();
     const measured = new Map();
     for (const r of results) {
-        const preset = r.id.replace(/\.(warp|comp)(\.pass\d+)?$/, '.milk');
+        const preset = r.id.replace(/\.(warp|comp|raymarch|mesh\d)(\.pass\d+)?$/, '.milk');
         const failed = r.status !== 'ok' && r.status !== 'webgl-error' && r.status !== 'timeout';
         presets.set(preset, (presets.get(preset) ?? true) && !failed);
         measured.set(preset, (measured.get(preset) ?? true) && r.status === 'ok');

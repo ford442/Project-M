@@ -86,7 +86,10 @@ jobs:
             -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
             -DBUILD_TESTING=YES
 
+      # The checks after a build run whenever that build succeeded, so that one failure does
+      # not hide the next (#426).
       - name: Build Debug
+        id: debug
         run: cmake --build "${{ github.workspace }}/cmake-build" --config "Debug" --parallel
 
       # The same narrow clang-tidy check list build_emscripten.yml runs over src/wasm/
@@ -95,7 +98,7 @@ jobs:
       # only in the library type and the filesystem library. clang-tidy is pinned from
       # PyPI like the WASM gate; CPP_TIDY_REQUIRED=1 makes a missing prerequisite fatal.
       - name: clang-tidy (MilkdropPreset, native compile_commands.json)
-        if: matrix.libs == 'shared' && matrix.fslib == 'stl' && matrix.runs-on == 'ubuntu-24.04'
+        if: ${{ !cancelled() && steps.debug.outcome == 'success' && matrix.libs == 'shared' && matrix.fslib == 'stl' && matrix.runs-on == 'ubuntu-24.04' }}
         env:
           CPP_TIDY_REQUIRED: '1'
         run: |
@@ -104,20 +107,27 @@ jobs:
             scripts/check_cpp_tidy_native.sh "${{ github.workspace }}/cmake-build"
 
       - name: Run Unit Tests
+        if: ${{ !cancelled() && steps.debug.outcome == 'success' }}
         run: ctest --test-dir "${{ github.workspace }}/cmake-build" --verbose --build-config "Debug"
 
       - name: No engine state at namespace scope
+        if: ${{ !cancelled() && steps.debug.outcome == 'success' }}
         run: bash scripts/check_engine_globals.sh "${{ github.workspace }}/cmake-build"
 
       - name: Build Release
+        id: release
+        if: ${{ !cancelled() && steps.debug.outcome == 'success' }}
         run: cmake --build "${{ github.workspace }}/cmake-build" --config "Release" --parallel
 
       - name: Install
+        id: install
+        if: ${{ !cancelled() && steps.release.outcome == 'success' }}
         run: |
           cmake --build "${{ github.workspace }}/cmake-build" --config "Debug" --target install
           cmake --build "${{ github.workspace }}/cmake-build" --config "Release" --target install
 
       - name: Test C++ Interface
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: |
           cmake -G "Ninja Multi-Config" \
             -S "${{ github.workspace }}/tests/cxx-interface" \
@@ -130,6 +140,7 @@ jobs:
       # The template every host integration copies (docs/adr/0003-host-integrations.md): a
       # standalone C99 project against the installed projectM4 + projectM4HostKit packages.
       - name: Host-kit smoke (installed packages)
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: |
           cmake -G "Ninja Multi-Config" \
             -S "${{ github.workspace }}/integrations/host-kit-smoke" \
@@ -156,8 +167,9 @@ jobs:
     # one job is enough to keep it building, it is not installed or run.
     name: "Release + OpenMP: unit tests, 1 vs 4 threads"
     runs-on: ubuntu-24.04
+    timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           submodules: 'recursive'
 
@@ -209,15 +221,21 @@ jobs:
           # -fno-sanitize=enum: C API tests deliberately pass out-of-range enum
           # values (100, 42, ...) that the wrappers reject; clang's enum check
           # flags merely loading such a parameter, which C callers can always do.
+          # defines: the clang leg also has libstdc++'s debug mode, which aborts on a
+          # reversed or foreign iterator range, a bad index or an invalidated iterator.
+          # ASan sees those only if they read outside an allocation; MSVC's debug build
+          # checks them always, so without this they fail on Windows alone (#426).
           - name: gcc
             cc: gcc
             cxx: g++
             sanitize: undefined,address
+            defines: ''
             custom_corpus: ''
           - name: clang
             cc: clang
             cxx: clang++
             sanitize: undefined,float-cast-overflow,address -fno-sanitize=enum
+            defines: -D_GLIBCXX_DEBUG
             custom_corpus: '1'
 
     steps:
@@ -237,8 +255,26 @@ jobs:
             libglm-dev \
             libgtest-dev \
             libgmock-dev \
+            googletest \
             ninja-build \
             xvfb
+
+      # _GLIBCXX_DEBUG changes the size of the standard containers, so everything C++ that is
+      # linked has to be built with it. GoogleTest is the only such library here; Ubuntu ships its
+      # source.
+      - name: Build GoogleTest with the same defines
+        if: matrix.compiler.defines != ''
+        run: |
+          cmake -G Ninja \
+            -S /usr/src/googletest \
+            -B "${{ github.workspace }}/build-gtest" \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DCMAKE_INSTALL_PREFIX="${{ github.workspace }}/gtest" \
+            -DCMAKE_C_COMPILER=${{ matrix.compiler.cc }} \
+            -DCMAKE_CXX_COMPILER=${{ matrix.compiler.cxx }} \
+            -DCMAKE_CXX_FLAGS="${{ matrix.compiler.defines }}"
+          cmake --build "${{ github.workspace }}/build-gtest" --target install
+          echo "GTest_ROOT=${{ github.workspace }}/gtest" >> "$GITHUB_ENV"
 
       # Static libs so the sanitizer runtime instruments everything the tests
       # link, without LD_PRELOAD games for a shared libprojectM.
@@ -253,7 +289,7 @@ jobs:
             -DCMAKE_C_COMPILER=${{ matrix.compiler.cc }} \
             -DCMAKE_CXX_COMPILER=${{ matrix.compiler.cxx }} \
             -DCMAKE_C_FLAGS="-fsanitize=${{ matrix.compiler.sanitize }} -fno-omit-frame-pointer" \
-            -DCMAKE_CXX_FLAGS="-fsanitize=${{ matrix.compiler.sanitize }} -fno-omit-frame-pointer" \
+            -DCMAKE_CXX_FLAGS="-fsanitize=${{ matrix.compiler.sanitize }} -fno-omit-frame-pointer ${{ matrix.compiler.defines }}" \
             -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=${{ matrix.compiler.sanitize }}" \
             -DCMAKE_SHARED_LINKER_FLAGS="-fsanitize=${{ matrix.compiler.sanitize }}"
 

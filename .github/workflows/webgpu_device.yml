@@ -93,22 +93,26 @@ jobs:
             -DENABLE_WERROR_RATCHET=ON
 
       - name: Build
+        id: build
         run: cmake --build cmake-build --parallel
 
+      # Each check below runs whenever the build succeeded: a failure in one must not hide the others (#426).
       # These run with PROJECTM_TEST_DEVICE=wgpu: a missing Vulkan driver fails them instead of skipping.
       - name: Tests on WebGPU
         run: ctest --test-dir cmake-build --output-on-failure -R 'Wgpu'
 
       - name: Tests on GL ES
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: ctest --test-dir cmake-build --output-on-failure -E 'Wgpu|Fuzz|playlist'
 
       - name: Parity (presets/tests, presets/custom)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
           scripts/check_wgpu_parity.py cmake-build/src/tools/projectm-render/projectm-render \
             --known tests/webgpu/wgpu_parity_known.txt --report cmake-build/wgpu-parity.json
 
       - name: Parity (presets/weeks, report only)
-        if: always()
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         continue-on-error: true
         timeout-minutes: 30
         run: |

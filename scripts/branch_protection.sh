@@ -14,6 +14,12 @@
 #   scripts/branch_protection.sh            # dry run: prints the payload
 #   scripts/branch_protection.sh --apply    # PUT it (needs repo admin on the gh token)
 #
+# pr_honesty runs on pull requests only, so its name comes from its latest successful pull request run.
+#
+# The arm64 macOS jobs are not required: GitHub regularly gives one of them no runner at all ("The job
+# was not acquired by Runner of type hosted even after multiple attempts"), and each such job would
+# block a merge until somebody re-runs it. Look at them before merging all the same.
+#
 # Not required, on purpose: nightly / scheduled workflows, graphics_perf_bench (manual), preset_audit,
 # graphics_harness_tests and hosting_headers (path-filtered: a skipped required check waits forever;
 # see AGENTS.md "CI & Deployment"), and publish_web_package (tag-triggered).
@@ -35,19 +41,32 @@ WORKFLOWS=(
     host_layer_gate.yml
     web_host_tests.yml
     web_lint_gate.yml
+    fuzz_smoke.yml
+    wgsl_corpus.yml
+    webgpu_device.yml
 )
+PR_WORKFLOWS=(
+    pr_honesty.yml
+)
+NOT_REQUIRED='Arch: arm64, Build OS: macos' # Extended regex, matched against job names.
 apply=0
 [[ "${1:-}" == "--apply" ]] && apply=1
 
 contexts=()
-for wf in "${WORKFLOWS[@]}"; do
-    run_id="$(gh api "repos/${REPO}/actions/workflows/${wf}/runs?branch=${BRANCH}&event=push&status=completed&per_page=1" --jq '.workflow_runs[0].id // empty')"
+for wf in "${WORKFLOWS[@]}" "${PR_WORKFLOWS[@]}"; do
+    query="branch=${BRANCH}&event=push&status=completed"
+    if [[ " ${PR_WORKFLOWS[*]} " == *" ${wf} "* ]]; then
+        query="event=pull_request&status=success"
+    fi
+    run_id="$(gh api "repos/${REPO}/actions/workflows/${wf}/runs?${query}&per_page=1" --jq '.workflow_runs[0].id // empty')"
     if [[ -z "${run_id}" ]]; then
-        echo "branch_protection: no completed ${BRANCH} push run of ${wf}; not requiring it" >&2
+        echo "branch_protection: no matching run of ${wf} (${query}); not requiring it" >&2
         continue
     fi
     while IFS=$'\t' read -r name conclusion; do
-        if [[ "${conclusion}" == "success" ]]; then
+        if [[ "${name}" =~ ${NOT_REQUIRED} ]]; then
+            echo "branch_protection: ${wf}: '${name}' is never required (see the header)" >&2
+        elif [[ "${conclusion}" == "success" ]]; then
             contexts+=("${name}")
         else
             echo "branch_protection: ${wf}: '${name}' was ${conclusion} in run ${run_id}; not requiring it" >&2

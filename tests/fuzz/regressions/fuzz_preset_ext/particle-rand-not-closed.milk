@@ -1,0 +1,5 @@
+[pm_ext]
+pm_ext_version=1
+particles_0_count=16
+particles_0_init_1=x = rand(
+particles_0_per_particle_1=x = x + rand(1 + (2;

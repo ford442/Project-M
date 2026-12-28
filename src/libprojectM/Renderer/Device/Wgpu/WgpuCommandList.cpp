@@ -115,12 +115,15 @@ void WgpuCommandList::BeginRenderPass(const RenderPassDesc& pass)
     }
     if (const auto* target = m_context.RenderTarget(pass.target))
     {
-        // Fragment output n writes the n-th colour attachment there is.
-        for (const auto handle : target->desc.color)
+        // Fragment output n writes colour slot n. The slots before the last texture that have none
+        // are gaps: an invalid handle here, a null attachment in the wgpu pass.
+        for (size_t slot = 0; slot < target->desc.color.size(); slot++)
         {
+            const auto handle = target->desc.color.at(slot);
             const auto* texture = m_context.Texture(handle);
             if (texture != nullptr && texture->texture != nullptr)
             {
+                m_attachments.resize(slot);
                 m_attachments.push_back({handle});
                 addArea(*texture);
             }
@@ -199,6 +202,10 @@ auto WgpuCommandList::OpenPass() -> bool
     for (size_t i = 0; i < m_attachments.size(); i++)
     {
         auto& attachment = m_attachments.at(i);
+        if (!attachment.texture.Valid())
+        {
+            continue; // A gap: the descriptor's view stays null.
+        }
         auto* texture = m_context.Texture(attachment.texture);
         if (texture == nullptr || texture->texture == nullptr)
         {
@@ -238,7 +245,10 @@ auto WgpuCommandList::OpenPass() -> bool
     for (auto& attachment : m_attachments)
     {
         attachment.clear = false;
-        m_context.MarkUsed(*m_context.Texture(attachment.texture));
+        if (auto* texture = m_context.Texture(attachment.texture))
+        {
+            m_context.MarkUsed(*texture);
+        }
     }
     if (auto* texture = m_context.Texture(m_depthStencil))
     {
@@ -270,6 +280,10 @@ void WgpuCommandList::Clear(uint8_t clearMask, const std::array<float, 4>& color
     {
         for (auto& attachment : m_attachments)
         {
+            if (!attachment.texture.Valid())
+            {
+                continue;
+            }
             if (m_pass->scissor)
             {
                 if (attachment.clear)
@@ -297,6 +311,10 @@ void WgpuCommandList::ClearColorAttachment(int drawBuffer, const std::array<floa
         return;
     }
     auto& attachment = m_attachments.at(static_cast<size_t>(drawBuffer));
+    if (!attachment.texture.Valid())
+    {
+        return;
+    }
     const bool whole = writeMask == std::array<bool, 4>{true, true, true, true} && !m_pass->scissor;
     if (!whole && attachment.clear)
     {
@@ -414,7 +432,7 @@ auto WgpuCommandList::SamplesAttachment(const ProgramRecord& program) -> bool
             const auto texture = m_units.at(binding.index).texture2D;
             for (const auto& attachment : m_attachments)
             {
-                if (attachment.texture == texture)
+                if (attachment.texture.Valid() && attachment.texture == texture)
                 {
                     return true;
                 }
@@ -631,7 +649,13 @@ void WgpuCommandList::DrawVertices(const char* call, int first, int count, bool 
     variant.expandPoints = expandPoints;
     for (size_t i = 0; i < m_attachments.size(); i++)
     {
-        const auto* texture = m_context.Texture(m_attachments.at(i).texture);
+        const auto attachment = m_attachments.at(i).texture;
+        if (!attachment.Valid())
+        {
+            variant.colorFormats.push_back(wgpu::TextureFormat::Undefined);
+            continue;
+        }
+        const auto* texture = m_context.Texture(attachment);
         if (texture == nullptr)
         {
             return;

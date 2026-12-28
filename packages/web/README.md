@@ -4,6 +4,11 @@ Embeddable **projectM** web integration: a typed context API and `<project-m-vis
 
 This package is the first step toward third-party embeds without copying `.1ink` hosts.
 
+> **Not on npm yet.** No version has been published, so `npm install @projectm/web` and
+> `npx projectm-fetch-wasm` fail with a 404 today. Until the first `web-v<version>` tag, build it from a
+> checkout: `npm install` at the repository root, then `npm pack --workspace @projectm/web`, and install the
+> `.tgz` it writes.
+
 ## Requirements
 
 ### Cross-origin isolation (COOP / COEP)
@@ -319,7 +324,7 @@ The `.wasm`/glue artifacts are still **not** in the tarball — fetch them with
 
 ## Limitations
 
-- **Up to two engines per Module (v1 cap)**: host state now lives in a per-instance `WasmHost`, so two visualizers (A/B, compare-two-presets) can share one Module — boot it with `bootProjectMSharedModule()` and pass each `ProjectMContext` / `<project-m-visualizer>` a `sharedModule` (see [`html/embed-multi-same-module.html`](../../html/embed-multi-same-module.html)). `create_host()` past `max_host_count()` (2) returns 0. Audio (the Web Audio worklet / analyser) is still process-global, so the second engine is visual-only unless the host routes PCM to it. For more than two engines or full isolation, use **one cross-origin-isolated iframe per visualizer** (**256 MiB** `INITIAL_MEMORY` per Module, growable to 4 GiB — see [docs/EMSCRIPTEN.md](../../docs/EMSCRIPTEN.md#multi-instance-host-state)).
+- **Up to two engines per Module (v1 cap)**: host state now lives in a per-instance `WasmHost`, so two visualizers (A/B, compare-two-presets) can share one Module — boot it with `bootProjectMSharedModule()` and pass each `ProjectMContext` / `<project-m-visualizer>` a `sharedModule` (see [`html/embed-multi-same-module.html`](../../html/embed-multi-same-module.html)). `create_host()` past `max_host_count()` (2) returns 0. Audio (the Web Audio worklet / analyser) is still process-global, so the second engine is visual-only unless the host routes PCM to it. For more than two engines or full isolation, use **one cross-origin-isolated iframe per visualizer** (a fixed **256 MiB** heap per Module — see [docs/EMSCRIPTEN.md](../../docs/EMSCRIPTEN.md#multi-instance-host-state)).
 - **No SharedArrayBuffer polyfill**: non-isolated pages cannot run this build.
 - **WASM not bundled**: host or CDN must serve version-pinned artifacts. `npx projectm-fetch-wasm` writes them into your static directory with a verifiable lockfile.
 - Full panel chrome and experimental hooks remain in first-party hosts only. The **render worker** ships as `@projectm/web/render-worker`, so the OffscreenCanvas topology is available to embedders; the export carries the worker's message types (`RenderWorkerHostMessage`, `RenderWorkerMessage`) for hosts that drive it themselves.

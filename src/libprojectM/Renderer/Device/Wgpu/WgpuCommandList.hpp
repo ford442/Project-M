@@ -73,8 +73,8 @@ private:
     static constexpr int UniformSlots = 8;
 
     struct Attachment {
-        TextureHandle texture;
-        bool clear{false}; //!< Clear when the pass (re)opens.
+        TextureHandle texture; //!< Invalid: a colour slot without a texture.
+        bool clear{false};     //!< Clear when the pass (re)opens.
         std::array<float, 4> clearColor{};
     };
 
@@ -108,7 +108,7 @@ private:
     ResourceStateTracker& m_tracker;
 
     std::optional<RenderPassDesc> m_pass;
-    std::vector<Attachment> m_attachments; //!< The open pass's colour attachments, in fragment output order.
+    std::vector<Attachment> m_attachments; //!< The open pass's colour attachments: fragment output n writes entry n.
     TextureHandle m_depthStencil;
     uint8_t m_depthStencilClears{};
     Rect m_passArea;

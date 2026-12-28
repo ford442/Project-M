@@ -110,6 +110,7 @@ jobs:
       # covered by the smoke, golden and audio steps below.
       # PROJECTM_BUILDS_MERGE_URL= keeps staging off the live site's manifest.
       - name: Build, link and stage the bundle (scripts/build_wasm.sh --stage)
+        id: bundle
         env:
           BUILD_TESTING: 'ON'
           GTEST_DIR: ${{ github.workspace }}/build-gtest/dist/emscripten/lib/lib/cmake/GTest
@@ -120,13 +121,22 @@ jobs:
           PROJECTM_BUILDS_MERGE_URL: ''
         run: scripts/build_wasm.sh --stage
 
+      # Every check below runs whenever what it needs was built, even after another
+      # check failed: `if: !cancelled() && steps.<what it needs>.outcome == 'success'`.
+      # Without a condition a step is skipped after any failure, and one outdated
+      # flag snapshot hid 32 checks, the browser tests among them, for four runs
+      # (#426). Give a new check the same condition; the job still fails if any
+      # step fails.
+
       # What deploy.py checks before an upload, without the upload: the staged
       # bundle was built from this tree, and every staged copy (.wasm, .js,
       # .br, .gz) is the binary the link recorded in its build-id.
       - name: Staged bundle matches its build-id
+        if: ${{ !cancelled() && steps.bundle.outcome == 'success' }}
         run: python3 deploy.py --check-bundle
 
       - name: Verify WASM link flags are in sync
+        if: ${{ !cancelled() && steps.bundle.outcome == 'success' }}
         run: scripts/verify_wasm_link_common.sh
 
       # Every flavor's compile and link flags (release, profile, debug, gl-debug,
@@ -135,20 +145,24 @@ jobs:
       # surprise. Configure-only (ninja -t commands), and the build dir's own
       # options are put back afterwards. docs/EMSCRIPTEN.md "Flag matrix".
       - name: WASM build flags match their snapshots
+        if: ${{ !cancelled() && steps.bundle.outcome == 'success' }}
         run: scripts/check_wasm_link_flags.sh "${{ github.workspace }}/cmake-build"
 
       # Rule 5 reads the wrapper's compiled objects: every writable static in
       # src/wasm/ must be in scripts/wasm_globals_allowlist.txt (#352 B). The
       # format gate runs the same script without a build, which skips rule 5.
       - name: WASM host globals (writable statics allowlisted)
+        if: ${{ !cancelled() && steps.bundle.outcome == 'success' }}
         env:
           WASM_GLOBALS_REQUIRED: '1'
         run: scripts/check_wasm_host_globals.sh "${{ github.workspace }}/cmake-build"
 
       - name: Verify WASM bundle version sync
+        if: ${{ !cancelled() && steps.bundle.outcome == 'success' }}
         run: bash scripts/verify_wasm_version_sync.sh
 
       - name: Type-check WASM JS API
+        if: ${{ !cancelled() && steps.bundle.outcome == 'success' }}
         run: bash scripts/check_html_types.sh
 
       # Hard gate. clang-tidy is pinned from PyPI because Ubuntu's
@@ -156,6 +170,7 @@ jobs:
       # scripts/check_cpp_tidy.sh). CPP_TIDY_REQUIRED=1 turns a missing
       # prerequisite into a failure instead of a silent skip.
       - name: clang-tidy (src/wasm/, narrow check list)
+        if: ${{ !cancelled() && steps.bundle.outcome == 'success' }}
         env:
           CPP_TIDY_REQUIRED: '1'
           INSTALL_DIR: ${{ github.workspace }}/install
@@ -168,20 +183,24 @@ jobs:
       # engine's EM_JS code shares with html/ without failing any browser test
       # below — the module still boots and renders. See docs/PERFORMANCE.md.
       - name: WASM host contract names survive the link
+        if: ${{ !cancelled() && steps.bundle.outcome == 'success' }}
         run: node tests/wasm-smoke/host_contract_names.mjs "${{ github.workspace }}/cmake-build/wasm-smoke/projectm-v.030-thread.js"
 
       # Every export the manifest (and so packages/types/src/wasm-api.d.ts)
       # declares is in the linked bundle. --no-dts: this job installs no
       # TypeScript; web_lint_gate.yml checks the .d.ts itself.
       - name: The bundle exports what the .d.ts declares
+        if: ${{ !cancelled() && steps.bundle.outcome == 'success' }}
         run: node scripts/check_wasm_api_dts.mjs --no-dts --glue "${{ github.workspace }}/cmake-build/wasm-smoke/projectm-v.030-thread.js"
 
       # Preset loads are prepared on a pthread; nothing may suspend the wasm
       # stack, so the Asyncify runtime must not creep back into the bundle.
       - name: No Asyncify in the bundle
+        if: ${{ !cancelled() && steps.bundle.outcome == 'success' }}
         run: scripts/check_no_asyncify.sh "${{ github.workspace }}/cmake-build/wasm-smoke/projectm-v.030-thread.js"
 
       - name: Validate WASM Artifacts
+        if: ${{ !cancelled() && steps.bundle.outcome == 'success' }}
         run: |
           test -s "${{ github.workspace }}/install/lib/libprojectM-4.a"
           test -s "${{ github.workspace }}/install/lib/libprojectM-4-playlist.a"
@@ -189,6 +208,8 @@ jobs:
           test -s "${{ github.workspace }}/cmake-build/wasm-smoke/projectm-v.030-thread.wasm"
 
       - name: Install Smoke Test Dependencies
+        if: ${{ !cancelled() && steps.bundle.outcome == 'success' }}
+        id: browser
         working-directory: tests/wasm-smoke
         run: |
           npm ci
@@ -198,6 +219,7 @@ jobs:
       #   INSTALL_DIR=$PWD/install OUT_DIR=$PWD/cmake-build/wasm-smoke scripts/build_wasm_smoke_wrapper.sh
       #   node tests/wasm-smoke/run.mjs cmake-build/wasm-smoke/projectm-v.030-thread.js presets/tests/000-empty.milk
       - name: Run WASM Browser Smoke Test
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
         run: node tests/wasm-smoke/run.mjs "${{ github.workspace }}/cmake-build/wasm-smoke/projectm-v.030-thread.js" "${{ github.workspace }}/presets/tests/000-empty.milk"
 
       # The same smoke with presets that declare extra shader passes (#229,
@@ -205,6 +227,7 @@ jobs:
       # three-pass composite. A pass that fails to load or compile under WebGL 2
       # fails the run (preset_switch_failed or the readiness poll).
       - name: Run WASM Browser Smoke Test — shader passes
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
         run: |
           node tests/wasm-smoke/run.mjs \
             "${{ github.workspace }}/cmake-build/wasm-smoke/projectm-v.030-thread.js" \
@@ -217,6 +240,7 @@ jobs:
       # the loss but will not restore a synthetic one; that fails here too, since
       # recovery would then be unexercised.
       - name: Run WebGL Context-Loss Recovery Test
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
         run: node scripts/test_context_loss_playwright.mjs "${{ github.workspace }}/cmake-build/wasm-smoke/projectm-v.030-thread.js"
 
       # create_host_with_config() against a real browser context, kept out of
@@ -225,6 +249,7 @@ jobs:
       # answer — headless Chromium accepts SwiftShader), and explicitSwapControl
       # refused with init code 9 by this (non-explicit-swap) bundle.
       - name: WebGL context attributes
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
         run: node tests/wasm-smoke/context_attributes.mjs --module "${{ github.workspace }}/cmake-build/wasm-smoke/projectm-v.030-thread.js" --check
 
       # The present pass (#286, docs/FLASH_LIMITER.md): the flash limiter clamps
@@ -232,6 +257,7 @@ jobs:
       # leaves a calm preset's frames unchanged; each engine reads back its own
       # frame. This bundle must refuse manual present with init code 9.
       - name: Present pass (flash limiter, frame capture)
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
         run: node tests/wasm-smoke/present_pass.mjs --module "${{ github.workspace }}/cmake-build/wasm-smoke/projectm-v.030-thread.js"
 
       # Live input (docs/LIVE_INPUT.md) through ProjectMContext on both render
@@ -239,12 +265,15 @@ jobs:
       # ?liveTex=1 source) reach a preset's sampler_webcam with no VFS write, and
       # projectm_eval_set('q1') reaches its composite shader.
       - name: Live textures and host variables
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
         run: node tests/wasm-smoke/live_input.mjs --module "${{ github.workspace }}/cmake-build/wasm-smoke/projectm-v.030-thread.js"
 
       # Manual present only exists in the explicit-swap link flavor
       # (OFFSCREEN_FRAMEBUFFER; never deployed): N deterministic ticks must be N
       # commits, and its capture must go through the asynchronous pack buffer.
       - name: Link the explicit-swap flavor
+        if: ${{ !cancelled() && steps.bundle.outcome == 'success' }}
+        id: explicit_swap
         env:
           PROJECTM_WASM_WERROR: '1'
           PROJECTM_WASM_EXPLICIT_SWAP: '1'
@@ -254,6 +283,7 @@ jobs:
         run: scripts/build_wasm.sh --link-only
 
       - name: Present pass (manual present)
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' && steps.explicit_swap.outcome == 'success' }}
         run: node tests/wasm-smoke/present_pass.mjs --module "${{ github.workspace }}/cmake-build/wasm-smoke-explicit-swap/projectm-v.030-thread.js" --explicit-swap
 
       # The WebGPU bundle (docs/EMSCRIPTEN.md "The webgpu flavor"): its libraries
@@ -261,23 +291,40 @@ jobs:
       # is staged next to the WebGL 2 bundle, where deploy.py finds it, and goes
       # through the same checks.
       - name: Build, link and stage the webgpu flavor
+        if: ${{ !cancelled() && steps.bundle.outcome == 'success' }}
+        id: webgpu
         env:
           CMAKE_BUILD_DIR: ${{ github.workspace }}/cmake-build-wasm-webgpu
           INSTALL_DIR: ${{ github.workspace }}/install-wasm-webgpu
           OUT_DIR: ${{ github.workspace }}/cmake-build/wasm-smoke-webgpu
           PROJECTM_WASM_WERROR: '1'
           PROJECTM_BUILDS_MERGE_URL: ''
+        run: scripts/build_wasm.sh --flavor webgpu --stage
+
+      - name: The webgpu bundle passes the same checks
+        if: ${{ !cancelled() && steps.webgpu.outcome == 'success' }}
         run: |
-          scripts/build_wasm.sh --flavor webgpu --stage
           python3 deploy.py --check-bundle
           node scripts/check_wasm_api_dts.mjs --no-dts --glue cmake-build/wasm-smoke-webgpu/projectm-v.030-thread.js
           node tests/wasm-smoke/host_contract_names.mjs cmake-build/wasm-smoke-webgpu/projectm-v.030-thread.js
           scripts/check_no_asyncify.sh cmake-build/wasm-smoke-webgpu/projectm-v.030-thread.js
 
+      # WasmWebGpu.cpp and every #ifdef PROJECTM_WEBGPU in src/wasm/: the release
+      # build dir above has no command line for the one and skips the other.
+      - name: clang-tidy (src/wasm/, webgpu flavor)
+        if: ${{ !cancelled() && steps.webgpu.outcome == 'success' }}
+        env:
+          CPP_TIDY_REQUIRED: '1'
+        run: |
+          pipx install clang-tidy==22.1.8
+          CLANG_TIDY="$(pipx environment --value PIPX_BIN_DIR)/clang-tidy" \
+            scripts/check_cpp_tidy.sh "${{ github.workspace }}/cmake-build-wasm-webgpu"
+
       # On SwiftShader's WebGPU adapter: 000-empty and presets with waves, shaders,
       # blur, noise and extra passes against the WebGL 2 bundle's pictures, a
       # crossfade, a destroyed device, and a canvas without one (init code 10).
       - name: WebGPU bundle smoke
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' && steps.webgpu.outcome == 'success' }}
         run: |
           node tests/wasm-smoke/webgpu.mjs \
             --module cmake-build/wasm-smoke-webgpu/projectm-v.030-thread.js \
@@ -287,6 +334,7 @@ jobs:
       # and ?gpu=auto pick the bundle, device.destroy() recovers, and ?gpu=auto on a
       # browser without an adapter loads WebGL 2 and logs nothing.
       - name: "?gpu= switch"
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' && steps.webgpu.outcome == 'success' }}
         run: node tests/wasm-smoke/gpu_switch.mjs
 
       # Debug leg: the same wrapper relinked with Emscripten's runtime checks.
@@ -296,6 +344,8 @@ jobs:
       # unnoticed. The smoke's lifecycle section drives exactly those paths.
       # --debug is ASSERTIONS=2, SAFE_HEAP and STACK_OVERFLOW_CHECK=2.
       - name: Link the runtime-checks (debug) flavor
+        if: ${{ !cancelled() && steps.bundle.outcome == 'success' }}
+        id: debug
         env:
           PROJECTM_WASM_WERROR: '1'
           CMAKE_BUILD_DIR: ${{ github.workspace }}/cmake-build
@@ -304,6 +354,7 @@ jobs:
         run: scripts/build_wasm.sh --link-only --debug
 
       - name: Run WASM Browser Smoke Test (SAFE_HEAP debug)
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' && steps.debug.outcome == 'success' }}
         run: node tests/wasm-smoke/run.mjs "${{ github.workspace }}/cmake-build/wasm-smoke-debug/projectm-v.030-thread.js" "${{ github.workspace }}/presets/tests/000-empty.milk"
 
       # 100 hosts created and destroyed while their preset preparations run.
@@ -312,6 +363,7 @@ jobs:
       # which ASSERTIONS reports), without deadlocking, and a long-lived host's
       # loads must keep completing.
       - name: Host churn with preparations in flight (debug)
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' && steps.debug.outcome == 'success' }}
         run: node tests/wasm-smoke/host_churn.mjs --module "${{ github.workspace }}/cmake-build/wasm-smoke-debug/projectm-v.030-thread.js"
 
       # The prepare thread parses equations and transpiles shaders on a
@@ -323,6 +375,7 @@ jobs:
       # every build): milk013-015 (see the screenshot smoke below) and
       # cinematic_pedal_steel_rain.
       - name: Deepest presets on the stack-checked link (debug)
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' && steps.debug.outcome == 'success' }}
         env:
           PROJECTM_WASM_JS: ${{ github.workspace }}/cmake-build/wasm-smoke-debug/projectm-v.030-thread.js
         run: |
@@ -338,6 +391,7 @@ jobs:
       # (scripts/symbolize_wasm_trace.mjs, docs/EMSCRIPTEN.md "Symbolizing a
       # production stack trace").
       - name: Symbolizer round trip (release, symbol map)
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
         run: node tests/wasm-smoke/symbolize_trap.mjs --module "${{ github.workspace }}/cmake-build/wasm-smoke/projectm-v.030-thread.js"
 
       # The profile flavor: function names kept and DWARF split into
@@ -345,6 +399,8 @@ jobs:
       # wrapper TUs (a full --flavor profile build also compiles the libraries
       # with -g); the trap is in the wrapper, and must resolve to its source line.
       - name: Link the profile flavor
+        if: ${{ !cancelled() && steps.bundle.outcome == 'success' }}
+        id: profile
         env:
           PROJECTM_WASM_WERROR: '1'
           CMAKE_BUILD_DIR: ${{ github.workspace }}/cmake-build
@@ -353,6 +409,7 @@ jobs:
         run: scripts/build_wasm.sh --link-only --flavor profile
 
       - name: Symbolizer round trip (profile, DWARF)
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' && steps.profile.outcome == 'success' }}
         run: node tests/wasm-smoke/symbolize_trap.mjs --module "${{ github.workspace }}/cmake-build/wasm-smoke-profile/projectm-v.030-thread.js" --require-dwarf
 
       # The render loop must keep drawing the current preset while the next one
@@ -360,6 +417,7 @@ jobs:
       # the stall ratio is only reported, as SwiftShader frame times are too
       # noisy to gate on (see the script header).
       - name: Preset switch keeps rendering
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
         run: node tests/wasm-smoke/preset_switch_stall.mjs --module "${{ github.workspace }}/cmake-build/wasm-smoke/projectm-v.030-thread.js" --max-ratio 0
 
       # Smoke subset only (not all of presets/custom/) to keep PR runtime
@@ -373,6 +431,7 @@ jobs:
       # every build cannot catch a regression, it only keeps this job red. Add it
       # back once its per_frame code is repaired.
       - name: Capture Preset Screenshot Smoke
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
         env:
           PROJECTM_WASM_JS: ${{ github.workspace }}/cmake-build/wasm-smoke/projectm-v.030-thread.js
         run: |
@@ -387,6 +446,7 @@ jobs:
       # gate that keeps the render-worker default honest — and the one that
       # would have caught the worker never booting at all.
       - name: Audio reactivity — both render topologies
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
         # Blocking. The main-thread bass failure it used to be excused for was
         # the harness reading a presented (cleared) canvas, measuring the boot
         # preset instead of its own, and testing a whole-frame mean where the
@@ -407,6 +467,8 @@ jobs:
       # frame times are meaningless and are not recorded; perf lives in
       # .github/workflows/graphics_perf_bench.yml on a GPU runner.
       - name: Golden images — determinism self-check
+        id: golden_self_check
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
         env:
           PROJECTM_WASM_JS: ${{ github.workspace }}/cmake-build/wasm-smoke/projectm-v.030-thread.js
         # Captures a subset twice in one browser and requires byte-identical
@@ -423,6 +485,7 @@ jobs:
             --preset presets/tests/300-beatdetect-bassmidtreb.milk
 
       - name: Golden images — compare against committed goldens
+        if: ${{ !cancelled() && steps.golden_self_check.outcome == 'success' }}
         env:
           PROJECTM_WASM_JS: ${{ github.workspace }}/cmake-build/wasm-smoke/projectm-v.030-thread.js
         # Bootstrap path: with no goldens committed yet there is nothing to

@@ -60,6 +60,7 @@ jobs:
           submodules: 'recursive'
 
       - name: Configure Build
+        id: configure
         run: |
           if [ "${{ matrix.libs }}" == "shared" ]; then
           shared_libs=ON
@@ -89,15 +90,21 @@ jobs:
       - name: Run Unit Tests
         run: ctest --test-dir "${{ github.workspace }}/cmake-build" --verbose --build-config "Debug"
 
+      # A failed unit test must not hide the Release build and the install checks (#426).
       - name: Build Release
+        if: ${{ !cancelled() && steps.configure.outcome == 'success' }}
+        id: release
         run: cmake --build "${{ github.workspace }}/cmake-build" --config "Release" --parallel
 
       - name: Install
+        if: ${{ !cancelled() && steps.release.outcome == 'success' }}
+        id: install
         run: |
           cmake --build "${{ github.workspace }}/cmake-build" --config "Debug" --target install
           cmake --build "${{ github.workspace }}/cmake-build" --config "Release" --target install
 
       - name: Test C++ Interface
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: |
           cmake -G "Ninja Multi-Config" \
             -S "${{ github.workspace }}/tests/cxx-interface" \
@@ -109,26 +116,28 @@ jobs:
           cmake --build "${{ github.workspace }}/cmake-build-cxx-api" --config "Release"
 
       - name: Upload Artifact
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
             name: projectm-osx-${{ matrix.libs }}-${{ matrix.fslib }}-${{ matrix.arch }}-${{ matrix.runs-on }}
             path: install/*
 
+  # Both variants (C API only, C + C++ interface) build in one job per architecture. Each takes a
+  # minute or two, and GitHub has not always found a runner for every arm64 job ("The job was not
+  # acquired by Runner of type hosted even after multiple attempts" failed 8 of the 9 runs that finished on
+  # 2026-12-24 and 25), so a job less per run is a chance less to lose one.
   build-framework:
-    name: "Framework: ${{ matrix.cxx_interface && 'C + C++' || 'C only' }}, Arch: ${{ matrix.arch }}, Build OS: ${{ matrix.runs-on }}"
+    name: "Framework: C only and C + C++, Arch: ${{ matrix.arch }}, Build OS: ${{ matrix.runs-on }}"
     runs-on: ${{ matrix.runs-on }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        arch: ['arm64', 'x86_64']
-        cxx_interface: [true, false]
-        runs-on: ['macos-15', 'macos-15-intel']
-        exclude:
+        include:
           - arch: arm64
-            runs-on: macos-15-intel
-          - arch: x86_64
             runs-on: macos-15
+          - arch: x86_64
+            runs-on: macos-15-intel
 
     steps:
       - name: Install Packages
@@ -138,49 +147,63 @@ jobs:
         with:
           submodules: 'recursive'
 
-      - name: Configure Framework Build
+      - name: Configure Framework Builds
         run: |
-          if [ "${{ matrix.cxx_interface }}" == "true" ]; then
-          cxx_iface=ON
-          else
-          cxx_iface=OFF
-          fi
-          cmake -G "Ninja Multi-Config" \
-            -S "${{ github.workspace }}" \
-            -B "${{ github.workspace }}/cmake-build" \
-            -DCMAKE_INSTALL_PREFIX="${{ github.workspace }}/install" \
-            -DCMAKE_VERBOSE_MAKEFILE=YES \
-            -DBUILD_SHARED_LIBS=ON \
-            -DENABLE_MACOS_FRAMEWORK=ON \
-            -DENABLE_CXX_INTERFACE="${cxx_iface}" \
-            -DCMAKE_OSX_ARCHITECTURES="${{ matrix.arch }}"
+          for variant in c-only cxx; do
+            if [ "${variant}" == "cxx" ]; then cxx_iface=ON; else cxx_iface=OFF; fi
+            cmake -G "Ninja Multi-Config" \
+              -S "${{ github.workspace }}" \
+              -B "${{ github.workspace }}/cmake-build-${variant}" \
+              -DCMAKE_INSTALL_PREFIX="${{ github.workspace }}/install-${variant}" \
+              -DCMAKE_VERBOSE_MAKEFILE=YES \
+              -DBUILD_SHARED_LIBS=ON \
+              -DENABLE_MACOS_FRAMEWORK=ON \
+              -DENABLE_CXX_INTERFACE="${cxx_iface}" \
+              -DCMAKE_OSX_ARCHITECTURES="${{ matrix.arch }}"
+          done
 
       - name: Build Release
-        run: cmake --build "${{ github.workspace }}/cmake-build" --config "Release" --parallel
+        run: |
+          for variant in c-only cxx; do
+            cmake --build "${{ github.workspace }}/cmake-build-${variant}" --config "Release" --parallel
+          done
 
       - name: Validate Frameworks
         run: |
-          STRICT=1 bash "${{ github.workspace }}/scripts/test-macos-framework.sh" \
-            "${{ github.workspace }}/cmake-build"
+          for variant in c-only cxx; do
+            STRICT=1 bash "${{ github.workspace }}/scripts/test-macos-framework.sh" \
+              "${{ github.workspace }}/cmake-build-${variant}"
+          done
 
       - name: Install
-        run: cmake --build "${{ github.workspace }}/cmake-build" --config "Release" --target install
+        run: |
+          for variant in c-only cxx; do
+            cmake --build "${{ github.workspace }}/cmake-build-${variant}" --config "Release" --target install
+          done
 
       - name: Verify Installed Frameworks
         run: |
-          echo "--- Checking installed framework structure ---"
-          ls -la "${{ github.workspace }}/install/lib/"
-          # Verify frameworks were installed (not bare dylibs)
-          test -d "${{ github.workspace }}/install/lib/projectM-4.framework" \
-            || { echo "FAIL: projectM-4.framework not installed"; exit 1; }
-          test -d "${{ github.workspace }}/install/lib/projectM-4-playlist.framework" \
-            || { echo "FAIL: projectM-4-playlist.framework not installed"; exit 1; }
-          # Run the same validation on installed frameworks
-          STRICT=1 bash "${{ github.workspace }}/scripts/test-macos-framework.sh" \
-            "${{ github.workspace }}/install"
+          for variant in c-only cxx; do
+            prefix="${{ github.workspace }}/install-${variant}"
+            echo "--- Checking installed framework structure (${variant}) ---"
+            ls -la "${prefix}/lib/"
+            # Verify frameworks were installed (not bare dylibs)
+            test -d "${prefix}/lib/projectM-4.framework" \
+              || { echo "FAIL: projectM-4.framework not installed"; exit 1; }
+            test -d "${prefix}/lib/projectM-4-playlist.framework" \
+              || { echo "FAIL: projectM-4-playlist.framework not installed"; exit 1; }
+            # Run the same validation on installed frameworks
+            STRICT=1 bash "${{ github.workspace }}/scripts/test-macos-framework.sh" "${prefix}"
+          done
 
-      - name: Upload Framework Artifact
+      - name: Upload Framework Artifact (C only)
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-            name: projectm-osx-framework-${{ matrix.cxx_interface && 'cxx' || 'c-only' }}-${{ matrix.arch }}-${{ matrix.runs-on }}
-            path: install/*
+            name: projectm-osx-framework-c-only-${{ matrix.arch }}-${{ matrix.runs-on }}
+            path: install-c-only/*
+
+      - name: Upload Framework Artifact (C + C++)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+            name: projectm-osx-framework-cxx-${{ matrix.arch }}-${{ matrix.runs-on }}
+            path: install-cxx/*

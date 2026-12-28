@@ -92,7 +92,7 @@ public:
      *        buffers exist. GL looks at both when it draws; a wgpu::RenderPipeline is made for them.
      */
     struct PipelineVariant {
-        std::vector<wgpu::TextureFormat> colorFormats;
+        std::vector<wgpu::TextureFormat> colorFormats; //!< By fragment output; Undefined for a slot without a texture.
         uint32_t opaqueTargets{}; //!< Bit n: attachment n's alpha stays 1.
         wgpu::TextureFormat depthStencilFormat{wgpu::TextureFormat::Undefined};
         uint32_t vertexSlots{}; //!< Bit n: the vertex input has a buffer in slot n.

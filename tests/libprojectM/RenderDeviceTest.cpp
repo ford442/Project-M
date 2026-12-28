@@ -1095,6 +1095,120 @@ TEST_F(RenderDeviceTest, RenderPassesAreTrackedAndInterruptible)
 
 namespace {
 
+// Outputs 0, 1 and 2: red, green and blue.
+constexpr const char* kThreeOutputsBody = R"(
+layout(location = 0) out vec4 first;
+layout(location = 1) out vec4 second;
+layout(location = 2) out vec4 third;
+void main()
+{
+    first = vec4(1.0, 0.0, 0.0, 1.0);
+    second = vec4(0.0, 1.0, 0.0, 1.0);
+    third = vec4(0.0, 0.0, 1.0, 1.0);
+}
+)";
+
+constexpr const char* kThreeOutputsWgsl = R"(
+struct Outputs { @location(0) first: vec4f, @location(1) second: vec4f, @location(2) third: vec4f }
+@fragment fn fs_main() -> Outputs
+{
+    return Outputs(vec4f(1.0, 0.0, 0.0, 1.0), vec4f(0.0, 1.0, 0.0, 1.0), vec4f(0.0, 0.0, 1.0, 1.0));
+}
+)";
+
+} // namespace
+
+// A fragment output writes the colour slot of its number, whatever the other slots hold. A preset with
+// feedback buffers empties slot 1 (the motion vectors) before slot 2 on every frame; GLES and WebGL 2
+// refuse draw buffers that skip a slot instead of naming GL_NONE (GL_INVALID_OPERATION).
+TEST_F(RenderDeviceTest, FragmentOutputsKeepTheirSlotAcrossGaps)
+{
+    using Pixel = std::array<uint8_t, 4>;
+    constexpr Pixel red{255, 0, 0, 255};
+    constexpr Pixel green{0, 255, 0, 255};
+    constexpr Pixel blue{0, 0, 255, 255};
+    constexpr Pixel white{255, 255, 255, 255};
+    constexpr Pixel black{0, 0, 0, 255};
+
+    auto& commands = m_device->Commands();
+    const std::array<Device::TextureHandle, 3> textures{CreateColorTexture(), CreateColorTexture(), CreateColorTexture()};
+    const std::array<Device::RenderTargetHandle, 3> readers{CreateTarget(textures[0]), CreateTarget(textures[1]), CreateTarget(textures[2])};
+    const auto pixel = [&](size_t index) {
+        const auto pixels = ReadTarget(readers.at(index));
+        return Pixel{pixels[0], pixels[1], pixels[2], pixels[3]};
+    };
+
+    libprojectM::Renderer::Shader shader;
+    shader.CompileProgram(Module(kVertexBody, kThreeOutputsBody, kVertexWgsl, kThreeOutputsWgsl));
+    Device::PipelineDesc pipeline;
+    pipeline.shader = shader.Handle();
+    const auto input = m_device->CreateVertexInput({});
+
+    const auto draw = [&](Device::RenderTargetHandle target, const std::array<float, 4>& clear) {
+        commands.BeginRenderPass(ClearPass(target, clear));
+        Device::SetPipeline(*m_device, pipeline);
+        commands.SetVertexInput(input);
+        commands.Draw(0, 3);
+        commands.EndRenderPass();
+    };
+
+    Device::RenderTargetDesc attachments;
+    attachments.color = {textures[0], textures[1], textures[2]};
+    const auto target = m_device->CreateRenderTarget(attachments);
+    ASSERT_TRUE(m_device->ValidateRenderTarget(target).complete);
+    draw(target, {1.0f, 1.0f, 1.0f, 1.0f});
+    EXPECT_EQ(pixel(0), red);
+    EXPECT_EQ(pixel(1), green);
+    EXPECT_EQ(pixel(2), blue);
+    EXPECT_EQ(Errors(), 0u);
+
+    // Slot 1 empties: output 1 is dropped, and output 2 still writes slot 2.
+    commands.BeginRenderPass(ClearPass(readers[1], {1.0f, 1.0f, 1.0f, 1.0f}));
+    commands.EndRenderPass();
+    attachments.color.at(1) = {};
+    m_device->UpdateRenderTarget(target, attachments);
+    EXPECT_EQ(Errors(), 0u);
+    ASSERT_TRUE(m_device->ValidateRenderTarget(target).complete);
+    draw(target, {0.0f, 0.0f, 0.0f, 1.0f});
+    EXPECT_EQ(pixel(0), red);
+    EXPECT_EQ(pixel(1), white) << "the detached texture is not written";
+    EXPECT_EQ(pixel(2), blue);
+
+    // Clears skip the empty slot too, all at once or by output.
+    commands.BeginRenderPass(ClearPass(target, {0.0f, 0.0f, 0.0f, 1.0f}));
+    commands.ClearColorAttachment(1, {1.0f, 0.0f, 0.0f, 1.0f});
+    commands.ClearColorAttachment(2, {0.0f, 1.0f, 0.0f, 1.0f});
+    commands.EndRenderPass();
+    EXPECT_EQ(pixel(0), black);
+    EXPECT_EQ(pixel(1), white);
+    EXPECT_EQ(pixel(2), green);
+
+    // Slot 0 empty as well, then the full set again.
+    attachments.color.at(0) = {};
+    m_device->UpdateRenderTarget(target, attachments);
+    draw(target, {0.0f, 0.0f, 0.0f, 1.0f});
+    EXPECT_EQ(pixel(0), black);
+    EXPECT_EQ(pixel(2), blue);
+    attachments.color = {textures[0], textures[1], textures[2]};
+    m_device->UpdateRenderTarget(target, attachments);
+    draw(target, {0.0f, 0.0f, 0.0f, 1.0f});
+    EXPECT_EQ(pixel(0), red);
+    EXPECT_EQ(pixel(1), green);
+    EXPECT_EQ(pixel(2), blue);
+
+    EndFrame();
+    m_device->DestroyVertexInput(input);
+    m_device->DestroyRenderTarget(target);
+    for (size_t index = 0; index < textures.size(); index++)
+    {
+        m_device->DestroyRenderTarget(readers.at(index));
+        m_device->DestroyTexture(textures.at(index));
+    }
+    EXPECT_EQ(Errors(), 0u);
+}
+
+namespace {
+
 // Samples unit 0 and reads a colour multiplier from a uniform block, for bind group tests.
 constexpr const char* kBindGroupFragmentBody = R"(
 uniform sampler2D source;

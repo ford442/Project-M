@@ -121,11 +121,12 @@ reads version 1 from a snapshot without the bit, version 2 from the word, and th
 version instead of reading its fields with this layout (`html/context/render.js` logs that and
 reports the snapshot as unavailable).
 
-**Reserved fields.** `xrCompatible` (flag bit 9, #288) and `backend` (`webgl`/`webgpu`, #370) are in
-the table, defaulting off and `webgl`. Neither is enabled: a requested `xrCompatible` is logged and
-dropped by `WasmContextConfigFromArgs()` (the context is created without it and reports it as not
-granted), and `backend` is not an argument of `create_host_with_config()` yet, so every snapshot says
-`webgl`. No WebGPU context is created.
+**Reserved flag, and the backend.** `xrCompatible` (flag bit 9, #288) is in the table, off, and not
+enabled: `WasmContextConfigFromArgs()` logs and drops a request for it (the context is created without
+it and reports it as not granted). `backend` (`webgl`/`webgpu`) is reported, not requested: it is no
+argument of `create_host_with_config()`, because a bundle draws with one backend. The WebGL 2 bundle's
+snapshots say `webgl`, those of the bundle `?gpu=webgpu` loads say `webgpu` (see
+[The webgpu flavor](#the-webgpu-flavor)).
 
 | Attribute | `flags` bit | `ProjectMContext` option | Default | Rationale |
 |-----------|-------------|--------------------------|---------|-----------|
@@ -506,7 +507,7 @@ key) lives in a heap-allocated `WasmHost` — see
 
 | Approach | Supported? | Memory notes |
 |----------|:----------:|--------------|
-| One Module, one visualizer, configurable selectors | **yes** | One `INITIAL_MEMORY` reservation (default **256mb**, growable to 4gb) |
+| One Module, one visualizer, configurable selectors | **yes** | One `INITIAL_MEMORY` reservation (**256mb**, fixed: `ALLOW_MEMORY_GROWTH=0`, see [Heap model](#heap-model)) |
 | One Module, `rebind_canvases()` to switch surfaces | **yes** | Same Module; only one surface active |
 | Two visualizers in one document sharing one Module (`create_host()`) | **yes** (cap 2) | One `INITIAL_MEMORY` reservation; two engines + two dual-FBO pairs on the same heap |
 | Three+ engines in one Module | **no** | `create_host()` past `max_host_count()` returns 0 with a typed error rather than sharing GL state |

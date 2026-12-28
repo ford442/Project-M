@@ -26,6 +26,7 @@ set(PROJECTM_C_API_SOURCES
         CApiParameters.cpp
         CApiPerf.cpp
         CApiPresetExtensions.cpp
+        CApiFeedbackPrecision.cpp
         CApiPresetPrepare.cpp
         CApiRhythm.cpp
         CApiTextureReload.cpp
@@ -83,15 +84,8 @@ if(ENABLE_OPENMP AND OpenMP_CXX_FOUND)
 endif()
 
 if(ENABLE_HDR_RENDERING)
-    target_compile_definitions(projectM_main PUBLIC PROJECTM_HDR_RENDERING=1)
-endif()
-
-if(ENABLE_HDR_P3 AND ENABLE_HDR_RENDERING)
-    target_compile_definitions(projectM_main PUBLIC PROJECTM_HDR_P3=1)
-endif()
-
-if(ENABLE_SRGB_FRAMEBUFFER AND NOT ENABLE_HDR_RENDERING)
-    target_compile_definitions(projectM_main PUBLIC PROJECTM_SRGB_FRAMEBUFFER=1)
+    # Only ProjectM.cpp reads it: the default of ProjectM::SetFeedbackPrecision().
+    target_compile_definitions(projectM_main PRIVATE PROJECTM_HDR_RENDERING=1)
 endif()
 
 if(CMAKE_SYSTEM_NAME STREQUAL "Darwin")

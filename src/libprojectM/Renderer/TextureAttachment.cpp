@@ -67,20 +67,7 @@ void TextureAttachment::ReplaceTexture(int width, int height)
     switch(m_attachmentType)
     {
         case AttachmentType::Color:
-            if (m_colorFormat)
-            {
-                desc.format = *m_colorFormat;
-            }
-            else
-            {
-#ifdef PROJECTM_HDR_RENDERING
-                desc.format = Device::TextureFormat::RGBA16F;
-#elif defined(PROJECTM_SRGB_FRAMEBUFFER)
-                desc.format = Device::TextureFormat::SRGB8Alpha8;
-#else
-                desc.format = Device::TextureFormat::RGBA;
-#endif
-            }
+            desc.format = m_colorFormat.value_or(Device::TextureFormat::RGBA);
             break;
         case AttachmentType::Depth:
             desc.format = Device::TextureFormat::Depth24;

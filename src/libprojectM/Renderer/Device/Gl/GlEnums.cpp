@@ -171,6 +171,16 @@ auto ToGl(BlendFactor factor) -> GLenum
     }
 }
 
+auto ToGl(BlendOperation operation) -> GLenum
+{
+    return operation == BlendOperation::Min ? GL_MIN : GL_FUNC_ADD;
+}
+
+auto BlendOperationFromGl(GLenum equation) -> BlendOperation
+{
+    return equation == GL_MIN ? BlendOperation::Min : BlendOperation::Add;
+}
+
 auto BlendFactorFromGl(GLenum factor) -> BlendFactor
 {
     switch (factor)

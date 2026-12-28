@@ -23,7 +23,7 @@ public:
      */
     enum class AttachmentType
     {
-        Color,       //!< Color texture attachment. Uses RGBA (RGBA16F with HDR, sRGB with an sRGB framebuffer).
+        Color,       //!< Color texture attachment. Uses RGBA unless created with a format.
         Depth,       //!< Depth buffer attachment. Uses 24-bit depth.
         Stencil,     //!< Stencil buffer attachment. Uses 8-bit stencil.
         DepthStencil //!< Depth stencil buffer attachment. Uses packed 24-bit depth + 8-bit stencil.
@@ -83,8 +83,7 @@ public:
     void SetSize(int width, int height);
 
     /**
-     * @brief The color format this attachment was created with, or nullopt for the build's
-     *        default color format (RGBA, RGBA16F with HDR, sRGB with an sRGB framebuffer).
+     * @brief The color format this attachment was created with, or nullopt for RGBA.
      */
     auto ColorFormat() const -> std::optional<Device::TextureFormat>;
 
@@ -99,7 +98,7 @@ private:
     AttachmentType m_attachmentType{AttachmentType::Color};                      //!< Attachment type of this texture.
     std::shared_ptr<class Texture> m_texture{std::make_shared<class Texture>()}; //!< The texture.
 
-    std::optional<Device::TextureFormat> m_colorFormat; //!< Color format, or the build's default color format if not set.
+    std::optional<Device::TextureFormat> m_colorFormat; //!< Color format, RGBA if not set.
 };
 
 } // namespace Renderer

@@ -10,6 +10,7 @@
 #include <Logging.hpp>
 #include <OpenMpConfig.hpp>
 #include <Renderer/Device/RenderDevice.hpp>
+#include <Renderer/FeedbackFormat.hpp>
 #include <Renderer/ShaderCache.hpp>
 #include <Renderer/UniformBlocks.hpp>
 #include <Utils.hpp>
@@ -576,6 +577,7 @@ void PerPixelMesh::WarpedBlit(const PresetState& presetState,
         // main texture is supplied un-flipped.  Signal the fragment shader to
         // fold the V-flip into the sample coordinate instead.
         warp.flipMainTex = 1;
+        warp.ditherAmplitude = Renderer::WarpDitherAmplitude(presetState.renderContext.feedbackFormat);
         m_uniforms.Write(warp);
         WritePerPixelUniforms(presetState, perFrameContext);
     }

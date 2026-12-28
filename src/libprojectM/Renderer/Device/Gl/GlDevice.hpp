@@ -131,7 +131,7 @@ private:
     void ApplyDepthWrite(bool enabled, bool known);
 
     /**
-     * @brief A render pass's scissor, dither and (ENABLE_SRGB_FRAMEBUFFER) sRGB encode switches.
+     * @brief A render pass's scissor and dither switches.
      */
     void ApplyPassState(const RenderPassDesc& pass);
     void ForgetPassSwitchesIfInvalidated();
@@ -218,7 +218,7 @@ private:
  * @brief The GL render device. Holds records of the objects GL has no counterpart for (pipelines,
  *        bind groups, vertex inputs' layouts) and the (optional) validation tracker.
  */
-class GlDevice final : public IRenderDevice
+class GlDevice : public IRenderDevice
 {
 public:
     /**
@@ -234,6 +234,7 @@ public:
     auto SupportsParallelShaderCompile() -> bool override;
     auto MaxTextureAnisotropy() -> float override;
     auto UniformBufferOffsetAlignment() -> size_t override;
+    auto CanRenderTo(TextureFormat format) -> bool override;
 
     auto CreateTexture(const TextureDesc& desc, const void* data) -> TextureHandle override;
     void UpdateTexture(TextureHandle texture, const TextureDesc& desc, const void* data) override;
@@ -321,6 +322,8 @@ private:
     std::unordered_map<uint32_t, PipelineDesc> m_pipelines;
     std::unordered_multimap<size_t, uint32_t> m_pipelinesByHash; //!< Hash(desc) to ids.
     uint32_t m_nextPipelineId{1};
+
+    std::unordered_map<TextureFormat, bool> m_renderableFormats; //!< CanRenderTo()'s answers, probed once per format.
 
     std::unordered_map<uint32_t, BindGroupDesc> m_bindGroups; //!< By id; ids are never reused.
     uint32_t m_nextBindGroupId{1};

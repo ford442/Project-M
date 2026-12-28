@@ -16,7 +16,7 @@ import { setQualityGovernorEnabled, setTargetFps } from '../projectm-fps-governo
 import { installTransportPcmWriter, installTransportPresetWriter } from '../projectm-render-transport.js';
 import { INIT_CONTEXT_LOST } from '../projectm-init-errors.js';
 import { setMeshQuality } from '../projectm-mesh-quality.js';
-import { qualityTierCeilingFor, resolveFlashLimit } from '../projectm-context-config.js';
+import { qualityTierCeilingFor, resolveFeedbackPrecision, resolveFlashLimit } from '../projectm-context-config.js';
 
 /**
  * @typedef {import('@projectm/types/context').ProjectMResolvedContextOptions} ProjectMResolvedContextOptions
@@ -91,6 +91,21 @@ export function applyInitialFlashLimit(transport, options) {
     const flashLimit = resolveFlashLimit(options);
     if (flashLimit && transport.topology === 'main') {
         transport.setFlashLimit(flashLimit.enabled, flashLimit.threshold);
+    }
+}
+
+/**
+ * The feedback loop's precision, before the engine's first preset: a preset keeps
+ * the one it was loaded with. The worker applied it from its init message already.
+ * Nothing when the options ask for none, or on a bundle without the export.
+ *
+ * @param {RenderTransport} transport
+ * @param {Partial<ProjectMResolvedContextOptions>} options
+ */
+export function applyInitialFeedbackPrecision(transport, options) {
+    const bits = resolveFeedbackPrecision(options);
+    if (bits !== null && transport.topology === 'main' && transport.supports('setFeedbackPrecision')) {
+        transport.callVoid('setFeedbackPrecision', bits);
     }
 }
 

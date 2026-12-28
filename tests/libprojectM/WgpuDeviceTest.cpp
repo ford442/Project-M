@@ -25,9 +25,13 @@
 #include <projectM-4/projectM.h>
 #include <projectM-4/render_webgpu.h>
 
+#include <glm/gtc/packing.hpp>
+
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
@@ -592,6 +596,165 @@ TEST_F(WgpuDeviceTest, PresentTurnsTheImageUpright)
     m_wgpu->DestroyTexture(imported);
 }
 
+namespace {
+
+auto SrgbDecode(double encoded) -> double
+{
+    return encoded <= 0.04045 ? encoded / 12.92 : std::pow((encoded + 0.055) / 1.055, 2.4);
+}
+
+/// The transfer function of sRGB and Display P3, which an extended-range canvas continues above 1.
+auto SrgbEncode(double linear) -> double
+{
+    return linear <= 0.0031308 ? 12.92 * linear : 1.055 * std::pow(linear, 1.0 / 2.4) - 0.055;
+}
+
+} // namespace
+
+/// Presents one colour to a 16-bit float surface and returns what the surface then holds.
+class WgpuHdrPresentTest : public WgpuDeviceTest
+{
+protected:
+    auto Present(const std::array<float, 4>& color, const Device::Wgpu::HdrOutput& output) -> std::array<float, 4>
+    {
+        Device::ScopedDevice current(*m_wgpu);
+        Device::TextureDesc desc;
+        desc.width = 1;
+        desc.height = 1;
+        desc.format = Device::TextureFormat::RGBA16F;
+        const auto image = m_wgpu->CreateTexture(desc, nullptr);
+        const auto target = m_wgpu->CreateRenderTarget(Device::RenderTargetDesc::Color(image));
+        Device::RenderPassDesc pass{target, Device::Rect{0, 0, 1, 1}};
+        pass.load = Device::LoadOp::Clear;
+        pass.clearColor = color;
+        m_wgpu->Commands().BeginRenderPass(pass);
+        m_wgpu->Commands().EndRenderPass();
+
+        wgpu::TextureDescriptor surfaceDesc;
+        surfaceDesc.size = {1, 1, 1};
+        surfaceDesc.format = wgpu::TextureFormat::RGBA16Float;
+        surfaceDesc.usage = wgpu::TextureUsage::RenderAttachment | wgpu::TextureUsage::CopySrc;
+        const auto surface = m_context->Device().CreateTexture(&surfaceDesc);
+        EXPECT_TRUE(m_context->Present(*m_context->Texture(image), surface.Get(), output));
+        m_wgpu->DestroyRenderTarget(target);
+        m_wgpu->DestroyTexture(image);
+        return ReadHalfFloats(surface);
+    }
+
+    /// The device's own readback gives 8 bits, clamped.
+    auto ReadHalfFloats(const wgpu::Texture& surface) -> std::array<float, 4>
+    {
+        const auto device = m_context->Device();
+        wgpu::BufferDescriptor bufferDesc;
+        bufferDesc.size = 256;
+        bufferDesc.usage = wgpu::BufferUsage::MapRead | wgpu::BufferUsage::CopyDst;
+        const auto buffer = device.CreateBuffer(&bufferDesc);
+        wgpu::TexelCopyTextureInfo from;
+        from.texture = surface;
+        wgpu::TexelCopyBufferInfo to;
+        to.buffer = buffer;
+        to.layout.bytesPerRow = 256;
+        const wgpu::Extent3D size{1, 1, 1};
+        const auto encoder = device.CreateCommandEncoder();
+        encoder.CopyTextureToBuffer(&from, &to, &size);
+        const auto commands = encoder.Finish();
+        device.GetQueue().Submit(1, &commands);
+
+        bool done = false;
+        buffer.MapAsync(wgpu::MapMode::Read, 0, 256, wgpu::CallbackMode::AllowProcessEvents,
+                        [&done](wgpu::MapAsyncStatus, wgpu::StringView) { done = true; });
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(30);
+        while (!done && std::chrono::steady_clock::now() < deadline)
+        {
+            m_context->Poll();
+        }
+        std::array<float, 4> result{};
+        const auto* const halves = static_cast<const uint16_t*>(buffer.GetConstMappedRange(0, 8));
+        if (halves == nullptr)
+        {
+            ADD_FAILURE() << "the surface could not be read";
+            return result;
+        }
+        std::transform(halves, halves + 4, result.begin(), [](uint16_t half) { return glm::unpackHalf1x16(half); });
+        return result;
+    }
+};
+
+TEST_F(WgpuHdrPresentTest, WithoutAPeakThePictureStays)
+{
+    for (const float value : {0.0f, 0.02f, 0.25f, 0.5f, 0.75f, 1.0f})
+    {
+        const auto out = Present({value, value * 0.5f, 1.0f - value, 0.3f}, {});
+        EXPECT_NEAR(out[0], value, 0.002f);
+        EXPECT_NEAR(out[1], value * 0.5f, 0.002f);
+        EXPECT_NEAR(out[2], 1.0f - value, 0.002f);
+        EXPECT_EQ(out[3], 1.0f) << "an opaque surface";
+    }
+}
+
+TEST_F(WgpuHdrPresentTest, OnlyHighlightsRiseUpToThePeak)
+{
+    const auto present = [this](float value) { return Present({value, value, value, 1.0f}, {2.0f, false, false})[1]; };
+    EXPECT_NEAR(present(0.0f), 0.0f, 0.001f);
+    EXPECT_NEAR(present(0.3f), 0.3f, 0.002f);
+    EXPECT_NEAR(present(0.53f), 0.53f, 0.002f) << "below the knee";
+    EXPECT_NEAR(present(1.0f), SrgbEncode(2.0), 0.002f) << "white is twice as bright in linear light";
+    EXPECT_NEAR(present(1.7f), SrgbEncode(2.0), 0.002f) << "and nothing gets past it";
+
+    float previous = 0.0f;
+    for (int step = 0; step <= 32; step++)
+    {
+        const float value = present(static_cast<float>(step) / 32.0f);
+        EXPECT_GE(value, static_cast<float>(step) / 32.0f - 0.002f);
+        EXPECT_GE(value, previous) << "the curve turns back at " << step;
+        previous = value;
+    }
+}
+
+TEST_F(WgpuHdrPresentTest, HighlightsKeepTheirHue)
+{
+    const std::array<float, 4> color{0.95f, 0.6f, 0.2f, 1.0f};
+    const auto out = Present(color, {3.0f, false, false});
+    const double gain = SrgbDecode(out[0]) / SrgbDecode(color[0]);
+    EXPECT_GT(gain, 2.0);
+    EXPECT_NEAR(SrgbDecode(out[1]) / SrgbDecode(color[1]), gain, 0.03);
+    EXPECT_NEAR(SrgbDecode(out[2]) / SrgbDecode(color[2]), gain, 0.03);
+}
+
+TEST_F(WgpuHdrPresentTest, DisplayP3ShowsTheSameColours)
+{
+    // The matrix has to act on linear light: applied to encoded values it shifts hue.
+    const auto red = Present({1.0f, 0.0f, 0.0f, 1.0f}, {1.0f, true, false});
+    EXPECT_NEAR(red[0], 0.9175f, 0.002f);
+    EXPECT_NEAR(red[1], 0.2003f, 0.002f);
+    EXPECT_NEAR(red[2], 0.1386f, 0.002f);
+
+    constexpr std::array<std::array<double, 3>, 3> matrix{{{0.8224621, 0.1775380, 0.0}, {0.0331941, 0.9668058, 0.0}, {0.0170827, 0.0723974, 0.9105199}}};
+    for (const auto& color : std::vector<std::array<float, 4>>{{0.0f, 1.0f, 0.0f, 1.0f}, {0.0f, 0.0f, 1.0f, 1.0f}, {1.0f, 1.0f, 1.0f, 1.0f}, {0.4f, 0.7f, 0.2f, 1.0f}})
+    {
+        const auto out = Present(color, {1.0f, true, false});
+        for (size_t row = 0; row < matrix.size(); row++)
+        {
+            double linear = 0.0;
+            for (size_t column = 0; column < 3; column++)
+            {
+                linear += matrix.at(row).at(column) * SrgbDecode(color.at(column));
+            }
+            EXPECT_NEAR(out.at(row), SrgbEncode(linear), 0.003) << row;
+        }
+    }
+}
+
+TEST_F(WgpuHdrPresentTest, TransparentSurfacesStayPremultiplied)
+{
+    // Half transparent white is as bright as white behind half of the page.
+    const auto out = Present({0.5f, 0.5f, 0.5f, 0.5f}, {2.0f, false, true});
+    EXPECT_NEAR(out[3], 0.5f, 0.001f);
+    EXPECT_NEAR(out[0], SrgbEncode(2.0) * 0.5, 0.002f);
+    const auto clear = Present({0.0f, 0.0f, 0.0f, 0.0f}, {2.0f, false, true});
+    EXPECT_EQ(clear, (std::array<float, 4>{}));
+}
+
 TEST_F(WgpuDeviceTest, ReportsWgslThatDoesNotCompile)
 {
     const auto program = m_wgpu->CreateProgram();
@@ -658,6 +821,26 @@ TEST_F(WgpuApiTest, RendersIntoATarget)
     projectm_destroy(instance);
     projectm_webgpu_target_destroy(m_context, target);
     EXPECT_FALSE(projectm_webgpu_target_read(m_context, target, image.data(), image.size()));
+}
+
+TEST_F(WgpuApiTest, FloatTargetsHoldTheSamePicture)
+{
+    std::array<Image, 2> images;
+    std::array<uint32_t, 2> targets{projectm_webgpu_target_create(m_context, kWidth, kHeight), projectm_webgpu_target_create_float(m_context, kWidth, kHeight)};
+    for (size_t i = 0; i < targets.size(); i++)
+    {
+        ASSERT_NE(targets.at(i), 0U);
+        auto* const instance = CreateInstance();
+        projectm_set_frame_time(instance, 1.0); // The same one, whatever the clock says.
+        projectm_load_preset_file(instance, PROJECTM_PRESET_TESTS_DIR "/280-compshader-blur3.milk", false);
+        projectm_opengl_render_frame_fbo(instance, targets.at(i));
+        images.at(i).resize(static_cast<size_t>(kWidth) * kHeight * 4);
+        ASSERT_TRUE(projectm_webgpu_target_read(m_context, targets.at(i), images.at(i).data(), images.at(i).size()));
+        projectm_destroy(instance);
+    }
+    EXPECT_LE(MaxDifference(images[0], images[1]), 1);
+    EXPECT_EQ(projectm_webgpu_target_create_float(m_context, 0, kHeight), 0U);
+    EXPECT_FALSE(projectm_webgpu_present_hdr(m_context, targets[1], nullptr, true, false, 2.0f));
 }
 
 TEST_F(WgpuApiTest, ALostDeviceStopsDrawingWithoutHarm)

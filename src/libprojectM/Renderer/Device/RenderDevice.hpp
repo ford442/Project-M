@@ -323,6 +323,13 @@ public:
      */
     [[nodiscard]] virtual auto UniformBufferOffsetAlignment() -> size_t = 0;
 
+    /**
+     * @brief Whether a texture of @a format can be a colour attachment, with blending. Asked
+     *        before a float target is picked (Renderer::RenderContext::feedbackFormat): GL ES and
+     *        WebGL 2 only promise the 8-bit formats.
+     */
+    [[nodiscard]] virtual auto CanRenderTo(TextureFormat format) -> bool = 0;
+
     // ---- Textures and samplers --------------------------------------------------------
 
     /**

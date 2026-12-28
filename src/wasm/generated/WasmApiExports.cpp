@@ -78,6 +78,9 @@ void pm_set_quality_tier_ceiling(uintptr_t host, int tier);
 int pm_get_quality_tier_ceiling(uintptr_t host);
 double pm_get_governor_render_scale(uintptr_t host);
 int pm_get_governor_blur_cap(uintptr_t host);
+bool pm_set_feedback_precision(uintptr_t host, int bits);
+int pm_get_feedback_precision(uintptr_t host);
+int pm_get_feedback_bits(uintptr_t host);
 int pm_is_preset_ready(uintptr_t host, int minFramesSinceReady);
 int pm_get_rendered_frame_count(uintptr_t host);
 int pm_preset_switch_failed(uintptr_t host);
@@ -1145,6 +1148,48 @@ EMSCRIPTEN_KEEPALIVE
 int get_governor_blur_cap()
 {
     return pm_get_governor_blur_cap(ActiveHostHandle());
+}
+
+// Bits per channel of the feedback loop for the presets loaded from now on: 8, 16 (half float, 8 where the device cannot render to it) or 0 for the build's default (see docs/EMSCRIPTEN.md Feedback precision)
+EMSCRIPTEN_KEEPALIVE
+bool pm_set_feedback_precision(uintptr_t host, int bits)
+{
+    return WithHost<bool>(host, {}, "pm_set_feedback_precision", [&](WasmHost& h) { return WasmApi::set_feedback_precision(h, bits); });
+}
+
+// Compat shim: pm_set_feedback_precision() on the host set_active_host() selected.
+EMSCRIPTEN_KEEPALIVE
+bool set_feedback_precision(int bits)
+{
+    return pm_set_feedback_precision(ActiveHostHandle(), bits);
+}
+
+// The value of set_feedback_precision (0 by default)
+EMSCRIPTEN_KEEPALIVE
+int pm_get_feedback_precision(uintptr_t host)
+{
+    return WithHost<int>(host, {}, "pm_get_feedback_precision", [&](WasmHost& h) { return WasmApi::get_feedback_precision(h); });
+}
+
+// Compat shim: pm_get_feedback_precision() on the host set_active_host() selected.
+EMSCRIPTEN_KEEPALIVE
+int get_feedback_precision()
+{
+    return pm_get_feedback_precision(ActiveHostHandle());
+}
+
+// Bits per channel the running preset's feedback loop uses (8 or 16, 0 before the first preset)
+EMSCRIPTEN_KEEPALIVE
+int pm_get_feedback_bits(uintptr_t host)
+{
+    return WithHost<int>(host, {}, "pm_get_feedback_bits", [&](WasmHost& h) { return WasmApi::get_feedback_bits(h); });
+}
+
+// Compat shim: pm_get_feedback_bits() on the host set_active_host() selected.
+EMSCRIPTEN_KEEPALIVE
+int get_feedback_bits()
+{
+    return pm_get_feedback_bits(ActiveHostHandle());
 }
 
 // Whether preset shaders are ready

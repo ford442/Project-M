@@ -242,11 +242,12 @@ test('a benchmark that saw both per-pixel paths reports them as mixed', () => {
     const module = fakeModule();
     try {
         startPerfTools(module);
-        globalThis.pmOnPerfFrame(frame({ perPixelEvalPath: 'cpu' }));
-        globalThis.pmOnPerfFrame(frame({ perPixelEvalPath: 'gpu' }));
+        globalThis.pmOnPerfFrame(frame({ perPixelEvalPath: 'cpu', feedbackBits: 16 }));
+        globalThis.pmOnPerfFrame(frame({ perPixelEvalPath: 'gpu', feedbackBits: 8 }));
 
         assert.equal(dom.posted.length, 1);
         assert.equal(dom.posted[0].result.perPixelEvalPath, 'mixed');
+        assert.deepEqual(dom.posted[0].result.feedbackBits, [8, 16]);
     } finally {
         dom.restore();
     }
@@ -667,6 +668,16 @@ test('a main-thread transport gets the module-based tools', () => {
     } finally {
         dom.restore();
     }
+});
+
+test('the HUD shows the feedback precision and its memory', async () => {
+    const { formatFeedbackPrecision } = await import('../../html/projectm-perf-hud.js');
+    assert.equal(formatFeedbackPrecision(frame()), '', 'older bundles do not report it');
+    assert.equal(formatFeedbackPrecision({ ...frame(), feedbackBits: 0, feedbackImageBytes: 0 }), '', 'no preset yet');
+    assert.equal(
+        formatFeedbackPrecision({ ...frame(), feedbackBits: 16, feedbackImageBytes: 49_766_400 }),
+        ' · 16-bit 49.8MB',
+    );
 });
 
 test("the HUD shows what the preset's [pm_ext] blocks use", async () => {

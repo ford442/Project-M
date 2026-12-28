@@ -203,6 +203,7 @@ diff `gpuMs`/`totalMs` from two otherwise identical `?benchmark=1` runs.
 | Blur path | `?blurPath=copy` | `PROJECTM_BLUR_COPY_PATH=1` | Restores the pre-#177 blur chain: each pass renders into a shared scratch attachment and is copied out with `glCopyTexSubImage2D`. Default (unset) renders each pass straight into its blur texture. |
 | Texture copy path | `?copyPath=shader` | `PROJECTM_COPY_SHADER_PATH=1` | Restores the pre-#179 copy path: every `CopyTexture` resolve is a fullscreen textured quad. Default (unset) resolves the plain and Y-flipped copies with `glBlitFramebuffer` where the blit is equivalent (no blending, viewport covers the target, source format is color-renderable) and falls back to the quad otherwise. |
 | Dual-FBO precision | `?fboPrecision=high` | — | Uses RGBA32F for the WASM compositor instead of the RGBA16F default (GL_NEAREST sampling without `OES_texture_float_linear`). |
+| Feedback precision | `?feedback=16` | `projectm-render --feedback 16` | Renders the preset's own images in RGBA16F instead of 8 bits ([EMSCRIPTEN.md](EMSCRIPTEN.md#feedback-precision)): twice the memory and up to twice the bandwidth of every full-size pass, plus one `min`-blended quad per image. The HUD and the benchmark JSON (`feedbackBits`) say what the preset really has. |
 | Mesh size | `?meshQuality=low` | — | 64×48 instead of the 80×60 default (a 1.56× vertex-count ratio). |
 | Canvas MSAA | `?aa=1` (or `localStorage.canvasAA='1'`) | — | Opts into `antialias:true`; default (unset) is now `false` (governor v2, issue #178). |
 
@@ -432,19 +433,23 @@ fill-rate cost, and `perPixelEvalMs` is the only trustworthy per-stage bucket (s
 hysteresis (over/under-budget frame thresholds, post-load grace) is unchanged from v1 — only what
 a "step down" / "step up" applies has changed.
 
-| Tier | Mesh | Blur cap | Internal render scale | Blur-texture resolution scale | Raymarch scale | Feedback buffers |
-|------|------|----------|------------------------|--------------------------------|----------------|------------------|
-| 0 (high) | 80×60 | uncapped | 1.0 | 1.0 | 1.0 | 4 |
-| 1 (regular) | 64×48 | Blur2 | 0.75 | 0.6 | 0.5 | 4 |
-| 2 (low) | 48×36 | Blur1 | 0.5 | 0.4 | 0.25 | 1 |
+| Tier | Mesh | Blur cap | Internal render scale | Blur-texture resolution scale | Raymarch scale | Feedback buffers | Feedback precision |
+|------|------|----------|------------------------|--------------------------------|----------------|------------------|--------------------|
+| 0 (high) | 80×60 | uncapped | 1.0 | 1.0 | 1.0 | 4 | as set |
+| 1 (regular) | 64×48 | Blur2 | 0.75 | 0.6 | 0.5 | 4 | as set |
+| 2 (low) | 48×36 | Blur1 | 0.5 | 0.4 | 0.25 | 1 | 8 bits |
+
+**Feedback precision** (`kQualityTiers[].floatFeedback`): the lowest tier takes 16-bit feedback back to 8 bits. Unlike
+the other columns it changes with the next preset, because converting the images of a running one would show.
+[`EMSCRIPTEN.md` "Feedback precision"](EMSCRIPTEN.md#feedback-precision).
 
 **Raymarch scale** (`kQualityTiers[].raymarchResolutionScale`) is the resolution of the `[pm_ext]`
 raymarch pass relative to the (already scaled) render size; the pass is scaled up bilinearly. See
 [Raymarch budget](#raymarch-budget-pm_ext). Public C API: `projectm_set_raymarch_resolution_scale()`.
 
 **Feedback buffers** (`kQualityTiers[].maxFeedbackBuffers`) caps the `[pm_ext]` `feedback_count` of the
-few presets that have one (#417). Each buffer beyond Milkdrop's own is two full-size RGBA8 images, one
-more render target in the warp pass and one flip pass per frame: 16.6 MB per buffer at 1920x1080. Tier 2
+few presets that have one (#417). Each buffer beyond Milkdrop's own is two full-size images, one
+more render target in the warp pass and one flip pass per frame: 16.6 MB per buffer at 1920x1080, twice that with 16-bit feedback. Tier 2
 drops them all: their memory is freed and `sampler_pm_fbN` reads black, and they start from black again
 when the tier rises. They hold the preset's state, so tier 1 keeps them. The perf HUD shows the count
 and the memory. Public C API: `projectm_set_max_feedback_buffers()` and `projectm_get_extension_stats()`

@@ -61,6 +61,7 @@ auto FullRect(const TextureRecord& texture) -> Rect
 constexpr const char* kBlitShader = R"(
 struct Blit {
     source: vec4f,      // x, y, width, height in texture coordinates; negative sizes mirror
+    hdr: vec4f,         // HdrOutput: peak, 1 for Display P3, 1 for premultiplied alpha
 }
 @group(0) @binding(0) var<uniform> blit: Blit;
 @group(0) @binding(1) var image: texture_2d<f32>;
@@ -80,6 +81,38 @@ struct Varyings {
 @fragment fn fs_main(input: Varyings) -> @location(0) vec4f {
     let color = textureSampleLevel(image, image_sampler, input.uv, 0.0);
     return OUTPUT;
+}
+)";
+
+// Appended to the blit shader for a canvas that shows more than SDR white (HdrOutput). The image
+// is sRGB, 0..1. Its highlights rise smoothly from HIGHLIGHT_KNEE (linear light, sRGB 0.54) up to
+// the peak, all three channels by the same factor, so hues stay; everything darker is unchanged.
+// The gamut matrix acts on linear light too. Display P3 has the sRGB transfer function, which
+// goes on above 1 as it does below.
+constexpr const char* kHdrOutputFunctions = R"(
+const HIGHLIGHT_KNEE = 0.25;
+
+fn srgb_to_linear(c: vec3f) -> vec3f {
+    return select(pow((c + 0.055) / 1.055, vec3f(2.4)), c / 12.92, c <= vec3f(0.04045));
+}
+
+fn linear_to_srgb(c: vec3f) -> vec3f {
+    return select(1.055 * pow(c, vec3f(1.0 / 2.4)) - 0.055, c * 12.92, c <= vec3f(0.0031308));
+}
+
+fn hdr_output(color: vec4f) -> vec4f {
+    let alpha = select(1.0, clamp(color.a, 0.0, 1.0), blit.hdr.z > 0.5);
+    var c = srgb_to_linear(clamp(color.rgb / max(alpha, 0.001), vec3f(0.0), vec3f(1.0)));
+    let brightest = max(c.r, max(c.g, c.b));
+    let highlight = clamp((brightest - HIGHLIGHT_KNEE) / (1.0 - HIGHLIGHT_KNEE), 0.0, 1.0);
+    c *= 1.0 + (blit.hdr.x - 1.0) * highlight * highlight;
+    if (blit.hdr.y > 0.5) {
+        // Linear BT.709 to linear Display P3, both D65; the rows sum to 1, so white stays white.
+        c = vec3f(dot(c, vec3f(0.8224621, 0.1775380, 0.0)),
+                  dot(c, vec3f(0.0331941, 0.9668058, 0.0)),
+                  dot(c, vec3f(0.0170827, 0.0723974, 0.9105199)));
+    }
+    return vec4f(linear_to_srgb(c) * alpha, alpha);
 }
 )";
 
@@ -895,9 +928,19 @@ auto WgpuContext::Utility(UtilityShader shader, wgpu::TextureFormat format, wgpu
     }
 
     std::string code = shader == UtilityShader::Fill ? kFillShader : kBlitShader;
-    if (const auto output = code.find("OUTPUT"); output != std::string::npos)
+    const char* output = "color";
+    if (shader == UtilityShader::BlitOpaque)
     {
-        code.replace(output, 6, shader == UtilityShader::BlitOpaque ? "vec4f(color.rgb, 1.0)" : "color");
+        output = "vec4f(color.rgb, 1.0)";
+    }
+    else if (shader == UtilityShader::Hdr)
+    {
+        output = "hdr_output(color)";
+        code += kHdrOutputFunctions;
+    }
+    if (const auto placeholder = code.find("OUTPUT"); placeholder != std::string::npos)
+    {
+        code.replace(placeholder, 6, output);
     }
     wgpu::ShaderSourceWGSL source;
     source.code = code.c_str();
@@ -941,10 +984,10 @@ auto WgpuContext::Utility(UtilityShader shader, wgpu::TextureFormat format, wgpu
     return cached;
 }
 
-void WgpuContext::DrawBlit(TextureRecord& source, const Rect& sourceRect, const wgpu::TextureView& view, wgpu::TextureFormat format, bool opaque,
-                           const Rect& destinationRect, const Rect& bounds, FilterMode filter, wgpu::LoadOp load)
+void WgpuContext::DrawBlit(TextureRecord& source, const Rect& sourceRect, const wgpu::TextureView& view, wgpu::TextureFormat format, UtilityShader shader,
+                           const Rect& destinationRect, const Rect& bounds, FilterMode filter, wgpu::LoadOp load, const std::array<float, 4>& hdr)
 {
-    const auto& pipeline = Utility(opaque ? UtilityShader::BlitOpaque : UtilityShader::Blit, format, wgpu::ColorWriteMask::All);
+    const auto& pipeline = Utility(shader, format, wgpu::ColorWriteMask::All);
 
     // Mirroring the destination is mirroring the source.
     std::array<float, 4> area{static_cast<float>(sourceRect.x), static_cast<float>(sourceRect.y),
@@ -962,12 +1005,13 @@ void WgpuContext::DrawBlit(TextureRecord& source, const Rect& sourceRect, const 
     const auto width = static_cast<float>(source.desc.width);
     const auto height = static_cast<float>(source.desc.height);
     area = {area[0] / width, area[1] / height, area[2] / width, area[3] / height};
-    const auto uniforms = Transient(wgpu::BufferUsage::Uniform, area.data(), sizeof(area));
+    const std::array<std::array<float, 4>, 2> values{area, hdr};
+    const auto uniforms = Transient(wgpu::BufferUsage::Uniform, values.data(), sizeof(values));
 
     std::array<wgpu::BindGroupEntry, 3> entries;
     entries[0].binding = 0;
     entries[0].buffer = uniforms.buffer;
-    entries[0].size = sizeof(area);
+    entries[0].size = sizeof(values);
     entries[1].binding = 1;
     entries[1].textureView = source.view;
     entries[2].binding = 2;
@@ -1041,12 +1085,13 @@ void WgpuContext::Blit(TextureRecord& source, const Rect& sourceRect, TextureRec
         return;
     }
     // At the same size every pixel centre is a texel centre, and filtering could only add rounding.
-    DrawBlit(source, sourceRect, destination.view, destination.info.format, destination.info.opaque, destinationRect, FullRect(destination),
+    DrawBlit(source, sourceRect, destination.view, destination.info.format,
+             destination.info.opaque ? UtilityShader::BlitOpaque : UtilityShader::Blit, destinationRect, FullRect(destination),
              sameSize ? FilterMode::Nearest : filter, wgpu::LoadOp::Load);
     MarkUsed(destination);
 }
 
-auto WgpuContext::Present(TextureRecord& source, WGPUTexture surface) -> bool
+auto WgpuContext::Present(TextureRecord& source, WGPUTexture surface, const std::optional<HdrOutput>& hdr) -> bool
 {
     if (source.texture == nullptr || surface == nullptr)
     {
@@ -1055,8 +1100,10 @@ auto WgpuContext::Present(TextureRecord& source, WGPUTexture surface) -> bool
     const wgpu::Texture texture(surface);
     const Rect from = FullRect(source);
     const Rect to{0, 0, static_cast<int>(texture.GetWidth()), static_cast<int>(texture.GetHeight())};
-    DrawBlit(source, from, texture.CreateView(), texture.GetFormat(), false, {0, to.height, to.width, -to.height}, to,
-             from == to ? FilterMode::Nearest : FilterMode::Linear, wgpu::LoadOp::Clear);
+    const auto parameters = hdr ? std::array<float, 4>{std::max(hdr->peak, 1.0F), hdr->displayP3 ? 1.0F : 0.0F, hdr->premultipliedAlpha ? 1.0F : 0.0F, 0.0F}
+                                : std::array<float, 4>{};
+    DrawBlit(source, from, texture.CreateView(), texture.GetFormat(), hdr ? UtilityShader::Hdr : UtilityShader::Blit,
+             {0, to.height, to.width, -to.height}, to, from == to ? FilterMode::Nearest : FilterMode::Linear, wgpu::LoadOp::Clear, parameters);
     Submit();
     return !Lost();
 }

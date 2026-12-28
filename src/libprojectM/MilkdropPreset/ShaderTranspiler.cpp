@@ -73,42 +73,6 @@ auto GetReferencedSamplers(const std::string& program) -> std::set<std::string>
     return samplerNames;
 }
 
-auto HdrOutputFunctions(ToneMap toneMap, OutputGamut gamut) -> std::string
-{
-    // HLSL; the transpiler turns saturate into clamp, lerp into mix and mul into a matrix
-    // multiply, like it does for preset code.
-    std::string source = "float3 _prjm_reinhard(float3 c) {\n"
-                         "    float lum = dot(c, float3(0.2126, 0.7152, 0.0722));\n"
-                         "    return c * (lum / ((1.0 + lum) * max(lum, 0.0001)));\n"
-                         "}\n"
-                         "float3 _prjm_linear_to_srgb(float3 c) {\n"
-                         "    float3 lo = c * 12.92;\n"
-                         "    float3 hi = 1.055 * pow(saturate(c), 1.0 / 2.4) - 0.055;\n"
-                         "    return lerp(lo, hi, step(0.0031308, c));\n"
-                         "}\n"
-                         "float3 _prjm_hdr_out(float3 c) {\n";
-    if (toneMap == ToneMap::Reinhard)
-    {
-        source.append("    c = _prjm_reinhard(c);\n");
-    }
-    if (gamut == OutputGamut::DisplayP3)
-    {
-        // Linear BT.709 -> linear Display P3 (both D65), row-major as HLSL writes it:
-        // the first row is the P3 red channel. It has to act on linear light, before
-        // the transfer function: applied to encoded values it shifts hue and saturation,
-        // most visibly in saturated reds and greens. Rows sum to 1, so white stays white.
-        source.append("    float3x3 _bt709_to_p3 = float3x3(\n"
-                      "        0.8224621, 0.1775380, 0.0000000,\n"
-                      "        0.0331941, 0.9668058, 0.0000000,\n"
-                      "        0.0170827, 0.0723974, 0.9105199);\n"
-                      "    c = mul(_bt709_to_p3, c);\n");
-    }
-    // Display P3 and sRGB share the sRGB transfer function.
-    source.append("    return _prjm_linear_to_srgb(saturate(c));\n"
-                  "}\n");
-    return source;
-}
-
 auto MentionsMainTexture(const std::string& code) -> bool
 {
     const auto lowerCase = Utils::ToLower(Utils::StripComments(code));
@@ -140,7 +104,24 @@ constexpr char ScreenPolarFunctions[] =
     "float _pm_rad(float2 p) { p = (p * 2.0 - 1.0) * _c0.xy; return length(p) / length(_c0.xy); }\n"
     "float _pm_ang(float2 p) { p = (p * 2.0 - 1.0) * _c0.xy; float a = atan2(p.y, p.x); return a < 0.0 ? a + 6.2831853 : a; }\n";
 
+// What a target with 8 bits per channel stores: 0..1, and 0 for a NaN. Preset shaders write past
+// both ends all the time, and feed what they wrote back, so a float target must hold the same.
+// saturate() comes first, on the plain value: a comparison there keeps Mesa from fusing the preset's
+// own arithmetic, which changes the last bit of 8-bit renders.
+constexpr char OutputClampFunction[] =
+    "float3 _prjm_unorm(float3 c) { c = saturate(c); return float3(c.x > 0.0 ? c.x : 0.0, c.y > 0.0 ? c.y : 0.0, c.z > 0.0 ? c.z : 0.0); }\n";
+
+// What a warp shader adds before an 8-bit target rounds its output (Renderer::PresetWarpDitherAmplitude()):
+// interleaved gradient noise on the pixel's place, the same for all channels, so grey stays grey.
+constexpr char WarpDitherFunction[] =
+    "float _prjm_dither(float2 p) { p = floor(p * _c7.xy) + _c1.y; return (frac(52.9829189 * frac(dot(p, float2(0.06711056, 0.00583715)))) - 0.5) * _c1.x; }\n";
+
 } // namespace
+
+auto HasOutputClamp(const std::string& glsl) -> bool
+{
+    return glsl.find("_prjm_unorm") != std::string::npos;
+}
 
 auto HasFeedbackOutputs(const std::string& glsl, const ShaderOptions& options) -> bool
 {
@@ -276,35 +257,24 @@ void PS(float4 _vDiffuse : COLOR,
     found = program.rfind('}');
     if (found != std::string::npos)
     {
-#ifdef PROJECTM_HDR_RENDERING
-        // Composite shader: apply Reinhard tone-mapping + sRGB gamma encode at the final
-        // output stage. This is the correct place — the warp shader output stays linear so
-        // the feedback loop operates in linear light, and tone-mapping only runs once here.
-        if (type == ShaderType::CompositeShader)
+        std::string progEnd = "_return_value = float4(_prjm_unorm(ret.xyz), 1.0);\n";
+        if (type == ShaderType::RaymarchShader)
         {
-            program.replace(int(found), 1, "_return_value = float4(_prjm_hdr_out(ret.xyz), 1.0);\n"
-                                           "}\n");
+            // Premultiplied, so the bilinear upscale of a low-resolution pass has clean edges.
+            progEnd = "ret_alpha = _prjm_unorm(float3(ret_alpha, 0.0, 0.0)).x;\n"
+                      "_return_value = float4(_prjm_unorm(ret.xyz) * ret_alpha, ret_alpha);\n";
         }
-        else
-#endif
+        if (type == ShaderType::WarpShader)
         {
-            std::string progEnd = "_return_value = float4(ret.xyz, 1.0);\n";
-            if (type == ShaderType::RaymarchShader)
+            progEnd = "float _prjm_noise = _prjm_dither(_uv.zw);\n"
+                      "_return_value = float4(_prjm_unorm(ret.xyz + _prjm_noise), 1.0);\n";
+            for (int buffer = 1; buffer < writtenBuffers; buffer++)
             {
-                // Premultiplied, so the bilinear upscale of a low-resolution pass has clean edges.
-                progEnd = "ret_alpha = saturate(ret_alpha);\n"
-                          "_return_value = float4(saturate(ret.xyz) * ret_alpha, ret_alpha);\n";
+                const auto number = std::to_string(buffer);
+                progEnd.append("_return_value").append(number).append(" = float4(_prjm_unorm(ret").append(number).append(".xyz + _prjm_noise), 1.0);\n");
             }
-            if (type == ShaderType::WarpShader)
-            {
-                for (int buffer = 1; buffer < writtenBuffers; buffer++)
-                {
-                    const auto number = std::to_string(buffer);
-                    progEnd.append("_return_value").append(number).append(" = float4(ret").append(number).append(".xyz, 1.0);\n");
-                }
-            }
-            program.replace(int(found), 1, progEnd + "}\n");
         }
+        program.replace(int(found), 1, progEnd + "}\n");
     }
     else
     {
@@ -409,19 +379,13 @@ void PS(float4 _vDiffuse : COLOR,
                           "#define uv _uv.xy\n"
                           "#define uv_orig _uv.xy\n"
                           "#define hue_shader _vDiffuse.xyz\n");
-
-#ifdef PROJECTM_HDR_RENDERING
-        // Inject HDR tone-mapping helpers into the composite shader (HLSL syntax).
-        // _prjm_hdr_out is called on ret.xyz just before the output assignment,
-        // converting linear light to tone-mapped, gamma-encoded display output.
-#ifdef PROJECTM_HDR_P3
-        fullSource.append(HdrOutputFunctions(ToneMap::Reinhard, OutputGamut::DisplayP3));
-#else
-        fullSource.append(HdrOutputFunctions(ToneMap::Reinhard, OutputGamut::Srgb));
-#endif
-#endif
     }
 
+    fullSource.append(OutputClampFunction);
+    if (type == ShaderType::WarpShader)
+    {
+        fullSource.append(WarpDitherFunction);
+    }
     fullSource.append(program);
 
     program = fullSource;

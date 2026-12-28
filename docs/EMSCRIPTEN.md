@@ -140,6 +140,7 @@ snapshots say `webgl`, those of the bundle `?gpu=webgpu` loads say `webgpu` (see
 | `failIfMajorPerformanceCaveat` | `1 << 6` | `failIfMajorPerformanceCaveat` | `false` | Off so software GL still starts (smoke, goldens). Production hosts opt in to refuse a software renderer: init code `8`. Whether a renderer counts as a caveat is the browser's call — headless Chromium 151 with `--use-angle=swiftshader` (CI) accepts SwiftShader even for a plain `getContext()` with the flag, so the refusal path is not exercised there. |
 | `explicitSwapControl` | `1 << 7` | `explicitSwapControl`, or `presentMode: 'manual'` | `false` | Manual present; needs the explicit-swap link flavor (see [Build flavors](#build-flavors)), otherwise init code `9` |
 | `desynchronized` | `1 << 8` | `desynchronized` | `false` | Low-latency present hint for live hosts (may tear). The pinned Emscripten's `EmscriptenWebGLContextAttributes` has the field, so it is passed straight through; no JS-side `getContext` exists beside the C++ path. |
+| `hdrOutput` | `1 << 10` | `hdrOutput` | `false` | Not a WebGL attribute: the 16-bit float canvas of the webgpu bundle ([HDR output](#hdr-output)). The WebGL 2 bundle logs and drops it. |
 | `enableExtensionsByDefault` | — | (fixed on) | `true` | Lets projectM probe float/half-float FBO formats |
 | `proxyContextToMainThread` | — | (fixed) | `EMSCRIPTEN_WEBGL_CONTEXT_PROXY_DISALLOW` | The context is created on the thread that renders it (main thread, or the render worker). OpenMP helpers and preset prepare threads never issue GL; a GL call from the wrong thread is a bug, not something to paper over with proxying. (Only takes effect in a link with `OFFSCREEN_FRAMEBUFFER`, i.e. the explicit-swap flavor.) |
 | `powerPreference` | (own arg) | `powerPreference` | `high-performance` | `0` default, `1` low-power, `2` high-performance |
@@ -275,15 +276,20 @@ A context profile is a named attribute set for what the context is for. Pass `co
 `ProjectMContext` / `createProjectMContext()`, `?profile=` to the page shell, or `context-profile` to
 `<project-m-visualizer>`:
 
-| Profile | `powerPreference` | `antialias` | `desynchronized` | `fboPrecision` | Governor ceiling |
-|---------|-------------------|-------------|------------------|----------------|------------------|
-| `quality` | high-performance | on | off | `high` (RGBA32F) | 0: may reach full quality |
-| `balanced` | high-performance | off | off | `half` (RGBA16F) | 0 |
-| `battery` | low-power | off | off | `byte` (RGBA8) | 1: never above "regular" (64x48 mesh, Blur2 cap, 0.75x render scale) |
-| `low-latency` | high-performance | off | on | `half` | 0 |
+| Profile | `powerPreference` | `desynchronized` | `fboPrecision` | `feedbackPrecision` | Governor ceiling |
+|---------|-------------------|------------------|----------------|---------------------|------------------|
+| `quality` | high-performance | off | `half` (RGBA16F) | 16 | 0: may reach full quality |
+| `balanced` | high-performance | off | `half` | `auto` | 0 |
+| `battery` | low-power | off | `byte` (RGBA8) | 8 | 1: never above "regular" (64x48 mesh, Blur2 cap, 0.75x render scale) |
+| `low-latency` | high-performance | on | `half` | `auto` | 0 |
+
+`quality` is a [float feedback loop](#feedback-precision) at the display's own resolution (the canvas always follows
+`devicePixelRatio`). It used to be MSAA and `RGBA32F` transitions, which cost memory and showed nothing: a preset
+reaches the canvas as one full-screen quad, and `RGBA16F` already holds more than a preset's frame. No profile sets
+`antialias` now.
 
 A profile only fills the options the host left undefined, so an explicit `antialias`, `powerPreference`,
-`desynchronized` or `fboPrecision` wins (`?profile=battery&aa=1` is battery with MSAA). No profile is the defaults,
+`desynchronized`, `fboPrecision` or `feedbackPrecision` wins (`?profile=battery&aa=1` is battery with MSAA). No profile is the defaults,
 which are `balanced`. An unknown name is ignored. The mapping is `CONTEXT_PROFILES` in
 `html/projectm-context-config.js`; the attributes go through `create_host_with_config()` like any others, and the
 governor ceiling through `set_quality_tier_ceiling(tier)`: the best tier the adaptive governor may step up to, applied
@@ -452,7 +458,7 @@ the context is made current; what it found is the host's `WasmContextCaps`, whic
 snapshot read instead of asking WebGL again. Browser presentation does **not** call `eglSwapBuffers()` — frames are
 presented when the WebGL canvas is composited by the browser (or, with `explicitSwapControl`, when committed).
 
-### Canvas color space (sRGB, or Display-P3 with `ENABLE_HDR_P3`)
+### Canvas color space
 
 After the context is current, `ProjectMApplyCanvasColorSpace()` sets
 `drawingBufferColorSpace` and `unpackColorSpace` to `"srgb"` when the browser
@@ -462,22 +468,49 @@ Display-P3 panels (the compositor maps sRGB → the display) instead of
 reinterpreting the same RGB numbers as P3.
 
 This runs for both the main-thread canvas and the OffscreenCanvas render-worker
-path (via Emscripten's `GLctx`). Dual-FBO `RGBA16F` intermediates are **not**
-Display-P3 or HDR output, and not extra feedback precision either: libprojectM
-renders each frame through 8-bit targets before it gets there (see
-[Dual-FBO precision policy](#dual-fbo-precision-policy-wasm)). Do **not**
-set `drawingBufferColorSpace = "display-p3"` without a final sRGB→P3 convert in
-the compositor — that would change preset appearance. `ENABLE_HDR_RENDERING` /
-`ENABLE_HDR_P3` are separate libprojectM fidelity flags and are off by default.
-With `ENABLE_HDR_P3` the composite shader's output runs linear → Reinhard tone
-map → BT.709-to-Display-P3 matrix (on linear light) → sRGB transfer
-(`ShaderTranspiler::HdrOutputFunctions()`); the matrix used to come after the
-transfer, on encoded values. `ColorOutputTest` pins pure BT.709 red to encoded
-P3 `(0.9175, 0.2003, 0.1386)` within 1/255. That is the final convert the
-warning above asks for, so a bundle built with `ENABLE_HDR_P3` (`PROJECTM_HDR_P3`
-reaches the wrapper TUs through `config.h`) tags its drawing
-buffer `"display-p3"`. Tagging it `"srgb"` would show the P3-encoded numbers as
-sRGB. `unpackColorSpace` stays `"srgb"`, because texture files are sRGB.
+path (via Emscripten's `GLctx`). Float intermediates, i.e. the dual FBOs and the
+[feedback loop](#feedback-precision), hold sRGB-encoded 0..1 like the 8-bit ones: they
+are precision, not a wider gamut. A WebGL canvas is always 8-bit sRGB. Do **not** set
+`drawingBufferColorSpace = "display-p3"` without a final sRGB→P3 convert in the
+compositor: that would change how every preset looks. The canvas that does have that
+convert is the WebGPU one below.
+
+### HDR output
+
+`hdrOutput: true` on `ProjectMContext`, or `?gpu=webgpu&hdr=1` on the page. Off by default, and only on the
+[webgpu flavor](#the-webgpu-flavor). The canvas is then `rgba16float` with `colorSpace: 'display-p3'` and
+`toneMapping: { mode: 'extended' }`, where 1.0 is the white of the page and larger values are shown brighter, as far
+as the display goes.
+
+**Only the finished picture goes above 1.0.** Presets, the feedback loop, transitions, sprites and the flash limiter
+all work in 0..1 sRGB as before. The curve is in the copy to the canvas (`WgpuContext::Present()` with a
+`Wgpu::HdrOutput`):
+
+1. sRGB decode; from here on it is linear light.
+2. Highlights: from linear 0.25 (sRGB 0.54) the colour is multiplied by a factor that rises smoothly up to 2 at
+   white, one stop above the page's own. The factor is the same for all three channels, so hues stay. Everything
+   darker is exactly what an SDR canvas shows.
+3. BT.709 to Display P3 primaries.
+4. The sRGB transfer function, continued above 1.0.
+
+The host's canvas target is `RGBA16F` as well, so the curve does not widen 8-bit steps. For smooth gradients use it
+with `?feedback=16`.
+
+**With the flash limiter on, the peak is 1.0** (no highlights): the curve comes after the limiter and would widen the
+changes of brightness it lets through. See [`FLASH_LIMITER.md`](FLASH_LIMITER.md).
+
+**When there is no HDR.** The page asks `matchMedia('(dynamic-range: high)')` before it creates the engine (a render
+worker has no `matchMedia`) and leaves the request out on an SDR display. The engine configures the canvas and reads
+`getConfiguration()` back, because a browser ignores configuration members it does not know. If the canvas did not
+become an HDR one, it is configured again in the browser's preferred 8-bit format. Neither is an error.
+`contextSnapshot.attributes.hdrOutput` says whether the canvas is an HDR one, and `contextSnapshot.mismatches` lists a
+request the browser refused. The display is asked once per context: a window moved to another screen keeps its canvas,
+which the browser then tone maps for that screen.
+
+`capture_frame_*()` reads the target before the curve, so a capture is the SDR picture.
+
+Native hosts have the same curve in `projectm_webgpu_present_hdr()` (`render_webgpu.h`), for a 16-bit float surface in
+extended sRGB or Display P3. `WgpuHdrPresentTest` checks it on Dawn.
 
 ## Configurable canvas selectors
 
@@ -1656,9 +1689,9 @@ mean/median/p95 stats. See [docs/PERFORMANCE.md](PERFORMANCE.md) for details.
   `fboFormat` follows)
 
 What any of these formats can hold is bounded by what goes in: the dual FBOs receive each preset's
-finished frame, which libprojectM rendered through 8-bit feedback, warp and composite targets
-(`ENABLE_HDR_RENDERING` is off in the WASM build). A float format keeps the crossfade from rounding a
-second time; it does not remove the feedback banding of recursive presets, which happens upstream.
+finished frame, rendered through the preset's own feedback loop, whose precision is a setting of its
+own (next section). A float format here keeps the crossfade from rounding a second time; it does
+not remove the feedback banding of recursive presets, which happens upstream.
 
 Before #258 the chain fell back to `RGBA32F` whenever `EXT_color_buffer_half_float` was missing,
 even though `EXT_color_buffer_float` already makes `RGBA16F` renderable — doubling VRAM and
@@ -1682,6 +1715,59 @@ Because the saving is on the transition path only, measure it with the crossfade
 `?benchmark=1` run never composites the Preset B surfaces and will show no difference.
 `scripts/capture_fbo_precision_benchmark.mjs` drives both variants against one build and writes
 the before/after JSON pair to `benchmark-results/`.
+
+## Feedback precision
+
+Milkdrop warps the previous frame into the next one, so every rounding error feeds back. With plain 8-bit rounding a trail
+that fades by 2% a frame stops at 24/255, where 0.98 of a step rounds back to the same step, and a slow gradient breaks
+into bands. Dither (below) lets it reach black at the price of noise in the last steps; 16-bit float render targets
+(`RGBA16F`) need neither.
+
+| | |
+|---|---|
+| Page | `?feedback=8`, `16` or `auto` ([parameter table](HOST_LAYER.md)) |
+| `ProjectMContext` option | `feedbackPrecision: 8 \| 16 \| 'auto'`; [context profiles](#context-profiles) set it too |
+| WASM export | `set_feedback_precision(bits)` (0 = auto), `get_feedback_precision()` (the setting), `get_feedback_bits()` (what the preset on screen has) |
+| C API | `projectm_set_feedback_precision()`, `projectm_get_feedback_stats()` (`projectM-4/feedback_precision.h`) |
+| `projectm-render` | `--feedback 8`, `16` or `auto` |
+| Preset | `// feedback: 8bit` in the header keeps that preset at 8 bits ([PRESET_METADATA.md](PRESET_METADATA.md)) |
+
+**`auto` is 8 bits**, and the default. That changes only once a record from a real GPU shows that 16 bits fits the frame budget
+(#429). A build with `-DENABLE_HDR_RENDERING=ON` has `auto` = 16.
+
+**It applies from the next preset.** The images are allocated when a preset loads and keep their format as long as it runs:
+converting them half way would show. During a crossfade the two presets can differ.
+
+**What it covers:** the preset's image pair, the flipped copy the warp shader reads, the passes of `warp_nPasses` /
+`comp_nPasses`, the `[pm_ext]` feedback buffers, the raymarch pass and the blur textures (8-bit `RGB8` otherwise). The
+finished frame and the canvas are not part of it.
+
+**Memory** is 8 bytes a pixel instead of 4. At 1920x1080 an ordinary preset has three such images, 49.8 MB instead
+of 24.9 MB, plus the blur textures. The perf HUD shows precision and memory next to each other (`16-bit 49.8MB`).
+
+**Feedback stays in 0..1.** An 8-bit target limits what is written to it, and many presets rely on that: without it, 7 of
+66 presets blow out to white. So the warp and composite shaders, built-in and transpiled, saturate their output,
+which changes nothing on an 8-bit target. What presets draw *on top* of the image with additive blending (waves,
+shapes, sprites) can still exceed 1.0 on a float target; `SaturateImage` limits the image afterwards with a
+`min` blend.
+
+**Presets that depend on rounding.** Some use the steps themselves: a value that stops at a step, or a difference of 1/255
+that is amplified every frame. Of the 487 presets in `presets/custom/` and `presets/weeks/`, 8 change their mean
+brightness by more than 20/255; they carry `// feedback: 8bit`. `scripts/check_feedback_precision.py <projectm-render>`
+finds them.
+
+**Dither.** On an 8-bit target the warp shaders add noise before the result is rounded, so that rounding does not get stuck:
+the built-in one always has, a preset's own (its extra passes and feedback buffers included) since #427. That noise is
+just under one step wide, so it never moves a value that already is a step: black stays black and a picture that is
+copied unchanged stays the same. A trail that fades by 2% a frame used to stop at 24/255 and now reaches black. On a
+float target there is no dither, and a preset with `// feedback: 8bit` keeps plain rounding.
+
+**The quality governor** asks for 8 bits at its lowest tier and gives the setting back when it leaves it, both from
+the next preset on.
+
+**Without a renderable float format** (WebGL 2 without `EXT_color_buffer_float` and `EXT_color_buffer_half_float`) the engine
+stays at 8 bits. That is not an error: `projectm_get_feedback_stats()` says `float_supported` 0 and `get_feedback_bits()`
+returns 8.
 
 ## Initializing Emscripten's OpenGL Context
 

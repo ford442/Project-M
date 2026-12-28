@@ -27,6 +27,7 @@ import type { ContextBackend } from '@projectm/types/context-fields';
 import type {
     CcallArgType,
     CcallReturnType,
+    FeedbackPrecisionBits,
     FlashLimitSettings,
     PcmRingWriter,
     PerfFrameStats,
@@ -78,6 +79,8 @@ export interface SetupRenderWorkerOptions {
     renderPathOverrides?: RenderPathOverrides | undefined;
     /** The flash limiter, applied in the worker before the engine's first frame. */
     flashLimit?: FlashLimitSettings | null | undefined;
+    /** set_feedback_precision(), applied in the worker before the engine's first preset. */
+    feedbackPrecision?: FeedbackPrecisionBits | null | undefined;
     onReady?: (() => void) | undefined;
     onUnsupported?: ((reason: string) => void) | undefined;
     /**
@@ -114,6 +117,7 @@ export function setupRenderWorker({
     contextConfig,
     renderPathOverrides,
     flashLimit = null,
+    feedbackPrecision = null,
     onReady,
     onUnsupported,
     onInitError,
@@ -346,6 +350,7 @@ export function setupRenderWorker({
             contextConfig: contextConfig ?? resolveWasmContextConfig(),
             ...(renderPathOverrides !== undefined ? { renderPathOverrides } : {}),
             ...(flashLimit ? { flashLimit } : {}),
+            ...(feedbackPrecision !== null ? { feedbackPrecision } : {}),
         },
         [offscreen]
     );

@@ -197,6 +197,11 @@ void RowToRgba8(wgpu::TextureFormat format, bool opaque, const uint8_t* source, 
     }
 }
 
+auto ToWgpu(BlendOperation operation) -> wgpu::BlendOperation
+{
+    return operation == BlendOperation::Min ? wgpu::BlendOperation::Min : wgpu::BlendOperation::Add;
+}
+
 auto ToWgpu(BlendFactor factor) -> wgpu::BlendFactor
 {
     switch (factor)

@@ -24,6 +24,7 @@ import { followContainerSize, readContextNegotiation } from './render.js';
 import { emitContextEvent, engineOf, rhythmOf, setContextSnapshot } from './controls.js';
 import {
     applyEngineSettings,
+    applyInitialFeedbackPrecision,
     applyInitialFlashLimit,
     applyQualityTierCeiling,
     followGovernorRenderScale,
@@ -137,6 +138,7 @@ export function connectEngine(host: ConnectHost, transport: RenderTransport, sig
 
     installPlaybackHooks({ transport, context, canvas: context.canvas, documentRef, windowRef }).forEach((d) => own(d));
     applyInitialFlashLimit(transport, options);
+    applyInitialFeedbackPrecision(transport, options);
     applyQualityTierCeiling(transport, options);
 
     // Everything from here drives the engine, through the transport or

@@ -9,6 +9,17 @@ var<private> fragment_tex_coord_1: vec2<f32>;
 var<private> fragment_color_1: vec4<f32>;
 var<private> color: vec4<f32>;
 
+fn Saturated(c: vec4<f32>) -> vec4<f32> {
+    var c_1: vec4<f32>;
+
+    c_1 = c;
+    let _e2 = c_1;
+    c_1 = clamp(_e2, vec4(0f), vec4(1f));
+    let _e10 = c_1;
+    let _e11 = c_1;
+    return select(vec4(0f), _e10, (_e11 > vec4(0f)));
+}
+
 fn main_1() {
     var dist: f32;
 
@@ -18,7 +29,8 @@ fn main_1() {
     let _e12 = _e11.xyz;
     let _e13 = fragment_color_1;
     let _e18 = dist;
-    color = vec4<f32>(_e12.x, _e12.y, _e12.z, (_e13.w * (1f - smoothstep(0.4f, 1f, _e18))));
+    let _e26 = Saturated(vec4<f32>(_e12.x, _e12.y, _e12.z, (_e13.w * (1f - smoothstep(0.4f, 1f, _e18)))));
+    color = _e26;
     return;
 }
 

@@ -324,7 +324,7 @@ void Framebuffer::EnsureComplete(int framebufferIndex)
         return;
     }
 
-    // Typically an RGBA16F/RGBA32F (HDR) or sRGB color target the driver cannot render to.
+    // Typically an RGBA16F/RGBA32F color target the driver cannot render to.
     // Drawing into it silently produces nothing, so swap every owned color attachment that
     // is not already RGBA8 for an RGBA8 one: the picture loses precision, not everything.
     bool replaced = false;

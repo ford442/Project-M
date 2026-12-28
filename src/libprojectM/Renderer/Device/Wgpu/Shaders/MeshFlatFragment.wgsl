@@ -9,6 +9,17 @@ var<private> frag_COLOR_1: vec4<f32>;
 var<private> frag_TEXCOORD1_1: vec3<f32>;
 var<private> color: vec4<f32>;
 
+fn Saturated(c: vec4<f32>) -> vec4<f32> {
+    var c_1: vec4<f32>;
+
+    c_1 = c;
+    let _e2 = c_1;
+    c_1 = clamp(_e2, vec4(0f), vec4(1f));
+    let _e10 = c_1;
+    let _e11 = c_1;
+    return select(vec4(0f), _e10, (_e11 > vec4(0f)));
+}
+
 fn main_1() {
     var light: f32;
 
@@ -17,7 +28,8 @@ fn main_1() {
     let _e17 = frag_COLOR_1;
     let _e19 = light;
     let _e20 = (_e17.xyz * _e19);
-    color = vec4<f32>(_e20.x, _e20.y, _e20.z, 1f);
+    let _e26 = Saturated(vec4<f32>(_e20.x, _e20.y, _e20.z, 1f));
+    color = _e26;
     return;
 }
 

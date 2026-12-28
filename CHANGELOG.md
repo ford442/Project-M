@@ -36,6 +36,28 @@ whose registration commit comes after it on `main`: "in the tree when that bundl
 ## Unreleased (after 040; the next bundle is not cut)
 
 Engine and C API
+- **16-bit float feedback, at run time** (#427; `docs/EMSCRIPTEN.md` "Feedback precision"). The images a preset feeds back
+  into itself can be `RGBA16F` instead of 8 bits per channel: trails fade smoothly to black, and
+  slow gradients do not band. New header `feedback_precision.h`: `projectm_set_feedback_precision()` (auto, 8 or 16; from
+  the next preset on) and `projectm_get_feedback_stats()` (what the preset has, and its memory). WASM exports
+  `set_feedback_precision`, `get_feedback_precision` and `get_feedback_bits`, `projectm-render --feedback 8|16|auto`.
+  **The default is still 8 bits**. A device without a renderable float format
+  stays at 8 bits. Feedback is limited to 0..1 in both formats, because presets rely on it. 8 of the 487 presets in
+  `presets/custom` and `presets/weeks` depend on 8-bit rounding and say so with the new header line `// feedback: 8bit`
+  (`docs/PRESET_METADATA.md`); `scripts/check_feedback_precision.py` finds them, and CI runs it.
+- **Trails fade to black in 8 bits too** (#427). A preset's own warp shader now dithers what it writes back, as the built-in one
+  always has, extra warp passes and feedback buffers included. A trail that lost 2% a frame used to stop at a grey of
+  24/255. The noise is just under one step wide, so black and unchanged pictures stay exact. **This changes the pixels of
+  presets with a custom warp shader** at the default precision; `// feedback: 8bit` keeps plain rounding. On OpenGL ES and
+  WebGL 2 preset shaders now sample textures in `highp`: the `lowp` default gave half floats, too coarse for the dither and for
+  16-bit feedback.
+- **`ENABLE_HDR_RENDERING` works, and means less** (#427). It promised `RGBA16F` framebuffers and
+  tone mapping but never allocated one. It is now the *default* of the setting above (auto = 16 bits). `ENABLE_HDR_P3`
+  and `ENABLE_SRGB_FRAMEBUFFER` never worked either and are removed; CMake warns when a build still sets them.
+- **HDR and wide-gamut output on WebGPU, opt-in** (#427; `docs/EMSCRIPTEN.md` "HDR output"). `render_webgpu.h` has
+  `projectm_webgpu_present_hdr()` for a 16-bit float surface (extended sRGB or Display P3), with
+  `projectm_webgpu_target_create_float()` to draw into. A curve raises the highlights of the finished picture above SDR
+  white; everything darker, and what feeds back, stays as it is.
 - **Fix: presets with feedback buffers raised a GL error on every frame on OpenGL ES and WebGL 2** (#426). A render target
   whose colour slot 1 is empty and slot 2 is not was given draw buffers in an order ES refuses (`GL_INVALID_OPERATION`).
   Fragment output n now writes colour slot n on both render devices, with nothing behind the output of an empty slot. No
@@ -363,6 +385,15 @@ Presets
   `presets/weeks/wof/README.md`.
 
 Browser host and hosting
+- **`?feedback=8|16|auto` and `?hdr=1`** (#427), the `feedbackPrecision` and `hdrOutput` options of `ProjectMContext`. The first
+  sets the precision of the presets' feedback loop (default `auto` = 8 bits); the perf HUD shows it with its memory, and
+  `?benchmark=1` reports `feedbackBits`. The quality governor goes back to 8 bits at its lowest tier, with the next preset.
+  `?gpu=webgpu&hdr=1` asks for a 16-bit float Display P3 canvas whose highlights go above the page's white. It needs an HDR
+  display and a browser that has such canvases, and is the usual 8-bit canvas otherwise;
+  `contextSnapshot.attributes.hdrOutput` says which. While the flash limiter is on there are no such highlights.
+- **The `quality` and `battery` context profiles changed** (#427). `quality` was MSAA and `RGBA32F` transitions, neither of which
+  could be seen; it is now 16-bit float feedback at the display's own resolution, and its transitions take half the memory.
+  `battery` is 8-bit feedback, explicitly. An option or URL parameter still wins over a profile.
 - **The floating remote is deployed, paired to one visualizer, typed and tested** (follow-up to #408; `docs/HOST_LAYER.md`
   "Remote control protocol"). "Open Remote" opened a 404 on the deployed site: `html/projectm-remote.html` was not in
   `DEPLOY_HTML_GLOBS`. `tests/web/deploy-pages.test.mjs` now fails when a page a deployed module opens is not shipped.
@@ -489,6 +520,8 @@ Browser host and hosting
   calls that threw with storage blocked are guarded.
 
 Build, CI and docs
+- **CI renders with float feedback** (#427): the `float-feedback` job of `build_linux.yml` runs the unit suite with
+  `ENABLE_HDR_RENDERING=ON` and compares the brightness of every preset in both precisions.
 - **One failed check no longer hides the ones after it** (#426). In the build workflows every
   check runs whenever the build it needs succeeded. An outdated flag snapshot had skipped 32 checks, among them every
   browser test, and the webgpu bundle's smoke test had never run in CI.

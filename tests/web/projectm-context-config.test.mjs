@@ -28,10 +28,12 @@ import {
     parseContextProfile,
     qualityTierCeilingFor,
     readContextLimits,
+    resolveFeedbackPrecision,
     resolveFlashLimit,
     resolveWasmContextConfig,
     withContextProfile,
 } from '../../html/projectm-context-config.js';
+import { contextConfigFor } from '../../html/context/boot.js';
 
 const F = CONTEXT_CONFIG_FLAGS;
 
@@ -74,6 +76,7 @@ test('each boolean option sets exactly its own bit', () => {
         ['failIfMajorPerformanceCaveat', true, F.failIfMajorPerformanceCaveat],
         ['explicitSwapControl', true, F.explicitSwapControl],
         ['desynchronized', true, F.desynchronized],
+        ['hdrOutput', true, F.hdrOutput],
     ];
     for (const [option, value, bit] of cases) {
         const { flags } = resolveWasmContextConfig({ [option]: value });
@@ -133,6 +136,7 @@ test('the flag bits match WasmContextConfigFlag in the generated WasmContextFiel
         kContextFlagExplicitSwapControl: 'explicitSwapControl',
         kContextFlagDesynchronized: 'desynchronized',
         kContextFlagXrCompatible: 'xrCompatible',
+        kContextFlagHdrOutput: 'hdrOutput',
     };
     const found = [...header.matchAll(/(kContextFlag\w+)\s*=\s*1\s*<<\s*(\d+)/g)];
     assert.equal(found.length, Object.keys(names).length, 'every C++ flag has a JS counterpart');
@@ -448,7 +452,7 @@ test('decodeContextCaps: one capability set from the snapshot and the limits', (
 test('context profiles: each one encodes to its attribute set', () => {
     assert.deepEqual(Object.keys(CONTEXT_PROFILES), ['quality', 'balanced', 'battery', 'low-latency']);
     assert.deepEqual(resolveWasmContextConfig({ contextProfile: 'quality' }), {
-        flags: F.premultipliedAlpha | F.antialias, powerPreference: 2, fboPrecision: 1,
+        flags: F.premultipliedAlpha, powerPreference: 2, fboPrecision: 0,
     });
     assert.deepEqual(resolveWasmContextConfig({ contextProfile: 'battery' }), {
         flags: F.premultipliedAlpha, powerPreference: 1, fboPrecision: 2,
@@ -464,16 +468,32 @@ test('context profiles fill only what the options leave undefined', () => {
     assert.deepEqual(resolveWasmContextConfig({ contextProfile: 'battery', fboPrecision: 'half', antialias: true }), {
         flags: F.premultipliedAlpha | F.antialias, powerPreference: 1, fboPrecision: 0,
     });
-    assert.equal(resolveWasmContextConfig({ contextProfile: 'quality', antialias: false }).flags & F.antialias, 0);
+    assert.equal(resolveWasmContextConfig({ contextProfile: 'quality', antialias: true }).flags & F.antialias, F.antialias);
     const options = { contextProfile: /** @type {const} */ ('low-latency'), depth: true };
     assert.deepEqual(withContextProfile(options), {
         contextProfile: 'low-latency', depth: true,
         powerPreference: 'high-performance', antialias: false, desynchronized: true, fboPrecision: 'half',
+        feedbackPrecision: 'auto',
     });
     // No profile, or an unknown one: the options as given.
     const plain = { antialias: true };
     assert.equal(withContextProfile(plain), plain);
     assert.deepEqual(resolveWasmContextConfig({ contextProfile: /** @type {any} */ ('turbo') }), resolveWasmContextConfig({}));
+});
+
+test('resolveFeedbackPrecision: the option, else the profile, else nothing', () => {
+    assert.equal(resolveFeedbackPrecision(), null, 'the engine keeps its own default');
+    assert.equal(resolveFeedbackPrecision({ feedbackPrecision: 'auto' }), 0);
+    assert.equal(resolveFeedbackPrecision({ feedbackPrecision: 8 }), 8);
+    assert.equal(resolveFeedbackPrecision({ feedbackPrecision: 16 }), 16);
+    assert.equal(resolveFeedbackPrecision({ feedbackPrecision: /** @type {any} */ (32) }), null);
+    assert.equal(resolveFeedbackPrecision({ feedbackPrecision: /** @type {any} */ ('16') }), null);
+
+    assert.equal(resolveFeedbackPrecision({ contextProfile: 'quality' }), 16);
+    assert.equal(resolveFeedbackPrecision({ contextProfile: 'battery' }), 8);
+    assert.equal(resolveFeedbackPrecision({ contextProfile: 'balanced' }), 0);
+    assert.equal(resolveFeedbackPrecision({ contextProfile: 'low-latency' }), 0);
+    assert.equal(resolveFeedbackPrecision({ contextProfile: 'quality', feedbackPrecision: 8 }), 8, 'the option wins');
 });
 
 test('context profiles: governor ceiling and name parsing', () => {
@@ -569,4 +589,25 @@ test('the decoder rejects an unknown snapshot version instead of reading past th
     assert.throws(() => decodeContextSnapshot(packed, undefined, packExt({ version: 3 })), RangeError);
     assert.throws(() => decodeContextSnapshot(packed, undefined, null), RangeError, 'extended bit without its word');
     assert.throws(() => decodeContextCaps(packed, null, packExt({ version: 15 })), RangeError);
+});
+
+test('hdrOutput is only asked for where the display shows it', () => {
+    /** @param {boolean | null} high Null: no matchMedia. */
+    const flagsOn = (high) => {
+        /** @type {string[]} */
+        const queries = [];
+        const windowRef = /** @type {any} */ (high === null ? {} : {
+            matchMedia: (/** @type {string} */ query) => {
+                queries.push(query);
+                return { matches: high };
+            },
+        });
+        const { flags } = contextConfigFor(/** @type {any} */ ({ hdrOutput: true, windowRef }));
+        assert.deepEqual(queries, high === null ? [] : ['(dynamic-range: high)']);
+        return flags & F.hdrOutput;
+    };
+    assert.equal(flagsOn(true), F.hdrOutput);
+    assert.equal(flagsOn(false), 0);
+    assert.equal(flagsOn(null), 0);
+    assert.equal(contextConfigFor(/** @type {any} */ ({})).flags, resolveWasmContextConfig().flags);
 });

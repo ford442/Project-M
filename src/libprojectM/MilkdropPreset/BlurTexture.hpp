@@ -13,6 +13,7 @@
 #include <Renderer/UniformBlocks.hpp>
 
 #include <array>
+#include <cstdint>
 #include <memory>
 #include <vector>
 
@@ -90,6 +91,11 @@ public:
      * @param scale (0, 1.0]. 1.0 (default) applies no extra downscale.
      */
     void SetResolutionScale(float scale);
+
+    /**
+     * @brief The memory of the blur textures allocated now.
+     */
+    [[nodiscard]] auto MemoryBytes() const -> uint64_t;
 
     /**
      * @brief Returns a list of descriptors for the given blur level.
@@ -227,6 +233,8 @@ private:
 
     std::weak_ptr<Renderer::Shader> m_blur1Shader; //!< The shader used on the first blur pass.
     std::weak_ptr<Renderer::Shader> m_blur2Shader; //!< The shader used for subsequent blur passes after the initial pass.
+
+    Renderer::FeedbackFormat m_format{Renderer::FeedbackFormat::RGBA8}; //!< Precision of the blur textures, from Initialize().
 
     int m_sourceTextureWidth{};  //!< Width of the source texture used to create the blur textures.
     int m_sourceTextureHeight{}; //!< Height of the source texture used to create the blur textures.

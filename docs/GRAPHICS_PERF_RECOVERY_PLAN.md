@@ -272,14 +272,14 @@ never gets one of its own.
 
 Two behavioural details worth knowing:
 
-- **Blur textures are now sized formats** (`GL_RGB8`, or `GL_RGBA16F` under
-  `ENABLE_HDR_RENDERING`) instead of unsized `GL_RGB`, because unsized internal formats
+- **Blur textures are now sized formats** (`GL_RGB8`, or `GL_RGBA16F` with
+  [16-bit feedback](EMSCRIPTEN.md#feedback-precision)) instead of unsized `GL_RGB`, because unsized internal formats
   are not guaranteed to be color-renderable. Channel count and precision are unchanged.
 - **A one-time completeness probe picks the path.** If a driver reports the blur texture
   as an incomplete color attachment, `BlurTexture` falls back to the old
   render-to-scratch + copy behaviour rather than losing the blur. The fallback also
   restores the scratch attachment allocation, so its cost profile is the pre-change one.
-- **On `ENABLE_SRGB_FRAMEBUFFER` builds this is a small visual change.** The scratch
+- **On `ENABLE_SRGB_FRAMEBUFFER` builds (an option since removed, #427) this was a small visual change.** The scratch
   attachment was `GL_SRGB8_ALPHA8` while the blur textures were linear, so blur results
   used to be sRGB-encoded and then byte-copied into a linear texture. Rendering directly
   into the linear blur textures drops that accidental encode, putting blur values in the
@@ -933,7 +933,7 @@ Native SDL comparison table in PERFORMANCE.md remains optional but useful for pa
 
 - Preset content modernization (see [`PRESET_ROADMAP.md`](PRESET_ROADMAP.md) / epic #110).  
 - Platform Product M5 host/TS/npm work (epic #163) except where Dual-FBO docs touch the host.  
-- Enabling `ENABLE_HDR_RENDERING` by default (separate fidelity track; Dual FBO float is not libprojectM HDR).
+- A float feedback loop by default (separate fidelity track, #427: [`EMSCRIPTEN.md` "Feedback precision"](EMSCRIPTEN.md#feedback-precision)).
 
 ---
 

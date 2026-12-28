@@ -118,7 +118,8 @@ void RaymarchPass::Render(const PresetState& presetState, const PerFrameContext&
     if (!m_target)
     {
         m_target = std::make_unique<Renderer::Framebuffer>(1);
-        m_target->CreateColorAttachment(0, 0);
+        m_format = presetState.renderContext.feedbackFormat;
+        m_target->CreateColorAttachment(0, 0, Renderer::FeedbackTextureFormat(m_format));
     }
     m_target->SetSize(scaled(presetState.renderContext.viewportSizeX), scaled(presetState.renderContext.viewportSizeY));
 
@@ -151,6 +152,11 @@ auto RaymarchPass::Width() const -> int
 auto RaymarchPass::Height() const -> int
 {
     return m_shader && m_target ? m_target->Height() : 0;
+}
+
+auto RaymarchPass::MemoryBytes() const -> uint64_t
+{
+    return m_target ? Renderer::FeedbackImageBytes(m_format, m_target->Width(), m_target->Height()) : 0;
 }
 
 auto RaymarchPass::Steps() const -> int

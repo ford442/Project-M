@@ -41,6 +41,13 @@ WasmContextConfig WasmContextConfigFromArgs(int flags, int powerPreference, int 
         WASM_LOG_WARN("[projectM] context flags 0x%x are reserved (xrCompatible: #288) and ignored", flags & kContextConfigReservedFlags);
         flags &= ~kContextConfigReservedFlags;
     }
+#ifndef PROJECTM_WEBGPU
+    if ((flags & kContextFlagHdrOutput) != 0)
+    {
+        WASM_LOG_WARN("[projectM] hdrOutput needs the WebGPU bundle (?gpu=webgpu); this canvas is an 8-bit sRGB one");
+        flags &= ~kContextFlagHdrOutput;
+    }
+#endif
 #define PROJECTM_DECODE_FLAG(member, bit) cfg.member = (flags & (bit)) != 0 ? 1 : 0;
     PROJECTM_WASM_CONTEXT_FLAGS(PROJECTM_DECODE_FLAG)
 #undef PROJECTM_DECODE_FLAG
@@ -322,10 +329,7 @@ static void ReadContextLimits(WasmContextCaps& caps)
  * on Display-P3 (and future wide-gamut) panels: the browser/OS maps sRGB →
  * the panel, instead of silently reinterpreting RGB numbers as P3.
  *
- * A bundle built with ENABLE_HDR_P3 (PROJECTM_HDR_P3) encodes its composite
- * output in Display-P3 (ShaderTranspiler's HdrOutputFunctions), so its drawing
- * buffer is tagged display-p3; tagging it srgb would make the browser show P3
- * numbers as sRGB. Images are still sRGB files, so unpack stays srgb.
+ * Wide-gamut and HDR output exist on the WebGPU canvas only (WgpuCanvas).
  *
  * Uses Emscripten's GLctx so this works for both the main-thread canvas and
  * the OffscreenCanvas render-worker path (no DOM query).
@@ -333,11 +337,6 @@ static void ReadContextLimits(WasmContextCaps& caps)
  */
 static void ProjectMApplyCanvasColorSpace()
 {
-#ifdef PROJECTM_HDR_P3
-    constexpr int displayP3 = 1;
-#else
-    constexpr int displayP3 = 0;
-#endif
     // clang-format off
     EM_ASM({
         try
@@ -349,7 +348,7 @@ static void ProjectMApplyCanvasColorSpace()
             }
             if ('drawingBufferColorSpace' in gl)
             {
-                gl.drawingBufferColorSpace = $0 ? 'display-p3' : 'srgb';
+                gl.drawingBufferColorSpace = 'srgb';
             }
             if ('unpackColorSpace' in gl)
             {
@@ -359,7 +358,7 @@ static void ProjectMApplyCanvasColorSpace()
         catch (e)
         {
         }
-    }, displayP3);
+    });
     // clang-format on
 }
 

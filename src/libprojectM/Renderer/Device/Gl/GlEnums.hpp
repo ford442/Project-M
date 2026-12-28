@@ -29,6 +29,7 @@ auto ToGl(BufferUsage usage) -> GLenum;
 auto ToGl(BufferKind kind) -> GLenum;
 auto ToGl(PrimitiveType primitive) -> GLenum;
 auto ToGl(BlendFactor factor) -> GLenum;
+auto ToGl(BlendOperation operation) -> GLenum;
 auto ToGl(TargetBinding binding) -> GLenum;
 auto ToGl(AttachmentPoint point) -> GLenum;
 
@@ -41,6 +42,11 @@ auto BindingQuery(TargetBinding binding) -> GLenum;
  * @brief The neutral factor for a GL blend factor; unknown values map to One.
  */
 auto BlendFactorFromGl(GLenum factor) -> BlendFactor;
+
+/**
+ * @brief The neutral operation for a GL blend equation; equations projectM never uses map to Add.
+ */
+auto BlendOperationFromGl(GLenum equation) -> BlendOperation;
 
 } // namespace Gl
 } // namespace Device

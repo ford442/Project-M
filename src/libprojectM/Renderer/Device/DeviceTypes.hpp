@@ -203,7 +203,16 @@ enum class PrimitiveType : uint8_t
 };
 
 /**
- * @brief Blend equation factors (the equation is always "add").
+ * @brief How a blended fragment and the target's colour combine, after their factors.
+ */
+enum class BlendOperation : uint8_t
+{
+    Add,
+    Min //!< The smaller of the two, channel by channel. The factors must be One (WebGPU; GL ignores them).
+};
+
+/**
+ * @brief Blend equation factors.
  */
 enum class BlendFactor : uint8_t
 {
@@ -229,13 +238,14 @@ enum class BlendFactor : uint8_t
 };
 
 /**
- * @brief Separate color and alpha blend factors.
+ * @brief Separate color and alpha blend factors, and the operation both use.
  */
 struct BlendFunction {
     BlendFactor sourceColor{BlendFactor::One};
     BlendFactor destinationColor{BlendFactor::Zero};
     BlendFactor sourceAlpha{BlendFactor::One};
     BlendFactor destinationAlpha{BlendFactor::Zero};
+    BlendOperation operation{BlendOperation::Add};
 
     friend auto operator==(const BlendFunction&, const BlendFunction&) -> bool = default;
 };
@@ -438,9 +448,7 @@ struct Rect {
  * is a pass violation.
  *
  * Scissor and dither are pass state here, as on WebGPU. sRGB encoding is not state at all: it
- * follows the attachment's format (WebGPU's view format). The GL backend turns
- * GL_FRAMEBUFFER_SRGB on for passes onto render targets in ENABLE_SRGB_FRAMEBUFFER builds, whose
- * Framebuffer attachments are sRGB, and off for passes onto the default framebuffer.
+ * follows the attachment's format (WebGPU's view format). The engine has no sRGB render targets.
  */
 struct RenderPassDesc {
     RenderTargetHandle target;     //!< id 0: the default framebuffer.
@@ -625,7 +633,7 @@ struct ProgramCompileResult {
 // ---- Pipelines ----------------------------------------------------------------------------
 
 /**
- * @brief Blending of one colour target. The equation is always "add".
+ * @brief Blending of one colour target.
  */
 struct BlendState {
     bool enabled{false};
@@ -655,6 +663,12 @@ struct BlendState {
     static constexpr auto AdditiveAlpha() -> BlendState
     {
         return Factors(BlendFactor::SourceAlpha, BlendFactor::One);
+    }
+
+    /// The smaller of source and destination, in every channel.
+    static constexpr auto Minimum() -> BlendState
+    {
+        return {true, {BlendFactor::One, BlendFactor::One, BlendFactor::One, BlendFactor::One, BlendOperation::Min}};
     }
 };
 

@@ -2,6 +2,7 @@
 
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -158,6 +159,14 @@ public:
     auto ExperimentalDirectives() const -> const std::string&;
 
     /**
+     * @brief Whether a comment line of the preset asks for 8-bit feedback: <tt>// feedback: 8bit</tt>.
+     *
+     * For presets whose look comes from rounding to 1/255 every frame (docs/PRESET_METADATA.md).
+     * The first <tt>// feedback:</tt> line counts, and any other value leaves the choice to the engine.
+     */
+    [[nodiscard]] auto ByteFeedback() const -> bool;
+
+    /**
      * @brief The keys of the preset's <tt>[pm_ext]</tt> section, as a parser of their own.
      *
      * Every getter works on it (GetInt(), GetCode(), ...). PresetExtensions::Read() turns it
@@ -200,10 +209,11 @@ private:
      */
     static auto SectionHeader(const std::string& line, std::string& name) -> bool;
 
-    ValueMap m_presetValues;                       //!< Map with preset keys and their value.
-    std::string m_experimentalDirectives;          //!< Text after the first "// pm:experimental", if any.
-    std::unique_ptr<PresetFileParser> m_extension; //!< The [pm_ext] section's keys, if the preset has one.
-    bool m_inExtensionSection{false};              //!< The lines being read are under a [pm_ext] header.
+    ValueMap m_presetValues;                        //!< Map with preset keys and their value.
+    std::optional<std::string> m_feedbackDirective; //!< The value of the first "// feedback:" line, if any.
+    std::string m_experimentalDirectives;           //!< Text after the first "// pm:experimental", if any.
+    std::unique_ptr<PresetFileParser> m_extension;  //!< The [pm_ext] section's keys, if the preset has one.
+    bool m_inExtensionSection{false};               //!< The lines being read are under a [pm_ext] header.
 };
 
 } // namespace MilkdropPreset

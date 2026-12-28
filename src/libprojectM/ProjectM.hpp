@@ -49,11 +49,9 @@ class ShaderCache;
 class UniformRingBuffer;
 class RenderGraph;
 class TransitionShaderManager;
-#ifdef PROJECTM_WEBGPU
 namespace Device {
 class IRenderDevice;
 } // namespace Device
-#endif
 } // namespace Renderer
 
 namespace UserSprites {
@@ -67,6 +65,7 @@ class AudioTextures;
 class EngineContext;
 class Preset;
 struct PresetExtensionStats;
+struct PresetFeedbackStats;
 class PresetFactoryManager;
 class PresetPrepareJob;
 struct PresetPrepareContext;
@@ -97,12 +96,10 @@ public:
      */
     explicit ProjectM(std::optional<uint32_t> seed);
 
-#ifdef PROJECTM_WEBGPU
     /**
      * @brief An engine that renders with @a device instead of the current GL context.
      */
     ProjectM(std::optional<uint32_t> seed, std::unique_ptr<Renderer::Device::IRenderDevice> device);
-#endif
 
     ProjectM(const ProjectM& other) = delete;
     ProjectM(ProjectM&& other) noexcept = delete;
@@ -519,6 +516,31 @@ public:
     void SetBlurResolutionScale(float scale);
 
     /**
+     * @brief Sets the precision of the presets' feedback loop.
+     *
+     * Presets take it when they are loaded: the running one keeps what it has. On a device that
+     * cannot render to 16-bit float it stays 8.
+     * @param bits 8 or 16 bits per channel, or 0 for this build's default (ENABLE_HDR_RENDERING).
+     * @return false, and nothing changed, for any other value.
+     */
+    auto SetFeedbackPrecision(int32_t bits) -> bool;
+
+    /**
+     * @brief Returns the value last set with SetFeedbackPrecision().
+     */
+    auto FeedbackPrecision() const -> int32_t;
+
+    /**
+     * @brief Whether the render device can draw into the 16-bit float format. Needs its context current.
+     */
+    auto FloatFeedbackSupported() -> bool;
+
+    /**
+     * @brief The active preset's feedback precision, and what the feedback images of all loaded presets take.
+     */
+    auto FeedbackStats() const -> PresetFeedbackStats;
+
+    /**
      * @brief Returns the governor's cap on feedback buffers (SetMaxFeedbackBuffers()).
      */
     auto MaxFeedbackBuffers() const -> int32_t;
@@ -776,6 +798,7 @@ private:
     // Governor blur-level cap (see SetMaxBlurLevel()). -1 = uncapped.
     int32_t m_maxBlurLevel{-1};
 
+    int32_t m_feedbackPrecision{0};        //!< See SetFeedbackPrecision().
     int32_t m_maxFeedbackBuffers{4};       //!< See SetMaxFeedbackBuffers().
     float m_raymarchResolutionScale{1.0f}; //!< See SetRaymarchResolutionScale().
 

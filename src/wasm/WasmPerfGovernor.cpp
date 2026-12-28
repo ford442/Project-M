@@ -210,7 +210,9 @@ EM_JS(void, js_perf_report_frame, (
     int raymarchSteps,
     int particles,
     int particlesOnGpu,
-    int meshTriangles
+    int meshTriangles,
+    int feedbackBits,
+    double feedbackImageBytes
 ), {
     // The GPU readings belong to the context current now (this host's); the
     // handler runs after the frame, when another host's may be.
@@ -268,6 +270,10 @@ EM_JS(void, js_perf_report_frame, (
             particlesOnGpu: particlesOnGpu,
             // Triangles of the mesh layers ([pm_ext] mesh_N_).
             meshTriangles: meshTriangles,
+            // Bits per channel of the running preset's feedback loop (8 or 16), and the memory of
+            // every image that follows it (?feedback=).
+            feedbackBits: feedbackBits,
+            feedbackImageBytes: feedbackImageBytes,
         });
     };
     const queue = Module['pmEventQueue'];
@@ -326,6 +332,7 @@ struct QualityTierSettings {
     double blurResolutionScale;     //!< Extra blur-texture downscale (issue #177 item 3), see ProjectM::SetBlurResolutionScale().
     double raymarchResolutionScale; //!< Size of the [pm_ext] raymarch pass, see ProjectM::SetRaymarchResolutionScale().
     int32_t maxFeedbackBuffers;     //!< Cap on [pm_ext] feedback_count, see ProjectM::SetMaxFeedbackBuffers().
+    bool floatFeedback;             //!< Whether set_feedback_precision(16) is honoured, see ProjectM::SetFeedbackPrecision().
 };
 
 // Ordered high -> low quality. Mesh, blur cap, render scale, and blur resolution scale
@@ -339,11 +346,12 @@ struct QualityTierSettings {
 // aggressively" coordination point with this governor).
 //
 // maxFeedbackBuffers only drops at the lowest tier: a preset's extra buffers hold its state, and
-// they start from black again when they come back.
+// they start from black again when they come back. floatFeedback goes with it, and the engine
+// applies that one at the next preset: converting a running preset's images would be visible.
 constexpr QualityTierSettings kQualityTiers[kMaxQualityTier + 1] = {
-    {80, 60, -1, 1.00, 1.00, 1.00, 4}, // tier 0: high    - uncapped blur, full resolution
-    {64, 48, 2, 0.75, 0.60, 0.50, 4},  // tier 1: regular - cap at Blur2, 0.75x render / 0.6x blur-texture / 0.5x raymarch scale
-    {48, 36, 1, 0.50, 0.40, 0.25, 1},  // tier 2: low     - cap at Blur1, 0.5x render / 0.4x blur-texture / 0.25x raymarch scale, only Milkdrop's feedback buffer
+    {80, 60, -1, 1.00, 1.00, 1.00, 4, true}, // tier 0: high    - uncapped blur, full resolution
+    {64, 48, 2, 0.75, 0.60, 0.50, 4, true},  // tier 1: regular - cap at Blur2, 0.75x render / 0.6x blur-texture / 0.5x raymarch scale
+    {48, 36, 1, 0.50, 0.40, 0.25, 1, false}, // tier 2: low     - cap at Blur1, 0.5x render / 0.4x blur-texture / 0.25x raymarch scale, only Milkdrop's feedback buffer, in 8 bits
 };
 
 // Notifies the host page when the governor changes the quality tier, so the
@@ -392,13 +400,23 @@ EM_JS(void, js_governor_report_blur_cap, (double host, int cap), {
 });
 // clang-format on
 
-// The tier's limits inside the engine: no page involvement, and to be set again on a new engine.
-static void ApplyEngineLimits(projectm_handle pm, const QualityTierSettings& settings)
+// What the page asked for, unless the governor's tier is one that cannot afford it.
+static void ApplyFeedbackPrecision(WasmHost& H)
 {
+    const bool allowed = !H.qualityTierInitialized || !H.governorEnabled ||
+                         kQualityTiers[std::max(0, std::min(kMaxQualityTier, H.qualityTier))].floatFeedback;
+    projectm_set_feedback_precision(H.appData.projectm_engine, allowed ? H.engineSettings.feedbackPrecision : PROJECTM_FEEDBACK_8BIT);
+}
+
+// The tier's limits inside the engine: no page involvement, and to be set again on a new engine.
+static void ApplyEngineLimits(WasmHost& H, const QualityTierSettings& settings)
+{
+    projectm_handle pm = H.appData.projectm_engine;
     projectm_set_max_blur_level(pm, settings.maxBlurLevel);
     projectm_set_blur_resolution_scale(pm, static_cast<float>(settings.blurResolutionScale));
     projectm_set_max_feedback_buffers(pm, settings.maxFeedbackBuffers);
     projectm_set_raymarch_resolution_scale(pm, static_cast<float>(settings.raymarchResolutionScale));
+    ApplyFeedbackPrecision(H);
 }
 
 static void ApplyQualityTier(WasmHost& H, int tier)
@@ -411,7 +429,7 @@ static void ApplyQualityTier(WasmHost& H, int tier)
     projectm_set_mesh_size(pm, settings.meshWidth, settings.meshHeight);
     // The tier now owns the mesh size; a re-created engine should get it back.
     H.engineSettings.meshSize = std::make_pair(settings.meshWidth, settings.meshHeight);
-    ApplyEngineLimits(pm, settings);
+    ApplyEngineLimits(H, settings);
     const double host = EventHostHandle(H);
     PostEvent([&] {
         js_governor_report_tier(host, tier);
@@ -422,12 +440,16 @@ static void ApplyQualityTier(WasmHost& H, int tier)
 
 void ReapplyQualityTierLimits(WasmHost& H)
 {
-    auto& pm = H.appData.projectm_engine;
-    if (!pm || !H.qualityTierInitialized)
+    if (!H.appData.projectm_engine)
     {
         return;
     }
-    ApplyEngineLimits(pm, kQualityTiers[std::max(0, std::min(kMaxQualityTier, H.qualityTier))]);
+    if (!H.qualityTierInitialized)
+    {
+        ApplyFeedbackPrecision(H);
+        return;
+    }
+    ApplyEngineLimits(H, kQualityTiers[std::max(0, std::min(kMaxQualityTier, H.qualityTier))]);
 }
 
 // Resets the consecutive over/under-budget frame counters. Called whenever
@@ -558,6 +580,10 @@ void set_quality_governor(WasmHost& H, bool enabled)
 {
     auto& g_governorEnabled = H.governorEnabled;
     g_governorEnabled = enabled != 0;
+    if (H.appData.projectm_engine)
+    {
+        ApplyFeedbackPrecision(H);
+    }
     ResetGovernorCounters(H);
     return;
 }
@@ -607,6 +633,41 @@ int get_governor_blur_cap(WasmHost& H)
 {
     auto& g_qualityTier = H.qualityTier;
     return kQualityTiers[std::max(0, std::min(kMaxQualityTier, g_qualityTier))].maxBlurLevel;
+}
+
+// Bits per channel of the feedback loop, for the presets loaded from now on (projectm_set_feedback_precision()):
+// 0 (the build's default), 8 or 16. The governor's lowest tier holds it at 8 while the governor
+// runs. Remembered across engine re-creation, so it may be set before init().
+bool set_feedback_precision(WasmHost& H, int bits)
+{
+    if (bits != PROJECTM_FEEDBACK_AUTO && bits != PROJECTM_FEEDBACK_8BIT && bits != PROJECTM_FEEDBACK_16BIT)
+    {
+        return false;
+    }
+    H.engineSettings.feedbackPrecision = bits;
+    if (H.appData.projectm_engine)
+    {
+        ApplyFeedbackPrecision(H);
+    }
+    return true;
+}
+
+// What set_feedback_precision() was last given, whatever the governor makes of it.
+int get_feedback_precision(WasmHost& H)
+{
+    return H.engineSettings.feedbackPrecision;
+}
+
+// What the running preset uses: 8 or 16, 0 before the first one.
+int get_feedback_bits(WasmHost& H)
+{
+    projectm_feedback_stats stats{};
+    stats.struct_size = sizeof(stats);
+    if (!H.appData.projectm_engine || !projectm_get_feedback_stats(H.appData.projectm_engine, &stats))
+    {
+        return 0;
+    }
+    return static_cast<int>(stats.active_bits);
 }
 
 // Toggles the frame-time profiling HUD/benchmark instrumentation. When

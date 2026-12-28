@@ -99,10 +99,16 @@ in vec4 fragment_color;
 
 out vec4 color;
 
+// An 8-bit target stores 0..1 and no NaN; a float one holds whatever it is given.
+vec4 Saturated(vec4 c) {
+    c = clamp(c, 0.0, 1.0);
+    return mix(vec4(0.0), c, greaterThan(c, vec4(0.0)));
+}
+
 void main()
 {
     float dist = length(fragment_tex_coord * 2.0 - 1.0);
-    color = vec4(fragment_color.rgb, fragment_color.a * (1.0 - smoothstep(0.4, 1.0, dist)));
+    color = Saturated(vec4(fragment_color.rgb, fragment_color.a * (1.0 - smoothstep(0.4, 1.0, dist))));
 }
 )";
 
@@ -114,9 +120,15 @@ uniform sampler2D texture_sampler;
 
 out vec4 color;
 
+// An 8-bit target stores 0..1 and no NaN; a float one holds whatever it is given.
+vec4 Saturated(vec4 c) {
+    c = clamp(c, 0.0, 1.0);
+    return mix(vec4(0.0), c, greaterThan(c, vec4(0.0)));
+}
+
 void main()
 {
-    color = texture(texture_sampler, fragment_tex_coord) * fragment_color;
+    color = Saturated(texture(texture_sampler, fragment_tex_coord) * fragment_color);
 }
 )";
 

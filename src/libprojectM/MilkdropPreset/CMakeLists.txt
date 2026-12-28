@@ -100,6 +100,8 @@ add_library(MilkdropPreset OBJECT
         RaymarchPass.hpp
         ShaderPassChain.cpp
         ShaderPassChain.hpp
+        SaturateImage.cpp
+        SaturateImage.hpp
         ShaderTranspiler.cpp
         ShaderTranspiler.hpp
         ShapePerFrameContext.cpp

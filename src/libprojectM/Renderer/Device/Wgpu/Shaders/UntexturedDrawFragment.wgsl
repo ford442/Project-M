@@ -8,9 +8,21 @@ struct FragmentOutput {
 var<private> fragment_color_1: vec4<f32>;
 var<private> color: vec4<f32>;
 
+fn Saturated(c: vec4<f32>) -> vec4<f32> {
+    var c_1: vec4<f32>;
+
+    c_1 = c;
+    let _e2 = c_1;
+    c_1 = clamp(_e2, vec4(0f), vec4(1f));
+    let _e10 = c_1;
+    let _e11 = c_1;
+    return select(vec4(0f), _e10, (_e11 > vec4(0f)));
+}
+
 fn main_1() {
     let _e2 = fragment_color_1;
-    color = _e2;
+    let _e3 = Saturated(_e2);
+    color = _e3;
     return;
 }
 

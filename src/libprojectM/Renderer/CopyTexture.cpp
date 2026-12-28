@@ -96,6 +96,15 @@ CopyTexture::~CopyTexture()
     m_blitReadFramebuffer = {};
 }
 
+void CopyTexture::SetFormat(Device::TextureFormat format)
+{
+    const auto attachment = m_framebuffer.GetAttachment(0, TextureAttachment::AttachmentType::Color, 0);
+    if (attachment && attachment->ColorFormat() != format)
+    {
+        m_framebuffer.CreateColorAttachment(0, 0, format);
+    }
+}
+
 void CopyTexture::SetTransparencyMode(bool enabled)
 {
     m_transparencyMode = enabled;

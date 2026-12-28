@@ -10,6 +10,7 @@ struct _pm_warp_block {
     warpScaleInverse: f32,
     decay: f32,
     u_flipMainTex: i32,
+    ditherAmplitude: f32,
 }
 
 struct FragmentOutput {
@@ -36,13 +37,25 @@ fn tpdDither(fc: vec2<f32>) -> f32 {
     var r2_: f32;
 
     fc_1 = fc;
-    let _e2 = fc_1;
-    r1_ = fract((sin(dot(_e2, vec2<f32>(12.9898f, 78.233f))) * 43758.547f));
-    let _e12 = fc_1;
-    r2_ = fract((sin(dot(_e12, vec2<f32>(93.989f, 67.345f))) * 12345.678f));
-    let _e22 = r1_;
-    let _e23 = r2_;
-    return (((_e22 + _e23) - 1f) * 0.003921569f);
+    let _e4 = fc_1;
+    r1_ = fract((sin(dot(_e4, vec2<f32>(12.9898f, 78.233f))) * 43758.547f));
+    let _e14 = fc_1;
+    r2_ = fract((sin(dot(_e14, vec2<f32>(93.989f, 67.345f))) * 12345.678f));
+    let _e24 = r1_;
+    let _e25 = r2_;
+    let _e29 = _pm_warp.ditherAmplitude;
+    return (((_e24 + _e25) - 1f) * _e29);
+}
+
+fn Saturated(c: vec4<f32>) -> vec4<f32> {
+    var c_1: vec4<f32>;
+
+    c_1 = c;
+    let _e2 = c_1;
+    c_1 = clamp(_e2, vec4(0f), vec4(1f));
+    let _e10 = c_1;
+    let _e11 = c_1;
+    return select(vec4(0f), _e10, (_e11 > vec4(0f)));
 }
 
 fn main_1() {
@@ -68,8 +81,11 @@ fn main_1() {
     color.x = _e30.x;
     color.y = _e30.y;
     color.z = _e30.z;
-    let _e37 = frag_TEXCOORD0_1;
-    texCoords = _e37.xy;
+    let _e37 = color;
+    let _e38 = Saturated(_e37);
+    color = _e38;
+    let _e39 = frag_TEXCOORD0_1;
+    texCoords = _e39.xy;
     return;
 }
 

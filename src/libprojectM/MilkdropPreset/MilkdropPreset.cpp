@@ -84,7 +84,8 @@ void MilkdropPreset::Initialize(const Renderer::RenderContext& renderContext)
 {
     assert(renderContext.textureManager);
     m_state.renderContext = renderContext;
-    m_state.blurTexture.Initialize(renderContext);
+    InitializeFeedbackFormat();
+    m_state.blurTexture.Initialize(m_state.renderContext);
     m_state.LoadShaders();
 
     // Initialize variables and code now we have a proper render state.
@@ -166,6 +167,7 @@ void MilkdropPreset::RenderFrame(const libprojectM::Audio::FrameAudioData& audio
 {
     m_state.audioData = audioData;
     m_state.renderContext = renderContext;
+    m_state.renderContext.feedbackFormat = m_feedbackFormat;
 
     // Update framebuffer and u/v texture size if needed
     if (m_framebuffer.SetSize(renderContext.viewportSizeX, renderContext.viewportSizeY))
@@ -201,7 +203,7 @@ void MilkdropPreset::RenderFrame(const libprojectM::Audio::FrameAudioData& audio
 
     // Extra shader passes (#229) alternate between two viewport-sized targets. The warp and the
     // composite passes never run at once, so their transients share the pool's targets.
-    const RenderGraph::TargetDesc passTarget{renderContext.viewportSizeX, renderContext.viewportSizeY, Renderer::Device::TextureFormat::RGBA};
+    const RenderGraph::TargetDesc passTarget{renderContext.viewportSizeX, renderContext.viewportSizeY, Renderer::FeedbackTextureFormat(m_feedbackFormat)};
     const auto passTargets = [&](int count, const char* first, const char* second) {
         return std::array<RenderGraph::Resource, 2>{count > 0 ? graph.CreateTransient(first, passTarget) : RenderGraph::Resource{},
                                                     count > 1 ? graph.CreateTransient(second, passTarget) : RenderGraph::Resource{}};
@@ -214,7 +216,8 @@ void MilkdropPreset::RenderFrame(const libprojectM::Audio::FrameAudioData& audio
     const int feedbackCount = m_perPixelMesh.HasCustomWarpShader() ? m_state.extensions.feedbackCount : 1;
     if (m_state.extensions.feedbackCount > 1)
     {
-        m_feedbackBuffers.Update(feedbackCount, std::min(feedbackCount, renderContext.maxFeedbackBuffers) - 1, renderContext.viewportSizeX, renderContext.viewportSizeY);
+        m_feedbackBuffers.Update(feedbackCount, std::min(feedbackCount, renderContext.maxFeedbackBuffers) - 1,
+                                 renderContext.viewportSizeX, renderContext.viewportSizeY, m_feedbackFormat);
         m_state.feedbackTextures = m_feedbackBuffers.SampledTextures();
     }
     const auto feedback = graph.Import("feedback buffers", {});
@@ -423,6 +426,22 @@ void MilkdropPreset::RenderFrame(const libprojectM::Audio::FrameAudioData& audio
         graph.AddPass("particles", {.target = current, .viewport = viewport, .reads = {particleState}}, feedbackParticles);
     }
 
+    // Additive waves, shapes and particles stop at white on an 8-bit target; make a float one agree
+    // before the composite reads it and the next frame's warp feeds it back.
+    auto saturateFeedback = [&](RenderGraph::PassContext&) {
+        PROJECTM_PERF_GPU_STAGE(Shapes);
+        m_saturate.Draw(m_state);
+    };
+    auto saturateOverlay = [&](RenderGraph::PassContext&) {
+        PROJECTM_PERF_GPU_STAGE(Composite);
+        m_saturate.Draw(m_state);
+    };
+    const bool saturate = m_feedbackFormat != Renderer::FeedbackFormat::RGBA8;
+    if (saturate)
+    {
+        graph.AddPass("saturate feedback", {.target = current, .viewport = viewport}, saturateFeedback);
+    }
+
     // y-flip the image for final compositing again
     // The CPU bucket covers the flips and the composite together (each pass adds to it); on the
     // GPU they are separate stages, because the flips are what #176 wants to rank.
@@ -475,6 +494,10 @@ void MilkdropPreset::RenderFrame(const libprojectM::Audio::FrameAudioData& audio
     if (particlesInOverlay)
     {
         graph.AddPass("overlay particles", {.target = previous, .viewport = viewport, .reads = {particleState}}, overlayParticles);
+        if (saturate)
+        {
+            graph.AddPass("saturate overlay", {.target = previous, .viewport = viewport}, saturateOverlay);
+        }
     }
 
     if (graph.Compile())
@@ -544,6 +567,35 @@ auto MilkdropPreset::ExtensionStats() const -> PresetExtensionStats
         stats.particlesOnGpu += particles->OnGpu() ? particles->Count() : 0;
     }
     return stats;
+}
+
+auto MilkdropPreset::FeedbackStats() const -> PresetFeedbackStats
+{
+    PresetFeedbackStats stats;
+    stats.bits = m_feedbackFormat == Renderer::FeedbackFormat::RGBA16F ? 16 : 8;
+
+    // The image pair, its flipped copy and what the extra shader passes alternate between.
+    constexpr uint64_t fullSizeImages{3};
+    stats.bytes = (fullSizeImages + m_frameGraph.GetStats().pooledTargets) *
+                  Renderer::FeedbackImageBytes(m_feedbackFormat, m_framebuffer.Width(), m_framebuffer.Height());
+    stats.bytes += m_feedbackBuffers.MemoryBytes();
+    stats.bytes += m_state.blurTexture.MemoryBytes();
+    if (m_raymarchPass)
+    {
+        stats.bytes += m_raymarchPass->MemoryBytes();
+    }
+    return stats;
+}
+
+void MilkdropPreset::InitializeFeedbackFormat()
+{
+    m_feedbackFormat = m_state.byteFeedback ? Renderer::FeedbackFormat::RGBA8 : m_state.renderContext.feedbackFormat;
+    m_state.renderContext.feedbackFormat = m_feedbackFormat;
+
+    const auto format = Renderer::FeedbackTextureFormat(m_feedbackFormat);
+    m_framebuffer.CreateColorAttachment(0, 0, format); // Main image 1 (current)
+    m_framebuffer.CreateColorAttachment(1, 0, format); // Main image 2 (previous)
+    m_flipTexture.SetFormat(format);
 }
 
 void MilkdropPreset::PerFrameUpdate()
@@ -623,10 +675,8 @@ void MilkdropPreset::InitializePreset(PresetFileParser& parsedFile, MilkdropPrep
     //   - m_framebuffer[0] = current frame render target
     //   - m_framebuffer[1] = previous frame (used for feedback/warp effects)
     // After each frame they are swapped with std::swap().
-    // Using GL_RGBA + GL_UNSIGNED_BYTE for broad GLES/Emscripten compatibility.
+    // InitializeFeedbackFormat() creates them, once the engine's precision is known.
     m_motionVectorUVMap = std::make_shared<Renderer::TextureAttachment>(Renderer::Device::TextureFormat::RG16F, 0, 0);
-    m_framebuffer.CreateColorAttachment(0, 0); // Main image 1 (current)
-    m_framebuffer.CreateColorAttachment(1, 0); // Main image 2 (previous)
 
     // Load global init variables into the state
     m_state.Initialize(parsedFile);

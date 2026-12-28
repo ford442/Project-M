@@ -204,5 +204,5 @@ the trails (1). `context.clearEvalVar('q1')` hands the knob back to the preset's
 - Uploading straight from an `ImageBitmap`/`VideoFrame` into the GL texture
   (`texSubImage2D(..., bitmap)`), which would skip the canvas readback. It needs JS-side
   GL calls outside the device seam, and care with the WebGL unpack state.
-- The MIDI/OSC control bus (Phase 2), the HDR/Display-P3 present (Phase 3) and
+- The MIDI/OSC control bus (Phase 2) and
   NDI/WebRTC ingest (Phase 4, as another source for the same texture slot).

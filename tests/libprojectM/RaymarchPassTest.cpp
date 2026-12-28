@@ -23,7 +23,7 @@ TEST(RaymarchShader, TheStepCountIsAConstantAndTheOutputPremultiplied)
     ShaderTranspiler::PreprocessPresetShader(ShaderTranspiler::ShaderType::RaymarchShader, code, {.raymarchSteps = 96});
     EXPECT_NE(code.find("#define RAYMARCH_STEPS 96\n"), std::string::npos);
     EXPECT_NE(code.find("float ret_alpha = 1;"), std::string::npos);
-    EXPECT_NE(code.find("float4(saturate(ret.xyz) * ret_alpha, ret_alpha)"), std::string::npos);
+    EXPECT_NE(code.find("float4(_prjm_unorm(ret.xyz) * ret_alpha, ret_alpha)"), std::string::npos);
 }
 
 namespace {

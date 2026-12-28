@@ -224,6 +224,27 @@ auto GlDevice::UniformBufferOffsetAlignment() -> size_t
     return alignment > 0 ? static_cast<size_t>(alignment) : 256;
 }
 
+auto GlDevice::CanRenderTo(TextureFormat format) -> bool
+{
+    if (const auto known = m_renderableFormats.find(format); known != m_renderableFormats.end())
+    {
+        return known->second;
+    }
+    // Asked of the driver, not of the extension list: which extension (or version) makes a float
+    // format renderable differs between desktop GL, GL ES and WebGL 2, and drivers get it wrong.
+    TextureDesc desc;
+    desc.width = 4;
+    desc.height = 4;
+    desc.format = format;
+    const auto texture = CreateTexture(desc, nullptr);
+    const auto target = CreateRenderTarget(RenderTargetDesc::Color(texture, "format probe"));
+    const bool renderable = ValidateRenderTarget(target).complete;
+    DestroyRenderTarget(target);
+    DestroyTexture(texture);
+    m_renderableFormats.emplace(format, renderable);
+    return renderable;
+}
+
 auto GlDevice::CreateTexture(const TextureDesc& desc, const void* data) -> TextureHandle
 {
     GLuint texture{};

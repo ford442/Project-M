@@ -14,6 +14,12 @@ layout(std140) uniform _pm_blur {
 
 out vec4 color;
 
+// An 8-bit target stores 0..1 and no NaN; a float one holds whatever it is given.
+vec4 Saturated(vec4 c) {
+    c = clamp(c, 0.0, 1.0);
+    return mix(vec4(0.0), c, greaterThan(c, vec4(0.0)));
+}
+
 void main(){
     // SHORT VERTICAL PASS 2:
     #define srctexsize _c0
@@ -49,6 +55,6 @@ void main(){
     t = edge_darken_c1 + edge_darken_c2 * clamp(t * edge_darken_c3, 0.0, 1.0);
     blur.xyz *= t;
 
-    color.xyz = blur;
+    color.xyz = Saturated(vec4(blur, 1.0)).xyz;
     color.w = 1.0;
 }

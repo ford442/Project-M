@@ -36,9 +36,11 @@
 #include "PerPixelMesh.hpp"
 #include "Preset.hpp"
 #include "RaymarchPass.hpp"
+#include "SaturateImage.hpp"
 #include "Waveform.hpp"
 
 #include <Renderer/CopyTexture.hpp>
+#include <Renderer/FeedbackFormat.hpp>
 #include <Renderer/Framebuffer.hpp>
 #include <Renderer/RenderGraph.hpp>
 
@@ -109,7 +111,17 @@ public:
 
     auto ExtensionStats() const -> PresetExtensionStats override;
 
+    auto FeedbackStats() const -> PresetFeedbackStats override;
+
 private:
+    /**
+     * @brief Picks the precision of the preset's render targets and creates the image pair with it.
+     *
+     * What the engine asks for (RenderContext::feedbackFormat), unless the preset is marked
+     * "// feedback: 8bit". Called once, by Initialize(): a preset keeps its precision.
+     */
+    void InitializeFeedbackFormat();
+
     void PerFrameUpdate();
 
     void Load(const std::string& pathname);
@@ -156,9 +168,10 @@ private:
     int m_previousFrameBuffer{1};                                     //!< Framebuffer ID of the previous frame (read source for warp feedback).
     std::shared_ptr<Renderer::TextureAttachment> m_motionVectorUVMap; //!< The UV map of the previous frame's warp mesh, used for motion vector reverse propagation.
 
-    PresetState m_state;               //!< Preset state container.
-    PerFrameContext m_perFrameContext; //!< Preset per-frame evaluation code context.
-    PerPixelContext m_perPixelContext; //!< Preset per-pixel/per-vertex evaluation code context (used by thread 0).
+    PresetState m_state;                                                        //!< Preset state container.
+    Renderer::FeedbackFormat m_feedbackFormat{Renderer::FeedbackFormat::RGBA8}; //!< InitializeFeedbackFormat().
+    PerFrameContext m_perFrameContext;                                          //!< Preset per-frame evaluation code context.
+    PerPixelContext m_perPixelContext;                                          //!< Preset per-pixel/per-vertex evaluation code context (used by thread 0).
 
     //! Additional per-pixel evaluation contexts for OpenMP worker threads 1..N-1.
     //! projectm-eval contexts are not re-entrant (each holds its own registered
@@ -178,6 +191,7 @@ private:
     Border m_border;                                                                    //!< Inner/outer borders.
     Renderer::RenderGraph m_frameGraph;                                                 //!< The frame's passes, declared each frame (B2).
     FeedbackBuffers m_feedbackBuffers;                                                  //!< The extra buffers of [pm_ext] feedback_count (#398 phase 5).
+    SaturateImage m_saturate;                                                           //!< Keeps a float image within 0..1 after additive drawing.
     Renderer::CopyTexture m_flipTexture;                                                //!< Texture flip filter
 
     std::unique_ptr<RaymarchPass> m_raymarchPass;                   //!< The pass of a preset with a [pm_ext] raymarch block, else null.

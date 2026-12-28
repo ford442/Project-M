@@ -12,7 +12,7 @@ cbuffer _milkdrop_frame
     float4   _c0;           // .xy: multiplier to use on UV's to paste
                             // an image fullscreen, *aspect-aware*
                             // .zw = inverse.
-    float4   _c1;
+    float4   _c1;           // projectM: .x = width of the warp dither, .y = its shift this frame
     float4   _c2;
     float4   _c3;
     float4   _c4;

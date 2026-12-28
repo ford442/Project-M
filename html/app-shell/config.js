@@ -15,7 +15,7 @@
  * @property {boolean} transparency The glass-layer toggle.
  * @property {boolean} presetPicker The named preset library (right-click Random Custom).
  * @property {boolean} autoSwitch Fetch a new preset on a timer (?presetDuration=).
- * @property {boolean} urlContextConfig ?aa / ?capture / ?fboPrecision / ?depth and the
+ * @property {boolean} urlContextConfig ?aa / ?capture / ?fboPrecision / ?feedback / ?depth and the
  *   render-worker governor / mesh / rhythm settings.
  * @property {boolean} audioRouter One exclusive router for external PCM and the worklet.
  * @property {boolean} devTools Mesh quality, governor, FBO banner, perf HUD, preset dev,
@@ -121,12 +121,13 @@ export function writeStorage(storage, key, value) {
  * attributes"): `?aa=1` or localStorage.canvasAA opt into MSAA; `?capture=1`
  * (or window.__projectMCaptureMode) keeps a readable back-buffer;
  * `?fboPrecision=high|byte` picks the dual-FBO format; `?depth=1` restores a
- * canvas depth+stencil attachment (off by default, #246).
+ * canvas depth+stencil attachment (off by default, #246); `?feedback=8|16|auto`
+ * sets the precision of the presets' feedback loop; `?hdr=1` asks for HDR output on WebGPU.
  *
  * `?profile=quality|balanced|battery|low-latency` picks a context profile
- * (CONTEXT_PROFILES in projectm-context-config.js). With one, `antialias` and
- * `fboPrecision` are only passed when the URL (or canvasAA) sets them, so the
- * profile decides the rest; `?profile=battery&aa=1` is battery with MSAA.
+ * (CONTEXT_PROFILES in projectm-context-config.js). With one, `antialias`,
+ * `fboPrecision` and `feedbackPrecision` are only passed when the URL (or canvasAA)
+ * sets them, so the profile decides the rest; `?profile=battery&aa=1` is battery with MSAA.
  *
  * @param {import('../projectm-params.js').ResolvedParams} params
  * @param {Window | { __projectMCaptureMode?: boolean }} windowRef
@@ -140,11 +141,18 @@ export function resolveContextAttributes(params, windowRef) {
         /** @type {{ __projectMCaptureMode?: boolean }} */ (windowRef).__projectMCaptureMode === true || params.capture;
     const depth = params.depth;
     const fboPrecision = params.fboPrecision;
+    /** @type {{ feedbackPrecision?: import('@projectm/types/context').ProjectMFeedbackPrecision }} */
+    const feedback = params.feedback
+        ? { feedbackPrecision: params.feedback === 'auto' ? 'auto' : params.feedback === '16' ? 16 : 8 }
+        : {};
+    const hdr = params.hdr ? { hdrOutput: true } : {};
     if (contextProfile) {
         return {
             contextProfile,
             ...(antialiasExplicit ? { antialias } : {}),
             ...(fboPrecision ? { fboPrecision } : {}),
+            ...feedback,
+            ...hdr,
             preserveDrawingBuffer: capture,
             depth,
             stencil: depth,
@@ -154,6 +162,8 @@ export function resolveContextAttributes(params, windowRef) {
         antialias,
         preserveDrawingBuffer: capture,
         fboPrecision: fboPrecision ?? 'half',
+        ...feedback,
+        ...hdr,
         depth,
         stencil: depth,
     };

@@ -108,6 +108,9 @@ export const WASM_API_SYMBOLS = {
     getQualityTierCeiling: 'get_quality_tier_ceiling',
     getGovernorRenderScale: 'get_governor_render_scale',
     getGovernorBlurCap: 'get_governor_blur_cap',
+    setFeedbackPrecision: 'set_feedback_precision',
+    getFeedbackPrecision: 'get_feedback_precision',
+    getFeedbackBits: 'get_feedback_bits',
     isPresetReady: 'is_preset_ready',
     getRenderedFrameCount: 'get_rendered_frame_count',
     presetSwitchFailed: 'preset_switch_failed',
@@ -298,6 +301,9 @@ export const WASM_API_SIGNATURES = {
     getQualityTierCeiling: { symbol: 'get_quality_tier_ceiling', returnType: 'number', argTypes: [], paramTypes: [], hostSymbol: 'pm_get_quality_tier_ceiling', hostMode: 'prepend' },
     getGovernorRenderScale: { symbol: 'get_governor_render_scale', returnType: 'number', argTypes: [], paramTypes: [], hostSymbol: 'pm_get_governor_render_scale', hostMode: 'prepend' },
     getGovernorBlurCap: { symbol: 'get_governor_blur_cap', returnType: 'number', argTypes: [], paramTypes: [], hostSymbol: 'pm_get_governor_blur_cap', hostMode: 'prepend' },
+    setFeedbackPrecision: { symbol: 'set_feedback_precision', returnType: 'boolean', argTypes: ['number'], paramTypes: ['number'], hostSymbol: 'pm_set_feedback_precision', hostMode: 'prepend' },
+    getFeedbackPrecision: { symbol: 'get_feedback_precision', returnType: 'number', argTypes: [], paramTypes: [], hostSymbol: 'pm_get_feedback_precision', hostMode: 'prepend' },
+    getFeedbackBits: { symbol: 'get_feedback_bits', returnType: 'number', argTypes: [], paramTypes: [], hostSymbol: 'pm_get_feedback_bits', hostMode: 'prepend' },
     isPresetReady: { symbol: 'is_preset_ready', returnType: 'number', argTypes: ['number'], paramTypes: ['number'], hostSymbol: 'pm_is_preset_ready', hostMode: 'prepend' },
     getRenderedFrameCount: { symbol: 'get_rendered_frame_count', returnType: 'number', argTypes: [], paramTypes: [], hostSymbol: 'pm_get_rendered_frame_count', hostMode: 'prepend' },
     presetSwitchFailed: { symbol: 'preset_switch_failed', returnType: 'number', argTypes: [], paramTypes: [], hostSymbol: 'pm_preset_switch_failed', hostMode: 'prepend' },
@@ -461,6 +467,9 @@ export const HOST_SYMBOLS = new Map([
     ['get_quality_tier_ceiling', ['pm_get_quality_tier_ceiling', 'prepend']],
     ['get_governor_render_scale', ['pm_get_governor_render_scale', 'prepend']],
     ['get_governor_blur_cap', ['pm_get_governor_blur_cap', 'prepend']],
+    ['set_feedback_precision', ['pm_set_feedback_precision', 'prepend']],
+    ['get_feedback_precision', ['pm_get_feedback_precision', 'prepend']],
+    ['get_feedback_bits', ['pm_get_feedback_bits', 'prepend']],
     ['is_preset_ready', ['pm_is_preset_ready', 'prepend']],
     ['get_rendered_frame_count', ['pm_get_rendered_frame_count', 'prepend']],
     ['preset_switch_failed', ['pm_preset_switch_failed', 'prepend']],
@@ -1068,6 +1077,21 @@ export function getGovernorBlurCap(module) {
     return module._get_governor_blur_cap();
 }
 
+/** Bits per channel of the feedback loop for the presets loaded from now on: 8, 16 (half float, 8 where the device cannot render to it) or 0 for the build's default (see docs/EMSCRIPTEN.md Feedback precision) */
+export function setFeedbackPrecision(module, bits) {
+    return !!module._set_feedback_precision(bits);
+}
+
+/** The value of set_feedback_precision (0 by default) */
+export function getFeedbackPrecision(module) {
+    return module._get_feedback_precision();
+}
+
+/** Bits per channel the running preset's feedback loop uses (8 or 16, 0 before the first preset) */
+export function getFeedbackBits(module) {
+    return module._get_feedback_bits();
+}
+
 /** Whether preset shaders are ready */
 export function isPresetReady(module, minFramesSinceReady) {
     return module._is_preset_ready(minFramesSinceReady);
@@ -1607,6 +1631,9 @@ export function createHostApi(module, host) {
         getQualityTierCeiling: () => getQualityTierCeiling(view),
         getGovernorRenderScale: () => getGovernorRenderScale(view),
         getGovernorBlurCap: () => getGovernorBlurCap(view),
+        setFeedbackPrecision: (bits) => setFeedbackPrecision(view, bits),
+        getFeedbackPrecision: () => getFeedbackPrecision(view),
+        getFeedbackBits: () => getFeedbackBits(view),
         isPresetReady: (minFramesSinceReady) => isPresetReady(view, minFramesSinceReady),
         getRenderedFrameCount: () => getRenderedFrameCount(view),
         presetSwitchFailed: () => presetSwitchFailed(view),
@@ -1755,6 +1782,9 @@ export const PUBLIC_WASM_API = [
     getQualityTierCeiling,
     getGovernorRenderScale,
     getGovernorBlurCap,
+    setFeedbackPrecision,
+    getFeedbackPrecision,
+    getFeedbackBits,
     getGlslGeneratorVersion,
     pmHandleContextLoss,
     dualFboBeginTransition,

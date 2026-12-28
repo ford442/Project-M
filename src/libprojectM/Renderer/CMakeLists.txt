@@ -58,6 +58,7 @@ add_library(Renderer OBJECT
         Device/RenderDevice.hpp
         Device/ResourceStateTracker.cpp
         Device/ResourceStateTracker.hpp
+        FeedbackFormat.hpp
         FileScanner.cpp
         FileScanner.hpp
         FlashLimiter.cpp

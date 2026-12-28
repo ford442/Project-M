@@ -13,11 +13,23 @@ var texture_sampler_tex: texture_2d<f32>;
 var texture_sampler_smp: sampler;
 var<private> color: vec4<f32>;
 
+fn Saturated(c: vec4<f32>) -> vec4<f32> {
+    var c_1: vec4<f32>;
+
+    c_1 = c;
+    let _e2 = c_1;
+    c_1 = clamp(_e2, vec4(0f), vec4(1f));
+    let _e10 = c_1;
+    let _e11 = c_1;
+    return select(vec4(0f), _e10, (_e11 > vec4(0f)));
+}
+
 fn main_1() {
     let _e5 = fragment_tex_coord_1;
     let _e6 = textureSample(texture_sampler_tex, texture_sampler_smp, _e5);
     let _e7 = fragment_color_1;
-    color = (_e6 * _e7);
+    let _e9 = Saturated((_e6 * _e7));
+    color = _e9;
     return;
 }
 

@@ -642,6 +642,10 @@ async function init(msg: RenderWorkerInitMessage): Promise<boolean> {
     }
 
     const engine = selectEngine(engineHost) as WorkerModule;
+    // Before the first preset, which keeps the precision it is loaded with.
+    if (engine._set_feedback_precision && msg.feedbackPrecision !== undefined) {
+        engine._set_feedback_precision(msg.feedbackPrecision);
+    }
     engine._start_render(msg.width, msg.height);
 
     if (engine._set_target_fps && msg.targetFps) {

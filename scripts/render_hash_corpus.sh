@@ -14,6 +14,7 @@
 #   cpu         PROJECTM_PER_PIXEL_EVAL=cpu
 #   transition  a soft cut from each preset to the next one in the list (projectm-render --then),
 #               rendered for twice as long
+# RENDER_HASH_ARGS is added to every projectm-render command, e.g. "--feedback 16".
 # Compare two runs with: diff <(sort a) <(sort b)
 set -euo pipefail
 
@@ -32,16 +33,18 @@ audio="$root/tests/tools/data/beat-10s.flac"
 variants=${RENDER_HASH_VARIANTS:-"default copypaths cpu transition"}
 
 export tool size seconds audio
+export RENDER_HASH_ARGS=${RENDER_HASH_ARGS:-}
 render_one() {
     local variant preset then
     IFS=$'\t' read -r variant preset then <<<"$1"
     local -a env=() extra=()
+    read -r -a extra <<<"$RENDER_HASH_ARGS"
     local length=$seconds
     case $variant in
         copypaths) env=(PROJECTM_COPY_SHADER_PATH=1 PROJECTM_BLUR_COPY_PATH=1) ;;
         cpu) env=(PROJECTM_PER_PIXEL_EVAL=cpu) ;;
         transition)
-            extra=(--then "$then")
+            extra+=(--then "$then")
             length=$(awk "BEGIN { print 2 * $seconds }")
             ;;
     esac

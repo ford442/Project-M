@@ -143,6 +143,8 @@ void PresetState::Initialize(PresetFileParser& parsedFile)
         customShapePerFrameCode[i] = parsedFile.GetEquationCode(shapePrefix + "per_frame");
     }
 
+    byteFeedback = parsedFile.ByteFeedback();
+
     // Milkdrop+ extensions (#398). Reading them never fails the load.
     extensions = PresetExtensions::Read(parsedFile);
     for (const auto& warning : extensions.warnings)

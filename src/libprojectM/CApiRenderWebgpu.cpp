@@ -49,6 +49,20 @@ auto CreateTarget(Wgpu::WgpuContext& context, TextureHandle texture) -> uint32_t
     return context.CreateRenderTarget(desc).id;
 }
 
+auto CreateTarget(Wgpu::WgpuContext& context, uint32_t width, uint32_t height, TextureFormat format) -> uint32_t
+{
+    constexpr uint32_t largest = 16384;
+    if (width == 0 || height == 0 || width > largest || height > largest)
+    {
+        return 0;
+    }
+    TextureDesc desc;
+    desc.width = static_cast<int>(width);
+    desc.height = static_cast<int>(height);
+    desc.format = format;
+    return CreateTarget(context, context.CreateTexture(desc, nullptr));
+}
+
 } // namespace
 
 projectm_webgpu_context_handle projectm_webgpu_context_create(WGPUInstanceImpl* instance, WGPUDeviceImpl* device)
@@ -98,16 +112,14 @@ projectm_handle projectm_create_webgpu_seeded(projectm_webgpu_context_handle con
 uint32_t projectm_webgpu_target_create(projectm_webgpu_context_handle context, uint32_t width, uint32_t height)
 {
     return CApiGuard(__func__, 0U, [&]() -> uint32_t {
-        constexpr uint32_t largest = 16384;
-        if (width == 0 || height == 0 || width > largest || height > largest)
-        {
-            return 0;
-        }
-        TextureDesc desc;
-        desc.width = static_cast<int>(width);
-        desc.height = static_cast<int>(height);
-        desc.format = TextureFormat::RGBA8;
-        return CreateTarget(*Context(context), Context(context)->CreateTexture(desc, nullptr));
+        return CreateTarget(*Context(context), width, height, TextureFormat::RGBA8);
+    });
+}
+
+uint32_t projectm_webgpu_target_create_float(projectm_webgpu_context_handle context, uint32_t width, uint32_t height)
+{
+    return CApiGuard(__func__, 0U, [&]() -> uint32_t {
+        return CreateTarget(*Context(context), width, height, TextureFormat::RGBA16F);
     });
 }
 
@@ -150,6 +162,14 @@ bool projectm_webgpu_present(projectm_webgpu_context_handle context, uint32_t ta
     });
 }
 
+bool projectm_webgpu_present_hdr(projectm_webgpu_context_handle context, uint32_t target, WGPUTextureImpl* texture, bool display_p3, bool premultiplied_alpha, float peak)
+{
+    return CApiGuard(__func__, false, [&]() -> bool {
+        auto* image = Context(context)->Attachment(RenderTargetHandle{target}, AttachmentPoint::Color0);
+        return image != nullptr && Context(context)->Present(*image, texture, Wgpu::HdrOutput{peak, display_p3, premultiplied_alpha});
+    });
+}
+
 #ifdef __EMSCRIPTEN__
 
 projectm_webgpu_context_handle projectm_webgpu_context_create_for_canvas(const char* selector)
@@ -170,16 +190,29 @@ void projectm_webgpu_canvas_configure(projectm_webgpu_context_handle context, ui
     CApiGuard(__func__, [&] {
         if (Context(context) && context->canvas && width > 0 && height > 0)
         {
-            context->canvas->Configure(width, height, premultiplied_alpha);
+            context->canvas->Configure(width, height, premultiplied_alpha, false);
         }
+    });
+}
+
+bool projectm_webgpu_canvas_configure_hdr(projectm_webgpu_context_handle context, uint32_t width, uint32_t height, bool premultiplied_alpha)
+{
+    return CApiGuard(__func__, false, [&]() -> bool {
+        return Context(context) && context->canvas && width > 0 && height > 0 &&
+               context->canvas->Configure(width, height, premultiplied_alpha, true);
     });
 }
 
 bool projectm_webgpu_canvas_present(projectm_webgpu_context_handle context, uint32_t target)
 {
+    return projectm_webgpu_canvas_present_hdr(context, target, 1.0F);
+}
+
+bool projectm_webgpu_canvas_present_hdr(projectm_webgpu_context_handle context, uint32_t target, float peak)
+{
     return CApiGuard(__func__, false, [&]() -> bool {
         auto* image = Context(context)->Attachment(RenderTargetHandle{target}, AttachmentPoint::Color0);
-        return image != nullptr && context->canvas && context->canvas->Present(*image);
+        return image != nullptr && context->canvas && context->canvas->Present(*image, peak);
     });
 }
 

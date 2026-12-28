@@ -72,7 +72,8 @@ auto Hash(const PipelineDesc& desc) -> size_t
     const auto addBlend = [&add](const BlendState& blend) {
         add(blend.enabled);
         add(static_cast<uint64_t>(blend.function.sourceColor) | static_cast<uint64_t>(blend.function.destinationColor) << 8U |
-            static_cast<uint64_t>(blend.function.sourceAlpha) << 16U | static_cast<uint64_t>(blend.function.destinationAlpha) << 24U);
+            static_cast<uint64_t>(blend.function.sourceAlpha) << 16U | static_cast<uint64_t>(blend.function.destinationAlpha) << 24U |
+            static_cast<uint64_t>(blend.function.operation) << 32U);
     };
 
     add(desc.shader.id);

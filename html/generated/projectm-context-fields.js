@@ -23,6 +23,8 @@ export const CONTEXT_CONFIG_FLAGS = Object.freeze({
     desynchronized: 1 << 8,
     /** WebXR-compatible context; a logged no-op until #288. */
     xrCompatible: 1 << 9,
+    /** 16-bit float Display-P3 canvas whose highlights go above SDR white (webgpu bundle only). */
+    hdrOutput: 1 << 10,
 });
 
 /** Flags the engine accepts and ignores until their issue lands. */

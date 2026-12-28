@@ -341,19 +341,25 @@ export function decodeContextCaps(packed, limits = null, ext = null) {
 /**
  * The context profiles (`contextProfile` option, `?profile=`): named attribute
  * sets for what a context is for. A profile only fills options the host left
- * undefined, so an explicit `antialias`, `powerPreference`, `desynchronized` or
- * `fboPrecision` always wins over it. `qualityTierCeiling` is the best tier the
+ * undefined, so an explicit `antialias`, `powerPreference`, `desynchronized`,
+ * `fboPrecision` or `feedbackPrecision` always wins over it. `qualityTierCeiling` is the best tier the
  * adaptive governor may step up to (set_quality_tier_ceiling(); 0 = full
  * quality). `balanced` is the defaults a context without a profile gets. See
  * docs/EMSCRIPTEN.md "Context profiles".
  */
 export const CONTEXT_PROFILES = Object.freeze({
-    /** The discrete GPU, MSAA on the canvas, RGBA32F transitions, no governor cap. */
+    /**
+     * The discrete GPU, a half-float feedback loop, and the display's own resolution
+     * (no governor cap; the canvas always follows devicePixelRatio). No MSAA and no
+     * RGBA32F transitions: a preset is drawn into textures and reaches the canvas as
+     * one full-screen quad, so neither showed in the picture.
+     */
     quality: Object.freeze({
         powerPreference: 'high-performance',
-        antialias: true,
+        antialias: false,
         desynchronized: false,
-        fboPrecision: 'high',
+        fboPrecision: 'half',
+        feedbackPrecision: 16,
         qualityTierCeiling: 0,
     }),
     /** Today's defaults: the discrete GPU, no MSAA, RGBA16F transitions. */
@@ -362,11 +368,12 @@ export const CONTEXT_PROFILES = Object.freeze({
         antialias: false,
         desynchronized: false,
         fboPrecision: 'half',
+        feedbackPrecision: 'auto',
         qualityTierCeiling: 0,
     }),
     /**
      * Laptops on battery and embeds on someone else's page: the integrated GPU,
-     * RGBA8 transitions (half the bandwidth of RGBA16F), and the governor held
+     * RGBA8 feedback and transitions (half the bandwidth of RGBA16F), and the governor held
      * at tier 1 or below (64x48 mesh, blur capped, 0.75x render scale).
      */
     battery: Object.freeze({
@@ -374,6 +381,7 @@ export const CONTEXT_PROFILES = Object.freeze({
         antialias: false,
         desynchronized: false,
         fboPrecision: 'byte',
+        feedbackPrecision: 8,
         qualityTierCeiling: 1,
     }),
     /**
@@ -385,6 +393,7 @@ export const CONTEXT_PROFILES = Object.freeze({
         antialias: false,
         desynchronized: true,
         fboPrecision: 'half',
+        feedbackPrecision: 'auto',
         qualityTierCeiling: 0,
     }),
 });
@@ -423,6 +432,7 @@ export function withContextProfile(options) {
         antialias: options.antialias ?? profile.antialias,
         desynchronized: options.desynchronized ?? profile.desynchronized,
         fboPrecision: options.fboPrecision ?? profile.fboPrecision,
+        feedbackPrecision: options.feedbackPrecision ?? profile.feedbackPrecision,
     };
 }
 
@@ -436,6 +446,27 @@ export function withContextProfile(options) {
 export function qualityTierCeilingFor(options) {
     const name = parseContextProfile(options.contextProfile);
     return name ? CONTEXT_PROFILES[name].qualityTierCeiling : null;
+}
+
+/**
+ * What the options ask set_feedback_precision() for: 8, 16 or 0 (`'auto'`, the
+ * build's default), or null when neither the options nor a profile say anything
+ * and the engine is left alone. An unknown value is ignored like an unknown profile.
+ *
+ * @param {Partial<ProjectMContextOptions>} [options]
+ * @returns {import('@projectm/types/render-worker').FeedbackPrecisionBits | null}
+ */
+export function resolveFeedbackPrecision(options = {}) {
+    const { feedbackPrecision } = withContextProfile(options);
+    switch (feedbackPrecision) {
+        case 'auto':
+            return 0;
+        case 8:
+        case 16:
+            return feedbackPrecision;
+        default:
+            return null;
+    }
 }
 
 /**
@@ -467,7 +498,8 @@ export function resolveWasmContextConfig(options = {}) {
         | (options.failIfMajorPerformanceCaveat ? f.failIfMajorPerformanceCaveat : 0)
         // presentMode: 'manual' is the same request as explicitSwapControl.
         | ((options.explicitSwapControl || options.presentMode === 'manual') ? f.explicitSwapControl : 0)
-        | (options.desynchronized ? f.desynchronized : 0);
+        | (options.desynchronized ? f.desynchronized : 0)
+        | (options.hdrOutput ? f.hdrOutput : 0);
     return {
         flags,
         powerPreference: enumIndex(
@@ -538,7 +570,7 @@ export function createConfiguredHost(module, { primary, secondary, config, creat
     const premultiplied = CONTEXT_CONFIG_FLAGS.premultipliedAlpha;
     if ((config.flags & ~(LEGACY_EXPRESSIBLE | premultiplied)) !== 0 || (config.flags & premultiplied) === 0) {
         logger.warn('this WASM bundle predates create_host_with_config(); '
-            + 'premultipliedAlpha / failIfMajorPerformanceCaveat / explicitSwapControl / desynchronized '
+            + 'premultipliedAlpha / failIfMajorPerformanceCaveat / explicitSwapControl / desynchronized / hdrOutput '
             + 'cannot be applied, so the engine was not created');
         return { handle: DEFAULT_HOST, code: -1 };
     }

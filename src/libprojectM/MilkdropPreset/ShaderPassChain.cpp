@@ -3,6 +3,7 @@
 #include "PresetState.hpp"
 
 #include <Renderer/Device/RenderDevice.hpp>
+#include <Renderer/FeedbackFormat.hpp>
 
 namespace libprojectM {
 namespace MilkdropPreset {
@@ -105,8 +106,9 @@ auto ShaderPassChain::Render(const PresetState& presetState, const PerFrameConte
         {
             // The same color format as the preset's own framebuffers.
             m_targets = std::make_unique<Renderer::Framebuffer>(2);
-            m_targets->CreateColorAttachment(0, 0);
-            m_targets->CreateColorAttachment(1, 0);
+            const auto format = Renderer::FeedbackTextureFormat(presetState.renderContext.feedbackFormat);
+            m_targets->CreateColorAttachment(0, 0, format);
+            m_targets->CreateColorAttachment(1, 0, format);
         }
         m_targets->SetSize(width, height);
         passTargets.at(slot) = {m_targets.get(), slot};

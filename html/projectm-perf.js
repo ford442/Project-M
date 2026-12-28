@@ -264,6 +264,7 @@ function startPerfTools(source) {
      *   breakdown: Record<PerfBarKey, number[]>,
      *   shaderLinkPendingFrames: number,
      *   perPixelEvalPaths: Set<string>,
+     *   feedbackBits: Set<number>,
      * } | null}
      */
     let samples = null;
@@ -284,6 +285,9 @@ function startPerfTools(source) {
             }
             if (stats.perPixelEvalPath === 'gpu' || stats.perPixelEvalPath === 'cpu') {
                 collected.perPixelEvalPaths.add(stats.perPixelEvalPath);
+            }
+            if (stats.feedbackBits) {
+                collected.feedbackBits.add(stats.feedbackBits);
             }
             // GPU results arrive a frame or two late and repeat until the next
             // one lands; only a fresh one is a new sample. (Bundles without the
@@ -341,6 +345,9 @@ function startPerfTools(source) {
             // Recorded so before/after runs can be told apart: the dual-FBO
             // color format is what `?fboPrecision=high` switches.
             fboFormat: source.fboFormat(),
+            // What `?feedback=16` got: 8 or 16 bits per channel, both when the run
+            // crossed a preset switch between them, empty for bundles without it.
+            feedbackBits: [...samples.feedbackBits].sort((a, b) => a - b),
             // The worker's frames are relayed over postMessage; the engine work
             // is the same, but a run is only like for like with its own topology.
             topology: source.topology,
@@ -381,6 +388,7 @@ function startPerfTools(source) {
             fps: [],
             shaderLinkPendingFrames: 0,
             perPixelEvalPaths: new Set(),
+            feedbackBits: new Set(),
             breakdown: SAMPLE_KEYS.reduce((acc, key) => {
                 acc[key] = [];
                 return acc;

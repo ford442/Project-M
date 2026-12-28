@@ -195,6 +195,7 @@ public:
     std::string warpShader;      //!< Warp shader code.
     std::string compositeShader; //!< Composite shader code.
 
+    bool byteFeedback{false};    //!< "// feedback: 8bit": the preset depends on 8-bit rounding (PresetFileParser::ByteFeedback()).
     PresetExtensions extensions; //!< The [pm_ext] section (#398): audio textures and the blocks read for later phases.
 
     /**

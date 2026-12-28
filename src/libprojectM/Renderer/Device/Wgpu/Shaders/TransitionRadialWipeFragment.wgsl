@@ -506,7 +506,7 @@ fn mainImage(fragColor: ptr<function, vec4<f32>>, fragCoord: vec2<f32>) {
     let _e192 = seam;
     let _e195 = p_2;
     let _e199 = p_2;
-    seam = (_e192 * (smoothstep(0f, 0.08f, _e195) * smoothstep(1f, 0.92f, _e199)));
+    seam = (_e192 * (smoothstep(0f, 0.08f, _e195) * prjm_smoothstep(1f, 0.92f, _e199)));
     let _e203 = _pm_transition.iBeatAttValues;
     bassPump = clamp(_e203.x, 0f, 2f);
     let _e209 = col;
@@ -577,4 +577,9 @@ fn fs_main(@builtin(position) gl_FragCoord: vec4<f32>) -> FragmentOutput {
     main_1();
     let _e3 = _prjm_transition_out;
     return FragmentOutput(_e3);
+}
+
+fn prjm_smoothstep(low: f32, high: f32, x: f32) -> f32 {
+    let t = saturate((x - low) / (high - low));
+    return t * t * (3f - (2f * t));
 }

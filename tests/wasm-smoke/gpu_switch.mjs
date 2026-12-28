@@ -42,8 +42,12 @@ const url = (path) => rootRelative(root, resolve(root, path));
 
 let failed = false;
 
-/** Warnings Chromium logs by itself: SwiftShader readbacks, and a requestAdapter() that finds nothing. */
-const BROWSER_REMARKS = /GL Driver Message|GPU stall|^No available adapters\.$/;
+/**
+ * Warnings Chromium logs by itself: SwiftShader readbacks, and a requestAdapter() that finds nothing.
+ * A bare page gets the last wording from Chromium 131 (Playwright 1.49, what CI installs) and
+ * "No available adapters." from newer ones.
+ */
+const BROWSER_REMARKS = /GL Driver Message|GPU stall|^No available adapters\.$|^Failed to create WebGPU Context Provider$/;
 
 /** The share of the view that is not (nearly) black. */
 async function litFraction(page) {

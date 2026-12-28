@@ -40,6 +40,10 @@ Engine and C API
   whose colour slot 1 is empty and slot 2 is not was given draw buffers in an order ES refuses (`GL_INVALID_OPERATION`).
   Fragment output n now writes colour slot n on both render devices, with nothing behind the output of an empty slot. No
   picture changes: nothing is drawn while a slot is empty.
+- **Fix: the Kaleidoscope, PageCurl and RadialWipe transitions broke the WebGPU frame on Chromium 131** (#426). Its
+  WGSL compiler rejects `smoothstep()` with constant edges `low >= high`, so the three shaders did not compile and the
+  frames that used them were dropped (Chromium 159 accepts them). `scripts/generate_builtin_wgsl.py` now writes such a
+  call as a function. WebGL 2 and native GL are unchanged.
 - **Fix: a particle program that ends in `rand(`** (#426) made an invalid iterator range, which aborted Windows debug builds;
   many unclosed `rand(` took quadratic time. `docs/FUZZING.md` "Findings so far".
 - **Milkdrop+ feedback buffers: `feedback_count=2` to `4`** (#417 phase 5; `docs/MILK_PRESET_GUIDE.md` "Feedback

@@ -535,7 +535,7 @@ fn mainImage(fragColor: ptr<function, vec4<f32>>, fragCoord: vec2<f32>) {
     radialMask = (1f - smoothstep((_e209 - _e210), _e212, _e213));
     let _e219 = radius;
     let _e220 = revealRadius;
-    seam = smoothstep(0.06f, 0f, abs((_e219 - _e220)));
+    seam = prjm_smoothstep(0.06f, 0f, abs((_e219 - _e220)));
     let _e225 = oldImg;
     let _e226 = newImg;
     let _e227 = radialMask;
@@ -609,4 +609,9 @@ fn fs_main(@builtin(position) gl_FragCoord: vec4<f32>) -> FragmentOutput {
     main_1();
     let _e3 = _prjm_transition_out;
     return FragmentOutput(_e3);
+}
+
+fn prjm_smoothstep(low: f32, high: f32, x: f32) -> f32 {
+    let t = saturate((x - low) / (high - low));
+    return t * t * (3f - (2f * t));
 }

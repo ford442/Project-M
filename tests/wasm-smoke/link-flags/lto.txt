@@ -62,6 +62,7 @@ em++
 -I<src>/src/api/include
 -I<build>/src/api/include
 -I<build>/src/libprojectM/MilkdropPreset
+-I<src>/vendor/cgltf
 -I<src>/vendor/glm/..
 -I<src>/vendor/stb_image
 -isystem

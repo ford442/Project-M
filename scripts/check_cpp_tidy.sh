@@ -16,6 +16,11 @@
 # the emsdk sysroot itself, which clang-tidy's driver does not know, so those
 # are passed as extra arguments.
 #
+# A file the build dir does not compile is skipped and named: WasmWebGpu.cpp is
+# in the webgpu flavor only, and has no command line in a release build dir. CI
+# runs this script on both build dirs, which also covers both sides of every
+# #ifdef PROJECTM_WEBGPU.
+#
 # clang-tidy version: emsdk's libc++ headers need a recent Clang front end
 # (clang-tidy 18 fails on __builtin_clzg / __GCC_DESTRUCTIVE_SIZE and crashes
 # in bugprone-implicit-widening-of-multiplication-result). CI pins
@@ -119,12 +124,30 @@ EXTRA_ARGS=(
     --extra-arg=-D__EMSCRIPTEN__
 )
 
+# The webgpu flavor compiles against the emdawnwebgpu port's headers.
+if grep -q '^ENABLE_WEBGPU:[A-Z]*=ON' "$BUILD_DIR/CMakeCache.txt"; then
+    port_includes="$(em++ --use-port=emdawnwebgpu --cflags | grep -o -- '-isystem [^ ]*emdawnwebgpu[^ ]*' | sed 's/^-isystem //')"
+    if [[ -z "$port_includes" ]]; then
+        missing_prerequisite "'em++ --use-port=emdawnwebgpu --cflags' names no port headers (build the webgpu flavor first)."
+    fi
+    while IFS= read -r dir; do
+        EXTRA_ARGS+=("--extra-arg=-isystem$dir")
+    done <<<"$port_includes"
+fi
+
 shopt -s nullglob
-files=(src/wasm/*.cpp)
+files=()
+for f in src/wasm/*.cpp; do
+    if grep -q "/$f\"" "$BUILD_DIR/compile_commands.json"; then
+        files+=("$f")
+    else
+        echo "check_cpp_tidy.sh: $f is not compiled in $BUILD_DIR, skipping it"
+    fi
+done
 shopt -u nullglob
 
 if [[ ${#files[@]} -eq 0 ]]; then
-    echo "check_cpp_tidy.sh: no .cpp files found under src/wasm/" >&2
+    echo "check_cpp_tidy.sh: $BUILD_DIR compiles no .cpp file under src/wasm/" >&2
     exit 1
 fi
 

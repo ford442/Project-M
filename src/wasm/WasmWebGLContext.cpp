@@ -46,7 +46,7 @@ WasmContextConfig WasmContextConfigFromArgs(int flags, int powerPreference, int 
 #undef PROJECTM_DECODE_FLAG
     cfg.powerPreference = (powerPreference >= 0 && powerPreference < kContextPowerPreferenceCount) ? powerPreference : kContextPowerPreferenceDefault;
     cfg.fboPrecision = (fboPrecision >= 0 && fboPrecision < kContextFboPrecisionCount) ? fboPrecision : kContextFboPrecisionDefault;
-    cfg.backend = kContextBackendDefault; // Not an argument yet: WebGL is the only backend before #370.
+    cfg.backend = kContextBackendDefault; // Not an argument: the webgpu bundle sets its own (WasmWebGpu.cpp).
     return cfg;
 }
 

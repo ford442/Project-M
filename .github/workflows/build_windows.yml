@@ -71,6 +71,7 @@ jobs:
             vcpkg-bincache-${{ matrix.runs-on }}-${{ matrix.arch }}-${{ matrix.libs }}-${{ matrix.fslib }}-
 
       - name: Configure Build
+        id: configure
         run: |
           if("${{ matrix.libs }}" -eq "shared") {
             $shared_libs = "ON"
@@ -126,15 +127,21 @@ jobs:
       - name: Run Unit Tests
         run: ctest --test-dir "${{ github.workspace }}/cmake-build" --verbose --build-config "Debug"
 
+      # A failed unit test must not hide the Release build and the install checks (#426).
       - name: Build Release
+        if: ${{ !cancelled() && steps.configure.outcome == 'success' }}
+        id: release
         run: cmake --build "${{ github.workspace }}/cmake-build" --config "Release" --parallel
 
       - name: Install
+        if: ${{ !cancelled() && steps.release.outcome == 'success' }}
+        id: install
         run: |
           cmake --build "${{ github.workspace }}/cmake-build" --config "Debug" --target INSTALL
           cmake --build "${{ github.workspace }}/cmake-build" --config "Release" --target INSTALL
 
       - name: Test C++ Interface
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: |
           if("${{ matrix.fslib }}" -eq "boost") {
             $use_boost = "ON"
@@ -187,6 +194,7 @@ jobs:
           key: ${{ steps.vcpkg-cache.outputs.cache-primary-key }}
 
       - name: Upload Artifact
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
             name: projectm-windows-${{ matrix.libs }}-${{ matrix.fslib }}-${{ matrix.arch }}-${{ matrix.runs-on }}

@@ -10,7 +10,7 @@ Three unrelated version numbers live in this repo. Do not read one as another.
 
 | Number | Versions | Lives in | Bumped when |
 |---|---|---|---|
-| **WASM bundle**, `039` | the deployed browser build `projectm-v.<ver>-thread.{js,wasm}` and the host JS shipped with it | `PROJECTM_WASM_VERSION` in `html/projectm-wasm-version.js` (plus the defaults in `scripts/prepare_deploy_bundle.sh` and `scripts/verify_deploy_urls.sh`, checked by `scripts/verify_wasm_version_sync.sh`) | by hand, when a new bundle is cut for deployment. The host default (`PROJECTM_WASM_DEFAULT_VERSION`, or `default` in `pm/builds.json`) may lag the newest bundle while it has known regressions |
+| **WASM bundle**, `040` | the deployed browser build `projectm-v.<ver>-thread.{js,wasm}` and the host JS shipped with it | `PROJECTM_WASM_VERSION` in `html/projectm-wasm-version.js` (plus the defaults in `scripts/prepare_deploy_bundle.sh` and `scripts/verify_deploy_urls.sh`, checked by `scripts/verify_wasm_version_sync.sh`) | by hand, when a new bundle is cut for deployment. The host default (`PROJECTM_WASM_DEFAULT_VERSION`, or `default` in `pm/builds.json`) may lag the newest bundle while it has known regressions |
 | **libprojectM**, `4.2.0` | the C library and C API (`projectM-4`) | `project(... VERSION 4.2.0)` in the root `CMakeLists.txt` | in practice only when upstream's changes: 4.2.0 arrived with upstream's own commit `2f2441413` (2026-07-15). The fork's C API additions are not versioned separately |
 | **`@projectm/web`**, `0.3.0` | the npm embed SDK in `packages/web/` | `version` in `packages/web/package.json` | by hand; publishing runs from a `web-v<version>` tag (`.github/workflows/publish_web_package.yml`), which refuses a tag that disagrees with `package.json` |
 
@@ -24,17 +24,24 @@ was in `packages/web/package.json` when the bundle was registered):
 | 037 | 2026-09-12 | 4.2.0 | 0.1.0 |
 | 038 | 2026-09-26 | 4.2.0 | 0.2.0 |
 | 039 | 2026-10-08 | 4.2.0 | 0.2.0 |
-| (next) | not yet cut | 4.2.0 | 0.3.0 (since 2026-10-29) |
+| 040 | 2026-11-10 | 4.2.0 | 0.3.0 |
+| (next) | not yet cut | 4.2.0 | 0.3.0 |
 
-Caveats. The repo has no `web-v*` tags, so it cannot say which SDK version reached npm. Its `v*` tags
+Caveats. The repo has no `web-v*` tags, and `@projectm/web` is not on npm (checked 2026-12-28). Its `v*` tags
 are upstream's (newest `v4.1.0`); the fork cuts none. It does not record which commit a deployed bundle
 was built from (the staged `.build-id` is not committed), so an entry below belongs to the first bundle
 whose registration commit comes after it on `main`: "in the tree when that bundle was registered". 030 to
 034 predate this file; see `git log -- html/projectm-wasm-version.js`.
 
-## Unreleased (after 039, up to 2026-11-08; the next bundle is not cut)
+## Unreleased (after 040; the next bundle is not cut)
 
 Engine and C API
+- **Fix: presets with feedback buffers raised a GL error on every frame on OpenGL ES and WebGL 2** (#426). A render target
+  whose colour slot 1 is empty and slot 2 is not was given draw buffers in an order ES refuses (`GL_INVALID_OPERATION`).
+  Fragment output n now writes colour slot n on both render devices, with nothing behind the output of an empty slot. No
+  picture changes: nothing is drawn while a slot is empty.
+- **Fix: a particle program that ends in `rand(`** (#426) made an invalid iterator range, which aborted Windows debug builds;
+  many unclosed `rand(` took quadratic time. `docs/FUZZING.md` "Findings so far".
 - **Milkdrop+ feedback buffers: `feedback_count=2` to `4`** (#417 phase 5; `docs/MILK_PRESET_GUIDE.md` "Feedback
   buffers"). The warp shader writes up to three more images, `ret1` to `ret3`, and every shader reads the previous
   frame's as `sampler_pm_fb1` to `sampler_pm_fb3`, with Milkdrop's filter and wrap prefixes and `texsize_pm_fbN`.
@@ -203,20 +210,6 @@ Engine and C API
   `cinematic_pedal_steel_{horizon,rain,watershed}`, `orbital_rave_{aurora,neon,zephyr}`,
   `redwood_dreams_{canopy,firefly,fog}` and `shader_swarm_{candy,galaxy,reactive}`. See
   `docs/MILK_PRESET_GUIDE.md` "Code Assembly".
-- **Live input** (#348): live textures by name (`projectm_texture_slot_*`) and host values for per-frame
-  variables (`projectm_eval_set/clear`), in both browser topologies, `?liveTex=1`. `docs/LIVE_INPUT.md`.
-- **Offline rendering** (#341): `projectm_render_offline_frame()` renders on a virtual clock, and the headless EGL
-  tool `projectm-render` (`-DENABLE_RENDER_TOOL=ON`) drives it. Same seed, presets, audio and frame times give the
-  same pixels. `docs/OFFLINE_RENDER.md`.
-- **Per-engine state** (#333, #341): `EngineContext` owns random streams, perf timers, shader-cache hooks and the log
-  callback; `projectm_set_seed()` seeds one engine; `rand()` in presets follows it. `vendor/projectm-eval` is now the
-  fork `ford442/projectm-eval` (branch `context-rng`); old clones need `git submodule sync vendor/projectm-eval`
-  (`docs/UPSTREAM_SYNC.md`).
-- **Engine safety** (#326 to #332): every C API export is guarded and null-checked, saturating float-to-int casts,
-  generation-tagged host handles with validated sprite wrappers (`@projectm/web` 0.3.0), RGBA8 fallback for
-  incomplete framebuffers, a PCM lock, owned prepare jobs.
-- **Render-device seam** (#308): all GL behind `Renderer/Device` (WebGPU groundwork, bit-identical output).
-  `docs/RENDER_DEVICE.md`.
 - **Render-device pipelines** (#354 B1): each draw sets an immutable `PipelineDesc` (program, blend, cull, depth,
   write masks, line smoothing, vertex layout, topology), cached by hash; `Draw()`/`DrawIndexed()` take no primitive,
   and GL calls for state already applied are skipped. `BlendMode` and the stateful blend/depth/mask/cull calls are
@@ -294,8 +287,6 @@ Engine and C API
   `StarWipe` (a star iris whose points bass pumps) join the random pool. The `Masked` blend mode reads a host's
   grayscale `/textures/pm_wipe_mask.png` (or a live texture `pm_wipe_mask`) as its reveal order, falling back to its
   noise. `docs/transition_shaders.md`; GIFs in `docs/images/transitions/`.
-- User sprites from the embed SDK, an experimental `pm_depth` sampler, `projectm_reload_texture()` (#308, stacked #309).
-- Beat-locked preset switching with latency compensation (#345).
 - This branch (`p0-main-green`): `projectm_perf_enter_gpu_stage()` takes an `int` (out-of-range values are
   refused instead of being an invalid enum value); the installed C++ interface target exports `cxx_std_20`
   when `ENABLE_CXX_INTERFACE=ON`. A preset whose preparation finishes after the WebGL context is lost but
@@ -492,16 +483,17 @@ Browser host and hosting
   quality, flash limit, preset lock, `eval_set` values, live-texture slots, sprites under their
   original ids) instead of reloading the page-global `currentPresetPath`. The two `localStorage`
   calls that threw with storage blocked are guarded.
-- **Builds load from a manifest** (#290): `pm/builds.json`, UTF-8 `.js` glue only (`.1ijs`/`.3ijs` redirect), per-folder
-  song indexes, `.htaccess` headers. `docs/adr/0001-wasm-and-media-hosting.md`.
-- Per-host WebGL context contract (`create_host_with_config()`, distinct init codes), per-engine events, and the
-  present pass: opt-in temporal flash limiter, `captureFrame`, commit counter (#290).
-- Opaque canvas by default; transparency is valid premultiplied output; `get_context_snapshot()` (#308, stacked on #307).
-- Tab/system audio capture via `getDisplayMedia` (#283); API presets load through the render-worker transport.
-- Canvas renders sharply on HiDPI screens (#320); the audio button no longer sits under the FLAC player (#319).
-- Host layer: one owner per piece of state (#343). SDK build finds URL assets instead of listing them.
 
 Build, CI and docs
+- **One failed check no longer hides the ones after it** (#426). In the build workflows every
+  check runs whenever the build it needs succeeded. An outdated flag snapshot had skipped 32 checks, among them every
+  browser test, and the webgpu bundle's smoke test had never run in CI.
+- `scripts/check_cpp_tidy.sh` lints the files its build dir compiles, and runs on the webgpu build dir as well (#426). It used to
+  lint `WasmWebGpu.cpp` with a release build's flags, which cannot work; the skipped checks hid that.
+- **The clang sanitizer job checks iterators** (#426): it builds with `-D_GLIBCXX_DEBUG`, so a bad iterator range fails on
+  Linux too, not only in MSVC's debug build.
+- The macOS framework variants build in one job per architecture, and `scripts/branch_protection.sh` also requires the fuzz,
+  WGSL, WebGPU device and `pr_honesty` checks, but no arm64 macOS job: GitHub does not always find those a runner (#426).
 - **`fuzz_eval_compile` under libFuzzer allows 96 bytes around a `loop()`, not 256.** A 235-byte mutation of one `loop()` at
   Milkdrop's own 1048576-iteration cap took 10 s under ASan + UBSan on a CI runner (0.7 s natively), the slow-unit and timeout
   threshold, so `fuzz_smoke` failed on bounded work. Documented as a non-bug in `docs/FUZZING.md`; corpus replay keeps 256.
@@ -551,7 +543,6 @@ Build, CI and docs
   something, naming the targets and linking the artifacts, and closes it on the next green night.
 - **`pr_honesty`** (`.github/workflows/pr_honesty.yml`) fails a PR whose body says "Not started" or "[WIP]", or whose
   diff is empty while the body has `Closes/Fixes/Resolves #N`; the PR template has a matching checkbox.
-- One WASM build entry, `scripts/build_wasm.sh` (#308); the bundle is the `projectM_wasm` CMake target (#347).
 - **Build flavors**: `scripts/build_wasm.sh --flavor release|profile|debug`. `profile` keeps function names
   (`-g2 --profiling-funcs`) and splits DWARF into `projectm-v.030-thread.debug.wasm`; it is never deployable
   (`+profile`, and `+debug-info` for any link against `-g` libraries). `scripts/symbolize_wasm_trace.mjs` resolves a
@@ -565,8 +556,6 @@ Build, CI and docs
   the same within run-to-run noise, preset switching leans slightly towards mimalloc, and dlmalloc's heap peak is
   6-8 MiB lower (12 MB fixed heap or less against 20 MB). mimalloc stays until a GPU-runner A/B confirms or
   overturns it (`docs/PERFORMANCE.md` "Allocator").
-- Main CI repaired (#306, #321); hazard inventory over the preset corpora (#344); upstream sync of 2026-11-06 (#346);
-  WebGL extension allow-list and WASM logging through `Logging` (#347).
 - This branch: workflows pinned to commit SHAs with Dependabot, least-privilege `permissions`, per-job timeouts;
   `push_release.yml` removed; `graphics_perf_bench.yml` manual only; the nightly capture fails on unlisted failures;
   README rewritten for the fork; stale docs regenerated or archived (`docs/archive/README.md`).
@@ -581,7 +570,42 @@ Build, CI and docs
   forever (`#if`/`#ifdef` before an unterminated comment, a NUL inside a `#define`, a self-referencing or
   cyclic macro). All six are now ordinary transpile errors. `docs/FUZZING.md` "Findings so far".
 
-## 039 (registered 2026-10-08, host default)
+## 040 (registered 2026-11-10, host default)
+
+Engine and C API
+- **Live input** (#348): live textures by name (`projectm_texture_slot_*`) and host values for per-frame
+  variables (`projectm_eval_set/clear`), in both browser topologies, `?liveTex=1`. `docs/LIVE_INPUT.md`.
+- **Offline rendering** (#341): `projectm_render_offline_frame()` renders on a virtual clock, and the headless EGL
+  tool `projectm-render` (`-DENABLE_RENDER_TOOL=ON`) drives it. Same seed, presets, audio and frame times give the
+  same pixels. `docs/OFFLINE_RENDER.md`.
+- **Per-engine state** (#333, #341): `EngineContext` owns random streams, perf timers, shader-cache hooks and the log
+  callback; `projectm_set_seed()` seeds one engine; `rand()` in presets follows it. `vendor/projectm-eval` is now the
+  fork `ford442/projectm-eval` (branch `context-rng`); old clones need `git submodule sync vendor/projectm-eval`
+  (`docs/UPSTREAM_SYNC.md`).
+- **Engine safety** (#326 to #332): every C API export is guarded and null-checked, saturating float-to-int casts,
+  generation-tagged host handles with validated sprite wrappers (`@projectm/web` 0.3.0), RGBA8 fallback for
+  incomplete framebuffers, a PCM lock, owned prepare jobs.
+- **Render-device seam** (#308): all GL behind `Renderer/Device` (WebGPU groundwork, bit-identical output).
+  `docs/RENDER_DEVICE.md`.
+- User sprites from the embed SDK, an experimental `pm_depth` sampler, `projectm_reload_texture()` (#308, stacked #309).
+- Beat-locked preset switching with latency compensation (#345).
+
+Browser host and hosting
+- **Builds load from a manifest** (#290): `pm/builds.json`, UTF-8 `.js` glue only (`.1ijs`/`.3ijs` redirect), per-folder
+  song indexes, `.htaccess` headers. `docs/adr/0001-wasm-and-media-hosting.md`.
+- Per-host WebGL context contract (`create_host_with_config()`, distinct init codes), per-engine events, and the
+  present pass: opt-in temporal flash limiter, `captureFrame`, commit counter (#290).
+- Opaque canvas by default; transparency is valid premultiplied output; `get_context_snapshot()` (#308, stacked on #307).
+- Tab/system audio capture via `getDisplayMedia` (#283); API presets load through the render-worker transport.
+- Canvas renders sharply on HiDPI screens (#320); the audio button no longer sits under the FLAC player (#319).
+- Host layer: one owner per piece of state (#343). SDK build finds URL assets instead of listing them.
+
+Build, CI and docs
+- One WASM build entry, `scripts/build_wasm.sh` (#308); the bundle is the `projectM_wasm` CMake target (#347).
+- Main CI repaired (#306, #321); hazard inventory over the preset corpora (#344); upstream sync of 2026-11-06 (#346);
+  WebGL extension allow-list and WASM logging through `Logging` (#347).
+
+## 039 (registered 2026-10-08)
 
 - Musical time (#277): `RhythmAnalyzer`, the `pm_*` preset variables (tempo, beat phase, onsets, sections), the
   rhythm C API (`rhythm.h`) and beat-aligned preset scheduling. `docs/AUDIO_PIPELINE.md`.

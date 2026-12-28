@@ -432,7 +432,9 @@ Third-party code that is compiled as part of the project:
   (Ubuntu's clang-tidy-18 cannot parse emsdk's libc++; CI pins
   `clang-tidy==22.1.8` from PyPI via `pipx`), `em++` on PATH, a built
   Emscripten CMake dir configured with `CMAKE_EXPORT_COMPILE_COMMANDS=ON`
-  (`scripts/build_wasm_install.sh` does). Locally it skips when a
+  (`scripts/build_wasm_install.sh` does). It lints the files that build dir
+  compiles, so CI runs it on the release and on the webgpu build dir: only the
+  second has `WasmWebGpu.cpp`. Locally it skips when a
   prerequisite is missing; `CPP_TIDY_REQUIRED=1` makes that fatal. Widen the
   check list and the directory coverage together, gradually, same reasoning
   as `check_cpp_format.sh`'s PATHS list.
@@ -448,7 +450,10 @@ Third-party code that is compiled as part of the project:
 - `build_linux.yml`'s `sanitizers` job builds Debug with
   `-fsanitize=undefined,address` (static libs) and runs the full `ctest`
   suite, including `PresetCompat` over `presets/tests/`, with
-  `UBSAN_OPTIONS=halt_on_error=1` and leak detection on. Reproduce locally by
+  `UBSAN_OPTIONS=halt_on_error=1` and leak detection on. The clang leg adds
+  `-D_GLIBCXX_DEBUG` (libstdc++'s checked iterators and containers, what MSVC's Debug build
+  checks), so it builds GoogleTest from `/usr/src/googletest` with the same define: every
+  C++ library linked needs it. Reproduce locally by
   passing the same `CMAKE_{C,CXX}_FLAGS` / `CMAKE_{EXE,SHARED}_LINKER_FLAGS`
   as that job. `*BenchTest.*` is filtered out there (wall-clock budgets).
   LSan suppressions live in `tests/sanitizers/lsan.supp`; do not add one
@@ -715,10 +720,16 @@ Conventions shared by the push/PR workflows:
 - `build_windows.yml` keeps vcpkg's binary cache in `vcpkg-bincache/` (the vcpkg `files`
   provider, persisted with `actions/cache`; only `main` saves it, PRs restore). The fork has no
   token for the upstream NuGet feed, so do not put `nuget` back in `VCPKG_BINARY_SOURCES`.
+- A check that follows a build in the same job has a condition,
+  `if: ${{ !cancelled() && steps.<what it needs>.outcome == 'success' }}`: without one, GitHub skips it
+  after any earlier failure. One outdated flag snapshot hid 32 later checks of `build_emscripten.yml` that
+  way, all the browser tests included, for four runs (#426). Give a new step in a build workflow the same
+  condition.
 - A `paths:` filter makes a workflow unusable as a *required* check (a PR that skips it waits
   forever). `cpp_format_gate`, `host_layer_gate`, `web_host_tests` and `web_lint_gate` have no
   filter and are meant to be required in branch protection (as is `fuzz_smoke`) (that setting itself lives on GitHub,
-  not in this repo). Do not add a `paths:` filter back to them. `graphics_harness_tests`,
+  not in this repo: `scripts/branch_protection.sh --apply`, run by a repo admin when `main` is green, requires
+  every build and gate job). Do not add a `paths:` filter back to them. `graphics_harness_tests`,
   `hosting_headers` and `preset_audit` still have filters, so they must not be made required as
   they are.
 - Every workflow declares top-level `permissions: contents: read`; the ones that need more say so

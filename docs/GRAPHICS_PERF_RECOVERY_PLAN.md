@@ -8,7 +8,7 @@ Canonical discussion: GitHub epic
 [#174 — Graphics FPS Recovery](https://github.com/ford442/Project-M/issues/174).
 This file is the in-repo companion so the plan travels with the code.
 
-> **Status banner (checked 2026-11-13 against the tree and the GitHub issues).** The long
+> **Status banner (checked 2026-12-28 against the tree and the GitHub issues).** The long
 > "Status (2026-09-13)" paragraph below is the history of this log, not the current state.
 >
 > - **Done.** Epic #174 and sub-issues #175 to #179 are closed as completed (2026-07-31 to
@@ -23,8 +23,11 @@ This file is the in-repo companion so the plan travels with the code.
 >   contract](#hardware-capture-contract) has no recorded outcome. #247 ("first hardware FPS
 >   baseline") is closed on GitHub, but no hardware record is in the tree.
 >   `graphics_perf_bench.yml` is manual-dispatch only because no self-hosted `gpu` runner is
->   registered. A WGSL emitter (Phase 2) and a WebGPU renderer (Phase 3) do not exist: design
->   only. #170 (heavy `weeks` presets to the GPU path) is open.
+>   registered. #429 (phase 0) plans a benchmark page anyone can run instead.
+> - **Since built, although the log below still says "defer" or "not started".** The WGSL emitter
+>   (Phase 2), the WebGPU render device (Phase 3) and the `?gpu=webgpu` bundle are in the tree:
+>   [ADR 0002](adr/0002-wgsl-shader-path.md), [`RENDER_DEVICE.md`](RENDER_DEVICE.md) "The WebGPU
+>   backend". Per-pixel equations in WebGPU compute (ADR phase E, #429) are not. #170 is closed.
 > - **About this file.** It is a long log (over 900 lines). Other files point into it by name
 >   (`scripts/compare_benchmark_results.mjs`, `tests/wasm-smoke/lib/frame-budget.mjs`,
 >   `GRAPHICS_BENCHMARK_HARNESS.md` link to the "Hardware capture contract" anchor), so it is not

@@ -111,6 +111,11 @@ constexpr char ScreenPolarFunctions[] =
 constexpr char OutputClampFunction[] =
     "float3 _prjm_unorm(float3 c) { c = saturate(c); return float3(c.x > 0.0 ? c.x : 0.0, c.y > 0.0 ? c.y : 0.0, c.z > 0.0 ? c.z : 0.0); }\n";
 
+// What a warp shader adds before an 8-bit target rounds its output (Renderer::PresetWarpDitherAmplitude()):
+// interleaved gradient noise on the pixel's place, the same for all channels, so grey stays grey.
+constexpr char WarpDitherFunction[] =
+    "float _prjm_dither(float2 p) { p = floor(p * _c7.xy) + _c1.y; return (frac(52.9829189 * frac(dot(p, float2(0.06711056, 0.00583715)))) - 0.5) * _c1.x; }\n";
+
 } // namespace
 
 auto HasOutputClamp(const std::string& glsl) -> bool
@@ -261,10 +266,12 @@ void PS(float4 _vDiffuse : COLOR,
         }
         if (type == ShaderType::WarpShader)
         {
+            progEnd = "float _prjm_noise = _prjm_dither(_uv.zw);\n"
+                      "_return_value = float4(_prjm_unorm(ret.xyz + _prjm_noise), 1.0);\n";
             for (int buffer = 1; buffer < writtenBuffers; buffer++)
             {
                 const auto number = std::to_string(buffer);
-                progEnd.append("_return_value").append(number).append(" = float4(_prjm_unorm(ret").append(number).append(".xyz), 1.0);\n");
+                progEnd.append("_return_value").append(number).append(" = float4(_prjm_unorm(ret").append(number).append(".xyz + _prjm_noise), 1.0);\n");
             }
         }
         program.replace(int(found), 1, progEnd + "}\n");
@@ -375,6 +382,10 @@ void PS(float4 _vDiffuse : COLOR,
     }
 
     fullSource.append(OutputClampFunction);
+    if (type == ShaderType::WarpShader)
+    {
+        fullSource.append(WarpDitherFunction);
+    }
     fullSource.append(program);
 
     program = fullSource;

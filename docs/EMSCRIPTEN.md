@@ -1718,9 +1718,10 @@ the before/after JSON pair to `benchmark-results/`.
 
 ## Feedback precision
 
-Milkdrop warps the previous frame into the next one, so every rounding error feeds back. In 8 bits a trail that fades
-by 2 % a frame stops at 24/255, where 0.98 of a step rounds back to the same step, and a slow gradient breaks into
-bands. With 16-bit float render targets (`RGBA16F`) it reaches black.
+Milkdrop warps the previous frame into the next one, so every rounding error feeds back. With plain 8-bit rounding a trail
+that fades by 2% a frame stops at 24/255, where 0.98 of a step rounds back to the same step, and a slow gradient breaks
+into bands. Dither (below) lets it reach black at the price of noise in the last steps; 16-bit float render targets
+(`RGBA16F`) need neither.
 
 | | |
 |---|---|
@@ -1751,12 +1752,15 @@ shapes, sprites) can still exceed 1.0 on a float target; `SaturateImage` limits 
 `min` blend.
 
 **Presets that depend on rounding.** Some use the steps themselves: a value that stops at a step, or a difference of 1/255
-that is amplified every frame. Of the 487 presets in `presets/custom/` and `presets/weeks/`, 9 change their mean
+that is amplified every frame. Of the 487 presets in `presets/custom/` and `presets/weeks/`, 8 change their mean
 brightness by more than 20/255; they carry `// feedback: 8bit`. `scripts/check_feedback_precision.py <projectm-render>`
 finds them.
 
-**Dither.** The built-in warp shader adds one 8-bit step of noise so that rounding does not get stuck. On a float target it
-adds none.
+**Dither.** On an 8-bit target the warp shaders add noise before the result is rounded, so that rounding does not get stuck:
+the built-in one always has, a preset's own (its extra passes and feedback buffers included) since #427. That noise is
+just under one step wide, so it never moves a value that already is a step: black stays black and a picture that is
+copied unchanged stays the same. A trail that fades by 2% a frame used to stop at 24/255 and now reaches black. On a
+float target there is no dither, and a preset with `// feedback: 8bit` keeps plain rounding.
 
 **The quality governor** asks for 8 bits at its lowest tier and gives the setting back when it leaves it, both from
 the next preset on.

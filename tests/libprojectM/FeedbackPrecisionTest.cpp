@@ -59,7 +59,8 @@ TEST(FeedbackPrecisionClamp, EveryPresetShaderLimitsItsOutput)
     {
         std::string code = "shader_body { ret = 2.0; }";
         ShaderTranspiler::PreprocessPresetShader(type, code);
-        EXPECT_NE(code.find("_return_value = float4(_prjm_unorm(ret.xyz)"), std::string::npos) << ShaderTranspiler::ShaderTypeName(type);
+        EXPECT_NE(code.find("_return_value = float4(_prjm_unorm(ret.xyz"), std::string::npos) << ShaderTranspiler::ShaderTypeName(type);
+        EXPECT_EQ(code.find("_prjm_dither(") != std::string::npos, type == ShaderType::WarpShader) << "only what feeds back";
 
         std::string glsl;
         std::string error;
@@ -77,6 +78,12 @@ TEST(FeedbackPrecisionFormat, SizesAndDither)
     EXPECT_EQ(Renderer::FeedbackImageBytes(FeedbackFormat::RGBA16F, 0, 1080), 0u);
     EXPECT_EQ(Renderer::WarpDitherAmplitude(FeedbackFormat::RGBA8), 1.0f / 255.0f);
     EXPECT_EQ(Renderer::WarpDitherAmplitude(FeedbackFormat::RGBA16F), 0.0f);
+
+    // Half of it to either side must not carry a value past the middle between two steps.
+    EXPECT_GT(Renderer::PresetWarpDitherAmplitude(FeedbackFormat::RGBA8, false), 0.99f / 255.0f);
+    EXPECT_LT(Renderer::PresetWarpDitherAmplitude(FeedbackFormat::RGBA8, false), 1.0f / 255.0f);
+    EXPECT_EQ(Renderer::PresetWarpDitherAmplitude(FeedbackFormat::RGBA8, true), 0.0f);
+    EXPECT_EQ(Renderer::PresetWarpDitherAmplitude(FeedbackFormat::RGBA16F, false), 0.0f);
 }
 
 // ---- On a device -----------------------------------------------------------------------------
@@ -146,13 +153,43 @@ TEST_F(FeedbackPrecisionTest, ATrailFadesToBlackIn16Bits)
     ASSERT_TRUE(engine.Failures().empty()) << engine.Failures().front();
 }
 
-TEST_F(FeedbackPrecisionTest, ATrailStopsAboveBlackIn8Bits)
+TEST_F(FeedbackPrecisionTest, ATrailFadesIn8BitsWithDither)
 {
     auto& engine = Engine();
     ASSERT_TRUE(engine.Valid());
     ASSERT_TRUE(projectm_set_feedback_precision(engine.Handle(), PROJECTM_FEEDBACK_8BIT));
     engine.Load(FadingPreset());
+    EXPECT_TRUE(Near(engine.Render(60).At(0.5, 0.5), {35, 35, 35}, 6));
+    const auto frame = engine.Render(400);
+    for (const double at : {0.1, 0.3, 0.5, 0.7, 0.9})
+    {
+        EXPECT_TRUE(Near(frame.At(at, at), {0, 0, 0}, 1)) << at;
+    }
+    ASSERT_TRUE(engine.Failures().empty()) << engine.Failures().front();
+}
+
+TEST_F(FeedbackPrecisionTest, ATrailStopsAboveBlackWithPlainRounding)
+{
+    auto& engine = Engine();
+    ASSERT_TRUE(engine.Valid());
+    engine.Load("// feedback: 8bit\n" + FadingPreset());
     EXPECT_TRUE(Near(engine.Render(400).At(0.5, 0.5), {24, 24, 24}, 1)) << "24 * 0.98 rounds to 24";
+}
+
+TEST_F(FeedbackPrecisionTest, DitherLeavesAStillPictureAlone)
+{
+    auto& engine = Engine();
+    ASSERT_TRUE(engine.Valid());
+    ASSERT_TRUE(projectm_set_feedback_precision(engine.Handle(), PROJECTM_FEEDBACK_8BIT));
+    // The picture is copied onto itself every frame. The composite shows any change of one step in white.
+    engine.Load(Preset("ret = frame < 2 ? float3(0.0, 100.0 / 255.0, 1.0) : tex2D(sampler_main, uv_orig).xyz;",
+                       "ret = abs(tex2D(sampler_main, uv).xyz - float3(0.0, 100.0 / 255.0, 1.0)) * 255.0;"));
+    const auto frame = engine.Render(200);
+    for (const double at : {0.1, 0.3, 0.5, 0.7, 0.9})
+    {
+        EXPECT_TRUE(Near(frame.At(at, at), {0, 0, 0}, 1)) << at;
+    }
+    ASSERT_TRUE(engine.Failures().empty()) << engine.Failures().front();
 }
 
 TEST_F(FeedbackPrecisionTest, ShaderOutputStopsAtBlackAndWhite)
@@ -248,7 +285,7 @@ TEST_F(FeedbackPrecisionTest, EveryImageThatFeedsBackFollowsThePrecision)
     EXPECT_EQ(wide.active_bits, 16u);
 
     ASSERT_TRUE(projectm_set_feedback_precision(engine.Handle(), 8));
-    engine.Load(preset);
+    engine.Load("// feedback: 8bit\n" + preset); // Without dither, which would let 1 of 4 pixels through.
     EXPECT_TRUE(Near(engine.Render(4).At(0.5, 0.5), {0, 0, 0}, 0));
     const auto narrow = Stats();
     EXPECT_EQ(narrow.active_bits, 8u);

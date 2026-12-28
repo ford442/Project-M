@@ -53,5 +53,18 @@ constexpr auto WarpDitherAmplitude(FeedbackFormat format) -> float
     return format == FeedbackFormat::RGBA16F ? 0.0f : 1.0f / 255.0f;
 }
 
+/**
+ * @brief The same for a preset's own warp shader: the width of its dither, centred on 0.
+ *
+ * Just under one step of an 8-bit target. That gives every level between two steps the right mean, so
+ * a trail fades to black, and it is too little to move a value that already is a step: black stays
+ * black, and a picture that is copied unchanged keeps its bits.
+ * @param keepsRounding The preset asked for plain 8-bit rounding ("// feedback: 8bit").
+ */
+constexpr auto PresetWarpDitherAmplitude(FeedbackFormat format, bool keepsRounding) -> float
+{
+    return keepsRounding ? 0.0f : 0.996f * WarpDitherAmplitude(format);
+}
+
 } // namespace Renderer
 } // namespace libprojectM

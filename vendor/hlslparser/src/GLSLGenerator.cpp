@@ -249,6 +249,8 @@ bool GLSLGenerator::Generate(HLSLTree* tree, Target target, Version version, con
         m_writer.WriteLine(0, "#version 300 es");
         m_writer.WriteLine(0, "precision highp float;");
         m_writer.WriteLine(0, "precision highp int;");
+        // lowp by default, which is a half float at best: not enough to tell 8-bit steps from the dither.
+        m_writer.WriteLine(0, "precision highp sampler2D;");
         m_writer.WriteLine(0, "precision highp sampler3D;");
     }
     else

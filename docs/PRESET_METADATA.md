@@ -57,7 +57,6 @@ and lists those whose mean brightness moves by more than 20/255. These carry the
 
 | Preset (in `presets/`) | 8-bit | 16-bit |
 |---|---|---|
-| `weeks/Goody - Need - Ascendant remix nz+ harem nurse.milk` | 138 | 181 |
 | `weeks/Zylot - Paint Spill (Music Reactive Paint Mix) nz+ awful universe of perturbing thee potentiates 4 wreathardths unli.milk` | 110 | 83 |
 | `weeks/Zylot - Paint Spill (Music Reactive Paint Mix) nz+ jailbreak your life, not your iphone.milk` | 34 | 74 |
 | `weeks/Zylot - Paint Spill (Music Reactive Paint Mix) nz+ nanobot jag-gel.milk` | 101 | 134 |
@@ -65,7 +64,7 @@ and lists those whose mean brightness moves by more than 20/255. These carry the
 | `weeks/cpe domains flacc - limited set of novelty from brain depending on mood sroams diemond daemon vhespre.milk` | 150 | 218 |
 | `weeks/fleekus flokus - fucking violent and insane homicidal air molecules - beat code experiment2 gss.milk` | 39 | 77 |
 | `weeks/i own everything, i own nothing, i produce everything, i produce nothing more than just a false prophet, charlatan, and a cult leader, l ron hubbard is a philosopher.milk` | 4 | 31 |
-| `weeks/ougiel.milk` | 56 | 133 |
+| `weeks/ougiel.milk` | 56 | 134 |
 
 ## Sidecar JSON (optional)
 

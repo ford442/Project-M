@@ -37,14 +37,20 @@ whose registration commit comes after it on `main`: "in the tree when that bundl
 
 Engine and C API
 - **16-bit float feedback, at run time** (#427; `docs/EMSCRIPTEN.md` "Feedback precision"). The images a preset feeds back
-  into itself can be `RGBA16F` instead of 8 bits per channel: trails fade to black instead of stopping at a grey of 24/255, and
+  into itself can be `RGBA16F` instead of 8 bits per channel: trails fade smoothly to black, and
   slow gradients do not band. New header `feedback_precision.h`: `projectm_set_feedback_precision()` (auto, 8 or 16; from
   the next preset on) and `projectm_get_feedback_stats()` (what the preset has, and its memory). WASM exports
   `set_feedback_precision`, `get_feedback_precision` and `get_feedback_bits`, `projectm-render --feedback 8|16|auto`.
-  **The default is still 8 bits**, and at 8 bits every render is identical to before. A device without a renderable float format
-  stays at 8 bits. Feedback is limited to 0..1 in both formats, because presets rely on it. 9 of the 487 presets in
+  **The default is still 8 bits**. A device without a renderable float format
+  stays at 8 bits. Feedback is limited to 0..1 in both formats, because presets rely on it. 8 of the 487 presets in
   `presets/custom` and `presets/weeks` depend on 8-bit rounding and say so with the new header line `// feedback: 8bit`
   (`docs/PRESET_METADATA.md`); `scripts/check_feedback_precision.py` finds them, and CI runs it.
+- **Trails fade to black in 8 bits too** (#427). A preset's own warp shader now dithers what it writes back, as the built-in one
+  always has, extra warp passes and feedback buffers included. A trail that lost 2% a frame used to stop at a grey of
+  24/255. The noise is just under one step wide, so black and unchanged pictures stay exact. **This changes the pixels of
+  presets with a custom warp shader** at the default precision; `// feedback: 8bit` keeps plain rounding. On OpenGL ES and
+  WebGL 2 preset shaders now sample textures in `highp`: the `lowp` default gave half floats, too coarse for the dither and for
+  16-bit feedback.
 - **`ENABLE_HDR_RENDERING` works, and means less** (#427). It promised `RGBA16F` framebuffers and
   tone mapping but never allocated one. It is now the *default* of the setting above (auto = 16 bits). `ENABLE_HDR_P3`
   and `ENABLE_SRGB_FRAMEBUFFER` never worked either and are removed; CMake warns when a build still sets them.

@@ -13,6 +13,7 @@
 
 #include <PreparedPreset.hpp>
 
+#include <Renderer/FeedbackFormat.hpp>
 #include <Renderer/ShaderPrelude.hpp>
 #include <Renderer/ShaderTranspileCache.hpp>
 #include <Renderer/TextureManager.hpp>
@@ -580,10 +581,12 @@ void MilkdropShader::LoadVariables(const PresetState& presetState, const PerFram
               presetState.renderContext.aspectY,
               1.0f / presetState.renderContext.aspectX,
               1.0f / presetState.renderContext.aspectY};
-    u.c[1] = {0.0,
-              0.0,
-              0.0,
-              0.0};
+    // The dither of _prjm_dither(): its width, and a shift that moves the pattern every frame. The cycle
+    // is long because the last step to black takes a rare value: 1 * 0.98 rounds down once in 50 frames.
+    u.c[1] = {Renderer::PresetWarpDitherAmplitude(presetState.renderContext.feedbackFormat, presetState.byteFeedback),
+              5.588238f * static_cast<float>(presetState.renderContext.frame % 1024),
+              0.0f,
+              0.0f};
     u.c[2] = {timeSincePresetStartWrapped,
               presetState.renderContext.fps,
               static_cast<float>(presetState.renderContext.frame),

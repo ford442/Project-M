@@ -149,6 +149,12 @@ export type ProjectMModule = EmscriptenModule & {
     _pm_get_governor_render_scale?: (host: HostHandle) => number;
     _get_governor_blur_cap: () => number;
     _pm_get_governor_blur_cap?: (host: HostHandle) => number;
+    _set_feedback_precision: (bits: number) => boolean;
+    _pm_set_feedback_precision?: (host: HostHandle, bits: number) => boolean;
+    _get_feedback_precision: () => number;
+    _pm_get_feedback_precision?: (host: HostHandle) => number;
+    _get_feedback_bits: () => number;
+    _pm_get_feedback_bits?: (host: HostHandle) => number;
     _is_preset_ready: (minFramesSinceReady: number) => number;
     _pm_is_preset_ready?: (host: HostHandle, minFramesSinceReady: number) => number;
     _get_rendered_frame_count: () => number;
@@ -392,6 +398,9 @@ export declare const WASM_API_SYMBOLS: {
     readonly getQualityTierCeiling: 'get_quality_tier_ceiling';
     readonly getGovernorRenderScale: 'get_governor_render_scale';
     readonly getGovernorBlurCap: 'get_governor_blur_cap';
+    readonly setFeedbackPrecision: 'set_feedback_precision';
+    readonly getFeedbackPrecision: 'get_feedback_precision';
+    readonly getFeedbackBits: 'get_feedback_bits';
     readonly isPresetReady: 'is_preset_ready';
     readonly getRenderedFrameCount: 'get_rendered_frame_count';
     readonly presetSwitchFailed: 'preset_switch_failed';
@@ -656,6 +665,12 @@ export interface WasmApiCalls {
     getGovernorRenderScale(): number;
     /** Current governor blur-level cap (-1 = unlimited, else 0-3) */
     getGovernorBlurCap(): number;
+    /** Bits per channel of the feedback loop for the presets loaded from now on: 8, 16 (half float, 8 where the device cannot render to it) or 0 for the build's default (see docs/EMSCRIPTEN.md Feedback precision) */
+    setFeedbackPrecision(bits: number): boolean;
+    /** The value of set_feedback_precision (0 by default) */
+    getFeedbackPrecision(): number;
+    /** Bits per channel the running preset's feedback loop uses (8 or 16, 0 before the first preset) */
+    getFeedbackBits(): number;
     /** Whether preset shaders are ready */
     isPresetReady(minFramesSinceReady: number): number;
     /** Total frames rendered since init */
@@ -1145,6 +1160,15 @@ export declare function getGovernorRenderScale(module: ProjectMModule): number;
 /** Current governor blur-level cap (-1 = unlimited, else 0-3) */
 export declare function getGovernorBlurCap(module: ProjectMModule): number;
 
+/** Bits per channel of the feedback loop for the presets loaded from now on: 8, 16 (half float, 8 where the device cannot render to it) or 0 for the build's default (see docs/EMSCRIPTEN.md Feedback precision) */
+export declare function setFeedbackPrecision(module: ProjectMModule, bits: number): boolean;
+
+/** The value of set_feedback_precision (0 by default) */
+export declare function getFeedbackPrecision(module: ProjectMModule): number;
+
+/** Bits per channel the running preset's feedback loop uses (8 or 16, 0 before the first preset) */
+export declare function getFeedbackBits(module: ProjectMModule): number;
+
 /** Whether preset shaders are ready */
 export declare function isPresetReady(module: ProjectMModule, minFramesSinceReady: number): number;
 
@@ -1546,6 +1570,12 @@ export interface HostApi {
     getGovernorRenderScale(): number;
     /** Current governor blur-level cap (-1 = unlimited, else 0-3) */
     getGovernorBlurCap(): number;
+    /** Bits per channel of the feedback loop for the presets loaded from now on: 8, 16 (half float, 8 where the device cannot render to it) or 0 for the build's default (see docs/EMSCRIPTEN.md Feedback precision) */
+    setFeedbackPrecision(bits: number): boolean;
+    /** The value of set_feedback_precision (0 by default) */
+    getFeedbackPrecision(): number;
+    /** Bits per channel the running preset's feedback loop uses (8 or 16, 0 before the first preset) */
+    getFeedbackBits(): number;
     /** Whether preset shaders are ready */
     isPresetReady(minFramesSinceReady: number): number;
     /** Total frames rendered since init */
@@ -1782,6 +1812,9 @@ export declare const PUBLIC_WASM_API: readonly [
     typeof getQualityTierCeiling,
     typeof getGovernorRenderScale,
     typeof getGovernorBlurCap,
+    typeof setFeedbackPrecision,
+    typeof getFeedbackPrecision,
+    typeof getFeedbackBits,
     typeof getGlslGeneratorVersion,
     typeof pmHandleContextLoss,
     typeof dualFboBeginTransition,

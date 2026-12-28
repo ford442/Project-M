@@ -24,6 +24,17 @@ var texture_sampler_smp: sampler;
 var<uniform> _pm_blur: _pm_blur_block;
 var<private> color: vec4<f32>;
 
+fn Saturated(c: vec4<f32>) -> vec4<f32> {
+    var c_1: vec4<f32>;
+
+    c_1 = c;
+    let _e2 = c_1;
+    c_1 = clamp(_e2, vec4(0f), vec4(1f));
+    let _e10 = c_1;
+    let _e11 = c_1;
+    return select(vec4(0f), _e10, (_e11 > vec4(0f)));
+}
+
 fn main_1() {
     var uv2_: vec2<f32>;
     var blur: vec3<f32>;
@@ -76,9 +87,11 @@ fn main_1() {
     blur.y = _e119.y;
     blur.z = _e119.z;
     let _e126 = blur;
-    color.x = _e126.x;
-    color.y = _e126.y;
-    color.z = _e126.z;
+    let _e132 = Saturated(vec4<f32>(_e126.x, _e126.y, _e126.z, 1f));
+    let _e133 = _e132.xyz;
+    color.x = _e133.x;
+    color.y = _e133.y;
+    color.z = _e133.z;
     color.w = 1f;
     return;
 }

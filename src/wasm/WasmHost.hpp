@@ -90,6 +90,7 @@ struct EngineSettings {
     std::optional<bool> sectionHardCut;                         //!< set_section_hard_cut().
     std::optional<bool> flashLimitEnabled;                      //!< set_flash_limit_enabled().
     std::optional<float> flashLimitThreshold;                   //!< set_flash_limit_threshold().
+    int feedbackPrecision = PROJECTM_FEEDBACK_AUTO;             //!< set_feedback_precision(): 0, 8 or 16.
 };
 
 // =============================================================================

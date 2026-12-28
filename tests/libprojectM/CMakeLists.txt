@@ -11,6 +11,7 @@ set(INCLUDE_FILES
         ${CMAKE_SOURCE_DIR}/src/api/include/projectM-4/callbacks.h
         ${CMAKE_SOURCE_DIR}/src/api/include/projectM-4/core.h
         ${CMAKE_SOURCE_DIR}/src/api/include/projectM-4/debug.h
+        ${CMAKE_SOURCE_DIR}/src/api/include/projectM-4/feedback_precision.h
         ${CMAKE_SOURCE_DIR}/src/api/include/projectM-4/frame_readback.h
         ${CMAKE_SOURCE_DIR}/src/api/include/projectM-4/live_input.h
         ${CMAKE_SOURCE_DIR}/src/api/include/projectM-4/memory.h
@@ -48,6 +49,7 @@ add_executable(projectM-unittest
         FinalCompositeMeshTest.cpp
         FloatLiteralTest.cpp
         FeedbackBuffersTest.cpp
+        FeedbackPrecisionTest.cpp
         FlashLimiterTest.cpp
         FramebufferTest.cpp
         FrameReadbackTest.cpp
@@ -160,7 +162,7 @@ endif()
 if(ENABLE_WEBGPU)
     add_test(NAME WgpuDeviceSuites
             COMMAND projectM-unittest
-            --gtest_filter=RenderDeviceTest.*:FlashLimiterTest.*:FrameReadbackTest.*:PerfGpuStageRenderTest.*:ShaderPassTest.*:TransitionLooks*:FeedbackBuffers*:MeshLayers*:RaymarchPass*:ParticleSystem*)
+            --gtest_filter=RenderDeviceTest.*:FlashLimiterTest.*:FrameReadbackTest.*:PerfGpuStageRenderTest.*:ShaderPassTest.*:TransitionLooks*:FeedbackBuffers*:FeedbackPrecision*:MeshLayers*:RaymarchPass*:ParticleSystem*)
     # The device's own tests, most of which compare it with the GL one.
     if(XVFB_RUN_EXECUTABLE AND NOT DEFINED ENV{DISPLAY})
         add_test(NAME WgpuDevice COMMAND ${XVFB_RUN_EXECUTABLE} -a $<TARGET_FILE:projectM-unittest> --gtest_filter=Wgpu*)
@@ -173,6 +175,16 @@ endif()
 
 # Allows running just the preset compatibility harness via "ctest -R PresetCompat".
 add_test(NAME PresetCompat COMMAND projectM-unittest --gtest_filter=*PresetCompat*)
+
+# The feedback loop in 8 bits and in 16-bit float (#427): trails that fade to black, limits, fallbacks.
+if(XVFB_RUN_EXECUTABLE AND NOT DEFINED ENV{DISPLAY})
+    add_test(NAME FeedbackPrecision
+            COMMAND ${XVFB_RUN_EXECUTABLE} -a $<TARGET_FILE:projectM-unittest>
+            --gtest_filter=*FeedbackPrecision*)
+else()
+    add_test(NAME FeedbackPrecision
+            COMMAND projectM-unittest --gtest_filter=*FeedbackPrecision*)
+endif()
 
 # GPU per-pixel compiler: CPU evaluator vs. the generated shader (see
 # docs/GPU_PERPIXEL_EVAL.md). Needs a GL context, so it follows the xvfb pattern.

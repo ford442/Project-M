@@ -134,7 +134,7 @@ constexpr int kHeight = 96;
  * The first frame after a load skips the motion vectors and may still be switching
  * presets, so only a steady-state frame is reported.
  */
-auto LastFrameStages(TestDevice& device, const std::string& path, int frames, std::string& error) -> std::vector<int>
+auto LastFrameStages(TestDevice& device, const std::string& path, int frames, int feedbackBits, std::string& error) -> std::vector<int>
 {
     const TestTarget target(kWidth, kHeight);
     std::vector<int> stages;
@@ -148,6 +148,7 @@ auto LastFrameStages(TestDevice& device, const std::string& path, int frames, st
         projectm_set_window_size(instance, kWidth, kHeight);
         projectm_set_preset_duration(instance, 3600.0);
         projectm_set_soft_cut_duration(instance, 0.0);
+        projectm_set_feedback_precision(instance, feedbackBits);
         projectm_load_preset_file(instance, path.c_str(), false);
 
         StageRecorder recorder;
@@ -192,10 +193,10 @@ protected:
     }
 
     /** @brief Renders and skips (not fails) when this process cannot create an instance. */
-    auto Render(const std::string& path) -> std::vector<int>
+    auto Render(const std::string& path, int feedbackBits = PROJECTM_FEEDBACK_8BIT) -> std::vector<int>
     {
         std::string error;
-        auto stages = LastFrameStages(*s_device, path, 4, error);
+        auto stages = LastFrameStages(*s_device, path, 4, feedbackBits, error);
         if (error == "projectm_create() failed")
         {
             return {};
@@ -232,6 +233,21 @@ TEST_F(PerfGpuStageRenderTest, NoCompositeShaderPresetReportsTwoCopies)
     EXPECT_EQ(Count(stages, PROJECTM_PERF_GPU_STAGE_PRESENT), 1);
     ASSERT_FALSE(stages.empty());
     EXPECT_EQ(stages.back(), PROJECTM_PERF_GPU_STAGE_OTHER);
+}
+
+/** @brief Float feedback adds no copy, only the pass that limits what shapes and waves drew to 0..1. */
+TEST_F(PerfGpuStageRenderTest, FloatFeedbackReportsItsClampAsShapes)
+{
+    const auto stages = Render(std::string(PROJECTM_PRESET_TESTS_DIR) + "/110-per_pixel.milk", PROJECTM_FEEDBACK_16BIT);
+    if (stages.empty())
+    {
+        GTEST_SKIP() << "projectm_create() is unavailable with this context";
+    }
+
+    EXPECT_EQ(Count(stages, PROJECTM_PERF_GPU_STAGE_COPY), 2);
+    EXPECT_GE(Count(stages, PROJECTM_PERF_GPU_STAGE_SHAPES), 1);
+    EXPECT_LE(Count(stages, PROJECTM_PERF_GPU_STAGE_SHAPES), 2) << "one more than in 8 bits, which a device without float targets stays at";
+    EXPECT_EQ(Count(stages, PROJECTM_PERF_GPU_STAGE_COMPOSITE), 1);
 }
 
 /**

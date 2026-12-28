@@ -329,6 +329,11 @@ auto PresetFileParser::ExperimentalDirectives() const -> const std::string&
     return m_experimentalDirectives;
 }
 
+auto PresetFileParser::ByteFeedback() const -> bool
+{
+    return m_feedbackDirective == "8bit";
+}
+
 auto PresetFileParser::ExtensionSection() const -> const PresetFileParser*
 {
     return m_extension.get();
@@ -371,6 +376,19 @@ void PresetFileParser::ParseLine(const std::string& line)
             {
                 m_experimentalDirectives = line.substr(first);
             }
+        }
+    }
+
+    // "// feedback: 8bit", a header comment like the ones the preset manifest reads.
+    if (!m_feedbackDirective && line.compare(0, 2, "//") == 0)
+    {
+        static const std::string marker = "feedback:";
+        auto const markerPos = line.find_first_not_of(" \t", 2);
+        if (markerPos != std::string::npos && line.compare(markerPos, marker.length(), marker) == 0)
+        {
+            auto const first = line.find_first_not_of(" \t", markerPos + marker.length());
+            auto const last = line.find_last_not_of(" \t");
+            m_feedbackDirective = first == std::string::npos ? std::string() : line.substr(first, last - first + 1);
         }
     }
 

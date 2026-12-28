@@ -81,12 +81,6 @@ void GlCommandList::ApplyPassState(const RenderPassDesc& pass)
         glScissor(pass.scissor->x, pass.scissor->y, pass.scissor->width, pass.scissor->height);
     }
     SetDither(pass.dither);
-
-#if defined(PROJECTM_SRGB_FRAMEBUFFER) && !defined(USE_GLES)
-    // The render targets have sRGB colour attachments (Framebuffer); the default framebuffer
-    // is the host's, written as it is.
-    pass.target.Valid() ? glEnable(GL_FRAMEBUFFER_SRGB) : glDisable(GL_FRAMEBUFFER_SRGB);
-#endif
 }
 
 void GlCommandList::ForgetPassSwitchesIfInvalidated()
@@ -314,8 +308,19 @@ void GlCommandList::Apply(const PipelineDesc& desc)
     {
         glBlendFuncSeparate(ToGl(blend.function.sourceColor), ToGl(blend.function.destinationColor),
                             ToGl(blend.function.sourceAlpha), ToGl(blend.function.destinationAlpha));
+    }
+    // Unlike the factors, the equation goes back to "add" with a pipeline that does not blend:
+    // ResetPipelineState() then leaves a host the equation it has always found.
+    const auto operation = blend.enabled ? blend.function.operation : BlendOperation::Add;
+    if (!known || m_applied.blend.function.operation != operation)
+    {
+        glBlendEquation(ToGl(operation));
+    }
+    if (blend.enabled)
+    {
         m_applied.blend.function = blend.function;
     }
+    m_applied.blend.function.operation = operation;
     m_applied.blend.enabled = blend.enabled;
 
     const auto& raster = desc.raster;
@@ -776,10 +781,6 @@ void GlCommandList::Blit(RenderTargetHandle source, AttachmentPoint sourceAttach
     BindFramebuffer(TargetBinding::Draw, destination.id);
     // A copy: the whole destination rectangle, as on backends with no scissor outside a pass.
     SetScissorTest(false);
-#if defined(PROJECTM_SRGB_FRAMEBUFFER) && !defined(USE_GLES)
-    // As in passes: sRGB encoding into the render targets, none into the host's framebuffer.
-    destination.Valid() ? glEnable(GL_FRAMEBUFFER_SRGB) : glDisable(GL_FRAMEBUFFER_SRGB);
-#endif
 #ifdef USE_GLES
     if (!destination.Valid())
     {
@@ -856,6 +857,9 @@ auto GlCommandList::CaptureState() -> StateSnapshot
     glGetIntegerv(GL_BLEND_DST_ALPHA, &destinationAlpha);
     state.blendFunction = {BlendFactorFromGl(static_cast<GLenum>(sourceColor)), BlendFactorFromGl(static_cast<GLenum>(destinationColor)),
                            BlendFactorFromGl(static_cast<GLenum>(sourceAlpha)), BlendFactorFromGl(static_cast<GLenum>(destinationAlpha))};
+    GLint equation{GL_FUNC_ADD};
+    glGetIntegerv(GL_BLEND_EQUATION_RGB, &equation);
+    state.blendFunction.operation = BlendOperationFromGl(static_cast<GLenum>(equation));
     GLboolean depthMask{GL_TRUE};
     glGetBooleanv(GL_DEPTH_WRITEMASK, &depthMask);
     state.depthMask = depthMask == GL_TRUE;
@@ -885,6 +889,7 @@ void GlCommandList::RestoreState(const StateSnapshot& state)
     state.blendEnabled ? glEnable(GL_BLEND) : glDisable(GL_BLEND);
     glBlendFuncSeparate(ToGl(state.blendFunction.sourceColor), ToGl(state.blendFunction.destinationColor),
                         ToGl(state.blendFunction.sourceAlpha), ToGl(state.blendFunction.destinationAlpha));
+    glBlendEquation(ToGl(state.blendFunction.operation));
     glDepthMask(state.depthMask ? GL_TRUE : GL_FALSE);
     // Pipeline state changed behind the record.
     InvalidateState();

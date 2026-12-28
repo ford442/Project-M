@@ -45,9 +45,15 @@ option(BUILD_TESTING "Build the libprojectM test suite" OFF)
 option(ENABLE_FUZZING "Build the libFuzzer targets in tests/fuzz (clang only, adds ASan + UBSan to everything)" OFF)
 option(BUILD_DOCS "Build documentation" OFF)
 option(ENABLE_OPENMP "Enable OpenMP parallelization for performance-critical sections" OFF)
-option(ENABLE_HDR_RENDERING "Enable 16-bit float (GL_RGBA16F) framebuffer for HDR rendering with Reinhard tone-mapping" OFF)
-option(ENABLE_HDR_P3 "Enable Display-P3 wide-gamut output after sRGB tone-mapping (requires ENABLE_HDR_RENDERING)" OFF)
-option(ENABLE_SRGB_FRAMEBUFFER "Enable GL_SRGB8_ALPHA8 framebuffer with hardware sRGB encode/decode (SDR path only, incompatible with ENABLE_HDR_RENDERING)" OFF)
+option(ENABLE_HDR_RENDERING "Make 16-bit float the default precision of the presets' feedback loop (projectm_set_feedback_precision() chooses at run time in every build)" OFF)
+
+# Options that never reached the render targets or shaders they were meant to change (#427).
+foreach(removed_option IN ITEMS ENABLE_HDR_P3 ENABLE_SRGB_FRAMEBUFFER)
+    if(${removed_option})
+        message(WARNING "${removed_option} was removed and is ignored: it had no effect. See projectm_set_feedback_precision() "
+                "for 16-bit float rendering and docs/RENDER_DEVICE.md for wide-gamut output on WebGPU.")
+    endif()
+endforeach()
 
 # Enable vcpkg manifest features according to the build options set
 if(ENABLE_SYSTEM_GLM)

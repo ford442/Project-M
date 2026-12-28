@@ -207,6 +207,61 @@ jobs:
       - name: Run Unit Tests
         run: ctest --test-dir "${{ github.workspace }}/cmake-build" --output-on-failure
 
+  float-feedback:
+    # ENABLE_HDR_RENDERING makes 16-bit float the default precision of the presets' feedback loop
+    # (docs/EMSCRIPTEN.md "Feedback precision"), so here every test that renders a preset does it in
+    # RGBA16F. The option was broken for a long time because nothing built it (#427). Then every preset
+    # of the two corpora is rendered in both precisions: one whose mean brightness differs by more
+    # than 20/255 needs "// feedback: 8bit" (docs/PRESET_METADATA.md).
+    name: "Release + 16-bit float feedback: unit tests, brightness against 8-bit"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          submodules: 'recursive'
+
+      - name: Install Packages
+        run: |
+          # The runner image's Microsoft apt source 403s intermittently and aborts the update; nothing here uses it.
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.*
+          sudo apt-get update
+          sudo apt-get install  --yes --no-install-recommends \
+            libgl1-mesa-dev \
+            libegl-dev \
+            libegl-mesa0 \
+            mesa-common-dev \
+            libsdl2-dev \
+            libglm-dev \
+            libgtest-dev \
+            libgmock-dev \
+            ninja-build \
+            xvfb
+
+      - name: Configure Build
+        run: |
+          cmake -G Ninja \
+            -S "${{ github.workspace }}" \
+            -B "${{ github.workspace }}/cmake-build" \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DENABLE_GLES=ON \
+            -DENABLE_HDR_RENDERING=ON \
+            -DENABLE_HOST_KIT=ON \
+            -DENABLE_RENDER_TOOL=ON \
+            -DBUILD_TESTING=YES
+
+      - name: Build
+        id: build
+        run: cmake --build "${{ github.workspace }}/cmake-build" --parallel
+
+      - name: Run Unit Tests
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: ctest --test-dir "${{ github.workspace }}/cmake-build" --output-on-failure
+
+      - name: Brightness of every preset, 16-bit against 8-bit
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: scripts/check_feedback_precision.py "${{ github.workspace }}/cmake-build/src/tools/projectm-render/projectm-render"
+
   sanitizers:
     name: "Debug + ASan/UBSan (${{ matrix.compiler.name }}): unit tests, PresetCompat"
     runs-on: ubuntu-24.04

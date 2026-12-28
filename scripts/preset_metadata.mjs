@@ -19,6 +19,7 @@ export function parseHeaderMetadata(source) {
         project: null,
         featured: false,
         music: null,
+        feedback: null,
         series: null,
     };
 
@@ -48,6 +49,9 @@ export function parseHeaderMetadata(source) {
         if (projectMatch) { meta.project = projectMatch[1].trim(); continue; }
         const musicMatch = text.match(/^music:\s*(.+)$/i);
         if (musicMatch) { meta.music = musicMatch[1].trim(); continue; }
+        // Read by the engine, not the picker (docs/PRESET_METADATA.md).
+        const feedbackMatch = text.match(/^feedback:\s*(8bit)$/i);
+        if (feedbackMatch) { meta.feedback = feedbackMatch[1].toLowerCase(); continue; }
         const featuredMatch = text.match(/^featured:\s*(true|1|yes)$/i);
         if (featuredMatch) { meta.featured = true; continue; }
         const seriesMatch = text.match(/^Signature Series\s*\|\s*([^|]+)\|\s*(.+)$/i);
@@ -104,7 +108,7 @@ export function deriveLabel(source, file) {
             continue;
         }
         let text = line.replace(/^\/\/\s*/, '').trim();
-        if (/^(tags|tier|reactivity|author|version|project|music|featured):/i.test(text)) continue;
+        if (/^(tags|tier|reactivity|author|version|project|music|featured|feedback):/i.test(text)) continue;
         const seriesMatch = text.match(/^Signature Series\s*\|\s*[^|]+\|\s*(.+)$/i);
         if (seriesMatch) return text.length > 64 ? `${text.slice(0, 61)}…` : text;
         const letters = (text.match(/[a-z]/gi) || []).length;

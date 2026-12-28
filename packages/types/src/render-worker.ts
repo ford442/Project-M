@@ -88,7 +88,15 @@ export interface RenderWorkerInitMessage {
      * means off. Later changes travel as {@link RenderWorkerSetFlashLimitMessage}.
      */
     flashLimit?: FlashLimitSettings;
+    /**
+     * `set_feedback_precision()`, applied before the engine's first preset. Absent
+     * leaves the build's default.
+     */
+    feedbackPrecision?: FeedbackPrecisionBits;
 }
+
+/** `set_feedback_precision()`'s argument: bits per channel, or 0 for the build's default. */
+export type FeedbackPrecisionBits = 0 | 8 | 16;
 
 /** The flash limiter's switch and threshold, as both topologies apply them. */
 export interface FlashLimitSettings {
@@ -322,6 +330,13 @@ export interface PerfFrameStats {
     particlesOnGpu?: number;
     /** Triangles the preset's mesh layers (`[pm_ext]` `mesh_N_`) draw. */
     meshTriangles?: number;
+    /**
+     * Bits per channel of the running preset's feedback loop: 8 or 16, 0 before the first preset
+     * (`?feedback=`). Absent from older bundles.
+     */
+    feedbackBits?: number;
+    /** Memory in bytes of every image that follows that precision, both presets' in a transition. */
+    feedbackImageBytes?: number;
     fps: number;
     /** Absent from bundles that predate KHR_parallel_shader_compile support. */
     shaderLinkPending?: boolean;

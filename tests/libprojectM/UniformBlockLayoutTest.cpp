@@ -96,7 +96,7 @@ auto ExpectedBlocks() -> std::map<std::string, ExpectedBlock>
     }
     {
         using S = Renderer::WarpUniforms;
-        blocks[S::BlockName] = {sizeof(S), S::Slot, {{"vertex_transformation", PM_MEMBER(S, vertexTransformation)}, {"aspect", PM_MEMBER(S, aspect)}, {"warpFactors", PM_MEMBER(S, warpFactors)}, {"texelOffset", PM_MEMBER(S, texelOffset)}, {"warpTime", PM_MEMBER(S, warpTime)}, {"warpScaleInverse", PM_MEMBER(S, warpScaleInverse)}, {"decay", PM_MEMBER(S, decay)}, {"u_flipMainTex", PM_MEMBER(S, flipMainTex)}}};
+        blocks[S::BlockName] = {sizeof(S), S::Slot, {{"vertex_transformation", PM_MEMBER(S, vertexTransformation)}, {"aspect", PM_MEMBER(S, aspect)}, {"warpFactors", PM_MEMBER(S, warpFactors)}, {"texelOffset", PM_MEMBER(S, texelOffset)}, {"warpTime", PM_MEMBER(S, warpTime)}, {"warpScaleInverse", PM_MEMBER(S, warpScaleInverse)}, {"decay", PM_MEMBER(S, decay)}, {"u_flipMainTex", PM_MEMBER(S, flipMainTex)}, {"ditherAmplitude", PM_MEMBER(S, ditherAmplitude)}}};
     }
     {
         using S = Renderer::BlurUniforms;

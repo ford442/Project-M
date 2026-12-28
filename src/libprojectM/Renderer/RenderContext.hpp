@@ -6,6 +6,7 @@
 
 #include <projectM-4/projectM_cxx_export.h>
 
+#include <cstdint>
 #include <map>
 #include <string>
 
@@ -19,6 +20,20 @@ namespace Renderer {
 
 class ShaderCache;
 class TextureManager;
+
+/**
+ * @brief What a preset's feedback loop is stored in: the image pair the warp shader reads and
+ *        writes, its flipped copy, the blur textures and every other target that feeds back or is
+ *        read by a preset shader.
+ *
+ * Shader output is clamped to 0..1 with both, so presets behave alike; the float format only
+ * removes the rounding to 1/255 every frame.
+ */
+enum class FeedbackFormat : uint8_t
+{
+    RGBA8,  //!< 8 bits per channel, what Milkdrop had.
+    RGBA16F //!< 16-bit float. Only where IRenderDevice::CanRenderTo() says the device can.
+};
 
 /**
  * @brief Holds all global data of the current rendering context, which can change from frame to frame.
@@ -40,6 +55,10 @@ public:
 
     int perPixelMeshX{64}; //!< Per-pixel/per-vertex mesh X resolution.
     int perPixelMeshY{48}; //!< Per-pixel/per-vertex mesh Y resolution.
+
+    //! What the preset's own render targets hold (ProjectM::SetFeedbackPrecision()). A preset
+    //! takes it once, in Initialize(), and keeps it: converting an image mid-preset is visible.
+    FeedbackFormat feedbackFormat{FeedbackFormat::RGBA8};
 
     //! Governor cap on blur passes: -1 = uncapped, else max BlurTexture::BlurLevel
     //! value (0 = None, 1 = Blur1, 2 = Blur2, 3 = Blur3) presets may render this frame.

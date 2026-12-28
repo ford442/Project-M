@@ -7,6 +7,7 @@
 #include "Renderer/Device/Wgpu/WgpuContext.hpp"
 
 #include <memory>
+#include <optional>
 #include <string>
 
 namespace libprojectM {
@@ -38,17 +39,28 @@ public:
         return m_context;
     }
 
-    /// Sets the size of the canvas and whether the page shows through its alpha channel.
-    void Configure(uint32_t width, uint32_t height, bool premultipliedAlpha);
+    /**
+     * @brief Sets the size of the canvas and whether the page shows through its alpha channel.
+     * @param hdr Asks for a 16-bit float canvas in Display P3 whose values above 1 are shown brighter
+     *            than the page's white, instead of the browser's preferred 8-bit one.
+     * @return Whether the canvas is such an HDR canvas: a browser without them gets the 8-bit one.
+     */
+    auto Configure(uint32_t width, uint32_t height, bool premultipliedAlpha, bool hdr) -> bool;
 
-    /// Draws @a source into the canvas, the right way up, and submits the frame.
-    auto Present(TextureRecord& source) -> bool;
+    /**
+     * @brief Draws @a source into the canvas, the right way up, and submits the frame.
+     * @param peak HdrOutput::peak on an HDR canvas, ignored on others.
+     */
+    auto Present(TextureRecord& source, float peak) -> bool;
 
 private:
-    WgpuCanvas(std::shared_ptr<WgpuContext> context, wgpu::Surface surface);
+    WgpuCanvas(std::shared_ptr<WgpuContext> context, wgpu::Surface surface, std::string selector);
 
     std::shared_ptr<WgpuContext> m_context;
     wgpu::Surface m_surface;
+    std::string m_selector;
+    std::optional<HdrOutput> m_hdr; //!< Set on an HDR canvas; Present() fills in the peak.
+    bool m_hdrRefused{false};       //!< The browser has no HDR canvas, so later sizes do not ask again.
 };
 
 } // namespace Wgpu

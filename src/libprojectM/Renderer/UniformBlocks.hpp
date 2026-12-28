@@ -190,6 +190,7 @@ struct alignas(16) WarpUniforms {
     float warpScaleInverse{};             //!< warpScaleInverse
     float decay{};                        //!< decay
     int32_t flipMainTex{};                //!< u_flipMainTex (default warp fragment shader)
+    float ditherAmplitude{};              //!< ditherAmplitude (default warp fragment shader), see WarpDitherAmplitude()
 };
 static_assert(offsetof(WarpUniforms, aspect) == 64);
 static_assert(offsetof(WarpUniforms, warpFactors) == 80);
@@ -198,6 +199,7 @@ static_assert(offsetof(WarpUniforms, warpTime) == 104);
 static_assert(offsetof(WarpUniforms, warpScaleInverse) == 108);
 static_assert(offsetof(WarpUniforms, decay) == 112);
 static_assert(offsetof(WarpUniforms, flipMainTex) == 116);
+static_assert(offsetof(WarpUniforms, ditherAmplitude) == 120);
 static_assert(sizeof(WarpUniforms) == 128);
 
 /**

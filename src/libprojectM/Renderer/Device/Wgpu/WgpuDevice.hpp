@@ -43,6 +43,7 @@ public:
     [[nodiscard]] auto SupportsParallelShaderCompile() -> bool override;
     [[nodiscard]] auto MaxTextureAnisotropy() -> float override;
     [[nodiscard]] auto UniformBufferOffsetAlignment() -> size_t override;
+    [[nodiscard]] auto CanRenderTo(TextureFormat format) -> bool override;
 
     [[nodiscard]] auto CreateTexture(const TextureDesc& desc, const void* data) -> TextureHandle override;
     void UpdateTexture(TextureHandle texture, const TextureDesc& desc, const void* data) override;

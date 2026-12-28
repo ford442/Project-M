@@ -292,7 +292,7 @@ it, and `GlDevice` turns that back into GL.
 | `ReadPixels()` into a bound pack buffer | `ReadPixelsToBuffer(area, buffer, offset)`. |
 | `CreateVertexArray()`, `BindVertexArray()`, `SetVertexAttributeLayout()`, `SetVertexAttributeEnabled()` | `CreateVertexInput(VertexInputDesc)` (vertex buffers by slot, an index buffer) and `SetVertexInput()`; the attributes are `PipelineDesc::vertexLayout` (`VertexLayout::AddBuffer(location, components, stride, offset)`, slot = location). A draw needs a vertex input; one with no buffers serves `gl_VertexID` draws. |
 | `CopyToBoundTexture()`, `Blit()` between bound targets | `CopyRenderTargetToTexture(source, attachment, area, texture)` and `Blit(source, attachment, rect, destination, rect, filter)`, on handles. A blit ignores the scissor, as a WebGPU copy has none. `Preset::OutputRenderTarget()` replaced `BindOutputForRead()`. |
-| `SetEnabled(ScissorTest)`, `SetScissor()`, `SetEnabled(Dither)`, `SetEnabled(FramebufferSrgb)` | `RenderPassDesc::scissor` (none: the test is off) and `RenderPassDesc::dither`. In the opt-in sRGB build, sRGB encoding follows the pass target: on for projectM's targets, off for the default framebuffer. |
+| `SetEnabled(ScissorTest)`, `SetScissor()`, `SetEnabled(Dither)`, `SetEnabled(FramebufferSrgb)` | `RenderPassDesc::scissor` (none: the test is off) and `RenderPassDesc::dither`. sRGB encoding was only for the `ENABLE_SRGB_FRAMEBUFFER` build, which is gone ("Formats" below). |
 | `SetLineWidth()` | Removed. Every call set 1, GL's default, which `Apply()` restores when the state is unknown. |
 
 `IGlInterop::CaptureState()` / `RestoreState()` still read and write the host's scissor, active unit
@@ -359,6 +359,30 @@ D0.5 is bit-identical too, step by step: the same 2080 corpus hashes before and 
 one preset that differs between two runs of the same build, `presets/weeks/pair up gnothing knew
 nz.milk`, aside), WASM goldens with maximum channel delta 0, `tests/wasm-smoke/link-flags/` unchanged,
 and the unit suite, `PresetCompat`, `RenderPassValidation` and the WGSL generator tests green.
+
+## Formats
+
+The preset's own images have the format `RenderContext::feedbackFormat` names: `RGBA8` (allocated as unsized `RGBA`, as
+always) or `RGBA16F`. `MilkdropPreset` picks it when it loads, from the engine's setting
+(`projectm_set_feedback_precision()`), the preset's `// feedback: 8bit` line and `IRenderDevice::CanRenderTo(RGBA16F)`,
+and it stays for the preset's life. `Renderer/FeedbackFormat.hpp` maps it to texture formats; an object that owns such
+an image takes the format from there, never from a compile-time switch.
+[`EMSCRIPTEN.md` "Feedback precision"](EMSCRIPTEN.md#feedback-precision) says what the setting does and where it is.
+
+- `CanRenderTo(format)` is a fact about the device: `GlDevice` completes a 4x4 target once per format, WebGPU always
+  renders to `RGBA16F`.
+- Every shader that writes such an image saturates its output (`Saturated()` in the built-in GLSL, `_prjm_unorm()` in
+  transpiled code; NaN becomes 0, as in an 8-bit target). What is blended on top can still leave 0..1, so
+  `SaturateImage` draws one full-screen quad with `BlendState::Minimum()` over a float image before it is read.
+- A finished frame leaves the preset in 0..1 on every format, so what follows (transitions, sprites, the flash limiter,
+  the host) does not know the difference.
+
+**The compile-time options.** `ENABLE_HDR_RENDERING` used to promise `RGBA16F` framebuffers and tone mapping, but no
+texture was ever allocated that way. It now only makes 16 bits the default of the setting above. `ENABLE_HDR_P3` and
+`ENABLE_SRGB_FRAMEBUFFER` are gone, and CMake warns about them. A P3 or HDR picture needs a surface that is one: that is
+`projectm_webgpu_present_hdr()` and [`EMSCRIPTEN.md` "HDR output"](EMSCRIPTEN.md#hdr-output). sRGB framebuffers would
+decode what presets write as if it were linear, but Milkdrop blends, blurs and feeds back encoded values, so the
+option could only have changed how presets look.
 
 ## Render graph
 
@@ -512,7 +536,7 @@ what it was. A host creates a context and instances on it with `projectM-4/rende
 | `WgpuDevice`, `WgpuCommandList` | The two interfaces, on a context. |
 | `WgslInterface` | The bindings of a WGSL module, read from its text, and which attributes and slots they are. |
 | `BuiltinShaders`, `Shaders/*.wgsl` | The built-in shaders in WGSL, found by the hash of their GLSL. |
-| `WgpuCanvas` | Emscripten only: a context on the `GPUDevice` the page stored on a canvas, and the canvas's own configure and present. |
+| `WgpuCanvas` | Emscripten only: a context on the `GPUDevice` the page stored on a canvas, and the canvas's own configure (8-bit, or 16-bit float for [HDR output](EMSCRIPTEN.md#hdr-output)) and present. |
 | `WgpuEnums` | Device enums to `wgpu::`, texture formats and the conversions uploads need. |
 
 **How the interface maps.** A `PipelineDesc` becomes a `wgpu::RenderPipeline` per target format,
@@ -523,7 +547,7 @@ zeros, as on GL. A `RenderPassDesc` is one `BeginRenderPass()`. A fence is
 `queue.OnSubmittedWorkDone()`, and the readback ring's pixel-pack buffers are `CopyTextureToBuffer()`
 plus `MapAsync()`.
 
-**Y.** There is one flip, in `projectm_webgpu_present()`. Clip-space y is negated in every vertex
+**Y.** There is one flip, in `projectm_webgpu_present()` and `projectm_webgpu_present_hdr()`, which are one draw. Clip-space y is negated in every vertex
 stage and the front face is turned with it, so row 0 of every image is GL's bottom row, and
 `@builtin(position)`, `dpdy()`, texture coordinates, copies and readbacks agree with GL without the
 rest of the renderer knowing. `PerfGpuStageRenderTest` pins where the engine's own Y-flips fall on

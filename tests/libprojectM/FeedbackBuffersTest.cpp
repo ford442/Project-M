@@ -73,6 +73,15 @@ namespace {
 class FeedbackBuffersTest : public libprojectM::Test::ExtensionRenderTest
 {
 protected:
+    /** @brief Four channels in the precision of the running preset: ENABLE_HDR_RENDERING builds have 16 bits. */
+    auto BytesPerPixel() -> uint64_t
+    {
+        projectm_feedback_stats stats{};
+        stats.struct_size = sizeof(stats);
+        EXPECT_TRUE(projectm_get_feedback_stats(Engine().Handle(), &stats));
+        return stats.active_bits / 2;
+    }
+
     static auto Preset(int feedbackCount, const std::string& warp, const std::string& composite) -> std::string
     {
         return ExtensionPresetHead() + ShaderLines("warp_", "shader_body\n{\n" + warp + "\n}") +
@@ -103,7 +112,7 @@ TEST_F(FeedbackBuffersTest, EveryBufferHoldsWhatTheWarpWrote)
         EXPECT_TRUE(Near(engine.Render(1).At(0.5, 0.5), {230, count > 2 ? 153 : 0, count > 3 ? 77 : 0}));
         ASSERT_TRUE(engine.Failures().empty()) << engine.Failures().front();
         EXPECT_EQ(engine.Stats().feedback_buffers, static_cast<uint32_t>(count - 1));
-        EXPECT_EQ(engine.Stats().feedback_bytes, static_cast<uint64_t>(count - 1) * 2 * 4 * 64 * 64);
+        EXPECT_EQ(engine.Stats().feedback_bytes, static_cast<uint64_t>(count - 1) * 2 * BytesPerPixel() * 64 * 64);
     }
 }
 
@@ -169,7 +178,7 @@ TEST_F(FeedbackBuffersTest, AResizeClearsThem)
     engine.Render(6);
     projectm_set_window_size(engine.Handle(), 48, 48);
     EXPECT_TRUE(Near(engine.Render(1).At(0.2, 0.9), {0, 0, 0}));
-    EXPECT_EQ(engine.Stats().feedback_bytes, 2u * 4 * 48 * 48);
+    EXPECT_EQ(engine.Stats().feedback_bytes, 2 * BytesPerPixel() * 48 * 48);
     projectm_set_window_size(engine.Handle(), 64, 64);
 }
 

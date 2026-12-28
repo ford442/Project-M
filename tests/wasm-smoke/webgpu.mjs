@@ -9,6 +9,9 @@
  *     (scripts/check_wgpu_parity.py), where both APIs draw on one rasterizer; in Chromium, ANGLE
  *     and Dawn put pixels along lines and edges differently, and feedback spreads that.
  *   - what the page shows is what capture_frame_*() reads back: the final flip into the canvas.
+ *   - hdrOutput gives a 16-bit float Display P3 canvas with extended tone mapping, says so in the
+ *     snapshot, and leaves the picture that is captured alone. A browser without such canvases
+ *     has to end up with an 8-bit one and a snapshot that says that.
  *   - a crossfade between two presets goes through the host's own compositor.
  *   - device.destroy() while a host renders: the host refuses to come back without a new device
  *     and renders again with one.
@@ -135,6 +138,15 @@ try {
     const shown = compare(webgpu.shown.capture, webgpu.shown.canvas, 1);
     if (!lit(webgpu.shown.canvas) || shown.differingPixels > 0) {
         fail(`the canvas shows something else than the capture: ${shown.differingPixels} pixels differ, at most ${shown.maxChannelDelta}`);
+    }
+
+    const { granted, configuration, sdr, hdr } = webgpu.hdr;
+    console.log(`HDR canvas: ${granted ? 'yes' : 'no'}, ${JSON.stringify(configuration)}`);
+    const isHdr = configuration?.format === 'rgba16float' && configuration.colorSpace === 'display-p3' && configuration.toneMapping === 'extended';
+    if (granted !== isHdr) fail('the snapshot and the canvas disagree about hdrOutput');
+    const hdrPicture = compare(sdr, hdr, 1);
+    if (!lit(hdr) || hdrPicture.differingPixels > 0) {
+        fail(`hdrOutput changes the captured frame: ${hdrPicture.differingPixels} pixels differ, at most ${hdrPicture.maxChannelDelta}`);
     }
 
     if (webgpu.noDevice.host !== 0 || webgpu.noDevice.code !== 10) fail(`a canvas without a device gave ${JSON.stringify(webgpu.noDevice)}`);

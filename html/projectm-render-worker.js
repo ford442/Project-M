@@ -356,6 +356,9 @@ async function init(msg) {
         applyFlashLimit(msg.flashLimit);
     }
     const engine = selectEngine(engineHost);
+    if (engine._set_feedback_precision && msg.feedbackPrecision !== void 0) {
+        engine._set_feedback_precision(msg.feedbackPrecision);
+    }
     engine._start_render(msg.width, msg.height);
     if (engine._set_target_fps && msg.targetFps) {
         engine._set_target_fps(msg.targetFps);

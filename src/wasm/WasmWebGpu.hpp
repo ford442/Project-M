@@ -27,6 +27,7 @@ struct WasmWebGpuContext {
     libprojectM::Renderer::Device::RenderTargetHandle canvas;
     int width = 0;
     int height = 0;
+    bool hdr = false; //!< The canvas is an HDR one (hdrOutput, and the browser has them).
     //! context_lost() ran: the page has to store a new device on the canvas before the next init().
     bool lost = false;
 };

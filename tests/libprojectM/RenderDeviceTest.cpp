@@ -541,6 +541,43 @@ TEST_F(GlDeviceTest, PipelineAppliesItsStateOnce)
     EXPECT_EQ(glGetError(), static_cast<GLenum>(GL_NO_ERROR));
 }
 
+TEST_F(GlDeviceTest, BlendOperationIsPipelineAndHostState)
+{
+    libprojectM::Renderer::Shader shader;
+    shader.CompileProgram(std::string(kShaderHeader) + kVertexBody, std::string(kShaderHeader) + kFragmentBody);
+    const auto operation = [] {
+        GLint value{};
+        glGetIntegerv(GL_BLEND_EQUATION_RGB, &value);
+        return static_cast<GLenum>(value);
+    };
+
+    Device::PipelineDesc minimum;
+    minimum.shader = shader.Handle();
+    minimum.WithBlend(Device::BlendState::Minimum());
+    auto alpha = minimum;
+    alpha.WithBlend(Device::BlendState::Alpha());
+    auto replace = minimum;
+    replace.WithBlend(Device::BlendState::Replace());
+    EXPECT_NE(Device::Hash(minimum), Device::Hash(alpha));
+
+    Device::SetPipeline(*m_device, minimum);
+    EXPECT_EQ(operation(), static_cast<GLenum>(GL_MIN));
+    Device::SetPipeline(*m_device, alpha);
+    EXPECT_EQ(operation(), static_cast<GLenum>(GL_FUNC_ADD));
+
+    // A host's own operation survives a frame, and the engine's never reaches the host.
+    glBlendEquation(GL_MAX);
+    m_device->GlInterop()->InvalidateState();
+    Device::SetPipeline(*m_device, minimum);
+    m_device->GlInterop()->ResetPipelineState();
+    EXPECT_EQ(operation(), static_cast<GLenum>(GL_FUNC_ADD));
+    Device::SetPipeline(*m_device, minimum);
+    Device::SetPipeline(*m_device, replace);
+    m_device->GlInterop()->ResetPipelineState();
+    EXPECT_EQ(operation(), static_cast<GLenum>(GL_FUNC_ADD));
+    EXPECT_EQ(glGetError(), static_cast<GLenum>(GL_NO_ERROR));
+}
+
 TEST_F(GlDeviceTest, DrawNeedsAPipelineAndAVertexInput)
 {
     libprojectM::Renderer::Shader shader;
@@ -645,6 +682,82 @@ TEST_F(RenderDeviceTest, ClearsIgnoreAndKeepThePipelineMasks)
     EXPECT_EQ(Errors(), 0u);
 }
 
+TEST_F(RenderDeviceTest, MinimumBlendLimitsAFloatTarget)
+{
+    if (!m_device->CanRenderTo(Device::TextureFormat::RGBA16F))
+    {
+        GTEST_SKIP() << "no renderable 16-bit float format";
+    }
+    EXPECT_TRUE(m_device->CanRenderTo(Device::TextureFormat::RGBA8));
+    EXPECT_TRUE(m_device->CanRenderTo(Device::TextureFormat::RGBA16F)) << "the second answer comes from the cache";
+
+    libprojectM::Renderer::Shader shader;
+    shader.CompileProgram(SamplingModule());
+    auto& commands = m_device->Commands();
+    const auto vertexInput = m_device->CreateVertexInput({});
+    const auto floatTexture = [&] {
+        Device::TextureDesc desc;
+        desc.width = kWidth;
+        desc.height = kHeight;
+        desc.format = Device::TextureFormat::RGBA16F;
+        desc.sampling = Device::TextureSampling{Device::FilterMode::Nearest, Device::WrapMode::ClampToEdge};
+        return m_device->CreateTexture(desc, nullptr);
+    };
+    const std::array<Device::TextureHandle, 4> textures{floatTexture(), floatTexture(), CreateColorTexture(), CreateColorTexture()};
+    std::array<Device::RenderTargetHandle, 4> targets{};
+    std::transform(textures.begin(), textures.end(), targets.begin(), [this](const auto texture) { return CreateTarget(texture); });
+    const auto& [image, scaled, white, result] = targets;
+
+    const auto clear = [&](Device::RenderTargetHandle target, const std::array<float, 4>& color) {
+        commands.BeginRenderPass(ClearPass(target, color));
+        commands.EndRenderPass();
+    };
+    const auto draw = [&](Device::RenderTargetHandle target, Device::TextureHandle source, const Device::BlendState& blend) {
+        commands.BeginRenderPass({target, Device::Rect{0, 0, kWidth, kHeight}});
+        Device::PipelineDesc pipeline;
+        pipeline.shader = shader.Handle();
+        pipeline.WithBlend(blend);
+        Device::SetPipeline(*m_device, pipeline);
+        commands.SetVertexInput(vertexInput);
+        Device::BindGroupDesc group;
+        group.AddTexture({0, Device::TextureTarget::Texture2D, source, {}});
+        commands.SetBindGroup(group, {});
+        commands.Draw(0, 3);
+        commands.EndRenderPass();
+    };
+
+    clear(white, {1.0f, 1.0f, 1.0f, 1.0f});
+    for (const bool limited : {false, true})
+    {
+        SCOPED_TRACE(limited);
+        clear(image, {3.0f, 0.5f, 0.0f, 1.0f});
+        if (limited)
+        {
+            draw(image, textures[2], Device::BlendState::Minimum());
+        }
+        // A quarter of it fits 8 bits either way.
+        clear(scaled, {0.25f, 0.25f, 0.25f, 1.0f});
+        draw(scaled, textures[0], Device::BlendState::Factors(Device::BlendFactor::Zero, Device::BlendFactor::SourceColor));
+        commands.Blit(scaled, Device::AttachmentPoint::Color0, {0, 0, kWidth, kHeight}, result, {0, 0, kWidth, kHeight}, Device::FilterMode::Nearest);
+        const auto pixels = ReadTarget(result);
+        EXPECT_NEAR(pixels[0], limited ? 64 : 191, 1);
+        EXPECT_NEAR(pixels[1], 32, 1);
+        EXPECT_EQ(pixels[2], 0);
+    }
+
+    EndFrame();
+    m_device->DestroyVertexInput(vertexInput);
+    for (const auto target : targets)
+    {
+        m_device->DestroyRenderTarget(target);
+    }
+    for (const auto texture : textures)
+    {
+        m_device->DestroyTexture(texture);
+    }
+    EXPECT_EQ(Errors(), 0u);
+}
+
 TEST_F(GlDeviceTest, CaptureRestoreRoundTrip)
 {
     libprojectM::Renderer::Shader shader;
@@ -656,6 +769,7 @@ TEST_F(GlDeviceTest, CaptureRestoreRoundTrip)
     Device::PipelineDesc blended;
     blended.shader = shader.Handle();
     blended.WithBlend(Device::BlendState::Alpha());
+    blended.targets[0].blend.function.operation = Device::BlendOperation::Min;
     blended.depthStencil.depthWrite = false;
     Device::SetPipeline(*m_device, blended);
     commands.SetViewport({1, 2, 3, 4});
@@ -700,6 +814,8 @@ TEST_F(GlDeviceTest, CaptureRestoreRoundTrip)
     EXPECT_EQ(restored.blendFunction.destinationColor, saved.blendFunction.destinationColor);
     EXPECT_EQ(restored.blendFunction.sourceAlpha, saved.blendFunction.sourceAlpha);
     EXPECT_EQ(restored.blendFunction.destinationAlpha, saved.blendFunction.destinationAlpha);
+    EXPECT_EQ(saved.blendFunction.operation, Device::BlendOperation::Min);
+    EXPECT_EQ(restored.blendFunction.operation, saved.blendFunction.operation);
     EXPECT_EQ(restored.depthMask, saved.depthMask);
     EXPECT_EQ(restored.viewport, saved.viewport);
     EXPECT_EQ(restored.scissorEnabled, saved.scissorEnabled);

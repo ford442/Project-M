@@ -294,14 +294,22 @@ export interface ProjectMPresetDetail {
  * context is for (`contextProfile`, `?profile=`). Explicit attribute options
  * win over the profile. See docs/EMSCRIPTEN.md "Context profiles".
  *
- * | profile       | powerPreference  | antialias | desynchronized | fboPrecision | governor ceiling |
- * |---------------|------------------|-----------|----------------|--------------|------------------|
- * | `quality`     | high-performance | on        | off            | high         | 0 (none)         |
- * | `balanced`    | high-performance | off       | off            | half         | 0 (none)         |
- * | `battery`     | low-power        | off       | off            | byte         | 1                |
- * | `low-latency` | high-performance | off       | on             | half         | 0 (none)         |
+ * | profile       | powerPreference  | antialias | desynchronized | fboPrecision | feedbackPrecision | governor ceiling |
+ * |---------------|------------------|-----------|----------------|--------------|-------------------|------------------|
+ * | `quality`     | high-performance | off       | off            | half         | 16                | 0 (none)         |
+ * | `balanced`    | high-performance | off       | off            | half         | auto              | 0 (none)         |
+ * | `battery`     | low-power        | off       | off            | byte         | 8                 | 1                |
+ * | `low-latency` | high-performance | off       | on             | half         | auto              | 0 (none)         |
  */
 export type ProjectMContextProfile = 'quality' | 'balanced' | 'battery' | 'low-latency';
+
+/**
+ * Bits per channel of the images a preset's feedback loop reads and writes. `16` is
+ * half float: trails fade to black instead of stopping at a dark grey, and slow
+ * gradients do not band, for twice the memory and bandwidth. Devices that cannot
+ * render to half float use 8. `'auto'` is the build's default, today 8.
+ */
+export type ProjectMFeedbackPrecision = 'auto' | 8 | 16;
 
 export interface ProjectMContextOptions {
     /**
@@ -439,6 +447,14 @@ export interface ProjectMContextOptions {
      * compositor (and tear). Live hosts only; default false.
      */
     desynchronized?: boolean;
+    /**
+     * HDR output on the WebGPU bundle (`gpu: 'webgpu'`): a 16-bit float Display P3 canvas
+     * whose highlights go above the page's white. The rest of the picture stays as it is.
+     * Only on a display and in a browser that have it, else the usual 8-bit canvas;
+     * `contextSnapshot.attributes.hdrOutput` says which. Default false. See
+     * docs/EMSCRIPTEN.md "HDR output".
+     */
+    hdrOutput?: boolean;
     /** Multisampled canvas (default false — #178; only sprite geometry benefits). */
     antialias?: boolean;
     /** Keep a stable back-buffer for screenshot/readback hosts (default false). */
@@ -454,6 +470,12 @@ export interface ProjectMContextOptions {
     stencil?: boolean;
     /** Dual-FBO color precision (default 'half' = RGBA16F; 'high' = RGBA32F; 'byte' = RGBA8). */
     fboPrecision?: 'half' | 'high' | 'byte';
+    /**
+     * Precision of the presets' feedback loop ({@link ProjectMFeedbackPrecision}),
+     * applied before the first preset. Unset: the profile's, or the build's default.
+     * See docs/EMSCRIPTEN.md "Feedback precision".
+     */
+    feedbackPrecision?: ProjectMFeedbackPrecision;
     /**
      * Render-path ablation switches (`?blurPath=copy`, `?copyPath=shader`,
      * `?perPixelEval=cpu`), handed to the WASM host with

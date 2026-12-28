@@ -18,24 +18,25 @@ layout(std140) uniform _pm_warp {
     float warpScaleInverse;
     float decay;
     int u_flipMainTex;
+    float ditherAmplitude;
 };
 
 layout(location = 0) out vec4 color;
 layout(location = 1) out vec2 texCoords;
 
-// Triangular-PDF dither applied to the feedback texture write.
-// Whitens quantization noise in the 8-bit temporal loop (SDR) or is negligible
-// in float16 (HDR). Tone-mapping/gamma-encode is intentionally NOT done here —
-// the warp output feeds back into the next frame's texture sampler and must
-// remain in linear light so that decay/fade math is physically correct.
+// Triangular-PDF dither applied to the feedback texture write, scaled to the
+// target's precision (Renderer::WarpDitherAmplitude()): it whitens the
+// quantization noise of an 8-bit feedback loop, and a float one needs none.
 float tpdDither(vec2 fc) {
     float r1 = fract(sin(dot(fc, vec2(12.9898, 78.233))) * 43758.5453);
     float r2 = fract(sin(dot(fc, vec2(93.989,  67.345))) * 12345.678);
-#ifdef PROJECTM_HDR_RENDERING
-    return (r1 + r2 - 1.0) * (1.0 / 65535.0);
-#else
-    return (r1 + r2 - 1.0) * (1.0 / 255.0);
-#endif
+    return (r1 + r2 - 1.0) * ditherAmplitude;
+}
+
+// An 8-bit target stores 0..1 and no NaN; a float one holds whatever it is given.
+vec4 Saturated(vec4 c) {
+    c = clamp(c, 0.0, 1.0);
+    return mix(vec4(0.0), c, greaterThan(c, vec4(0.0)));
 }
 
 void main() {
@@ -52,8 +53,11 @@ void main() {
     // Sample previous frame with decay applied (decay = frag_COLOR.rgb)
     color = frag_COLOR * texture(texture_sampler, sampleCoord);
 
-    // Dither before quantization; keeps values linear for the feedback loop
+    // Dither before quantization
     color.rgb += tpdDither(gl_FragCoord.xy);
+
+    // What feeds back stays in 0..1 on every target.
+    color = Saturated(color);
 
     // Motion vector grid u/v coords for the next frame.
     // Always written in the un-flipped warp-UV space so motion arrows are

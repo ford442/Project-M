@@ -124,6 +124,17 @@ PROJECTM_EXPORT projectm_handle projectm_create_webgpu_seeded(projectm_webgpu_co
 PROJECTM_EXPORT uint32_t projectm_webgpu_target_create(projectm_webgpu_context_handle context, uint32_t width, uint32_t height);
 
 /**
+ * @brief projectm_webgpu_target_create() with 16 bits (half float) per channel, for a picture that
+ *        projectm_webgpu_present_hdr() shows: its highlight curve makes the steps of 8 bits visible.
+ * @param context The context.
+ * @param width The width in pixels.
+ * @param height The height in pixels.
+ * @return An id to pass as a framebuffer object, or 0 if it failed.
+ * @since 4.2.0
+ */
+PROJECTM_EXPORT uint32_t projectm_webgpu_target_create_float(projectm_webgpu_context_handle context, uint32_t width, uint32_t height);
+
+/**
  * @brief Creates a render target from a texture of the host.
  *
  * projectM draws it bottom row first. To show an image in a surface, render into a target from
@@ -170,6 +181,28 @@ PROJECTM_EXPORT bool projectm_webgpu_target_read(projectm_webgpu_context_handle 
  */
 PROJECTM_EXPORT bool projectm_webgpu_present(projectm_webgpu_context_handle context, uint32_t target, struct WGPUTextureImpl* texture);
 
+/**
+ * @brief projectm_webgpu_present() for a surface that shows more than SDR white.
+ *
+ * The surface texture is 16-bit float, in extended sRGB or Display P3 encoding: 1.0 is the white of
+ * the desktop or page around it. Highlights are raised smoothly up to @p peak, keeping their hue;
+ * everything up to a mid grey (sRGB 0.54) stays as projectm_webgpu_present() shows it.
+ *
+ * The curve comes after the flash limiter (projectm_set_flash_limit_enabled()), and a change of
+ * brightness it lets through grows with @p peak. Pass 1 while the limiter is on.
+ *
+ * @param context The context.
+ * @param target The target to show, best one of projectm_webgpu_target_create_float().
+ * @param texture The surface texture, with the RenderAttachment usage.
+ * @param display_p3 Whether the surface's colour space is Display P3 instead of sRGB.
+ * @param premultiplied_alpha Whether the surface has a premultiplied alpha channel or is opaque.
+ * @param peak What white becomes in linear light, at least 1. 2 is one stop above SDR white.
+ * @return true if the target was drawn.
+ * @since 4.2.0
+ */
+PROJECTM_EXPORT bool projectm_webgpu_present_hdr(projectm_webgpu_context_handle context, uint32_t target, struct WGPUTextureImpl* texture,
+                                                 bool display_p3, bool premultiplied_alpha, float peak);
+
 #ifdef __EMSCRIPTEN__
 
 /**
@@ -207,6 +240,33 @@ PROJECTM_EXPORT void projectm_webgpu_canvas_configure(projectm_webgpu_context_ha
  * @since 4.2.0
  */
 PROJECTM_EXPORT bool projectm_webgpu_canvas_present(projectm_webgpu_context_handle context, uint32_t target);
+
+/**
+ * @brief projectm_webgpu_canvas_configure() for an HDR canvas: 16-bit float, Display P3, "extended"
+ *        tone mapping.
+ *
+ * A browser without such canvases gets the 8-bit one of projectm_webgpu_canvas_configure(). Whether
+ * the display shows more than SDR white is the page's to ask, with matchMedia('(dynamic-range: high)').
+ *
+ * @param context A context from projectm_webgpu_context_create_for_canvas().
+ * @param width The width in pixels.
+ * @param height The height in pixels.
+ * @param premultiplied_alpha Whether the canvas has an alpha channel (premultiplied) or is opaque.
+ * @return true if the canvas is an HDR canvas, false if it is an 8-bit one.
+ * @since 4.2.0
+ */
+PROJECTM_EXPORT bool projectm_webgpu_canvas_configure_hdr(projectm_webgpu_context_handle context, uint32_t width, uint32_t height,
+                                                          bool premultiplied_alpha);
+
+/**
+ * @brief projectm_webgpu_present_hdr() into the context's canvas. On an 8-bit canvas, @p peak is ignored.
+ * @param context A context from projectm_webgpu_context_create_for_canvas().
+ * @param target The target to show.
+ * @param peak What white becomes in linear light, at least 1. 2 is one stop above SDR white.
+ * @return true if the target was drawn.
+ * @since 4.2.0
+ */
+PROJECTM_EXPORT bool projectm_webgpu_canvas_present_hdr(projectm_webgpu_context_handle context, uint32_t target, float peak);
 
 #endif
 

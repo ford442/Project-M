@@ -374,6 +374,17 @@ test('the last stats message is kept for late subscribers', () => {
     }
 });
 
+test('setupRenderWorker sends the feedback precision in the init message, 0 included, and only when asked', () => {
+    installMockWorkerEnv();
+    for (const feedbackPrecision of [0, 8, 16]) {
+        const { worker } = setupRenderWorker({ canvas: makeCanvas(), feedbackPrecision });
+        assert.equal(worker.posted[0].msg.feedbackPrecision, feedbackPrecision);
+    }
+    const plain = setupRenderWorker({ canvas: makeCanvas() });
+    assert.equal('feedbackPrecision' in plain.worker.posted[0].msg, false);
+    clearMockWorkerEnv();
+});
+
 test('setupRenderWorker sends the flash limiter in the init message, and only when asked', () => {
     installMockWorkerEnv();
     const limited = setupRenderWorker({ canvas: makeCanvas(), flashLimit: { enabled: true, threshold: 0.05 } });

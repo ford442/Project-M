@@ -211,6 +211,8 @@ void FinalComposite::Draw(const PresetState& presetState, const PerFrameContext&
     {
         // Apply old-school filters
         m_videoEcho->Draw();
+        // The echo and the gamma passes add up, and the filters read the target as 0..1.
+        m_saturate.Draw(presetState);
         if (m_filters)
         {
             m_filters->Draw();

@@ -113,6 +113,8 @@ test('each kind parses what it should', () => {
     assert.equal(resolveParams('capture').capture, false);
     assert.equal(resolveParams('fboPrecision=HIGH').fboPrecision, 'high');
     assert.equal(resolveParams('fboPrecision=ultra').fboPrecision, null);
+    assert.equal(resolveParams('feedback=16').feedback, '16');
+    assert.equal(resolveParams('feedback=32').feedback, null);
     assert.equal(resolveParams('switchOn=section').switchOn, 'section');
     assert.equal(resolveParams('switchOn=SECTION').switchOn, 'timer', 'case-sensitive enums stay so');
     assert.equal(resolveParams('rhythmLatency=auto').rhythmLatency, 'auto');

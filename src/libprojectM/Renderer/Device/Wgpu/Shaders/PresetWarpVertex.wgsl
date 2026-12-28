@@ -10,6 +10,7 @@ struct _pm_warp_block {
     warpScaleInverse: f32,
     decay: f32,
     u_flipMainTex: i32,
+    ditherAmplitude: f32,
 }
 
 struct VertexOutput {

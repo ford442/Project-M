@@ -24,6 +24,8 @@ struct WasmContextConfig {
     int desynchronized = 0;
     //! 0/1: WebXR-compatible context; a logged no-op until #288.
     int xrCompatible = 0;
+    //! 0/1: 16-bit float Display-P3 canvas whose highlights go above SDR white (webgpu bundle only).
+    int hdrOutput = 0;
     //! 0 default, 1 low-power, 2 high-performance: GPU choice.
     int powerPreference = 2;
     //! 0 half, 1 high, 2 byte: preferred dual-FBO format (FboFloatFormat: RGBA16F, RGBA32F, RGBA8); the snapshot reports the active one.
@@ -45,9 +47,10 @@ enum WasmContextConfigFlag : int
     kContextFlagExplicitSwapControl = 1 << 7,
     kContextFlagDesynchronized = 1 << 8,
     kContextFlagXrCompatible = 1 << 9,
+    kContextFlagHdrOutput = 1 << 10,
 };
 
-constexpr int kContextConfigFlagsMask = 0x3FF;
+constexpr int kContextConfigFlagsMask = 0x7FF;
 //! Flags accepted and ignored until their issue lands (xrCompatible #288).
 constexpr int kContextConfigReservedFlags = 0x200;
 
@@ -62,7 +65,8 @@ constexpr int kContextConfigReservedFlags = 0x200;
     X(failIfMajorPerformanceCaveat, kContextFlagFailIfMajorPerformanceCaveat) \
     X(explicitSwapControl, kContextFlagExplicitSwapControl)                   \
     X(desynchronized, kContextFlagDesynchronized)                             \
-    X(xrCompatible, kContextFlagXrCompatible)
+    X(xrCompatible, kContextFlagXrCompatible)                                 \
+    X(hdrOutput, kContextFlagHdrOutput)
 
 //! powerPreference: default, low-power, high-performance. An unknown value becomes high-performance.
 constexpr int kContextPowerPreferenceCount = 3;

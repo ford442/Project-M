@@ -45,6 +45,7 @@ import { subscribeWasmCallback } from './projectm-wasm-callbacks.js';
 import { createWorkerLiveTextures, defaultCreateImageBitmap } from './projectm-render-worker-textures.js';
 import type { CreateImageBitmapFn } from './projectm-render-worker-textures.js';
 import type {
+    FeedbackPrecisionBits,
     FlashLimitSettings,
     RenderPathOverrides,
     RenderWorkerHandle,
@@ -521,6 +522,8 @@ export interface SelectRenderTopologyOptions {
     renderPathOverrides?: RenderPathOverrides | undefined;
     /** Applied in the worker before the engine's first frame. */
     flashLimit?: FlashLimitSettings | null | undefined;
+    /** Applied in the worker before the engine's first preset. */
+    feedbackPrecision?: FeedbackPrecisionBits | null | undefined;
     /** See createWorkerTransport(). */
     wasmExports?: Iterable<string> | null | undefined;
     onFallback?: ((reason: string) => void) | undefined;
@@ -564,6 +567,7 @@ export function selectRenderTopology({
     contextConfig,
     renderPathOverrides,
     flashLimit = null,
+    feedbackPrecision = null,
     wasmExports = null,
     onFallback,
     onError,
@@ -619,6 +623,7 @@ export function selectRenderTopology({
             contextConfig,
             renderPathOverrides,
             flashLimit,
+            feedbackPrecision,
             onReady: () => settle(handle ? createWorkerTransport(handle, { exports: wasmExports }) : null),
             onUnsupported: (reason) => {
                 onFallback?.(reason);

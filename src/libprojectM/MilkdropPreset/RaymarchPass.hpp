@@ -14,9 +14,11 @@
 #include "PresetExtensions.hpp"
 
 #include <Renderer/CopyTexture.hpp>
+#include <Renderer/FeedbackFormat.hpp>
 #include <Renderer/Framebuffer.hpp>
 #include <Renderer/Mesh.hpp>
 
+#include <cstdint>
 #include <memory>
 #include <optional>
 #include <string>
@@ -98,6 +100,11 @@ public:
     [[nodiscard]] auto Height() const -> int;
 
     /**
+     * @brief The memory of the image the pass renders into.
+     */
+    [[nodiscard]] auto MemoryBytes() const -> uint64_t;
+
+    /**
      * @brief The step count the shader is compiled with.
      */
     [[nodiscard]] auto Steps() const -> int;
@@ -108,12 +115,13 @@ private:
      */
     void Disable(const std::string& reason);
 
-    RaymarchPassDesc m_desc;                         //!< The preset's block.
-    std::unique_ptr<MilkdropShader> m_shader;        //!< Null: no pass.
-    bool m_readsMain{false};                         //!< See ReadsMainTexture().
-    Renderer::Mesh m_quad;                           //!< The whole screen, uv 0,0 at the top left.
-    std::unique_ptr<Renderer::Framebuffer> m_target; //!< What the shader draws into, created on first use.
-    std::unique_ptr<Renderer::CopyTexture> m_blend;  //!< Draws the target over the picture, created on first use.
+    RaymarchPassDesc m_desc;                                            //!< The preset's block.
+    std::unique_ptr<MilkdropShader> m_shader;                           //!< Null: no pass.
+    bool m_readsMain{false};                                            //!< See ReadsMainTexture().
+    Renderer::Mesh m_quad;                                              //!< The whole screen, uv 0,0 at the top left.
+    std::unique_ptr<Renderer::Framebuffer> m_target;                    //!< What the shader draws into, created on first use.
+    Renderer::FeedbackFormat m_format{Renderer::FeedbackFormat::RGBA8}; //!< Its format.
+    std::unique_ptr<Renderer::CopyTexture> m_blend;                     //!< Draws the target over the picture, created on first use.
 };
 
 } // namespace MilkdropPreset

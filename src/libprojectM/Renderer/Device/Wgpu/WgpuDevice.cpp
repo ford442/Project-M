@@ -57,6 +57,12 @@ auto WgpuDevice::MaxTextureAnisotropy() -> float
     return 0.0F;
 }
 
+auto WgpuDevice::CanRenderTo(TextureFormat format) -> bool
+{
+    // rgba16float is renderable and blendable in core WebGPU, as are the 8-bit formats.
+    return format == TextureFormat::RGBA || format == TextureFormat::RGBA8 || format == TextureFormat::RGBA16F;
+}
+
 auto WgpuDevice::UniformBufferOffsetAlignment() -> size_t
 {
     // The largest value WebGPU allows for minUniformBufferOffsetAlignment.
@@ -502,8 +508,9 @@ auto WgpuDevice::RenderPipeline(PipelineHandle pipeline, const PipelineVariant& 
         }
         if (blend.enabled)
         {
-            blends.at(i).color = {wgpu::BlendOperation::Add, ToWgpu(blend.function.sourceColor), ToWgpu(blend.function.destinationColor)};
-            blends.at(i).alpha = {wgpu::BlendOperation::Add, ToWgpu(blend.function.sourceAlpha), ToWgpu(blend.function.destinationAlpha)};
+            const auto operation = ToWgpu(blend.function.operation);
+            blends.at(i).color = {operation, ToWgpu(blend.function.sourceColor), ToWgpu(blend.function.destinationColor)};
+            blends.at(i).alpha = {operation, ToWgpu(blend.function.sourceAlpha), ToWgpu(blend.function.destinationAlpha)};
             target.blend = &blends.at(i);
         }
     }

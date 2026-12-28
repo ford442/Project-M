@@ -276,6 +276,7 @@ export function selectRenderTopology({
     contextConfig,
     renderPathOverrides,
     flashLimit = null,
+    feedbackPrecision = null,
     wasmExports = null,
     onFallback,
     onError,
@@ -325,6 +326,7 @@ export function selectRenderTopology({
             contextConfig,
             renderPathOverrides,
             flashLimit,
+            feedbackPrecision,
             onReady: () => settle(handle ? createWorkerTransport(handle, { exports: wasmExports }) : null),
             onUnsupported: (reason) => {
                 onFallback?.(reason);

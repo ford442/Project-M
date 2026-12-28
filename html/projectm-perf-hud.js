@@ -149,7 +149,7 @@ function ensureHud() {
 
     // eslint-disable-next-line no-restricted-syntax -- built only from the constant ROWS table
     hudEl.innerHTML = `
-        <h3 class="pm-perf-hud-title">Perf: <span data-key="fps">0</span> fps / <span data-key="totalMs">0.0</span>ms<span data-key="topology"></span><span data-key="linkPending"></span><span data-key="flashClamped"></span><span data-key="extensions"></span><span data-key="governor"></span></h3>
+        <h3 class="pm-perf-hud-title">Perf: <span data-key="fps">0</span> fps / <span data-key="totalMs">0.0</span>ms<span data-key="topology"></span><span data-key="linkPending"></span><span data-key="flashClamped"></span><span data-key="feedback"></span><span data-key="extensions"></span><span data-key="governor"></span></h3>
         <div class="pm-perf-hud-row pm-perf-hud-head">
             <span class="pm-perf-hud-label">stage</span>
             <span class="pm-perf-hud-bar-track" style="background:none">CPU bar / GPU bar</span>
@@ -216,6 +216,20 @@ export function formatGovernorTier(tier, renderScale) {
 }
 
 /**
+ * The precision of the running preset's feedback loop (`?feedback=`) and the memory of
+ * the images that follow it: empty for bundles that do not report it.
+ *
+ * @param {PerfFrameStats} stats
+ * @returns {string}
+ */
+export function formatFeedbackPrecision(stats) {
+    if (!stats.feedbackBits) {
+        return '';
+    }
+    return ` · ${stats.feedbackBits}-bit ${((stats.feedbackImageBytes ?? 0) / 1e6).toFixed(1)}MB`;
+}
+
+/**
  * What the preset's `[pm_ext]` blocks use: empty for a preset without them, and
  * for bundles that do not report it.
  *
@@ -274,6 +288,11 @@ export function updateHud(stats, { topology, backend, governor }) {
     if (flashEl) {
         const clamped = stats.flashClampedFrames;
         flashEl.textContent = typeof clamped === 'number' && clamped >= 0 ? ` · flash-limited ${clamped}` : '';
+    }
+
+    const feedbackEl = el.querySelector('[data-key="feedback"]');
+    if (feedbackEl) {
+        feedbackEl.textContent = formatFeedbackPrecision(stats);
     }
 
     // What the preset's [pm_ext] blocks use (docs/MILK_PRESET_GUIDE.md).

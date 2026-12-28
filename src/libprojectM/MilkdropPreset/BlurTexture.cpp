@@ -10,6 +10,7 @@
 #include <EngineContext.hpp>
 
 #include <Renderer/Device/RenderDevice.hpp>
+#include <Renderer/FeedbackFormat.hpp>
 #include <Renderer/Point.hpp>
 #include <Renderer/ShaderCache.hpp>
 #include <Renderer/UniformBlocks.hpp>
@@ -26,11 +27,7 @@ BlurTexture::BlurTexture()
 {
     // Scratch color attachment for the legacy copy path. Zero-sized here, so it costs no
     // VRAM unless EnsureRenderTarget() actually falls back to it.
-#ifdef PROJECTM_HDR_RENDERING
-    m_blurFramebuffer.CreateColorAttachment(0, 0, Renderer::Device::TextureFormat::RGBA16F);
-#else
     m_blurFramebuffer.CreateColorAttachment(0, 0);
-#endif
 
     // Initialize blur mesh with a single fullscreen quad.
     m_blurMesh.SetRenderPrimitiveType(Renderer::Mesh::PrimitiveType::TriangleStrip);
@@ -68,6 +65,12 @@ BlurTexture::~BlurTexture()
 
 void BlurTexture::Initialize(const Renderer::RenderContext& renderContext)
 {
+    if (m_format != renderContext.feedbackFormat)
+    {
+        m_format = renderContext.feedbackFormat;
+        m_blurFramebuffer.CreateColorAttachment(0, 0, Renderer::FeedbackTextureFormat(m_format));
+    }
+
     auto staticShaders = libprojectM::MilkdropPreset::MilkdropStaticShaders::Get();
 
     // Load/compile shader sources
@@ -108,6 +111,16 @@ void BlurTexture::SetLevelCap(int cap)
 void BlurTexture::SetResolutionScale(float scale)
 {
     m_resolutionScale = (scale > 0.0f && scale <= 1.0f) ? scale : 1.0f;
+}
+
+auto BlurTexture::MemoryBytes() const -> uint64_t
+{
+    uint64_t bytes{0};
+    for (const auto& texture : m_blurTextures)
+    {
+        bytes += Renderer::FeedbackImageBytes(m_format, texture->Width(), texture->Height());
+    }
+    return bytes;
 }
 
 auto BlurTexture::EffectiveLevel(BlurTexture::BlurLevel requested) const -> BlurTexture::BlurLevel
@@ -622,11 +635,7 @@ void BlurTexture::AllocateTextures(const Renderer::Texture& sourceTexture)
         // This will automatically replace any old texture.
         // The formats are explicitly sized: the blur textures are used as color attachments,
         // and unsized internal formats are not guaranteed to be color-renderable.
-#ifdef PROJECTM_HDR_RENDERING
-        m_blurTextures[i] = std::make_shared<Renderer::Texture>(textureName, Renderer::Device::TextureTarget::Texture2D, width2, height2, 0, Renderer::Device::TextureFormat::RGBA16F, false);
-#else
-        m_blurTextures[i] = std::make_shared<Renderer::Texture>(textureName, Renderer::Device::TextureTarget::Texture2D, width2, height2, 0, Renderer::Device::TextureFormat::RGB8, false);
-#endif
+        m_blurTextures[i] = std::make_shared<Renderer::Texture>(textureName, Renderer::Device::TextureTarget::Texture2D, width2, height2, 0, Renderer::BlurTextureFormat(m_format), false);
     }
 
     m_sourceTextureWidth = sourceTexture.Width();

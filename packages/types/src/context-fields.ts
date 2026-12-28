@@ -20,7 +20,7 @@ export interface WasmContextConfig {
 }
 
 /** The boolean context attributes, by the option names they are requested with. */
-export type ContextAttributeFlagName = 'antialias' | 'preserveDrawingBuffer' | 'depth' | 'stencil' | 'contextAlpha' | 'premultipliedAlpha' | 'failIfMajorPerformanceCaveat' | 'explicitSwapControl' | 'desynchronized' | 'xrCompatible';
+export type ContextAttributeFlagName = 'antialias' | 'preserveDrawingBuffer' | 'depth' | 'stencil' | 'contextAlpha' | 'premultipliedAlpha' | 'failIfMajorPerformanceCaveat' | 'explicitSwapControl' | 'desynchronized' | 'xrCompatible' | 'hdrOutput';
 
 /** `powerPreference` by name. */
 export type ContextPowerPreference = 'default' | 'low-power' | 'high-performance';

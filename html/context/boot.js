@@ -26,7 +26,7 @@ import {
 } from '../projectm-render-worker-host.js';
 import { checkInit } from '../projectm-init-errors.js';
 import { resolveLocationParams } from '../projectm-params.js';
-import { createConfiguredHost, resolveFlashLimit, resolveWasmContextConfig } from '../projectm-context-config.js';
+import { CONTEXT_CONFIG_FLAGS, createConfiguredHost, resolveFeedbackPrecision, resolveFlashLimit, resolveWasmContextConfig } from '../projectm-context-config.js';
 import { DEFAULT_HOST, destroyHost } from '../generated/projectm-wasm-api.js';
 import { holdWebGpuDevice } from '../projectm-webgpu.js';
 import { canvasForBackend, chooseWebGpuBundle, reportGpuFallback, requestedGpu } from './gpu.js';
@@ -142,7 +142,19 @@ export function resolveCanvasSelector(canvas, explicitSelector, idPrefix) {
  * @returns {WasmContextConfig}
  */
 export function contextConfigFor(options) {
-    return resolveWasmContextConfig(options);
+    const config = resolveWasmContextConfig(options);
+    return displayShowsHdr(options.windowRef) ? config : { ...config, flags: config.flags & ~CONTEXT_CONFIG_FLAGS.hdrOutput };
+}
+
+/**
+ * Whether the display this page is on shows more than SDR white. Asked here, not in
+ * the engine: a render worker has no matchMedia.
+ *
+ * @param {ProjectMResolvedContextOptions['windowRef']} windowRef
+ * @returns {boolean}
+ */
+function displayShowsHdr(windowRef) {
+    return windowRef?.matchMedia?.('(dynamic-range: high)').matches ?? false;
 }
 
 /**
@@ -343,6 +355,9 @@ export async function bootEngine(request, sink) {
     /** @type {BundleChoice} */
     const webgl = { backend: 'webgl', wasmScriptUrl, wasmVersion, versionPaths };
     const contextConfig = contextConfigFor(options);
+    if (options.hdrOutput && (contextConfig.flags & CONTEXT_CONFIG_FLAGS.hdrOutput) === 0) {
+        logger.info('no HDR output: this display shows no more than SDR white');
+    }
     let bundle = webgl;
     if (requestedGpu(options) !== 'webgl') {
         bundle = (await chooseWebGpuBundle(options, baseUrl, contextConfig)) ?? webgl;
@@ -537,6 +552,7 @@ async function startRenderWorker(request, { backend, wasmScriptUrl, wasmVersion,
         contextConfig: contextConfigFor(options),
         renderPathOverrides: renderPathOverridesFor(options),
         flashLimit: resolveFlashLimit(options),
+        feedbackPrecision: resolveFeedbackPrecision(options),
         // The manifest's export list lets transport.supports() answer for the
         // worker's module instead of assuming every call exists.
         wasmExports: versionPaths?.api ?? null,

@@ -78,6 +78,10 @@ Treat the limiter as a measurement target, not a WCAG conformance claim:
   limited. A crossfade mixes them slowly, so its output steps little, but the compositor output is
   not measured again. During a crossfade the engine renders twice per frame, so the limiter advances
   twice and its count can grow by two.
+- **HDR output comes after it.** The highlight curve of an HDR canvas would widen the changes the limiter
+  lets through, so the WASM host shows the picture without highlights while the limiter is on
+  ([`EMSCRIPTEN.md` "HDR output"](EMSCRIPTEN.md#hdr-output)). A native host that calls
+  `projectm_webgpu_present_hdr()` passes a peak of 1 itself.
 - **It reacts to presets that strobe, not to the music.** A preset that pulses on every beat at
   20–30% brightness comes out noticeably calmer. That is the point of the limiter, which is also why
   it is opt-in.

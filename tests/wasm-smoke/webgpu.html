@@ -17,6 +17,8 @@
         ?frames= are read back with capture_frame_*().
       shown: what the canvas presents, drawn into a 2D canvas in the task that rendered it, next
         to the capture of the same frame.
+      hdr: a host asked for hdrOutput gets the 16-bit float canvas (or, in a browser without one, the
+        usual canvas), and captures the picture the SDR host does.
       crossfade: a soft cut between two presets, which goes through the host's own compositor.
       lost: device.destroy() while a host renders. The host is torn down with pm_context_lost(),
         refuses to come back before the canvas has a new device, and renders again with one.
@@ -24,6 +26,7 @@
   -->
   <canvas id="pm-a" width="96" height="72"></canvas>
   <canvas id="pm-b" width="32" height="24"></canvas>
+  <canvas id="pm-hdr" width="96" height="72"></canvas>
   <script type="module">
     import { feedPcmToModule, generateDeterministicBlock, PROJECTM_ANALYSIS_WINDOW } from '../../html/projectm-synthetic-audio.js';
 
@@ -34,6 +37,7 @@
     const HEIGHT = 72;
     const DEVICE = Symbol.for('projectm.webgpuDevice');
     const FLAGS = 1 << 5; // premultipliedAlpha, an opaque canvas: resolveWasmContextConfig()'s defaults.
+    const HDR_OUTPUT = 1 << 10;
     const READY = 3;
     const FAILED = 4;
 
@@ -54,10 +58,10 @@
       return device;
     }
 
-    async function createHost(Module, selector) {
+    async function createHost(Module, selector, extraFlags = 0) {
       if (webgpu && !document.querySelector(selector)[DEVICE]) await storeDevice(selector);
       const host = Module.ccall('create_host_with_config', 'number',
-        ['string', 'string', 'number', 'number', 'number'], [selector, '', FLAGS, 2, 0]);
+        ['string', 'string', 'number', 'number', 'number'], [selector, '', FLAGS | extraFlags, 2, 0]);
       if (!host) throw new Error('create_host_with_config() failed with init code ' + Module._get_last_init_error());
       Module._pm_start_render(host, WIDTH, HEIGHT);
       Module._set_render_loop_paused(1);
@@ -152,6 +156,27 @@
       }
     }
 
+    async function hdrFrames(Module) {
+      const preset = params.getAll('preset').at(-1);
+      const captures = {};
+      let granted = false;
+      let configuration = null;
+      for (const [selector, flags] of [['#pm-a', 0], ['#pm-hdr', HDR_OUTPUT]]) {
+        const host = await createHost(Module, selector, flags);
+        try {
+          await loadPreset(Module, host, preset);
+          for (let i = 0; i < 10; i += 1) Module._pm_render_frame(host);
+          captures[selector] = await captureFrame(Module, host);
+          granted = (Module._pm_get_context_snapshot_ext(host) & HDR_OUTPUT) !== 0;
+          const active = document.querySelector(selector).getContext('webgpu').getConfiguration?.();
+          configuration = active ? { format: active.format, colorSpace: active.colorSpace, toneMapping: active.toneMapping?.mode } : null;
+        } finally {
+          Module._destroy_host(host);
+        }
+      }
+      return { granted, configuration, sdr: captures['#pm-a'], hdr: captures['#pm-hdr'] };
+    }
+
     async function crossfade(Module) {
       const [first, second] = params.getAll('preset').slice(-2);
       const host = await createHost(Module, '#pm-a');
@@ -232,6 +257,7 @@
         result.maxTextureSize = Module._pm_get_context_limit(host, 0);
         Module._destroy_host(host);
         result.shown = await shownFrame(Module);
+        result.hdr = await hdrFrames(Module);
         result.crossfade = await crossfade(Module);
         result.noDevice = noDevice(Module);
         result.errorsBeforeLoss = { device: [...deviceErrors], console: [...consoleErrors] };

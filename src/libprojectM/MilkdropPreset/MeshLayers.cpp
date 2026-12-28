@@ -75,11 +75,17 @@ in vec3 frag_TEXCOORD1;
 
 out vec4 color;
 
+// An 8-bit target stores 0..1 and no NaN; a float one holds whatever it is given.
+vec4 Saturated(vec4 c) {
+    c = clamp(c, 0.0, 1.0);
+    return mix(vec4(0.0), c, greaterThan(c, vec4(0.0)));
+}
+
 void main()
 {
     // One light from the upper left, behind the viewer.
     float light = 0.3 + 0.7 * max(dot(normalize(frag_TEXCOORD1), vec3(-0.41, 0.55, 0.727)), 0.0);
-    color = vec4(frag_COLOR.rgb * light, 1.0);
+    color = Saturated(vec4(frag_COLOR.rgb * light, 1.0));
 }
 )";
 

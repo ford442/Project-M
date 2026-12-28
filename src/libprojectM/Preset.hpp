@@ -14,6 +14,14 @@
 namespace libprojectM {
 
 /**
+ * @brief A preset's feedback loop: its precision and what its images take.
+ */
+struct PresetFeedbackStats {
+    int bits{0};       //!< Bits per channel, 8 or 16; 0 for a preset without render targets.
+    uint64_t bytes{0}; //!< Every image whose format follows it (Renderer::FeedbackFormat).
+};
+
+/**
  * @brief What a preset's [pm_ext] blocks use at the moment.
  */
 struct PresetExtensionStats {
@@ -114,6 +122,15 @@ public:
      */
     virtual void FinishShaderCompile()
     {
+    }
+
+    /**
+     * @brief The precision of the preset's feedback loop and the memory of its images
+     *        (projectm_get_feedback_stats()).
+     */
+    [[nodiscard]] virtual auto FeedbackStats() const -> PresetFeedbackStats
+    {
+        return {};
     }
 
     /**

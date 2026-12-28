@@ -35,6 +35,14 @@ export const PARAM_DEFS = {
         topologies: BOTH,
         doc: 'Dual-FBO format. Unset: `half`, or the profile’s.',
     },
+    feedback: {
+        kind: 'enum',
+        values: ['8', '16', 'auto'],
+        default: null,
+        ignoreCase: true,
+        topologies: BOTH,
+        doc: 'Bits per channel of the presets’ feedback loop: `16` is half float (trails fade to black, no banding), for twice the memory. `auto` is the build’s default, 8. Unset: `auto`, or the profile’s.',
+    },
     depth: {
         kind: 'bool',
         default: false,
@@ -49,6 +57,12 @@ export const PARAM_DEFS = {
         ignoreCase: true,
         topologies: BOTH,
         doc: 'Graphics API, which picks the bundle: `webgl`, `webgpu`, or `auto` (WebGPU where the browser has an adapter). Without WebGPU, or without a WebGPU build of this version, both draw with WebGL 2.',
+    },
+    hdr: {
+        kind: 'bool',
+        default: false,
+        topologies: BOTH,
+        doc: 'HDR output, with `gpu=webgpu` only: a 16-bit float Display P3 canvas whose highlights go above SDR white, where the display and the browser have it.',
     },
     transparent: {
         kind: 'bool',

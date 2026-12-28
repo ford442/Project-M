@@ -1387,6 +1387,58 @@ test('contextCaps: the snapshot and get_context_limit() as one set, read at star
     });
 });
 
+test('the feedback precision is set before the engine renders; without one the engine is left alone', async () => {
+    for (const [options, expected] of [
+        [{ feedbackPrecision: 16 }, [16]],
+        [{ feedbackPrecision: 'auto' }, [0]],
+        [{ contextProfile: 'battery' }, [8]],
+        [{ contextProfile: 'quality' }, [16]],
+        [{}, []],
+    ]) {
+        await withEnv({}, async (env) => {
+            const module = makeFakeModule();
+            /** @type {number[]} */
+            const precisions = [];
+            let rendering = false;
+            const startRender = module._start_render;
+            module._start_render = (...args) => { rendering = true; return startRender(...args); };
+            module._set_feedback_precision = (bits) => {
+                assert.equal(rendering, false, 'the first preset keeps the precision it is loaded with');
+                precisions.push(bits);
+                return true;
+            };
+            const context = env.newContext({ sharedModule: module, ...options });
+            await context.start();
+            assert.deepEqual(precisions, expected, JSON.stringify(options));
+            context.destroy();
+        });
+    }
+});
+
+test('a bundle without set_feedback_precision boots all the same', async () => {
+    await withEnv({}, async (env) => {
+        const module = makeFakeModule();
+        delete module._set_feedback_precision;
+        const context = env.newContext({ sharedModule: module, feedbackPrecision: 16 });
+        await context.start();
+        assert.ok(module.calls.some((call) => call.name === '_start_render'));
+    });
+});
+
+test('in the worker topology the feedback precision travels with the init message', async () => {
+    await withEnv({}, async (env) => {
+        const context = env.newContext({ ...workerTopology(env), contextProfile: 'quality' });
+        const started = context.start();
+        await until(() => env.workers.length === 1, 'the render worker to be spawned');
+        const init = env.workers[0].messages.find((message) => message.type === 'init');
+        assert.equal(init?.feedbackPrecision, 16);
+        env.workers[0].emit({ type: 'ready', host: 3 });
+        await started;
+        assert.equal(env.workers[0].messages.some((message) => message.name === 'set_feedback_precision'), false,
+            'not sent a second time after ready');
+    });
+});
+
 test('a context profile sends its governor ceiling; no profile sends nothing', async () => {
     for (const [contextProfile, expected] of [['battery', [1]], ['quality', [0]], [undefined, []]]) {
         await withEnv({}, async (env) => {

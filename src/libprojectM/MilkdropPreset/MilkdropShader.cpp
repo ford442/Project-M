@@ -1149,6 +1149,12 @@ void MilkdropShader::TranspileHLSLShader(const PresetState& presetState, std::st
             LOG_DEBUG("[MilkdropShader] Cached transpiled GLSL " + shaderTypeString + " shader predates the per-frame or texsize uniform block; re-transpiling");
             cachedGlsl.reset();
         }
+        // Or by one that relied on the 8-bit render target to clamp its output.
+        if (cachedGlsl && !ShaderTranspiler::HasOutputClamp(*cachedGlsl))
+        {
+            LOG_DEBUG("[MilkdropShader] Cached transpiled GLSL " + shaderTypeString + " shader does not clamp its output; re-transpiling");
+            cachedGlsl.reset();
+        }
         // Or by one that did not know feedback_count: it lacks the outputs for ret1 & co.
         if (cachedGlsl && m_type == ShaderType::WarpShader && !ShaderTranspiler::HasFeedbackOutputs(*cachedGlsl, presetState.ShaderOptions()))
         {

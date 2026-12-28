@@ -48,6 +48,7 @@ auto ToTextureLayout(const TextureDesc& desc, const void* data, std::vector<uint
 void RowToRgba8(wgpu::TextureFormat format, bool opaque, const uint8_t* source, uint32_t count, uint8_t* destination);
 
 auto ToWgpu(BlendFactor factor) -> wgpu::BlendFactor;
+auto ToWgpu(BlendOperation operation) -> wgpu::BlendOperation;
 
 /// The topology a pipeline draws with; line loops and triangle fans are drawn through an index buffer.
 auto ToWgpu(PrimitiveType type) -> wgpu::PrimitiveTopology;

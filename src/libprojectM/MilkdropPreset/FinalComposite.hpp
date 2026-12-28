@@ -2,6 +2,7 @@
 
 #include "Filters.hpp"
 #include "MilkdropShader.hpp"
+#include "SaturateImage.hpp"
 #include "ShaderPassChain.hpp"
 #include "VideoEcho.hpp"
 
@@ -173,6 +174,7 @@ private:
     std::unique_ptr<MilkdropShader> m_compositeShader;                              //!< The composite shader. Either preset-defined or empty.
     ShaderPassChain m_compositePasses{MilkdropShader::ShaderType::CompositeShader}; //!< Extra passes before m_compositeShader (comp_nPasses).
     std::unique_ptr<VideoEcho> m_videoEcho;                                         //!< Video echo effect. Used if no composite shader is loaded and video echo is enabled.
+    SaturateImage m_saturate;                                                       //!< Limits a float target to 1 before the filters.
     std::unique_ptr<Filters> m_filters;                                             //!< Color post-processing filters. Used if no composite shader is loaded.
 };
 

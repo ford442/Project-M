@@ -144,6 +144,9 @@ symbol's doc text is not an API change and needs nothing.
 | `getPresetSwitchPolicy` | `get_preset_switch_policy` | |
 | `setHardCutOnBeat` | `set_hard_cut_on_beat` | Beat-detection hard cuts wait for the next beat |
 | `setRhythmEvents` | `set_rhythm_events` | Report beats/bars/sections to `globalThis.pmOnRhythmEvent` (see below). Off by default |
+| `setFeedbackPrecision` | `set_feedback_precision` | Bits per channel of the presets' feedback loop: 8, 16 or 0 (auto, the default: 8). From the next preset on. `false` for any other value. See [EMSCRIPTEN.md](EMSCRIPTEN.md#feedback-precision) |
+| `getFeedbackPrecision` | `get_feedback_precision` | The setting: 0, 8 or 16 |
+| `getFeedbackBits` | `get_feedback_bits` | What the current preset has: 8 or 16 (8 where the device cannot render to a float format, or the preset asks for it) |
 | `setFlashLimitEnabled` | `set_flash_limit_enabled` | Temporal flash limiter, off by default. See [FLASH_LIMITER.md](FLASH_LIMITER.md) |
 | `getFlashLimitEnabled` | `get_flash_limit_enabled` | |
 | `setFlashLimitThreshold` | `set_flash_limit_threshold` | Luminance span the presented frames may cover within ~⅓ s (default 0.06) |

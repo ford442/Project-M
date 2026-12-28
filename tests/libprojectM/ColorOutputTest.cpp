@@ -5,23 +5,18 @@
  * All on a real GL context (SDL2 + a display, or xvfb-run), because each check runs the
  * production shader source, not a re-statement of it:
  *
- *  - HDR output (ShaderTranspiler::HdrOutputFunctions(), the helpers an HDR build appends
- *    to every composite shader): pure BT.709 primaries come out as their Display P3
- *    encodings. The gamut matrix has to act on linear light before the sRGB transfer
- *    function; applied to encoded values it shifts hue. Tone mapping is off, so only the
- *    matrix and the transfer function are under test.
  *  - The WASM dual-FBO compositor (src/wasm/WasmCompositorShader.hpp): alpha 1 without
  *    transparency mode, valid premultiplied output (rgb <= a) with it.
  *  - libprojectM's own transparency output, through projectm_opengl_render_frame_fbo():
  *    the copy pass, the transition shader and the flash limiter all write premultiplied
  *    pixels, so a canvas created with premultipliedAlpha composites them the same in
  *    every browser.
+ *
+ * What an HDR canvas gets (WebGPU only) is under test in WgpuDeviceTest.cpp.
  */
 
 #include "HeadlessGlContext.hpp"
 
-#include <MilkdropPreset/ShaderTranspiler.hpp>
-#include <MilkdropStaticShaders.hpp>
 #include <Renderer/UniformBlocks.hpp>
 
 #include "TestGl.hpp"
@@ -39,9 +34,6 @@
 #include <memory>
 #include <string>
 #include <vector>
-
-using libprojectM::MilkdropPreset::MilkdropStaticShaders;
-namespace ShaderTranspiler = libprojectM::MilkdropPreset::ShaderTranspiler;
 
 namespace {
 
@@ -213,70 +205,6 @@ void DrawFullscreenQuad()
     glBindBuffer(GL_ARRAY_BUFFER, 0);
     glDeleteBuffers(1, &buffer);
     glDeleteVertexArrays(1, &vertexArray);
-}
-
-// --- HDR output -------------------------------------------------------------------------
-
-/**
- * @brief Runs _prjm_hdr_out() on one linear BT.709 colour, through the same preprocessing
- *        and HLSL-to-GLSL path preset composite shaders take, and returns what it wrote.
- */
-auto EvaluateHdrOutput(ShaderTranspiler::ToneMap toneMap, ShaderTranspiler::OutputGamut gamut,
-                       const Rgba& linearBt709, std::string& error) -> Rgba
-{
-    // Functions before shader_body are how preset shaders define helpers too.
-    std::string program = ShaderTranspiler::HdrOutputFunctions(toneMap, gamut) +
-                          "shader_body\n{\n    ret = _prjm_hdr_out(float3(" +
-                          std::to_string(linearBt709[0]) + ", " + std::to_string(linearBt709[1]) + ", " +
-                          std::to_string(linearBt709[2]) + "));\n}\n";
-    ShaderTranspiler::PreprocessPresetShader(ShaderTranspiler::ShaderType::CompositeShader, program);
-
-    std::string glsl;
-    if (!ShaderTranspiler::TranspileToGlsl(program, {"uniform sampler2D sampler_main;\n"}, {"uniform float4 texsize_main;\n"},
-                                           MilkdropStaticShaders::Get()->GetGlslGeneratorVersion(), glsl, error))
-    {
-        return {};
-    }
-
-    const GLuint shaderProgram = LinkProgram(MilkdropStaticShaders::Get()->GetPresetCompVertexShader(), glsl,
-                                             "vertex_position", error);
-    if (shaderProgram == 0)
-    {
-        return {};
-    }
-    FloatTarget target(1, 1);
-    if (!target.Complete())
-    {
-        error = "RGBA32F is not renderable here";
-        glDeleteProgram(shaderProgram);
-        return {};
-    }
-    target.Bind();
-    glUseProgram(shaderProgram);
-    DrawFullscreenQuad();
-    glUseProgram(0);
-    glDeleteProgram(shaderProgram);
-    return target.Read().front();
-}
-
-auto SrgbEncode(double linear) -> double
-{
-    return linear <= 0.0031308 ? 12.92 * linear : 1.055 * std::pow(linear, 1.0 / 2.4) - 0.055;
-}
-
-/** @brief Linear BT.709 -> encoded Display P3, the reference the shader must match. */
-auto ReferenceDisplayP3(const Rgba& c) -> Rgba
-{
-    static constexpr double m[3][3] = {{0.8224621, 0.1775380, 0.0},
-                                       {0.0331941, 0.9668058, 0.0},
-                                       {0.0170827, 0.0723974, 0.9105199}};
-    Rgba out{0.0f, 0.0f, 0.0f, 1.0f};
-    for (int row = 0; row < 3; row++)
-    {
-        const double linear = m[row][0] * c[0] + m[row][1] * c[1] + m[row][2] * c[2];
-        out[row] = static_cast<float>(SrgbEncode(std::min(1.0, std::max(0.0, linear))));
-    }
-    return out;
 }
 
 constexpr float kOneLevel = 1.0f / 255.0f;
@@ -494,84 +422,6 @@ protected:
 std::unique_ptr<libprojectM::Test::HeadlessGlContext> ColorOutputTest::s_context;
 
 } // namespace
-
-TEST_F(ColorOutputTest, DisplayP3EncodesPureBt709Primaries)
-{
-#ifdef PROJECTM_HDR_RENDERING
-    GTEST_SKIP() << "an HDR build wraps every composite shader in _prjm_hdr_out() already";
-#endif
-    using ShaderTranspiler::OutputGamut;
-    using ShaderTranspiler::ToneMap;
-
-    std::string error;
-    const Rgba red = EvaluateHdrOutput(ToneMap::None, OutputGamut::DisplayP3, {1.0f, 0.0f, 0.0f, 1.0f}, error);
-    ASSERT_TRUE(error.empty()) << error;
-    // The golden values of the issue: linear BT.709 red in Display P3, sRGB-encoded.
-    EXPECT_NEAR(red[0], 0.9175f, kOneLevel);
-    EXPECT_NEAR(red[1], 0.2003f, kOneLevel);
-    EXPECT_NEAR(red[2], 0.1386f, kOneLevel);
-    EXPECT_EQ(red[3], 1.0f);
-
-    const std::array<Rgba, 5> inputs{{{0.0f, 1.0f, 0.0f, 1.0f},
-                                      {0.0f, 0.0f, 1.0f, 1.0f},
-                                      {1.0f, 1.0f, 1.0f, 1.0f},
-                                      {0.0f, 0.0f, 0.0f, 1.0f},
-                                      {0.2f, 0.5f, 0.05f, 1.0f}}};
-    for (const Rgba& input : inputs)
-    {
-        const Rgba out = EvaluateHdrOutput(ToneMap::None, OutputGamut::DisplayP3, input, error);
-        ASSERT_TRUE(error.empty()) << error;
-        const Rgba expected = ReferenceDisplayP3(input);
-        for (int channel = 0; channel < 3; channel++)
-        {
-            EXPECT_NEAR(out[channel], expected[channel], kOneLevel)
-                << "input (" << input[0] << ", " << input[1] << ", " << input[2] << ") channel " << channel;
-        }
-    }
-}
-
-TEST_F(ColorOutputTest, SrgbOutputWithoutToneMapOnlyEncodes)
-{
-#ifdef PROJECTM_HDR_RENDERING
-    GTEST_SKIP() << "an HDR build wraps every composite shader in _prjm_hdr_out() already";
-#endif
-    using ShaderTranspiler::OutputGamut;
-    using ShaderTranspiler::ToneMap;
-
-    std::string error;
-    const Rgba red = EvaluateHdrOutput(ToneMap::None, OutputGamut::Srgb, {1.0f, 0.0f, 0.0f, 1.0f}, error);
-    ASSERT_TRUE(error.empty()) << error;
-    EXPECT_NEAR(red[0], 1.0f, kOneLevel);
-    EXPECT_NEAR(red[1], 0.0f, kOneLevel);
-    EXPECT_NEAR(red[2], 0.0f, kOneLevel);
-
-    const Rgba grey = EvaluateHdrOutput(ToneMap::None, OutputGamut::Srgb, {0.18f, 0.18f, 0.18f, 1.0f}, error);
-    ASSERT_TRUE(error.empty()) << error;
-    EXPECT_NEAR(grey[0], SrgbEncode(0.18), kOneLevel);
-}
-
-TEST_F(ColorOutputTest, ToneMapRunsInLinearLightBeforeTheGamutMatrix)
-{
-#ifdef PROJECTM_HDR_RENDERING
-    GTEST_SKIP() << "an HDR build wraps every composite shader in _prjm_hdr_out() already";
-#endif
-    using ShaderTranspiler::OutputGamut;
-    using ShaderTranspiler::ToneMap;
-
-    // Over-range red: Reinhard scales by 1 / (1 + L), then the matrix, then the encode.
-    const Rgba input{2.0f, 0.0f, 0.0f, 1.0f};
-    const float scale = 1.0f / (1.0f + 0.2126f * input[0]);
-    const Rgba toneMapped{input[0] * scale, 0.0f, 0.0f, 1.0f};
-
-    std::string error;
-    const Rgba out = EvaluateHdrOutput(ToneMap::Reinhard, OutputGamut::DisplayP3, input, error);
-    ASSERT_TRUE(error.empty()) << error;
-    const Rgba expected = ReferenceDisplayP3(toneMapped);
-    for (int channel = 0; channel < 3; channel++)
-    {
-        EXPECT_NEAR(out[channel], expected[channel], kOneLevel) << "channel " << channel;
-    }
-}
 
 TEST_F(ColorOutputTest, CompositorWritesOpaqueAlphaWithoutTransparency)
 {

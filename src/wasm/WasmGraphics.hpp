@@ -48,10 +48,10 @@ namespace RenderDevice = libprojectM::Renderer::Device;
  * Selection rules: DualPingPongFramebuffer::DetectFormat() (WasmDualFbo.cpp).
  *
  * What a float format buys here is limited: these textures receive frames
- * libprojectM already rendered through RGBA8 feedback, warp and composite
- * targets (ENABLE_HDR_RENDERING is off in the WASM build), so RGBA16F only
+ * libprojectM already rendered with an 8-bit final image, so RGBA16F only
  * keeps the crossfade itself from adding a second 8-bit quantization. The
- * recursive-feedback banding lives upstream of this stage.
+ * precision of the recursive feedback is set upstream of this stage, with
+ * set_feedback_precision() (docs/EMSCRIPTEN.md "Feedback precision").
  */
 enum class FboFloatFormat : int
 {

@@ -91,6 +91,9 @@ PROJECTM_WASM_EXPORTED_FUNCTIONS=(
     _get_quality_tier_ceiling
     _get_governor_render_scale
     _get_governor_blur_cap
+    _set_feedback_precision
+    _get_feedback_precision
+    _get_feedback_bits
     _is_preset_ready
     _get_rendered_frame_count
     _preset_switch_failed
@@ -234,6 +237,9 @@ PROJECTM_WASM_EXPORTED_FUNCTIONS=(
     _pm_get_quality_tier_ceiling
     _pm_get_governor_render_scale
     _pm_get_governor_blur_cap
+    _pm_set_feedback_precision
+    _pm_get_feedback_precision
+    _pm_get_feedback_bits
     _pm_is_preset_ready
     _pm_get_rendered_frame_count
     _pm_preset_switch_failed

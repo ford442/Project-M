@@ -39,6 +39,7 @@ layout(std140) uniform _pm_warp {
     float warpScaleInverse;
     float decay;
     int u_flipMainTex;
+    float ditherAmplitude;
 };
 
 out vec4 frag_COLOR;

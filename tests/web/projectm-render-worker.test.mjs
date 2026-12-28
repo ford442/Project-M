@@ -960,6 +960,26 @@ test('init without a flash limit leaves the engine default alone', async () => {
     assert.deepEqual(module.presentCalls, []);
 });
 
+test('init sets the feedback precision before the engine loads its first preset', async () => {
+    for (const [overrides, expected] of [[{ feedbackPrecision: 16 }, [16]], [{ feedbackPrecision: 0 }, [0]], [{}, []]]) {
+        const module = fakeRingModule();
+        /** @type {number[]} */
+        const precisions = [];
+        let renderingStarted = false;
+        const startRender = module._start_render;
+        module._start_render = (w, h) => { renderingStarted = true; startRender(w, h); };
+        module._set_feedback_precision = (bits) => {
+            assert.equal(renderingStarted, false);
+            precisions.push(bits);
+            return true;
+        };
+        const worker = loadWorker({ createModule: async () => module });
+        await worker.send(initMessage(overrides));
+        assert.deepEqual(precisions, expected);
+        assert.ok(worker.posted.some((message) => message.type === 'ready'));
+    }
+});
+
 test('set-flash-limit reaches the engine the message names', async () => {
     const module = withPresentExports(fakeRingModule());
     const worker = loadWorker({ createModule: async () => module });

@@ -213,6 +213,24 @@ test('?profile= picks a context profile and leaves the attributes it sets to it'
     );
 });
 
+test('?feedback= sets the feedback precision, and leaves it to the profile when it is not there', () => {
+    const attributes = (query) => resolveContextAttributes(resolved(query), {});
+    assert.equal('feedbackPrecision' in attributes(''), false);
+    assert.equal('feedbackPrecision' in attributes('profile=quality'), false);
+    assert.equal('feedbackPrecision' in attributes('feedback=12'), false);
+    assert.equal(attributes('feedback=16').feedbackPrecision, 16);
+    assert.equal(attributes('feedback=8').feedbackPrecision, 8);
+    assert.equal(attributes('feedback=AUTO').feedbackPrecision, 'auto');
+    assert.equal(attributes('profile=quality&feedback=8').feedbackPrecision, 8);
+});
+
+test('?hdr=1 asks for HDR output, with or without a profile', () => {
+    const attributes = (/** @type {string} */ search) => resolveContextAttributes(resolved(search), {});
+    assert.equal('hdrOutput' in attributes(''), false);
+    assert.equal(attributes('hdr=1').hdrOutput, true);
+    assert.equal(attributes('profile=quality&hdr=1').hdrOutput, true);
+});
+
 test('render config: governor, mesh quality and musical scheduling', () => {
     const defaults = resolveRenderConfig(resolved('', null, 2));
     assert.equal(defaults.targetFps, 60);

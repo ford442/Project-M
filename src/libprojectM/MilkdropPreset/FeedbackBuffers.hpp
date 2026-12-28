@@ -9,6 +9,7 @@
 #pragma once
 
 #include <Renderer/CopyTexture.hpp>
+#include <Renderer/FeedbackFormat.hpp>
 #include <Renderer/Framebuffer.hpp>
 #include <Renderer/TextureSamplerDescriptor.hpp>
 
@@ -84,8 +85,9 @@ public:
      * New buffers, and all of them after a size change, start black.
      * @param feedbackCount The preset's feedback_count: which fragment outputs its shader has.
      * @param extraBuffers How many of them to keep, 0 to feedbackCount - 1. The governor may ask for fewer than the preset.
+     * @param format The main image's format, which does not change during a preset.
      */
-    void Update(int feedbackCount, int extraBuffers, int width, int height);
+    void Update(int feedbackCount, int extraBuffers, int width, int height, Renderer::FeedbackFormat format);
 
     /**
      * @brief Copies what the last warp wrote to the images the shaders sample.
@@ -130,6 +132,7 @@ private:
     int m_firstOutput{2};
     int m_width{0};
     int m_height{0};
+    Renderer::FeedbackFormat m_format{Renderer::FeedbackFormat::RGBA8};
     std::shared_ptr<Renderer::Texture> m_black; //!< One black texel, for buffers that are not allocated.
 };
 

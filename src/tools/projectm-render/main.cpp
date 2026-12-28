@@ -53,6 +53,7 @@ struct Options
     int fps{60};
     double duration{-1.0};
     uint32_t seed{0};
+    int feedbackBits{PROJECTM_FEEDBACK_AUTO};
     bool hash{false};
     bool log{false};
 };
@@ -67,6 +68,7 @@ void PrintUsage()
                  "  --height N         frame height (default 720)\n"
                  "  --fps N            frames per second (default 60)\n"
                  "  --seed N           random seed (default 0)\n"
+                 "  --feedback BITS    precision of the presets' feedback loop: 8, 16 (float) or auto (default)\n"
                  "  --texture-path DIR where presets find their textures\n"
                  "  --device NAME      gl (default) or wgpu (ENABLE_WEBGPU builds)\n"
                  "  --then FILE.milk   soft-cut to this preset halfway through (a quarter of the\n"
@@ -138,6 +140,16 @@ auto ParseOptions(int argc, char** argv, Options& options) -> bool
         else if (arg == "--duration")
         {
             options.duration = std::atof(value);
+        }
+        else if (arg == "--feedback")
+        {
+            const std::string bits = value;
+            if (bits != "8" && bits != "16" && bits != "auto")
+            {
+                std::fprintf(stderr, "projectm-render: --feedback takes 8, 16 or auto, not %s\n", value);
+                return false;
+            }
+            options.feedbackBits = bits == "auto" ? PROJECTM_FEEDBACK_AUTO : std::atoi(value);
         }
         else if (arg == "--seed")
         {
@@ -565,6 +577,7 @@ int main(int argc, char** argv)
     projectm_set_seed(instance, options.seed);
     projectm_set_window_size(instance, static_cast<size_t>(options.width), static_cast<size_t>(options.height));
     projectm_set_fps(instance, options.fps);
+    projectm_set_feedback_precision(instance, options.feedbackBits);
     projectm_set_preset_duration(instance, duration + 3600.0);
     projectm_set_preset_locked(instance, true);
     if (!options.texturePath.empty())

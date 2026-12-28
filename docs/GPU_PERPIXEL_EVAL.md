@@ -809,7 +809,7 @@ is the same browser session Phase 1 still owes.
   verified and landed 2026-09-17, which lifted this issue's gate).
 - Open: #170 (heavy→GPU by rewriting presets), #227 (this epic), #261 (Phase 1.5 and
   Phase 2), #247 (real-GPU A/B), #229 (pass authoring through hlslparser; coordinate the
-  Phase 2 generator refactor), #250 (HDR present on the eventual WebGPU path).
+  Phase 2 generator refactor).
 - Upstream: #683 (Vulkan/Metal), #761 (libniceshade), #1004 (GL core vs
   ES at instance creation).
 - Code: `PerPixelGlslLowering.{hpp,cpp}`, `PerPixelMesh`, `PerPixelContext`,

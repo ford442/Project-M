@@ -32,6 +32,7 @@ export function setupRenderWorker({
     contextConfig,
     renderPathOverrides,
     flashLimit = null,
+    feedbackPrecision = null,
     onReady,
     onUnsupported,
     onInitError,
@@ -221,6 +222,7 @@ export function setupRenderWorker({
             contextConfig: contextConfig ?? resolveWasmContextConfig(),
             ...(renderPathOverrides !== void 0 ? { renderPathOverrides } : {}),
             ...(flashLimit ? { flashLimit } : {}),
+            ...(feedbackPrecision !== null ? { feedbackPrecision } : {}),
         },
         [offscreen]
     );

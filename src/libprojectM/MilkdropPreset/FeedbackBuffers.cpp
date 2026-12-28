@@ -44,7 +44,7 @@ auto FeedbackBuffers::Descriptor(const std::string& samplerName, int buffer, con
     return {texture, sampler, samplerName, name};
 }
 
-void FeedbackBuffers::Update(int feedbackCount, int extraBuffers, int width, int height)
+void FeedbackBuffers::Update(int feedbackCount, int extraBuffers, int width, int height, Renderer::FeedbackFormat format)
 {
     extraBuffers = std::clamp(extraBuffers, 0, std::min(feedbackCount - 1, int{MaxExtraBuffers}));
     m_firstOutput = FirstOutput(feedbackCount);
@@ -56,6 +56,7 @@ void FeedbackBuffers::Update(int feedbackCount, int extraBuffers, int width, int
     m_count = extraBuffers;
     m_width = width;
     m_height = height;
+    m_format = format;
     for (int index = 0; index < MaxExtraBuffers; index++)
     {
         auto& buffer = m_buffers.at(index);
@@ -66,9 +67,9 @@ void FeedbackBuffers::Update(int feedbackCount, int extraBuffers, int width, int
         }
         if (!buffer.written)
         {
-            // The main image's format (MilkdropPreset::InitializePreset()).
-            buffer.written = std::make_shared<Renderer::TextureAttachment>(Renderer::Device::TextureFormat::RGBA, width, height);
+            buffer.written = std::make_shared<Renderer::TextureAttachment>(Renderer::FeedbackTextureFormat(m_format), width, height);
             buffer.sampled = std::make_unique<Renderer::CopyTexture>();
+            buffer.sampled->SetFormat(Renderer::FeedbackTextureFormat(m_format));
         }
         buffer.written->SetSize(width, height);
     }
@@ -141,9 +142,8 @@ auto FeedbackBuffers::Count() const -> int
 
 auto FeedbackBuffers::MemoryBytes() const -> size_t
 {
-    constexpr size_t bytesPerPixel{4};
     constexpr size_t imagesPerBuffer{2};
-    return static_cast<size_t>(m_count) * imagesPerBuffer * bytesPerPixel * static_cast<size_t>(m_width) * static_cast<size_t>(m_height);
+    return static_cast<size_t>(m_count) * imagesPerBuffer * static_cast<size_t>(Renderer::FeedbackImageBytes(m_format, m_width, m_height));
 }
 
 } // namespace MilkdropPreset

@@ -71,6 +71,13 @@ public:
     }
 
     /**
+     * @brief Sets the internal texture's format. Its contents are lost if that changes it.
+     *
+     * Must match the framebuffer's for the Draw() that swaps attachments with one.
+     */
+    void SetFormat(Device::TextureFormat format);
+
+    /**
      * @brief Copies the original texture either into the object's internal framebuffer or a given target texture.
      * The original and target textures must not be the same.
      * @param shaderCache The global shader cache instance.

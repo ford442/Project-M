@@ -56,6 +56,9 @@ static void RenderHostFrame(WasmHost& H)
         projectm_extension_stats extensions{};
         extensions.struct_size = sizeof(extensions);
         projectm_get_extension_stats(H.appData.projectm_engine, &extensions);
+        projectm_feedback_stats feedback{};
+        feedback.struct_size = sizeof(feedback);
+        projectm_get_feedback_stats(H.appData.projectm_engine, &feedback);
         PostEvent([&] {
             js_perf_report_frame(
                 EventHostHandle(H), timings.total_ms, timings.audio_analysis_ms, timings.per_frame_eval_ms,
@@ -65,7 +68,8 @@ static void RenderHostFrame(WasmHost& H)
                 static_cast<int>(extensions.feedback_buffers), static_cast<double>(extensions.feedback_bytes),
                 static_cast<int>(extensions.raymarch_width), static_cast<int>(extensions.raymarch_height), static_cast<int>(extensions.raymarch_steps),
                 static_cast<int>(extensions.particles), static_cast<int>(extensions.particles_on_gpu),
-                static_cast<int>(extensions.mesh_triangles));
+                static_cast<int>(extensions.mesh_triangles),
+                static_cast<int>(feedback.active_bits), static_cast<double>(feedback.image_bytes));
         });
     }
     UpdateQualityGovernor(H, emscripten_get_now() - frameStartMs);

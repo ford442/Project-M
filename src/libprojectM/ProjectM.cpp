@@ -37,6 +37,7 @@
 #include <Audio/PCM.hpp>
 
 #include <Renderer/CopyTexture.hpp>
+#include <Renderer/Device/RenderDevice.hpp>
 #include <Renderer/FlashLimiter.hpp>
 #include <Renderer/FrameReadback.hpp>
 #include <Renderer/PresetTransition.hpp>
@@ -57,6 +58,20 @@
 
 namespace libprojectM {
 
+namespace {
+
+/**
+ * What SetFeedbackPrecision(0) means. 8 bits until a benchmark on real GPUs shows the float
+ * format fits the frame budget (#427, #429); ENABLE_HDR_RENDERING builds start with 16.
+ */
+#ifdef PROJECTM_HDR_RENDERING
+constexpr int32_t DefaultFeedbackPrecision{16};
+#else
+constexpr int32_t DefaultFeedbackPrecision{8};
+#endif
+
+} // namespace
+
 ProjectM::ProjectM()
     : ProjectM(std::nullopt)
 {
@@ -75,7 +90,6 @@ ProjectM::ProjectM(std::optional<uint32_t> seed)
     Initialize();
 }
 
-#ifdef PROJECTM_WEBGPU
 ProjectM::ProjectM(std::optional<uint32_t> seed, std::unique_ptr<Renderer::Device::IRenderDevice> device)
     : m_switchScheduler(std::make_unique<PresetSwitchScheduler>())
     , m_engineContext(std::make_shared<EngineContext>(std::move(device)))
@@ -88,7 +102,6 @@ ProjectM::ProjectM(std::optional<uint32_t> seed, std::unique_ptr<Renderer::Devic
     const ScopedEngineContext engineScope(*m_engineContext);
     Initialize();
 }
-#endif
 
 ProjectM::~ProjectM()
 {
@@ -1283,6 +1296,42 @@ void ProjectM::SetBlurResolutionScale(float scale)
     m_blurResolutionScale = (scale > 0.0f && scale <= 1.0f) ? scale : 1.0f;
 }
 
+auto ProjectM::SetFeedbackPrecision(int32_t bits) -> bool
+{
+    if (bits != 0 && bits != 8 && bits != 16)
+    {
+        return false;
+    }
+    m_feedbackPrecision = bits;
+    return true;
+}
+
+auto ProjectM::FeedbackPrecision() const -> int32_t
+{
+    return m_feedbackPrecision;
+}
+
+auto ProjectM::FloatFeedbackSupported() -> bool
+{
+    const ScopedEngineContext engineScope(*m_engineContext);
+    return Renderer::Device::Current().CanRenderTo(Renderer::Device::TextureFormat::RGBA16F);
+}
+
+auto ProjectM::FeedbackStats() const -> PresetFeedbackStats
+{
+    PresetFeedbackStats total;
+    for (const auto* preset : {m_activePreset.get(), m_transitioningPreset.get()})
+    {
+        if (preset != nullptr)
+        {
+            const auto stats = preset->FeedbackStats();
+            total.bits = total.bits == 0 ? stats.bits : total.bits;
+            total.bytes += stats.bytes;
+        }
+    }
+    return total;
+}
+
 auto ProjectM::MaxFeedbackBuffers() const -> int32_t
 {
     return m_maxFeedbackBuffers;
@@ -1383,6 +1432,10 @@ auto ProjectM::GetRenderContext() -> Renderer::RenderContext
     ctx.perPixelMeshY = static_cast<int>(m_meshY);
     ctx.maxBlurLevel = m_maxBlurLevel;
     ctx.blurResolutionScale = m_blurResolutionScale;
+    const int32_t feedbackPrecision = m_feedbackPrecision != 0 ? m_feedbackPrecision : DefaultFeedbackPrecision;
+    ctx.feedbackFormat = feedbackPrecision == 16 && Renderer::Device::Current().CanRenderTo(Renderer::Device::TextureFormat::RGBA16F)
+                             ? Renderer::FeedbackFormat::RGBA16F
+                             : Renderer::FeedbackFormat::RGBA8;
     ctx.maxFeedbackBuffers = m_maxFeedbackBuffers;
     ctx.raymarchResolutionScale = m_raymarchResolutionScale;
 

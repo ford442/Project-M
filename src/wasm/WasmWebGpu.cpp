@@ -15,6 +15,9 @@
 // "webgpu" in the backend field's values (cmake/WasmContextManifest.json).
 constexpr int kContextBackendWebgpu = 1;
 
+// How bright white gets on an HDR canvas, in linear light: one stop above the page's own white.
+constexpr float kHdrPeak = 2.0f;
+
 // What get_context_snapshot() and get_context_limit() report, read from the device the page stored
 // on the canvas. WebGPU has no optional float render targets, so only 32-bit blending and filtering
 // depend on the device's features.
@@ -99,17 +102,36 @@ void WasmWebGpuResizeCanvas(WasmHost& H, int width, int height)
     {
         return;
     }
+    const auto pixelsWide = static_cast<uint32_t>(width);
+    const auto pixelsHigh = static_cast<uint32_t>(height);
+    const bool alpha = H.contextConfig.alpha != 0;
+    // The canvas first: whether the browser has HDR ones decides the format of the target.
+    if (H.contextConfig.hdrOutput != 0)
+    {
+        gpu.hdr = projectm_webgpu_canvas_configure_hdr(gpu.context, pixelsWide, pixelsHigh, alpha);
+    }
+    else
+    {
+        projectm_webgpu_canvas_configure(gpu.context, pixelsWide, pixelsHigh, alpha);
+    }
     if (!gpu.canvas.Valid() || gpu.width != width || gpu.height != height)
     {
         projectm_webgpu_target_destroy(gpu.context, gpu.canvas.id);
-        gpu.canvas = {projectm_webgpu_target_create(gpu.context, static_cast<uint32_t>(width), static_cast<uint32_t>(height))};
+        // The highlight curve would make the steps of an 8-bit frame visible.
+        gpu.canvas = {gpu.hdr ? projectm_webgpu_target_create_float(gpu.context, pixelsWide, pixelsHigh)
+                              : projectm_webgpu_target_create(gpu.context, pixelsWide, pixelsHigh)};
         gpu.width = width;
         gpu.height = height;
     }
-    projectm_webgpu_canvas_configure(gpu.context, static_cast<uint32_t>(width), static_cast<uint32_t>(height), H.contextConfig.alpha != 0);
+    const int hdrFlag = gpu.hdr ? static_cast<int>(kContextFlagHdrOutput) : 0;
+    H.contextCaps.attributeFlags = (H.contextCaps.attributeFlags & ~kContextFlagHdrOutput) | hdrFlag;
 }
 
 void WasmWebGpuPresent(WasmHost& H)
 {
-    projectm_webgpu_canvas_present(H.webgpu.context, H.webgpu.canvas.id);
+    // The highlight curve comes after the flash limiter and would widen the changes of brightness
+    // it lets through, so a viewer who needs the limiter sees the picture an SDR canvas shows.
+    projectm_handle pm = H.appData.projectm_engine;
+    const bool limited = pm != nullptr && projectm_get_flash_limit_enabled(pm);
+    projectm_webgpu_canvas_present_hdr(H.webgpu.context, H.webgpu.canvas.id, limited ? 1.0f : kHdrPeak);
 }

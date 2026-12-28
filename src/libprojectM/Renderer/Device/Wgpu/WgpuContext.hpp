@@ -116,6 +116,18 @@ struct FenceRecord {
 };
 
 /**
+ * @brief How WgpuContext::Present() writes an image to a surface that shows more than SDR white.
+ *
+ * The surface has a 16-bit float format and is tone mapped with "extended": 1.0 is the white of the
+ * page around it, and the display shows what is above as far as it can.
+ */
+struct HdrOutput {
+    float peak{1.0F};               //!< What white (1.0) becomes, in linear light. 1 leaves the picture as it is.
+    bool displayP3{false};          //!< The surface's colour space is Display P3 instead of sRGB.
+    bool premultipliedAlpha{false}; //!< The surface has an alpha channel. Without one, alpha is written as 1.
+};
+
+/**
  * @brief Whoever has a render pass open in the pending commands. The context ends it when other
  *        commands have to go in between; the owner opens it again, loading its contents.
  */
@@ -256,7 +268,7 @@ public:
      * @brief Draws a texture over the whole of a surface's texture, the right way up, and submits:
      *        the one place where GL's bottom row first becomes WebGPU's top row first.
      */
-    auto Present(TextureRecord& source, WGPUTexture surface) -> bool;
+    auto Present(TextureRecord& source, WGPUTexture surface, const std::optional<HdrOutput>& hdr = std::nullopt) -> bool;
 
     /// Fills @a area of an attachment with @a color in the channels of @a mask, inside a pass of its own.
     void ClearArea(TextureRecord& target, const Rect& area, const std::array<float, 4>& color, wgpu::ColorWriteMask mask);
@@ -329,6 +341,7 @@ private:
     {
         Blit,
         BlitOpaque, //!< Writes alpha 1.
+        Hdr,        //!< Present() with an HdrOutput.
         Fill
     };
     struct UtilityPipeline {
@@ -336,8 +349,8 @@ private:
         wgpu::BindGroupLayout layout;
     };
     auto Utility(UtilityShader shader, wgpu::TextureFormat format, wgpu::ColorWriteMask mask) -> const UtilityPipeline&;
-    void DrawBlit(TextureRecord& source, const Rect& sourceRect, const wgpu::TextureView& view, wgpu::TextureFormat format, bool opaque,
-                  const Rect& destinationRect, const Rect& bounds, FilterMode filter, wgpu::LoadOp load);
+    void DrawBlit(TextureRecord& source, const Rect& sourceRect, const wgpu::TextureView& view, wgpu::TextureFormat format, UtilityShader shader,
+                  const Rect& destinationRect, const Rect& bounds, FilterMode filter, wgpu::LoadOp load, const std::array<float, 4>& hdr = {});
 
     std::shared_ptr<Status> m_status; //!< First, so last to go: the device's error callback points to it.
     wgpu::Instance m_instance;

@@ -145,9 +145,15 @@ class ExtensionTestEngine
 {
 public:
     explicit ExtensionTestEngine(TestDevice& device, int width = 64, int height = 64)
+        : ExtensionTestEngine(device.CreateInstance(), width, height)
+    {
+    }
+
+    /** @brief Takes over an instance. */
+    explicit ExtensionTestEngine(projectm_handle instance, int width = 64, int height = 64)
         : m_width(width)
         , m_height(height)
-        , m_instance(device.CreateInstance())
+        , m_instance(instance)
         , m_target(width, height)
     {
         if (m_instance == nullptr)

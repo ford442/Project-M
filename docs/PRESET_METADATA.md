@@ -31,9 +31,41 @@ Place before `MILKDROP_PRESET_VERSION`:
 | `project` | lane id (`zephyr-orbital`, `watershed`, …) | Featured pack grouping |
 | `featured` | `true` / `false` | Featured pack membership hint |
 | `music` | free text | Description / search |
+| `feedback` | `8bit` | **Read by the engine**, see below |
 
 The first non-metadata `//` line (or `Signature Series | …` line) becomes the picker
 **label** when it reads like a title.
+
+### `feedback: 8bit`
+
+Unlike the other fields, this one changes how the preset renders. Milkdrop's feedback loop
+runs in 8 bits per channel, or in 16-bit float when the host asks for it
+(`projectm_set_feedback_precision()`, `?feedback=16`; [`EMSCRIPTEN.md`](EMSCRIPTEN.md#feedback-precision)).
+Nearly every preset looks the same or cleaner in 16 bits. A few depend on the rounding: they
+need it to stop a feedback loop that otherwise grows, or to keep one alive that otherwise dies.
+Those carry
+
+```milk
+// feedback: 8bit
+```
+
+and always run in 8 bits. The first `// feedback:` line in the file counts, whatever the case
+and spacing; any other value is ignored. It is not read from the sidecar JSON.
+
+`scripts/check_feedback_precision.py <projectm-render> [preset...]` renders each preset both ways
+and lists those whose mean brightness moves by more than 20/255. These carry the line today:
+
+| Preset (in `presets/`) | 8-bit | 16-bit |
+|---|---|---|
+| `weeks/Goody - Need - Ascendant remix nz+ harem nurse.milk` | 138 | 181 |
+| `weeks/Zylot - Paint Spill (Music Reactive Paint Mix) nz+ awful universe of perturbing thee potentiates 4 wreathardths unli.milk` | 110 | 83 |
+| `weeks/Zylot - Paint Spill (Music Reactive Paint Mix) nz+ jailbreak your life, not your iphone.milk` | 34 | 74 |
+| `weeks/Zylot - Paint Spill (Music Reactive Paint Mix) nz+ nanobot jag-gel.milk` | 101 | 134 |
+| `weeks/a boring mash.milk` | 67 | 10 |
+| `weeks/cpe domains flacc - limited set of novelty from brain depending on mood sroams diemond daemon vhespre.milk` | 150 | 218 |
+| `weeks/fleekus flokus - fucking violent and insane homicidal air molecules - beat code experiment2 gss.milk` | 39 | 77 |
+| `weeks/i own everything, i own nothing, i produce everything, i produce nothing more than just a false prophet, charlatan, and a cult leader, l ron hubbard is a philosopher.milk` | 4 | 31 |
+| `weeks/ougiel.milk` | 56 | 133 |
 
 ## Sidecar JSON (optional)
 

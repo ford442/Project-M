@@ -139,8 +139,8 @@ public:
     virtual void Clear(uint8_t clearMask, const std::array<float, 4>& color = {}) = 0;
 
     /**
-     * @brief Clears one colour output (the n-th colour attachment, see RenderTargetDesc) of the
-     *        current pass's target to @a color.
+     * @brief Clears one colour output (colour slot n, see RenderTargetDesc) of the current pass's
+     *        target to @a color. An empty slot has nothing to clear.
      *
      * Only the channels @a writeMask enables (red, green, blue, alpha) change.
      */

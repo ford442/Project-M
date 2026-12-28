@@ -429,8 +429,7 @@ auto GlDevice::CreateRenderTarget(const RenderTargetDesc& desc) -> RenderTargetH
     // A new framebuffer has nothing attached and draws to GL_COLOR_ATTACHMENT0.
     auto& record = m_renderTargets[framebuffer];
     record = {};
-    record.drawBuffers[0] = AttachmentPoint::Color0;
-    record.drawBufferCount = 1;
+    record.outputSlots = 1U;
     UpdateRenderTarget({framebuffer}, desc);
     return {framebuffer};
 }
@@ -461,27 +460,25 @@ void GlDevice::UpdateRenderTarget(RenderTargetHandle target, const RenderTargetD
     }
     record.staleSlots = 0;
 
-    // Fragment output n writes the n-th colour attachment.
-    std::array<AttachmentPoint, RenderTargetDesc::MaxColorAttachments> drawBuffers{};
-    uint8_t drawBufferCount{};
+    // Fragment output n writes colour slot n, and an empty slot is GL_NONE. OpenGL ES and WebGL 2
+    // accept nothing else: there, draw buffer n is GL_COLOR_ATTACHMENTn or GL_NONE.
+    std::array<GLenum, RenderTargetDesc::MaxColorAttachments> buffers{};
+    uint32_t outputSlots{};
+    GLsizei bufferCount{};
     for (int slot = 0; slot < RenderTargetDesc::MaxColorAttachments; slot++)
     {
+        buffers.at(slot) = GL_NONE;
         if (desc.color.at(slot).Valid())
         {
-            drawBuffers.at(drawBufferCount++) = ColorAttachment(slot);
+            buffers.at(slot) = ToGl(ColorAttachment(slot));
+            outputSlots |= 1U << static_cast<uint32_t>(slot);
+            bufferCount = slot + 1;
         }
     }
-    if (drawBufferCount != record.drawBufferCount ||
-        !std::equal(drawBuffers.begin(), drawBuffers.begin() + drawBufferCount, record.drawBuffers.begin()))
+    if (outputSlots != record.outputSlots)
     {
-        std::array<GLenum, RenderTargetDesc::MaxColorAttachments> buffers{};
-        for (uint8_t i = 0; i < drawBufferCount; i++)
-        {
-            buffers.at(i) = ToGl(drawBuffers.at(i));
-        }
-        glDrawBuffers(drawBufferCount, buffers.data());
-        record.drawBuffers = drawBuffers;
-        record.drawBufferCount = drawBufferCount;
+        glDrawBuffers(bufferCount, buffers.data());
+        record.outputSlots = outputSlots;
     }
     record.desc = desc;
     m_commands.BindFramebuffer(TargetBinding::Draw, previous);

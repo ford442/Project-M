@@ -336,9 +336,8 @@ private:
      */
     struct RenderTargetRecord {
         RenderTargetDesc desc;
-        uint32_t staleSlots{}; //!< Bit n: slot n's texture was deleted (attach again even if the name is reused).
-        std::array<AttachmentPoint, RenderTargetDesc::MaxColorAttachments> drawBuffers{};
-        uint8_t drawBufferCount{};
+        uint32_t staleSlots{};  //!< Bit n: slot n's texture was deleted (attach again even if the name is reused).
+        uint32_t outputSlots{}; //!< Bit n: glDrawBuffers() has fragment output n write slot n.
     };
     std::unordered_map<uint32_t, RenderTargetRecord> m_renderTargets; //!< By framebuffer name.
 };

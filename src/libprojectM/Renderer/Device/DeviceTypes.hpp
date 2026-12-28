@@ -308,9 +308,9 @@ constexpr auto IsColorAttachment(AttachmentPoint point) -> bool
  * @brief A render target: the attachment set a render pass draws to (WebGPU's colorAttachments
  *        and depthStencilAttachment), created with IRenderDevice::CreateRenderTarget().
  *
- * Fragment output n writes the n-th valid colour attachment in slot order (GL's draw buffers),
- * so a target with colour slots 0 and 1 writes outputs 0 and 1. A slot without a texture is not
- * attached. Every texture is used at level 0.
+ * Fragment output n writes colour slot n. A slot without a texture is not attached, and what a
+ * shader writes to its output is dropped: with textures in slots 0 and 2, output 1 goes nowhere.
+ * Every texture is used at level 0.
  */
 struct RenderTargetDesc {
     static constexpr int MaxColorAttachments = 8;

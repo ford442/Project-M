@@ -482,6 +482,10 @@ auto WgpuDevice::RenderPipeline(PipelineHandle pipeline, const PipelineVariant& 
     std::vector<wgpu::BlendState> blends(targets.size());
     for (size_t i = 0; i < targets.size(); i++)
     {
+        if (variant.colorFormats.at(i) == wgpu::TextureFormat::Undefined)
+        {
+            continue; // A slot without a texture takes a target state without a format, and nothing else.
+        }
         // GL blends every target like the first (GlCommandList::Apply()); projectM never asks for more.
         const auto& state = desc.targets.at(std::min<size_t>(i, desc.targetCount > 0 ? desc.targetCount - 1 : 0));
         const auto& blend = desc.targets[0].blend;

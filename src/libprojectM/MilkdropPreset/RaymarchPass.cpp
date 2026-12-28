@@ -112,7 +112,7 @@ void RaymarchPass::Render(const PresetState& presetState, const PerFrameContext&
         return;
     }
 
-    const auto scaled = [scale = std::clamp(presetState.renderContext.raymarchResolutionScale, MinResolutionScale, 1.0f)](int size) {
+    const auto scaled = [scale = std::clamp(presetState.renderContext.raymarchResolutionScale, float{MinResolutionScale}, 1.0f)](int size) {
         return std::max(1, static_cast<int>(std::lround(static_cast<float>(size) * scale)));
     };
     if (!m_target)

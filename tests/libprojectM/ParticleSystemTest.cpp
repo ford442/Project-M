@@ -93,6 +93,10 @@ TEST(ParticleRandomTest, EveryRandCallGetsAVariableOfItsOwn)
         EXPECT_EQ(ParticleSystem::ReplaceRandCalls(text, calls), text);
         EXPECT_EQ(calls, 0);
     }
+    // A call inside one that is never closed still counts.
+    EXPECT_EQ(ParticleSystem::ReplaceRandCalls("x = rand(1 + rand( 2 );", calls), "x = rand(1 + (pmrand0*max(1,floor( 2 )));");
+    EXPECT_EQ(calls, 1);
+
     ParticleSystem::ReplaceRandCalls("x = 1; // rand(5)\n/* rand(6) */", calls);
     EXPECT_EQ(calls, 0);
 }

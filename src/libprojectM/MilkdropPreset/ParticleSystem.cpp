@@ -435,47 +435,68 @@ ParticleSystem::~ParticleSystem()
 
 auto ParticleSystem::ReplaceRandCalls(const std::string& code, int& calls) -> std::string
 {
-    static constexpr std::string_view name{"rand"};
-    auto text = Utils::StripComments(code);
+    constexpr std::string_view name{"rand"};
+    const auto text = Utils::StripComments(code);
+    const auto isSpace = [&text](size_t position) {
+        return std::isspace(static_cast<unsigned char>(text[position])) != 0;
+    };
+
+    // Each '(' and the ')' that closes it, found once: a preset may open any number and close none.
+    constexpr auto unclosed = std::string::npos;
+    std::vector<size_t> closing(text.size(), unclosed);
+    std::vector<size_t> open;
+    for (size_t position = 0; position < text.size(); position++)
+    {
+        if (text[position] == '(')
+        {
+            open.push_back(position);
+        }
+        else if (text[position] == ')' && !open.empty())
+        {
+            closing[open.back()] = position;
+            open.pop_back();
+        }
+    }
+
     calls = 0;
-    size_t position = 0;
-    while (position + name.size() < text.size())
+    std::string result;
+    result.reserve(text.size());
+    std::vector<bool> closesCall(text.size(), false);
+    for (size_t position = 0; position < text.size(); position++)
     {
         const bool starts = position == 0 || !IsIdentifierCharacter(text[position - 1]);
-        const bool matches = starts && std::equal(name.begin(), name.end(), text.begin() + static_cast<std::ptrdiff_t>(position), [](char expected, char actual) {
-                                 return std::tolower(static_cast<unsigned char>(actual)) == expected;
-                             });
-        size_t open = position + name.size();
-        while (matches && open < text.size() && std::isspace(static_cast<unsigned char>(text[open])) != 0)
+        if (starts && text.size() - position > name.size() &&
+            std::equal(name.begin(), name.end(), text.begin() + static_cast<std::ptrdiff_t>(position), [](char expected, char actual) {
+                return std::tolower(static_cast<unsigned char>(actual)) == expected;
+            }))
         {
-            open++;
+            size_t parenthesis = position + name.size();
+            while (parenthesis < text.size() && isSpace(parenthesis))
+            {
+                parenthesis++;
+            }
+            const auto close = parenthesis < text.size() && text[parenthesis] == '(' ? closing[parenthesis] : unclosed;
+            size_t argument = parenthesis + 1;
+            while (close != unclosed && argument < close && isSpace(argument))
+            {
+                argument++;
+            }
+            // Without an argument or a ')' it is not a valid call: it stays, and the compiler says so.
+            if (close != unclosed && argument < close)
+            {
+                result += "(" + std::string(PerPixelGlslLowering::ParticleRandPrefix) + std::to_string(calls++) + "*max(1,floor(";
+                closesCall[close] = true;
+                position = parenthesis; // On into the argument, which may call rand() too.
+                continue;
+            }
         }
-        if (!matches || open >= text.size() || text[open] != '(')
+        result += text[position];
+        if (closesCall[position])
         {
-            position++;
-            continue;
+            result += "))";
         }
-
-        int depth = 1;
-        size_t close = open + 1;
-        while (close < text.size() && depth > 0)
-        {
-            depth += text[close] == '(' ? 1 : (text[close] == ')' ? -1 : 0);
-            close++;
-        }
-        const bool blank = std::all_of(text.begin() + static_cast<std::ptrdiff_t>(open) + 1, text.begin() + static_cast<std::ptrdiff_t>(close) - 1,
-                                       [](unsigned char character) { return std::isspace(character) != 0; });
-        if (depth > 0 || blank)
-        {
-            position = open; // Not a valid call: the compiler says so.
-            continue;
-        }
-        text.insert(close, "))");
-        const auto call = "(" + std::string(PerPixelGlslLowering::ParticleRandPrefix) + std::to_string(calls++) + "*max(1,floor(";
-        text.replace(position, open + 1 - position, call);
-        position += call.size(); // On into the argument, which may call rand() too.
     }
-    return text;
+    return result;
 }
 
 auto ParticleSystem::RandomNumber(uint32_t seed, uint32_t particle, uint32_t generation, uint32_t number) -> float

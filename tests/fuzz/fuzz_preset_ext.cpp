@@ -5,10 +5,12 @@
 // throws, so any exception is a finding; so is a result outside the documented clamps
 // (docs/FUZZING.md "[pm_ext] clamps"): the harness checks each one and aborts if it does not hold,
 // because a renderer sizes buffers and loops from these values. The audio-texture name lookup runs
-// on every sampler the stage shaders reference, as MilkdropShader does for an audio_tex=1 preset.
+// on every sampler the stage shaders reference, as MilkdropShader does for an audio_tex=1 preset, and
+// the rand() rewrite on every particle program, as ParticleSystem does before it compiles one.
 // Seeds: presets/tests/ext/ and tests/fuzz/seeds/fuzz_preset_ext/. Dictionary: dictionaries/ext.dict.
 
 #include <MilkdropPreset/AudioTextures.hpp>
+#include <MilkdropPreset/ParticleSystem.hpp>
 #include <MilkdropPreset/PresetExtensions.hpp>
 #include <MilkdropPreset/PresetFileParser.hpp>
 #include <MilkdropPreset/ShaderTranspiler.hpp>
@@ -26,6 +28,7 @@ namespace {
 
 using libprojectM::MilkdropPreset::AudioTextures;
 using libprojectM::MilkdropPreset::MeshLayerDesc;
+using libprojectM::MilkdropPreset::ParticleSystem;
 using libprojectM::MilkdropPreset::PresetExtensions;
 using libprojectM::MilkdropPreset::PresetFileParser;
 
@@ -128,6 +131,15 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
     CheckClamps(extensions);
 
     size_t total = extensions.warnings.size();
+    for (const auto& particles : extensions.particles)
+    {
+        for (const auto* code : {&particles.initCode, &particles.perParticleCode})
+        {
+            int calls{};
+            total += ParticleSystem::ReplaceRandCalls(*code, calls).size();
+            Require(calls >= 0 && static_cast<size_t>(calls) <= code->size(), "at most one rand() call per character");
+        }
+    }
     if (const auto* section = parser.ExtensionSection())
     {
         total += section->PresetValues().size();

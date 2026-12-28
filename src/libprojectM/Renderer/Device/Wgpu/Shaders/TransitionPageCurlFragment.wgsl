@@ -279,7 +279,7 @@ fn mainImage(fragColor: ptr<function, vec4<f32>>, fragCoord: vec2<f32>) {
             audioBoost = (1f + (0.35f * clamp((_e286.x + _e288.z), 0f, 2f)));
             let _e299 = distFromCurl;
             let _e303 = audioBoost;
-            edgeHi = ((smoothstep(0.12f, 0f, _e299) * 0.65f) * _e303);
+            edgeHi = ((prjm_smoothstep(0.12f, 0f, _e299) * 0.65f) * _e303);
             let _e306 = col;
             let _e311 = edgeHi;
             col = (_e306 + (vec3<f32>(1f, 0.93f, 0.8f) * _e311));
@@ -420,4 +420,9 @@ fn fs_main(@builtin(position) gl_FragCoord: vec4<f32>) -> FragmentOutput {
     main_1();
     let _e3 = _prjm_transition_out;
     return FragmentOutput(_e3);
+}
+
+fn prjm_smoothstep(low: f32, high: f32, x: f32) -> f32 {
+    let t = saturate((x - low) / (high - low));
+    return t * t * (3f - (2f * t));
 }

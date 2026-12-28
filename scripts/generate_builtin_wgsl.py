@@ -28,6 +28,9 @@ What the translation changes:
     PointsEntryPoint in Renderer/Device/Wgpu/WgslInterface.hpp.
   - pow(x, 2.0) is written x * x. For a negative x both languages leave pow() undefined; GL drivers
     fold the constant exponent into the product, WebGPU ones return NaN.
+  - smoothstep() with constant edges low >= high (a falling edge to GL drivers) calls a function:
+    Chromium 131's compiler rejects the builtin with them, and the whole module with it. Newer
+    compilers accept it, so only the oldest browser a change is tested in shows this.
 """
 
 import argparse
@@ -287,7 +290,29 @@ def translate(naga, name, stage, glsl, directory):
     # Milkdrop-style shaders sample inside branches. Every texture has one mip level, so implicit
     # derivatives choose nothing.
     wgsl = "diagnostic(off, derivative_uniformity);\n\n" + wgsl.strip() + "\n"
+    wgsl = replace_falling_smoothsteps(wgsl)
     return add_points_entry(name, wgsl) if "var<private> prjm_point_size" in wgsl else wgsl
+
+
+def replace_falling_smoothsteps(wgsl):
+    """Calls prjm_smoothstep() for every smoothstep() whose edges are literals with low >= high:
+    as arguments of a function they are not constants, so WGSL takes them."""
+
+    def call(match):
+        if float(match.group(1)) < float(match.group(2)):
+            return match.group(0)
+        return f"prjm_smoothstep({match.group(1)}f, {match.group(2)}f, "
+
+    number = r"(-?\d+(?:\.\d+)?(?:e[+-]?\d+)?)f"
+    wgsl = re.sub(rf"\bsmoothstep\({number}, {number}, ", call, wgsl)
+    if "prjm_smoothstep(" in wgsl:
+        wgsl += (
+            "\nfn prjm_smoothstep(low: f32, high: f32, x: f32) -> f32 {\n"
+            "    let t = saturate((x - low) / (high - low));\n"
+            "    return t * t * (3f - (2f * t));\n"
+            "}\n"
+        )
+    return wgsl
 
 
 def add_points_entry(name, wgsl):

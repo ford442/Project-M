@@ -26,6 +26,7 @@ import {
     applyEngineSettings,
     applyInitialFeedbackPrecision,
     applyInitialFlashLimit,
+    applyInitialLineSettings,
     applyQualityTierCeiling,
     followGovernorRenderScale,
     installPlaybackHooks,
@@ -139,6 +140,7 @@ export function connectEngine(host: ConnectHost, transport: RenderTransport, sig
     installPlaybackHooks({ transport, context, canvas: context.canvas, documentRef, windowRef }).forEach((d) => own(d));
     applyInitialFlashLimit(transport, options);
     applyInitialFeedbackPrecision(transport, options);
+    applyInitialLineSettings(transport, options);
     applyQualityTierCeiling(transport, options);
 
     // Everything from here drives the engine, through the transport or

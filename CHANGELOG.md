@@ -36,6 +36,26 @@ whose registration commit comes after it on `main`: "in the tree when that bundl
 ## Unreleased (after 040; the next bundle is not cut)
 
 Engine and C API
+- **Lines and dots that scale with the canvas** (#428; `docs/EMSCRIPTEN.md` "Lines"). Waves, shape outlines, motion vectors
+  and dots are anti-aliased quads instead of the graphics API's one-pixel lines. Above 1080 lines they keep their share of the
+  canvas height: at 4K they are twice as wide as at 1080p. Up to 1080 lines they have, on average
+  over all directions, the width and brightness they had. Horizontal and vertical lines are equally thick, and all devices
+  draw the same. A thick wave is one upload and one draw instead of four. New header `line_rendering.h`:
+  `projectm_set_line_scale()` and `projectm_set_line_mode()`; WASM exports `set_line_scale` and `set_line_mode` with getters;
+  `?lineScale=`, `?lines=`, the `lineScale` and `lines` context options; `projectm-render --line-scale`, `--lines`.
+  **This changes the pixels of every preset with a wave, an outline, dots or motion vectors.** `lines=classic` draws them as
+  before and will be removed one release later.
+- **Fix: six drawing bugs** (#428).
+  - The passes of a thick custom wave were offset vertically by half a pixel of the canvas *width*, so on a wide canvas a
+    thick horizontal line was as thin as a thin one.
+  - `float3x3(m)` of a larger matrix gave zeros in GLSL, and matrices built from matrix elements were transposed. Both
+    generators now read constructor arguments row by row, as HLSL does.
+  - Preset shader variables without an initial value start at zero instead of whatever the driver left there. A flat list of
+    scalars may fill an array of vectors, which two presets of `presets/weeks` do: their composite shaders did not compile
+    and the default one was drawn instead.
+  - Dots were one pixel wide on desktop GL and two everywhere else: `GL_PROGRAM_POINT_SIZE` was off.
+  - RGB images whose rows are not a multiple of 4 bytes loaded skewed on GL (a host's texture callback can supply them).
+  - Outlines and motion vectors were smoothed on desktop GL only.
 - **16-bit float feedback, at run time** (#427; `docs/EMSCRIPTEN.md` "Feedback precision"). The images a preset feeds back
   into itself can be `RGBA16F` instead of 8 bits per channel: trails fade smoothly to black, and
   slow gradients do not band. New header `feedback_precision.h`: `projectm_set_feedback_precision()` (auto, 8 or 16; from

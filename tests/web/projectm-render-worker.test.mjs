@@ -980,6 +980,31 @@ test('init sets the feedback precision before the engine loads its first preset'
     }
 });
 
+test('init sets how lines are drawn before the first frame, and nothing it was not told', async () => {
+    for (const [overrides, expected] of [
+        [{ lines: { mode: 1, scale: 0.5 } }, ['mode 1', 'scale 0.5']],
+        [{ lines: { mode: 0 } }, ['mode 0']],
+        [{ lines: { scale: 2 } }, ['scale 2']],
+        [{}, []],
+    ]) {
+        const module = fakeRingModule();
+        /** @type {string[]} */
+        const settings = [];
+        const startRender = module._start_render;
+        module._start_render = (w, h) => { settings.push('start'); startRender(w, h); };
+        module._set_line_mode = (mode) => { settings.push(`mode ${mode}`); return true; };
+        module._set_line_scale = (scale) => { settings.push(`scale ${scale}`); };
+        const worker = loadWorker({ createModule: async () => module });
+        await worker.send(initMessage(overrides));
+        assert.deepEqual(settings, [...expected, 'start']);
+    }
+
+    const older = fakeRingModule();
+    const worker = loadWorker({ createModule: async () => older });
+    await worker.send(initMessage({ lines: { mode: 1, scale: 2 } }));
+    assert.ok(worker.posted.some((message) => message.type === 'ready'), 'a bundle without the exports starts');
+});
+
 test('set-flash-limit reaches the engine the message names', async () => {
     const module = withPresentExports(fakeRingModule());
     const worker = loadWorker({ createModule: async () => module });

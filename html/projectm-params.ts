@@ -139,6 +139,22 @@ export const PARAM_DEFS = {
         topologies: BOTH,
         doc: 'Bits per channel of the presets’ feedback loop: `16` is half float (trails fade to black, no banding), for twice the memory. `auto` is the build’s default, 8. Unset: `auto`, or the profile’s.',
     },
+    lines: {
+        kind: 'enum',
+        values: ['smooth', 'classic'],
+        default: null,
+        ignoreCase: true,
+        topologies: BOTH,
+        doc: 'How waves, shape outlines, motion vectors and dots are drawn: `smooth` is anti-aliased and as wide as the canvas asks for, `classic` is one pixel wide on every canvas (to compare with, for one release). Unset: `smooth`.',
+    },
+    lineScale: {
+        kind: 'float',
+        default: 1,
+        min: 0.25,
+        max: 8,
+        topologies: BOTH,
+        doc: 'Widens or thins smooth lines and dots.',
+    },
     depth: {
         kind: 'bool',
         default: false,

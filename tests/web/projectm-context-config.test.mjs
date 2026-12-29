@@ -29,6 +29,7 @@ import {
     qualityTierCeilingFor,
     readContextLimits,
     resolveFeedbackPrecision,
+    resolveLineSettings,
     resolveFlashLimit,
     resolveWasmContextConfig,
     withContextProfile,
@@ -589,6 +590,18 @@ test('the decoder rejects an unknown snapshot version instead of reading past th
     assert.throws(() => decodeContextSnapshot(packed, undefined, packExt({ version: 3 })), RangeError);
     assert.throws(() => decodeContextSnapshot(packed, undefined, null), RangeError, 'extended bit without its word');
     assert.throws(() => decodeContextCaps(packed, null, packExt({ version: 15 })), RangeError);
+});
+
+test('resolveLineSettings: only what the options say, and only what the engine knows', () => {
+    assert.equal(resolveLineSettings(), null, 'the engine keeps its own defaults');
+    assert.equal(resolveLineSettings({}), null);
+    assert.deepEqual(resolveLineSettings({ lines: 'smooth' }), { mode: 0 });
+    assert.deepEqual(resolveLineSettings({ lines: 'classic', lineScale: 2 }), { mode: 1, scale: 2 });
+    assert.deepEqual(resolveLineSettings({ lineScale: 0.5 }), { scale: 0.5 });
+    for (const lineScale of [0, -1, NaN, Infinity, /** @type {any} */ ('2')]) {
+        assert.equal(resolveLineSettings({ lineScale }), null, String(lineScale));
+    }
+    assert.equal(resolveLineSettings({ lines: /** @type {any} */ ('toString') }), null);
 });
 
 test('hdrOutput is only asked for where the display shows it', () => {

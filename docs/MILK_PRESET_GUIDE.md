@@ -103,7 +103,7 @@ per_pixel_1=zoom=zoom*(1.0-rad*0.1);
 | `fWaveParam` | 0.0 | Wave-mode-specific parameter |
 | `bAdditiveWaves` | false | Additive wave blending |
 | `bWaveDots` | false | Draw as dots instead of line |
-| `bWaveThick` | false | Draw with thick lines |
+| `bWaveThick` | false | Draw with lines about 2.4 times as thick |
 | `bModWaveAlphaByVolume` | false | Modulate alpha by volume |
 | `bMaximizeWaveColor` | true | Maximize wave brightness |
 | `wave_r`, `wave_g`, `wave_b` | 1.0 | Wave color (RGB) |
@@ -392,7 +392,7 @@ Loaded from `wavecode_N_*` keys (N = 0–3):
 | `wavecode_N_sep` | 0 | float | Stereo channel separation |
 | `wavecode_N_bSpectrum` | false | bool | Use FFT spectrum vs PCM waveform |
 | `wavecode_N_bUseDots` | false | bool | Draw as dots instead of line |
-| `wavecode_N_bDrawThick` | false | bool | Draw thick lines |
+| `wavecode_N_bDrawThick` | false | bool | Draw lines about 1.7 times as thick, or dots twice as large |
 | `wavecode_N_bAdditive` | false | bool | Additive blend mode |
 | `wavecode_N_scaling` | 1.0 | float | Scale amplitude |
 | `wavecode_N_smoothing` | 0.5 | float | Smoothing (0-1) |
@@ -488,7 +488,7 @@ Loaded from `shapecode_N_*` keys (N = 0–3):
 | `shapecode_N_enabled` | false | bool | Enable shape |
 | `shapecode_N_sides` | 4 | int | Number of sides (3-100) |
 | `shapecode_N_additive` | false | bool | Additive blending |
-| `shapecode_N_thickOutline` | false | bool | Thick border |
+| `shapecode_N_thickOutline` | false | bool | Border about 1.7 times as thick |
 | `shapecode_N_textured` | false | bool | Apply texture |
 | `shapecode_N_num_inst` | 1 | int | Number of instances |
 | `shapecode_N_x`, `_y` | 0.5 | float | Center position |

@@ -80,6 +80,10 @@ double pm_get_governor_render_scale(uintptr_t host);
 int pm_get_governor_blur_cap(uintptr_t host);
 bool pm_set_feedback_precision(uintptr_t host, int bits);
 int pm_get_feedback_precision(uintptr_t host);
+bool pm_set_line_mode(uintptr_t host, int mode);
+int pm_get_line_mode(uintptr_t host);
+void pm_set_line_scale(uintptr_t host, float scale);
+float pm_get_line_scale(uintptr_t host);
 int pm_get_feedback_bits(uintptr_t host);
 int pm_is_preset_ready(uintptr_t host, int minFramesSinceReady);
 int pm_get_rendered_frame_count(uintptr_t host);
@@ -1176,6 +1180,62 @@ EMSCRIPTEN_KEEPALIVE
 int get_feedback_precision()
 {
     return pm_get_feedback_precision(ActiveHostHandle());
+}
+
+// How waves, shape outlines, motion vectors and dots are drawn: 0 smooth (anti-aliased, as wide as the canvas asks for), 1 classic (one pixel on every canvas) (see docs/EMSCRIPTEN.md Lines)
+EMSCRIPTEN_KEEPALIVE
+bool pm_set_line_mode(uintptr_t host, int mode)
+{
+    return WithHost<bool>(host, {}, "pm_set_line_mode", [&](WasmHost& h) { return WasmApi::set_line_mode(h, mode); });
+}
+
+// Compat shim: pm_set_line_mode() on the host set_active_host() selected.
+EMSCRIPTEN_KEEPALIVE
+bool set_line_mode(int mode)
+{
+    return pm_set_line_mode(ActiveHostHandle(), mode);
+}
+
+// The value of set_line_mode (0 by default)
+EMSCRIPTEN_KEEPALIVE
+int pm_get_line_mode(uintptr_t host)
+{
+    return WithHost<int>(host, {}, "pm_get_line_mode", [&](WasmHost& h) { return WasmApi::get_line_mode(h); });
+}
+
+// Compat shim: pm_get_line_mode() on the host set_active_host() selected.
+EMSCRIPTEN_KEEPALIVE
+int get_line_mode()
+{
+    return pm_get_line_mode(ActiveHostHandle());
+}
+
+// Widens or thins smooth lines and dots, 0.25 to 8
+EMSCRIPTEN_KEEPALIVE
+void pm_set_line_scale(uintptr_t host, float scale)
+{
+    WithHost(host, "pm_set_line_scale", [&](WasmHost& h) { WasmApi::set_line_scale(h, scale); });
+}
+
+// Compat shim: pm_set_line_scale() on the host set_active_host() selected.
+EMSCRIPTEN_KEEPALIVE
+void set_line_scale(float scale)
+{
+    pm_set_line_scale(ActiveHostHandle(), scale);
+}
+
+// The factor of set_line_scale (1 by default)
+EMSCRIPTEN_KEEPALIVE
+float pm_get_line_scale(uintptr_t host)
+{
+    return WithHost<float>(host, {}, "pm_get_line_scale", [&](WasmHost& h) { return WasmApi::get_line_scale(h); });
+}
+
+// Compat shim: pm_get_line_scale() on the host set_active_host() selected.
+EMSCRIPTEN_KEEPALIVE
+float get_line_scale()
+{
+    return pm_get_line_scale(ActiveHostHandle());
 }
 
 // Bits per channel the running preset's feedback loop uses (8 or 16, 0 before the first preset)

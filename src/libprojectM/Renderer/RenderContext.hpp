@@ -36,6 +36,15 @@ enum class FeedbackFormat : uint8_t
 };
 
 /**
+ * @brief How waves, shape outlines and motion vectors are drawn (ProjectM::SetLineMode()).
+ */
+enum class LineMode : uint8_t
+{
+    Smooth, //!< Anti-aliased quads as wide as the canvas asks for (LineRenderer).
+    Classic //!< The graphics API's lines and points, one pixel wide on every canvas.
+};
+
+/**
  * @brief Holds all global data of the current rendering context, which can change from frame to frame.
  */
 class PROJECTM_CXX_EXPORT RenderContext
@@ -59,6 +68,13 @@ public:
     //! What the preset's own render targets hold (ProjectM::SetFeedbackPrecision()). A preset
     //! takes it once, in Initialize(), and keeps it: converting an image mid-preset is visible.
     FeedbackFormat feedbackFormat{FeedbackFormat::RGBA8};
+
+    //! The canvas height up to which lines and dots have the size Milkdrop gave them. On a larger
+    //! canvas they grow with it and keep the share of the picture they have on this one.
+    static constexpr int LineReferenceHeight{1080};
+
+    LineMode lineMode{LineMode::Smooth}; //!< See ProjectM::SetLineMode().
+    float lineScale{1.0f};               //!< Widens (or thins) every line and dot, see ProjectM::SetLineScale().
 
     //! Governor cap on blur passes: -1 = uncapped, else max BlurTexture::BlurLevel
     //! value (0 = None, 1 = Blur1, 2 = Blur2, 3 = Blur3) presets may render this frame.

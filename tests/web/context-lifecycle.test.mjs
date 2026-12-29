@@ -1415,6 +1415,42 @@ test('the feedback precision is set before the engine renders; without one the e
     }
 });
 
+test('how lines are drawn is set before the engine renders, and sent to the worker in its init message', async () => {
+    for (const [options, expected] of [
+        [{ lines: 'classic', lineScale: 2 }, ['mode 1', 'scale 2']],
+        [{ lineScale: 0.5 }, ['scale 0.5']],
+        [{}, []],
+    ]) {
+        await withEnv({}, async (env) => {
+            const module = makeFakeModule();
+            /** @type {string[]} */
+            const settings = [];
+            const startRender = module._start_render;
+            module._start_render = (...args) => { settings.push('start'); return startRender(...args); };
+            module._set_line_mode = (mode) => { settings.push(`mode ${mode}`); return true; };
+            module._set_line_scale = (scale) => { settings.push(`scale ${scale}`); };
+            const context = env.newContext({ sharedModule: module, ...options });
+            await context.start();
+            assert.deepEqual(settings, [...expected, 'start'], JSON.stringify(options));
+            context.destroy();
+        });
+    }
+    await withEnv({}, async (env) => {
+        const context = env.newContext({ sharedModule: makeFakeModule(), lines: 'classic', lineScale: 2 });
+        await context.start();
+        context.destroy();
+    });
+    await withEnv({}, async (env) => {
+        const context = env.newContext({ ...workerTopology(env), lines: 'classic' });
+        const started = context.start();
+        await until(() => env.workers.length === 1, 'the render worker to be spawned');
+        const init = env.workers[0].messages.find((message) => message.type === 'init');
+        assert.deepEqual(init?.lines, { mode: 1 });
+        env.workers[0].emit({ type: 'ready', host: 3 });
+        await started;
+    });
+});
+
 test('a bundle without set_feedback_precision boots all the same', async () => {
     await withEnv({}, async (env) => {
         const module = makeFakeModule();

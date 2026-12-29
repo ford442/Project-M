@@ -15,7 +15,7 @@
  * @property {boolean} transparency The glass-layer toggle.
  * @property {boolean} presetPicker The named preset library (right-click Random Custom).
  * @property {boolean} autoSwitch Fetch a new preset on a timer (?presetDuration=).
- * @property {boolean} urlContextConfig ?aa / ?capture / ?fboPrecision / ?feedback / ?depth and the
+ * @property {boolean} urlContextConfig ?aa / ?capture / ?fboPrecision / ?feedback / ?lines / ?lineScale / ?depth and the
  *   render-worker governor / mesh / rhythm settings.
  * @property {boolean} audioRouter One exclusive router for external PCM and the worklet.
  * @property {boolean} devTools Mesh quality, governor, FBO banner, perf HUD, preset dev,
@@ -122,7 +122,8 @@ export function writeStorage(storage, key, value) {
  * (or window.__projectMCaptureMode) keeps a readable back-buffer;
  * `?fboPrecision=high|byte` picks the dual-FBO format; `?depth=1` restores a
  * canvas depth+stencil attachment (off by default, #246); `?feedback=8|16|auto`
- * sets the precision of the presets' feedback loop; `?hdr=1` asks for HDR output on WebGPU.
+ * sets the precision of the presets' feedback loop; `?hdr=1` asks for HDR output on WebGPU;
+ * `?lines=smooth|classic` and `?lineScale=` say how lines and dots are drawn.
  *
  * `?profile=quality|balanced|battery|low-latency` picks a context profile
  * (CONTEXT_PROFILES in projectm-context-config.js). With one, `antialias`,
@@ -146,6 +147,11 @@ export function resolveContextAttributes(params, windowRef) {
         ? { feedbackPrecision: params.feedback === 'auto' ? 'auto' : params.feedback === '16' ? 16 : 8 }
         : {};
     const hdr = params.hdr ? { hdrOutput: true } : {};
+    /** @type {Pick<Partial<ProjectMContextOptions>, 'lines' | 'lineScale'>} */
+    const lines = {
+        ...(params.lines ? { lines: params.lines === 'classic' ? 'classic' : 'smooth' } : {}),
+        ...(params.explicit.includes('lineScale') ? { lineScale: params.lineScale } : {}),
+    };
     if (contextProfile) {
         return {
             contextProfile,
@@ -153,6 +159,7 @@ export function resolveContextAttributes(params, windowRef) {
             ...(fboPrecision ? { fboPrecision } : {}),
             ...feedback,
             ...hdr,
+            ...lines,
             preserveDrawingBuffer: capture,
             depth,
             stencil: depth,
@@ -164,6 +171,7 @@ export function resolveContextAttributes(params, windowRef) {
         fboPrecision: fboPrecision ?? 'half',
         ...feedback,
         ...hdr,
+        ...lines,
         depth,
         stencil: depth,
     };

@@ -4,6 +4,7 @@
 #include "WaveformPerPointContext.hpp"
 
 #include <Renderer/Color.hpp>
+#include <Renderer/LineRenderer.hpp>
 #include <Renderer/Mesh.hpp>
 #include <Renderer/Point.hpp>
 #include <Renderer/UniformBlocks.hpp>
@@ -45,7 +46,11 @@ public:
     void Draw(const PerFrameContext& presetPerFrameContext);
 
 private:
-    Renderer::UniformBlockWriter m_uniforms; //!< Writes this object's uniform blocks (UniformBlocks.hpp).
+    /**
+     * @brief Draws m_mesh with GL's own lines and points, thick lines in four offset passes (LineMode::Classic).
+     */
+    void DrawClassic();
+
     /**
      * @brief Initializes the per-frame context with the preset per-frame state.
      * @param presetPerFrameContext The preset per-frame context to pull q vars from.
@@ -98,7 +103,9 @@ private:
     WaveformPerFrameContext m_perFrameContext; //!< Holds the code execution context for per-frame expressions
     WaveformPerPointContext m_perPointContext; //!< Holds the code execution context for per-point expressions
 
-    Renderer::Mesh m_mesh; //!< Points in this waveform.
+    Renderer::Mesh m_mesh;                   //!< Points in this waveform. Only DrawClassic() uploads and draws it.
+    Renderer::LineRenderer m_lines;          //!< Draws them otherwise.
+    Renderer::UniformBlockWriter m_uniforms; //!< Writes the uniform blocks of DrawClassic() (UniformBlocks.hpp).
 
     std::vector<Renderer::Point> m_points; //!< Per-frame scratch: unsmoothed points, sized to the sample count.
     std::vector<Renderer::Color> m_colors; //!< Per-frame scratch: their colors.

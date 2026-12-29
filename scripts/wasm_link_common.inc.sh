@@ -93,6 +93,10 @@ PROJECTM_WASM_EXPORTED_FUNCTIONS=(
     _get_governor_blur_cap
     _set_feedback_precision
     _get_feedback_precision
+    _set_line_mode
+    _get_line_mode
+    _set_line_scale
+    _get_line_scale
     _get_feedback_bits
     _is_preset_ready
     _get_rendered_frame_count
@@ -239,6 +243,10 @@ PROJECTM_WASM_EXPORTED_FUNCTIONS=(
     _pm_get_governor_blur_cap
     _pm_set_feedback_precision
     _pm_get_feedback_precision
+    _pm_set_line_mode
+    _pm_get_line_mode
+    _pm_set_line_scale
+    _pm_get_line_scale
     _pm_get_feedback_bits
     _pm_is_preset_ready
     _pm_get_rendered_frame_count

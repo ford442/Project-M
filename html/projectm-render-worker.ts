@@ -646,6 +646,12 @@ async function init(msg: RenderWorkerInitMessage): Promise<boolean> {
     if (engine._set_feedback_precision && msg.feedbackPrecision !== undefined) {
         engine._set_feedback_precision(msg.feedbackPrecision);
     }
+    if (engine._set_line_mode && msg.lines?.mode !== undefined) {
+        engine._set_line_mode(msg.lines.mode);
+    }
+    if (engine._set_line_scale && msg.lines?.scale !== undefined) {
+        engine._set_line_scale(msg.lines.scale);
+    }
     engine._start_render(msg.width, msg.height);
 
     if (engine._set_target_fps && msg.targetFps) {

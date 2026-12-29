@@ -4,6 +4,7 @@
 #include "PresetState.hpp"
 #include "ShapePerFrameContext.hpp"
 
+#include <Renderer/LineRenderer.hpp>
 #include <Renderer/Mesh.hpp>
 #include <Renderer/Sampler.hpp>
 #include <Renderer/UniformBlocks.hpp>
@@ -47,8 +48,14 @@ public:
     void Draw();
 
 private:
+    /**
+     * @brief Draws the border of @a sides lines with GL's own, a thick one in four offset passes (LineMode::Classic).
+     */
+    void DrawClassicOutline(int sides, const Renderer::Color& color, const Renderer::Device::BlendState& blend);
+
     Renderer::UniformBlockWriter m_uniforms; //!< Writes this object's uniform blocks (UniformBlocks.hpp).
-    Renderer::Mesh m_outlineMesh;            //!< The shape's border/outline mesh.
+    Renderer::Mesh m_outlineMesh;            //!< The shape's border/outline mesh, for DrawClassicOutline().
+    Renderer::LineRenderer m_lines;          //!< Draws the border otherwise.
     Renderer::Mesh m_fillMesh;               //!< The shape's color/texture mesh.
 
     //! Samples the main texture on a textured shape: linear filtering, repeat addressing (Milkdrop's

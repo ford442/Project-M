@@ -29,6 +29,7 @@
 
 #include <Renderer/Device/RenderDevice.hpp>
 
+#include <cmath>
 #include <cstring>
 
 namespace {
@@ -253,6 +254,53 @@ float get_flash_limit_threshold(WasmHost& H)
         return H.engineSettings.flashLimitThreshold.value_or(0.0f);
     }
     return projectm_get_flash_limit_threshold(pm);
+}
+
+/**
+ * How waves, shape outlines, motion vectors and dots are drawn (projectm_line_mode). Like the
+ * limiter's settings, remembered for an engine that does not exist yet.
+ */
+bool set_line_mode(WasmHost& H, int mode)
+{
+    if (mode != PROJECTM_LINES_SMOOTH && mode != PROJECTM_LINES_CLASSIC)
+    {
+        return false;
+    }
+    H.engineSettings.lineMode = mode;
+    if (H.appData.projectm_engine)
+    {
+        projectm_set_line_mode(H.appData.projectm_engine, mode);
+    }
+    return true;
+}
+
+int get_line_mode(WasmHost& H)
+{
+    return H.engineSettings.lineMode.value_or(PROJECTM_LINES_SMOOTH);
+}
+
+/** Widens or thins smooth lines and dots (projectm_set_line_scale()). */
+void set_line_scale(WasmHost& H, float scale)
+{
+    if (!std::isfinite(scale))
+    {
+        return;
+    }
+    H.engineSettings.lineScale = scale;
+    if (H.appData.projectm_engine)
+    {
+        projectm_set_line_scale(H.appData.projectm_engine, scale);
+    }
+}
+
+float get_line_scale(WasmHost& H)
+{
+    auto& pm = H.appData.projectm_engine;
+    if (!pm)
+    {
+        return H.engineSettings.lineScale.value_or(1.0f);
+    }
+    return projectm_get_line_scale(pm);
 }
 
 /**

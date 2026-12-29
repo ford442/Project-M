@@ -374,6 +374,15 @@ test('the last stats message is kept for late subscribers', () => {
     }
 });
 
+test('setupRenderWorker sends the line settings in the init message, and only when asked', () => {
+    installMockWorkerEnv();
+    const { worker } = setupRenderWorker({ canvas: makeCanvas(), lines: { mode: 1, scale: 2 } });
+    assert.deepEqual(worker.posted[0].msg.lines, { mode: 1, scale: 2 });
+    const plain = setupRenderWorker({ canvas: makeCanvas() });
+    assert.equal('lines' in plain.worker.posted[0].msg, false);
+    clearMockWorkerEnv();
+});
+
 test('setupRenderWorker sends the feedback precision in the init message, 0 included, and only when asked', () => {
     installMockWorkerEnv();
     for (const feedbackPrecision of [0, 8, 16]) {

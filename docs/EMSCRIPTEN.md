@@ -1769,6 +1769,44 @@ the next preset on.
 stays at 8 bits. That is not an error: `projectm_get_feedback_stats()` says `float_supported` 0 and `get_feedback_bits()`
 returns 8.
 
+## Lines
+
+Waves, shape outlines, motion vectors and dots used to be the graphics API's lines and points: one device pixel wide on every
+canvas, so on a 4K display a wave covered a third of what it covers at 720p. `Renderer/LineRenderer` now draws them as quads,
+one per segment, whose fragment shader works out how much of each pixel the line covers.
+
+| | |
+|---|---|
+| Page | `?lineScale=0.25` to `8`, `?lines=smooth` or `classic` ([parameter table](HOST_LAYER.md)) |
+| `ProjectMContext` option | `lineScale: number`, `lines: 'smooth' \| 'classic'` |
+| WASM export | `set_line_scale(scale)`, `set_line_mode(mode)` (0 = smooth, 1 = classic) and their getters |
+| C API | `projectm_set_line_scale()`, `projectm_set_line_mode()` (`projectM-4/line_rendering.h`) |
+| `projectm-render` | `--line-scale N`, `--lines smooth` or `classic` |
+
+They apply from the next frame on.
+
+**Width.** A line is `base × lineScale × max(1, height / 1080)` pixels wide, where `height` is that of the canvas in device
+pixels. `base` is 0.90 for a thin line, 1.54 for a thick custom wave or outline and 2.17 for the preset's own thick wave: what
+Milkdrop's one or four passes cover on average. (An API line is one pixel wide along its steeper axis, so it covers 1 across when
+it is level and 0.71 at 45 degrees; averaged over all directions that is 0.90. A quad is as wide in every direction. See
+`LineStyle::Overlaps()`.) So a line has the same share of the height at 1080p, 1440p and 4K. Up to 1080 lines nothing changes
+size: a preset looks as it did, and a line that kept its share there would be narrower than a pixel, which only makes it fainter.
+At 720p it therefore has 1.5 times the share it has at 1080p, as before. Dots are 1 or 2 pixels times the same scale, round,
+with the area of the square they were.
+
+The reference height is `RenderContext::LineReferenceHeight`. With 720 the share would also be the same at 720p, but then lines are
+1.5 times as wide at 1080p, and presets that draw little else and feed it back get visibly brighter there (by 12/255 for
+`presets/custom/milk017.milk`; with 1080 no preset of `presets/custom` changes by more than 2.1/255).
+
+**Brightness.** A thick line used to be drawn four times, each pass blended over the last. One pass now has the alpha that leaves
+as much of the background, or for additive waves the colour that adds as much light, as those passes did
+(`LineStyle::EquivalentColor()`). Where two segments of a line meet, each pixel belongs to the closer one, so a translucent line
+has no darker joints. On a canvas larger than 1080 lines a preset is brighter than with one-pixel lines, because its lines are wider.
+
+**Cost.** One upload and one instanced draw for each wave, and one draw for all motion vectors.
+
+**`classic`** is the old drawing, there to compare with for one release. It ignores `lineScale`.
+
 ## Initializing Emscripten's OpenGL Context
 
 There is nothing to initialize by hand: `WasmWebGLCreateAndActivateContext()`

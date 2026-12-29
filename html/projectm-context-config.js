@@ -448,6 +448,9 @@ export function qualityTierCeilingFor(options) {
     return name ? CONTEXT_PROFILES[name].qualityTierCeiling : null;
 }
 
+/** The arguments of set_line_mode() (projectm_line_mode). */
+const LINE_MODES = Object.freeze({ smooth: 0, classic: 1 });
+
 /**
  * What the options ask set_feedback_precision() for: 8, 16 or 0 (`'auto'`, the
  * build's default), or null when neither the options nor a profile say anything
@@ -591,6 +594,22 @@ function lastInitError(module) {
     return typeof /** @type {any} */ (module)._get_last_init_error === 'function'
         ? getLastInitError(module)
         : -1;
+}
+
+/**
+ * The `lines` and `lineScale` context options as the engine takes them
+ * (set_line_mode(), set_line_scale()), or null when they say nothing and the
+ * engine is left alone. A value that is none of the known ones is ignored.
+ *
+ * @param {Partial<ProjectMContextOptions>} [options]
+ * @returns {import('@projectm/types/render-worker').LineSettings | null}
+ */
+export function resolveLineSettings({ lines, lineScale } = {}) {
+    const settings = {
+        ...(lines === 'smooth' || lines === 'classic' ? { mode: LINE_MODES[lines] } : {}),
+        ...(typeof lineScale === 'number' && Number.isFinite(lineScale) && lineScale > 0 ? { scale: lineScale } : {}),
+    };
+    return Object.keys(settings).length > 0 ? settings : null;
 }
 
 /**

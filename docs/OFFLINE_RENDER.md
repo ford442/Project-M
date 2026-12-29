@@ -57,6 +57,8 @@ build/src/tools/projectm-render/projectm-render \
 | `--fps` | 60 | |
 | `--seed` | 0 | |
 | `--feedback 8\|16\|auto` | `auto` | Bits per channel of the presets' feedback loop ([`projectm_set_feedback_precision()`](EMSCRIPTEN.md#feedback-precision)); `16` is 16-bit float. |
+| `--lines smooth\|classic` | `smooth` | How waves, outlines, motion vectors and dots are drawn ([`projectm_set_line_mode()`](EMSCRIPTEN.md#lines)). |
+| `--line-scale N` | 1 | Widens or thins smooth lines and dots, 0.25 to 8. |
 | `--texture-path DIR` | none | Where presets find their textures. |
 | `--device gl\|wgpu` | `gl` | `wgpu` renders with the WebGPU device, on Dawn, and needs a Vulkan driver instead of EGL. `ENABLE_WEBGPU` builds only ([`RENDER_DEVICE.md`](RENDER_DEVICE.md#the-webgpu-backend)). |
 | `--output FILE` | none | Raw RGBA frames, bottom row first (hence `vflip`); `-` for stdout. |

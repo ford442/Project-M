@@ -54,11 +54,12 @@ struct UniformBlockBinding {
 /**
  * @brief Every built-in block. Shader binds each one a program declares after every link.
  */
-inline constexpr std::array<UniformBlockBinding, 15> BuiltInUniformBlocks{{
+inline constexpr std::array<UniformBlockBinding, 16> BuiltInUniformBlocks{{
     {"_milkdrop_frame", UniformSlot::Frame},
     {"_pm_transform", UniformSlot::Draw},
     {"_pm_copy", UniformSlot::Draw},
     {"_pm_motion_vectors", UniformSlot::Draw},
+    {"_pm_line", UniformSlot::Draw},
     {"_pm_warp", UniformSlot::Draw},
     {"_pm_blur", UniformSlot::Draw},
     {"_pm_transition", UniformSlot::Draw},
@@ -160,7 +161,24 @@ static_assert(offsetof(MeshUniforms, rotation) == 64);
 static_assert(sizeof(MeshUniforms) == 128);
 
 /**
- * @brief <tt>_pm_motion_vectors</tt>: the motion vector grid.
+ * @brief <tt>_pm_line</tt>: lines and dots (LineRenderer), and the motion vectors drawn like them.
+ */
+struct alignas(16) LineUniforms {
+    static constexpr const char* BlockName = "_pm_line";
+    static constexpr int Slot = UniformSlot::Draw;
+
+    glm::vec4 canvas{}; //!< line_canvas: width and height in pixels, 2/width, 2/height
+    glm::vec4 shape{};  //!< line_shape: half a line's width, a dot's radius, its largest coverage, unused
+    glm::vec4 motion{}; //!< line_motion: length multiplier, shortest length (0..1 of the canvas)
+    glm::vec4 color{};  //!< line_color: the motion vectors' color
+};
+static_assert(offsetof(LineUniforms, shape) == 16);
+static_assert(offsetof(LineUniforms, motion) == 32);
+static_assert(offsetof(LineUniforms, color) == 48);
+static_assert(sizeof(LineUniforms) == 64);
+
+/**
+ * @brief <tt>_pm_motion_vectors</tt>: the motion vector grid drawn with GL's own lines (LineMode::Classic).
  */
 struct alignas(16) MotionVectorUniforms {
     static constexpr const char* BlockName = "_pm_motion_vectors";

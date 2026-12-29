@@ -477,6 +477,15 @@ export interface ProjectMContextOptions {
      */
     feedbackPrecision?: ProjectMFeedbackPrecision;
     /**
+     * How waves, shape outlines, motion vectors and dots are drawn. `'smooth'`, the default, is
+     * anti-aliased and keeps their share of the canvas height above 1080 lines. `'classic'` is one
+     * pixel wide on every canvas, as before; it is here to compare with and will be removed.
+     * See docs/EMSCRIPTEN.md "Lines".
+     */
+    lines?: 'smooth' | 'classic';
+    /** Widens or thins smooth lines and dots: 0.25 to 8, 1 by default. */
+    lineScale?: number;
+    /**
      * Render-path ablation switches (`?blurPath=copy`, `?copyPath=shader`,
      * `?perPixelEval=cpu`), handed to the WASM host with
      * `set_render_path_overrides()` before init — on either topology, since the

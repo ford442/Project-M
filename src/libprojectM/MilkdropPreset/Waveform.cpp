@@ -33,6 +33,45 @@ void Waveform::Draw(const PerFrameContext& presetPerFrameContext)
         }
     }
 
+    auto& smoothedVertices = m_waveformMath->GetVertices(m_presetState, presetPerFrameContext);
+
+    m_tempAlpha = static_cast<float>(*presetPerFrameContext.wave_a);
+    MaximizeColors(presetPerFrameContext);
+
+    if (m_presetState.renderContext.lineMode == Renderer::LineMode::Classic)
+    {
+        for (auto& smoothedWave : smoothedVertices)
+        {
+            if (!smoothedWave.empty())
+            {
+                DrawClassic(smoothedWave);
+            }
+        }
+        return;
+    }
+
+    using Renderer::LineStyle;
+    const bool additive = m_presetState.additiveWaves;
+    m_lines.Begin(m_presetState.renderContext,
+                  m_presetState.waveDots    ? LineStyle::Dots(2.0f, additive, true) // Always "thick" dots.
+                  : m_presetState.waveThick ? LineStyle::Thick(LineStyle::Passes::PixelOffsets, additive, true)
+                                            : LineStyle::Thin(additive, true));
+    for (const auto& smoothedWave : smoothedVertices)
+    {
+        if (m_presetState.waveDots)
+        {
+            m_lines.AddDots(smoothedWave.data(), smoothedWave.size(), &m_color, true);
+        }
+        else
+        {
+            m_lines.AddStrip(smoothedWave.data(), smoothedWave.size(), &m_color, true, m_waveformMath->IsLoop());
+        }
+    }
+    m_lines.Draw();
+}
+
+void Waveform::DrawClassic(Waveforms::WaveformMath::VertexList& vertices)
+{
     auto shader = m_presetState.untexturedShader.lock();
     m_uniforms.Write(Renderer::TransformUniforms{PresetState::orthogonalProjectionFlipped, 1.0f});
 
@@ -40,70 +79,45 @@ void Waveform::Draw(const PerFrameContext& presetPerFrameContext)
     const auto blend = m_presetState.additiveWaves ? Renderer::Device::BlendState::AdditiveAlpha()
                                                    : Renderer::Device::BlendState::Alpha();
 
-    auto& smoothedVertices = m_waveformMath->GetVertices(m_presetState, presetPerFrameContext);
+    // Always draw "thick" dots.
+    const auto iterations = m_presetState.waveThick || m_presetState.waveDots ? 4 : 1;
 
-    for (auto& smoothedWave : smoothedVertices)
+    const auto incrementX = 2.0f / static_cast<float>(m_presetState.renderContext.viewportSizeX);
+    const auto incrementY = 2.0f / static_cast<float>(m_presetState.renderContext.viewportSizeY);
+
+    m_waveMesh.SetConstantColor(m_color);
+    m_waveMesh.SetRenderPrimitiveType(m_presetState.waveDots
+                                          ? Renderer::Mesh::PrimitiveType::Points
+                                      : m_waveformMath->IsLoop()
+                                          ? Renderer::Mesh::PrimitiveType::LineLoop
+                                          : Renderer::Mesh::PrimitiveType::LineStrip);
+    Renderer::Device::SetPipeline(m_waveMesh.Pipeline(*shader, blend));
+
+    // If thick outline is used, draw the shape four times with slight offsets
+    // (top left, top right, bottom right, bottom left).
+    for (auto iteration = 0; iteration < iterations; iteration++)
     {
-        if (smoothedWave.empty())
+        for (auto& vertex : vertices)
         {
-            continue;
-        }
-
-        m_tempAlpha = static_cast<float>(*presetPerFrameContext.wave_a);
-        MaximizeColors(presetPerFrameContext);
-
-        // Always draw "thick" dots.
-        const auto iterations = m_presetState.waveThick || m_presetState.waveDots ? 4 : 1;
-
-        const auto incrementX = 2.0f / static_cast<float>(m_presetState.renderContext.viewportSizeX);
-        const auto incrementY = 2.0f / static_cast<float>(m_presetState.renderContext.viewportSizeY);
-
-        m_waveMesh.SetRenderPrimitiveType(m_presetState.waveDots
-                                              ? Renderer::Mesh::PrimitiveType::Points
-                                          : m_waveformMath->IsLoop()
-                                              ? Renderer::Mesh::PrimitiveType::LineLoop
-                                              : Renderer::Mesh::PrimitiveType::LineStrip);
-        Renderer::Device::SetPipeline(m_waveMesh.Pipeline(*shader, blend));
-
-        // If thick outline is used, draw the shape four times with slight offsets
-        // (top left, top right, bottom right, bottom left).
-        for (auto iteration = 0; iteration < iterations; iteration++)
-        {
-            switch (iteration)
+            if (iteration == 1)
             {
-                case 0:
-                    break;
-
-                case 1:
-                    for (auto j = 0U; j < smoothedWave.size(); j++)
-                    {
-                        smoothedWave[j].SetX(smoothedWave[j].X() + incrementX);
-                    }
-                    break;
-
-                case 2:
-                    for (auto j = 0U; j < smoothedWave.size(); j++)
-                    {
-                        smoothedWave[j].SetY(smoothedWave[j].Y() + incrementY);
-                    }
-                    break;
-
-                case 3:
-                    for (auto j = 0U; j < smoothedWave.size(); j++)
-                    {
-                        smoothedWave[j].SetX(smoothedWave[j].X() - incrementX);
-                    }
-                    break;
-                default:
-                    break;
+                vertex.SetX(vertex.X() + incrementX);
             }
-
-            m_waveMesh.Vertices().Set(smoothedWave);
-            m_waveMesh.Indices().Resize(smoothedWave.size());
-            m_waveMesh.Indices().MakeContinuous();
-            m_waveMesh.Update();
-            m_waveMesh.Draw();
+            else if (iteration == 2)
+            {
+                vertex.SetY(vertex.Y() + incrementY);
+            }
+            else if (iteration == 3)
+            {
+                vertex.SetX(vertex.X() - incrementX);
+            }
         }
+
+        m_waveMesh.Vertices().Set(vertices);
+        m_waveMesh.Indices().Resize(vertices.size());
+        m_waveMesh.Indices().MakeContinuous();
+        m_waveMesh.Update();
+        m_waveMesh.Draw();
     }
 }
 
@@ -227,7 +241,7 @@ void Waveform::MaximizeColors(const PerFrameContext& presetPerFrameContext)
         }
     }
 
-    m_waveMesh.SetConstantColor({waveR, waveG, waveB, m_tempAlpha});
+    m_color = {waveR, waveG, waveB, m_tempAlpha};
 }
 
 } // namespace MilkdropPreset

@@ -23,6 +23,7 @@
 #include <Renderer/TransitionShaderManager.hpp>
 
 #include <projectM-4/projectM.h>
+#include <projectM-4/projectm_perf.h>
 #include <projectM-4/render_webgpu.h>
 
 #include <glm/gtc/packing.hpp>
@@ -821,6 +822,68 @@ TEST_F(WgpuApiTest, RendersIntoATarget)
     projectm_destroy(instance);
     projectm_webgpu_target_destroy(m_context, target);
     EXPECT_FALSE(projectm_webgpu_target_read(m_context, target, image.data(), image.size()));
+}
+
+TEST_F(WgpuApiTest, TimesThePassesOfAFrame)
+{
+    double total = 0.0;
+    std::array<double, PROJECTM_PERF_GPU_STAGE_COUNT> stages{};
+    EXPECT_EQ(projectm_webgpu_gpu_timing_result(m_context, &total, stages.data(), stages.size()), 0U);
+    EXPECT_EQ(total, -1.0) << "no result yet";
+    if (!projectm_webgpu_gpu_timing_available(m_context))
+    {
+        // Without the feature every call is a no-op.
+        projectm_webgpu_gpu_timing_begin_frame(m_context);
+        projectm_webgpu_gpu_timing_end_frame(m_context);
+        EXPECT_EQ(projectm_webgpu_gpu_timing_result(m_context, nullptr, nullptr, 0), 0U);
+        GTEST_SKIP() << "the adapter has no timestamp-query feature";
+    }
+
+    const auto target = projectm_webgpu_target_create(m_context, kWidth, kHeight);
+    ASSERT_NE(target, 0U);
+    auto* const instance = CreateInstance();
+    // Stages are tracked while timers are on and somebody listens, as the WASM host does.
+    projectm_perf_set_enabled(true);
+    projectm_perf_set_instance_gpu_stage_callback(
+        instance, [](projectm_perf_gpu_stage, void*) {}, nullptr);
+    projectm_load_preset_file(instance, PROJECTM_PRESET_TESTS_DIR "/280-compshader-blur3.milk", false);
+
+    Image image(static_cast<size_t>(kWidth) * kHeight * 4);
+    uint64_t last = 0;
+    for (int frame = 0; frame < 6; frame++)
+    {
+        projectm_webgpu_gpu_timing_begin_frame(m_context);
+        projectm_opengl_render_frame_fbo(instance, target);
+        projectm_webgpu_gpu_timing_end_frame(m_context);
+        // Reading waits for the GPU, which delivers the timestamps of the frames before.
+        ASSERT_TRUE(projectm_webgpu_target_read(m_context, target, image.data(), image.size()));
+        const auto result = projectm_webgpu_gpu_timing_result(m_context, &total, stages.data(), stages.size());
+        EXPECT_GE(result, last) << "an older result replaced a newer one";
+        last = result;
+    }
+    projectm_perf_set_instance_gpu_stage_callback(instance, nullptr, nullptr);
+    projectm_perf_set_enabled(false);
+
+    ASSERT_GT(last, 0U) << "no timestamps came back in six frames";
+    EXPECT_LE(last, 6U);
+    EXPECT_GE(total, 0.0);
+    double sum = 0.0;
+    for (const double stage : stages)
+    {
+        EXPECT_GE(stage, 0.0);
+        sum += stage;
+    }
+    EXPECT_NEAR(sum, total, 1.0e-6) << "the stages are the whole of the frame";
+    EXPECT_GT(stages.at(PROJECTM_PERF_GPU_STAGE_WARP) + stages.at(PROJECTM_PERF_GPU_STAGE_BLUR) + stages.at(PROJECTM_PERF_GPU_STAGE_COMPOSITE), 0.0)
+        << "every pass was counted as 'other': " << stages.at(PROJECTM_PERF_GPU_STAGE_OTHER) << " ms";
+
+    // Past the end of a short array nothing is written.
+    std::array<double, 2> few{-5.0, -5.0};
+    projectm_webgpu_gpu_timing_result(m_context, nullptr, few.data(), 1);
+    EXPECT_EQ(few[1], -5.0);
+
+    projectm_destroy(instance);
+    projectm_webgpu_target_destroy(m_context, target);
 }
 
 TEST_F(WgpuApiTest, FloatTargetsHoldTheSamePicture)

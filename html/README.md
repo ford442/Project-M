@@ -189,6 +189,10 @@ Known limits, deliberately not papered over:
   preset dev tools, experimental bridge, FBO-format banner), which read engine
   state through a module object on this thread; in worker mode they stay
   unbuilt, and `?renderWorker=0` brings them back.
+- `projectm-benchmark.html`: measures the device it is opened on (`projectm-benchmark.js`, bookkeeping in
+  `projectm-benchmark-suite.js`): a fixed preset set on WebGL 2 and WebGPU at three canvas sizes, a
+  `projectm.frame-budget/1` record to copy or download, and "Optimise for this device". See
+  `docs/GRAPHICS_BENCHMARK_HARNESS.md` "The benchmark page".
 - `embed-demo.html`: minimal third-party embed demo using
   `<project-m-visualizer>` (see `packages/web/README.md`). The custom element
   and `ProjectMContext` (`projectm-context.js`) are the intended init path for

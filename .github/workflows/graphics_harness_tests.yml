@@ -20,6 +20,9 @@ on:
       - 'scripts/test_graphics_harness.sh'
       - 'scripts/record_frame_budget.mjs'
       - 'scripts/compare_benchmark_results.mjs'
+      - 'scripts/compare_frame_budget.mjs'
+      - 'html/projectm-benchmark-suite.js'
+      - 'benchmark-results/**'
       - '.github/workflows/graphics_harness_tests.yml'
   pull_request:
     paths:
@@ -32,6 +35,9 @@ on:
       - 'scripts/test_graphics_harness.sh'
       - 'scripts/record_frame_budget.mjs'
       - 'scripts/compare_benchmark_results.mjs'
+      - 'scripts/compare_frame_budget.mjs'
+      - 'html/projectm-benchmark-suite.js'
+      - 'benchmark-results/**'
       - '.github/workflows/graphics_harness_tests.yml'
   workflow_dispatch: {}
 

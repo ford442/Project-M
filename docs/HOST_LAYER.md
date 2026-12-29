@@ -187,6 +187,7 @@ check:html-build` fails when it is stale.
 | `?targetFps` | int ≥ 1 | `60` | `targetFps` | main + worker | Frame-rate target for the adaptive governor. |
 | `?governor` | bool | `true` | `qualityGovernor` | main + worker | Adaptive quality governor. An empty `?governor=` is ignored. |
 | `?meshQuality` | `auto` / `low` / `high` | `auto` | `meshQuality` | main + worker | Per-pixel mesh (`low` 64×48, `high` 80×60). `auto` picks `low` below 8 logical cores; the resolved value is always `low` or `high`. |
+| `?maxDpr` | float ≥ 0.25, ≤ 8 | `0` | `maxDpr` | main + worker | Caps the devicePixelRatio the canvas is sized with (the benchmark page’s “Optimise for this device” stores one). Unset: no cap. |
 | `?renderWorker` | bool | `true` | `renderWorker` | main | Pick the topology: `1` renders in the OffscreenCanvas worker, `0` on the main thread. |
 | `?blurPath` | `copy` / `direct` | — | — | main + worker | Render-path ablation: `copy` forces the blur copy path. |
 | `?copyPath` | `shader` / `blit` | — | — | main + worker | Render-path ablation: `shader` forces the shader copy. |

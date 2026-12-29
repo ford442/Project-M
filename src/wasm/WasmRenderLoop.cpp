@@ -39,12 +39,28 @@ static void RenderHostFrame(WasmHost& H)
     // to the canvas; the dual-FBO compositor runs only during preset crossfades.
     if (g_perfHudEnabled)
     {
+#ifdef PROJECTM_WEBGPU
+        projectm_webgpu_gpu_timing_begin_frame(H.webgpu.context);
+#else
         js_perf_gpu_begin_frame(H.contextCaps.timerQuery ? 1 : 0);
+#endif
     }
     WasmApi::render_frame(H);
+    // The last GPU frame time that came back, -1 without a timer or before the first result.
+    double gpuMs = -1.0;
     if (g_perfHudEnabled)
     {
+#ifdef PROJECTM_WEBGPU
+        // Timestamp queries where the page's device has them (html/projectm-webgpu.ts asks): the
+        // same stage columns as the WebGL timer, for render passes only.
+        projectm_webgpu_gpu_timing_end_frame(H.webgpu.context);
+        double stageMs[PROJECTM_PERF_GPU_STAGE_COUNT] = {};
+        const uint64_t frame = projectm_webgpu_gpu_timing_result(H.webgpu.context, &gpuMs, stageMs, PROJECTM_PERF_GPU_STAGE_COUNT);
+        js_perf_gpu_set_result(static_cast<double>(frame), stageMs[0], stageMs[1], stageMs[2], stageMs[3], stageMs[4], stageMs[5], stageMs[6]);
+#else
         js_perf_gpu_end_frame();
+        gpuMs = js_perf_gpu_get_last_ms();
+#endif
     }
     // The compositor (and the legacy fallback) both leave the composited frame
     // in the default framebuffer (FBO 0). The browser presents the canvas directly;
@@ -63,7 +79,7 @@ static void RenderHostFrame(WasmHost& H)
             js_perf_report_frame(
                 EventHostHandle(H), timings.total_ms, timings.audio_analysis_ms, timings.per_frame_eval_ms,
                 timings.per_pixel_eval_ms, timings.blur_ms, timings.waveforms_shapes_ms,
-                timings.composite_ms, js_perf_gpu_get_last_ms(), timings.fps, timings.shader_link_pending,
+                timings.composite_ms, gpuMs, timings.fps, timings.shader_link_pending,
                 timings.per_pixel_eval_path, timings.rhythm_analysis_ms, FlashClampedFramesForHud(H),
                 static_cast<int>(extensions.feedback_buffers), static_cast<double>(extensions.feedback_bytes),
                 static_cast<int>(extensions.raymarch_width), static_cast<int>(extensions.raymarch_height), static_cast<int>(extensions.raymarch_steps),

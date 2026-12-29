@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>projectM benchmark</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; padding: 24px; background: #0b0d10; color: #d7dde5; font: 15px/1.5 system-ui, sans-serif; }
+  main { max-width: 1100px; margin: 0 auto; }
+  h1 { font-size: 22px; margin: 0 0 8px; }
+  h2 { font-size: 16px; margin: 24px 0 8px; }
+  p { margin: 8px 0; }
+  fieldset { border: 1px solid #2a313b; border-radius: 6px; margin: 12px 0; padding: 8px 12px; }
+  label { margin-right: 16px; white-space: nowrap; }
+  button { font: inherit; padding: 6px 14px; margin: 4px 8px 4px 0; border-radius: 6px; border: 1px solid #3a4452; background: #1a2029; color: inherit; cursor: pointer; }
+  button:disabled { opacity: 0.5; cursor: default; }
+  button.primary { background: #2456a6; border-color: #2f6fd1; }
+  progress { width: 100%; height: 10px; }
+  #stage { position: relative; overflow: hidden; background: #000; border-radius: 6px; margin: 12px 0; }
+  #contain1 { position: relative; }
+  #contain1 canvas { position: absolute; top: 0; left: 0; display: block; }
+  #scanvas { visibility: hidden; }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; }
+  th, td { border: 1px solid #2a313b; padding: 4px 8px; text-align: left; vertical-align: top; }
+  td.fail { color: #ff9c8a; }
+  td.pass { color: #9be0a8; }
+  textarea { width: 100%; height: 220px; box-sizing: border-box; background: #10141a; color: inherit; border: 1px solid #2a313b; border-radius: 6px; font: 12px/1.4 ui-monospace, monospace; }
+  #status { min-height: 1.5em; color: #9fb4cc; }
+  .scroll { overflow-x: auto; }
+</style>
+</head>
+<body>
+<main>
+  <h1>projectM benchmark</h1>
+  <p id="status" role="status"></p>
+
+  <section id="setup" hidden>
+    <p>Measures how fast this device draws a fixed set of presets, on WebGL 2 and WebGPU, at three canvas sizes.
+      The page reloads itself between runs. A full run takes about ten minutes; keep this tab in front and the
+      device plugged in. Nothing is sent anywhere: at the end you get a JSON record to copy or download.</p>
+    <fieldset><legend>Graphics API</legend>
+      <label><input type="checkbox" name="backend" value="webgl" checked> WebGL 2</label>
+      <label><input type="checkbox" name="backend" value="webgpu" checked> WebGPU</label>
+    </fieldset>
+    <fieldset><legend>Canvas size</legend>
+      <label><input type="checkbox" name="resolution" value="1080p" checked> 1080p</label>
+      <label><input type="checkbox" name="resolution" value="1440p" checked> 1440p</label>
+      <label><input type="checkbox" name="resolution" value="4k" checked> 4K</label>
+    </fieldset>
+    <fieldset><legend>Feedback precision</legend>
+      <label><input type="checkbox" name="feedback" value="8" checked> 8-bit</label>
+      <label><input type="checkbox" name="feedback" value="16" checked> 16-bit float</label>
+    </fieldset>
+    <p><label><input type="checkbox" id="quick"> Quick run (200 frames per preset instead of 600; noisier)</label></p>
+    <button id="start" class="primary">Start</button>
+  </section>
+
+  <section id="running" hidden>
+    <progress id="bar" value="0" max="1"></progress>
+    <button id="cancel">Cancel</button>
+  </section>
+
+  <div id="stage">
+    <div id="contain1">
+      <canvas id="mcanvas"></canvas>
+      <canvas id="scanvas"></canvas>
+    </div>
+  </div>
+
+  <section id="results" hidden>
+    <p id="summary"></p>
+    <div class="scroll" id="table"></div>
+    <ul id="notes"></ul>
+    <h2>Optimise for this device</h2>
+    <ul id="advice"></ul>
+    <button id="optimise" class="primary">Optimise for this device</button>
+    <button id="forget">Forget stored settings</button>
+    <h2>Record</h2>
+    <button id="copy">Copy</button>
+    <button id="download">Download</button>
+    <button id="again">Run again</button>
+    <textarea id="json" readonly spellcheck="false"></textarea>
+  </section>
+</main>
+<script type="module">
+import { bootBenchmarkPage } from './projectm-benchmark.js';
+void bootBenchmarkPage();
+</script>
+</body>
+</html>

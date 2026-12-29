@@ -235,6 +235,91 @@ hardware record missing `gpuStagesMs.copy` or `perPixelEvalMs` on any preset. As
 The full capture procedure is
 [GRAPHICS_PERF_RECOVERY_PLAN.md "Hardware capture contract"](GRAPHICS_PERF_RECOVERY_PLAN.md#hardware-capture-contract).
 
+### The benchmark page
+
+`html/projectm-benchmark.html` (deployed next to `projectm-core.html`) measures the device it is
+opened on, with no runner, no toolchain and no upload. It is how real-GPU numbers get into this
+repo while there is no self-hosted GPU runner.
+
+**What it runs.** Five presets from `presets/custom`, one per kind of load (`BENCHMARK_PRESETS` in
+`html/projectm-benchmark-suite.js`):
+
+| Category | Preset |
+|---|---|
+| `light` | `milk008.milk` (no shaders, no per-pixel code) |
+| `per-pixel` | `milk011.milk` (per-pixel equations, warp and composite shaders, blur) |
+| `shader` | `milk001_variant.milk` (a long composite shader) |
+| `particles` | `shader_swarm_confetti.milk` (`[pm_ext]` particles) |
+| `raymarch` | `orbital_rave_gyroid.milk` (`[pm_ext]` raymarch pass) |
+
+over {WebGL 2, WebGPU} x {8-bit, 16-bit feedback} x {1080p, 1440p, 4K}: 12 groups, 60 runs. A full
+run takes about ten minutes; "Quick run" samples 200 frames per preset instead of 600.
+
+**How.** Each group is one engine (`ProjectMContext`) on a fresh page: the page reloads itself
+between groups and keeps its progress in `sessionStorage`, so a lost device or a crashed tab costs
+one group (a group that takes the page down twice is skipped, with the reason in the record). The
+canvas has the group's size in device pixels whatever the screen is (`devicePixelRatio: 1`, scaled
+down on screen with a CSS transform, which changes what is shown and not what is drawn). The
+governor is off, the mesh is 80x60, rendering is on the main thread, and the engine hears the same
+synthetic audio in every run (`generateDeterministicBlock()`). A preset is loaded with a hard cut;
+sampling starts after the warm-up frames, at least a second, and never while its shaders still link.
+Frames of a hidden tab are thrown away and the preset starts over.
+
+**What a run records**: `frameMs` (the engine's CPU time per frame), `intervalMs` (time between two
+frames on the page, which is what the eye sees), each with p50/p95/p99; `droppedFrames` and
+`droppedShare` (intervals over 25 ms, one and a half frames at 60 Hz, whatever the display's rate);
+`gpuMs` and `gpuStagesMs` where the browser times the GPU (`EXT_disjoint_timer_query_webgl2` on
+WebGL 2, `timestamp-query` on WebGPU); `perPixelEvalMs` and which path ran it. The record is a
+`projectm.frame-budget/1` whose `presets` are the runs, keyed `<file> @ <backend> <size> <bits>-bit`.
+
+**What it says about the device**: a class (`integrated`, `discrete`, `apple`, `mobile`,
+`software`), a vendor, WebGPU's adapter architecture, the operating system family, the browser
+family and major version, the core count, the display's frame rate and the screen size. The
+renderer string and the user agent are read to derive these and are not stored. `softwareGl` is
+true when the browser draws without a GPU.
+
+**Reading the numbers.**
+
+- Frame intervals are rounded to the display's refresh. Two backends that both keep up show the
+  same interval; compare them on `frameMs` + `gpuMs`.
+- Chrome rounds WebGPU timestamps to 100 microseconds, so one frame's `gpuMs` is coarse. The
+  summaries average hundreds of frames.
+- WebGPU's `gpuMs` covers render passes only (timestamps are written at the start and end of a
+  pass, nowhere else): copies between passes are not in it. WebGL 2's timer brackets every command.
+  A small WebGPU advantage in `gpuMs` can be that difference.
+- Without GPU times on both backends, only CPU time can be compared, and a backend that moved work
+  to the GPU looks cheaper than it is. `compare_frame_budget.mjs` says how many runs that affects.
+
+**Comparing records.**
+
+```bash
+node scripts/compare_frame_budget.mjs a.json b.json     # two devices, run by run, and each one's backends
+node scripts/compare_frame_budget.mjs a.json            # one device: WebGPU against WebGL 2
+```
+
+It describes and never gates (exit 0; 2 for a file that is not a benchmark-page record): two
+machines' numbers are not a regression test. `compare_benchmark_results.mjs` stays the gate for
+base and head on one runner.
+
+**Optimise for this device.** The results page offers to store what the record supports, in this
+browser's `localStorage`, under the storage keys of `?gpu=`, `?maxDpr=` and `?meshQuality=`
+(`recommendSettings()`): the backend that kept its frame rate in more 8-bit runs (between equals,
+WebGPU only when its frames cost at least 10 % less CPU + GPU time and both were timed); a
+`devicePixelRatio` cap from the largest canvas every preset held; and the governor's starting tier
+(1 when not even 1080p held, by way of the mesh size the governor starts from). The URL parameters
+still override the stored values, and "Forget stored settings" removes them.
+
+**Committing a record.** Download it and commit it as
+`benchmark-results/devices/<class>-<vendor>-<yyyy-mm-dd>.json` (the name the page suggests). Do not
+commit a `softwareGl: true` record there. **There are none yet**: this change adds the page; the
+records have to come from people's machines. The questions waiting for them are in
+`benchmark-results/devices/README.md`.
+
+Tests: `tests/web/projectm-benchmark-suite.test.mjs` and `projectm-benchmark-page.test.mjs`
+(bookkeeping and the page without an engine), `tests/graphics-harness/frame-budget-matrix.test.mjs`
+(the reader), and `tests/wasm-smoke/benchmark_page.mjs`, which runs the page end to end in Chromium
+on both backends in `build_emscripten.yml`.
+
 ---
 
 ## How the comparison decides
@@ -345,6 +430,12 @@ With those four fixed, all 13 presets are byte-identical across two runs.
 | `tests/wasm-smoke/lib/harness-runtime.mjs` | Static server (COOP/COEP), Chromium launch modes |
 | `scripts/record_frame_budget.mjs` | Benchmark run → per-commit record |
 | `scripts/compare_benchmark_results.mjs` | Base vs head → table + exit code |
+| `html/projectm-benchmark.html`, `html/projectm-benchmark.js` | The benchmark page: one engine per group, reload between groups |
+| `html/projectm-benchmark-suite.js` | Its matrix, progress, record, device class and recommendation |
+| `tests/wasm-smoke/lib/frame-budget-matrix.mjs` | Reading benchmark-page records: pairing runs, WebGPU against WebGL 2 |
+| `scripts/compare_frame_budget.mjs` | Two devices' records (or one) → tables; never gates |
+| `tests/wasm-smoke/benchmark_page.mjs` | The page end to end in Chromium |
+| `benchmark-results/devices/` | Records from real devices (none yet) |
 | `scripts/test_graphics_harness.sh` | Harness unit tests + manifest validation |
 | `src/libprojectM/RandomSeed.{hpp,cpp}` | Process-global RNG seed policy |
 | `src/wasm/WasmDeterminism.cpp` | Virtual clock, seed switch, main-loop pause |

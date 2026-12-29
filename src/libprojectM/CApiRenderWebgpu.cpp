@@ -170,6 +170,46 @@ bool projectm_webgpu_present_hdr(projectm_webgpu_context_handle context, uint32_
     });
 }
 
+bool projectm_webgpu_gpu_timing_available(projectm_webgpu_context_handle context)
+{
+    return CApiGuard(__func__, false, [&]() -> bool {
+        return Context(context)->TimingAvailable();
+    });
+}
+
+void projectm_webgpu_gpu_timing_begin_frame(projectm_webgpu_context_handle context)
+{
+    CApiGuard(__func__, [&] {
+        Context(context)->BeginTimedFrame();
+    });
+}
+
+void projectm_webgpu_gpu_timing_end_frame(projectm_webgpu_context_handle context)
+{
+    CApiGuard(__func__, [&] {
+        Context(context)->EndTimedFrame();
+    });
+}
+
+uint64_t projectm_webgpu_gpu_timing_result(projectm_webgpu_context_handle context, double* total_ms, double* stage_ms, size_t stage_count)
+{
+    return CApiGuard(__func__, uint64_t{0}, [&]() -> uint64_t {
+        const auto& times = Context(context)->FrameTimes();
+        if (total_ms != nullptr)
+        {
+            *total_ms = times.totalMs;
+        }
+        if (stage_ms != nullptr)
+        {
+            for (size_t stage = 0; stage < stage_count && stage < times.stageMs.size(); stage++)
+            {
+                stage_ms[stage] = times.stageMs.at(stage);
+            }
+        }
+        return times.frame;
+    });
+}
+
 #ifdef __EMSCRIPTEN__
 
 projectm_webgpu_context_handle projectm_webgpu_context_create_for_canvas(const char* selector)

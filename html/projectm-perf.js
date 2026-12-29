@@ -157,7 +157,7 @@ export function setupPerfTools(Module, options = {}) {
  * @param {number | null} ext
  * @returns {import('@projectm/types/context-fields').ContextBackend}
  */
-function backendOf(packed, ext) {
+export function backendOf(packed, ext) {
     if (packed === null || ext === null) return 'webgl';
     try {
         return decodeContextSnapshot(packed, undefined, ext)?.backend ?? 'webgl';

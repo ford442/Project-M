@@ -54,6 +54,10 @@ PATHS=(
     tests/web/wasm-api-dts.test.mjs
     html/projectm-disposables.js
     html/projectm-embed-demo.js
+    html/projectm-benchmark.js
+    html/projectm-benchmark-suite.js
+    tests/web/projectm-benchmark-suite.test.mjs
+    tests/web/projectm-benchmark-page.test.mjs
     html/projectm-live-texture.js
     html/projectm-live-texture-source.js
     html/projectm-pcm-test-sender.js

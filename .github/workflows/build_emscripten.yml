@@ -337,6 +337,13 @@ jobs:
         if: ${{ !cancelled() && steps.browser.outcome == 'success' && steps.webgpu.outcome == 'success' }}
         run: node tests/wasm-smoke/gpu_switch.mjs
 
+      # html/projectm-benchmark.html from Start to the record: every backend and feedback
+      # precision on a small canvas, the reload between groups, GPU times on both backends
+      # (timestamp queries on WebGPU), and what "Optimise for this device" stores.
+      - name: "Benchmark page"
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' && steps.webgpu.outcome == 'success' }}
+        run: node tests/wasm-smoke/benchmark_page.mjs
+
       # Debug leg: the same wrapper relinked with Emscripten's runtime checks.
       # SAFE_HEAP traps on a null or wild pointer the release build would
       # silently read through, which is how the host lifecycle bugs (playlist

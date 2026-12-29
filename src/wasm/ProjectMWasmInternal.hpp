@@ -187,6 +187,10 @@ void js_notify_init_success(double host);
 void js_perf_gpu_begin_frame(int offered);
 void js_perf_gpu_end_frame();
 double js_perf_gpu_get_last_ms();
+#ifdef PROJECTM_WEBGPU
+void js_perf_gpu_set_result(double frame, double otherMs, double warpMs, double blurMs, double shapesMs,
+                            double copyMs, double compositeMs, double presentMs);
+#endif
 void js_perf_hud_set_enabled(double host, int enabled);
 void js_perf_report_frame(double host, double totalMs, double audioMs, double perFrameEvalMs,
                           double perPixelEvalMs, double blurMs, double waveformsShapesMs,

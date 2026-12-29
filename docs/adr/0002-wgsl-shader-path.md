@@ -247,6 +247,11 @@ that is one pixel off scores 0.958 or less, a flipped one 0.86.
 
 **Size.** 2.68 MB of `.wasm` and 186 KB of glue, against 2.00 MB and 203 KB: 30% more, or 16% more as Brotli.
 
+Measured again with #429 Phase 0 (emsdk 6.0.6, `.wasm` plus glue, uncompressed): 3,122,696 bytes against 2,428,799
+before it, 28.6% more; 3,131,411 against 2,428,830 with it, 28.9% more. GPU timing by timestamp queries added 9.4 KB
+of `.wasm` to the WebGPU flavor and 31 bytes to the WebGL 2 one. That leaves about 26 KB under the 30% limit for
+Phases 1 to 3 of #429, which will not be enough: the limit has to be raised there, with what it buys.
+
 ## Consequences
 
 - A change to the GLSL generator's semantics now needs the same change in `WGSLGenerator.cpp`;

@@ -36,6 +36,11 @@ whose registration commit comes after it on `main`: "in the tree when that bundl
 ## Unreleased (after 040; the next bundle is not cut)
 
 Engine and C API
+- **GPU times on WebGPU** (#429 Phase 0). With `?gpu=webgpu` the perf HUD's GPU column and its stage rows
+  were empty. They are now filled from timestamp queries where the adapter has `timestamp-query`: each render pass counts
+  for the stage it was opened in. New in `render_webgpu.h`: `projectm_webgpu_gpu_timing_available()`, `_begin_frame()`,
+  `_end_frame()` and `_result()`. Copies between passes are not measured, and Chrome rounds timestamps to 100 microseconds
+  (`docs/PERFORMANCE.md` "GPU timing"). The page requests the feature with the device; nothing is recorded while the HUD is off.
 - **Lines and dots that scale with the canvas** (#428; `docs/EMSCRIPTEN.md` "Lines"). Waves, shape outlines, motion vectors
   and dots are anti-aliased quads instead of the graphics API's one-pixel lines. Above 1080 lines they keep their share of the
   canvas height: at 4K they are twice as wide as at 1080p. Up to 1080 lines they have, on average
@@ -405,6 +410,18 @@ Presets
   `presets/weeks/wof/README.md`.
 
 Browser host and hosting
+- **A benchmark page** (#429 Phase 0; `docs/GRAPHICS_BENCHMARK_HARNESS.md` "The benchmark page").
+  `projectm-benchmark.html` measures the device it is opened on: five presets (light, per-pixel, shader, particles,
+  raymarch) on WebGL 2 and WebGPU, with 8-bit and 16-bit feedback, at 1080p, 1440p and 4K. It reloads itself between
+  engines and keeps its progress in `sessionStorage`. The result is a `projectm.frame-budget/1` record with p50/p95/p99
+  frame intervals, dropped frames, CPU and GPU time and the class of GPU (not its name), to copy or download. **Nothing is
+  uploaded.** `scripts/compare_frame_budget.mjs a.json [b.json]` compares two devices' records, and WebGPU against WebGL 2 in
+  each. `benchmark-results/devices/` is where real-GPU records go; there are none yet.
+- **"Optimise for this device"** on that page stores, in the browser's `localStorage`, the backend that kept its frame rate
+  more often (`gpu`), a resolution cap (`maxDpr`) and the governor's starting tier (`meshQuality`). The visualizer page reads
+  them on its next load; URL parameters still win.
+- **`?maxDpr=`** (and the `maxDpr` storage key) caps the `devicePixelRatio` the page shell sizes its canvas with. Unset, nothing
+  changes.
 - **`?feedback=8|16|auto` and `?hdr=1`** (#427), the `feedbackPrecision` and `hdrOutput` options of `ProjectMContext`. The first
   sets the precision of the presets' feedback loop (default `auto` = 8 bits); the perf HUD shows it with its memory, and
   `?benchmark=1` reports `feedbackBits`. The quality governor goes back to 8 bits at its lowest tier, with the next preset.

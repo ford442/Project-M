@@ -111,6 +111,15 @@ export const PARAM_DEFS = {
         topologies: BOTH,
         doc: 'Per-pixel mesh (`low` 64×48, `high` 80×60). `auto` picks `low` below 8 logical cores; the resolved value is always `low` or `high`.',
     },
+    maxDpr: {
+        kind: 'float',
+        default: 0,
+        min: 0.25,
+        max: 8,
+        storageKey: 'maxDpr',
+        topologies: BOTH,
+        doc: 'Caps the devicePixelRatio the canvas is sized with (the benchmark page’s “Optimise for this device” stores one). Unset: no cap.',
+    },
     renderWorker: {
         kind: 'bool',
         default: true,

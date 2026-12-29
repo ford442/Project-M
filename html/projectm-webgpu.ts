@@ -39,8 +39,12 @@ export const WEBGPU_LOST_EVENT = 'projectm-webgpu-lost';
 /** On the canvas: it has a new device. The engine can be rebuilt. */
 export const WEBGPU_RESTORED_EVENT = 'projectm-webgpu-restored';
 
-/** Features the engine uses when they are there: filtering and blending RGBA32F targets (`fboPrecision: 'high'`). */
-export const WEBGPU_OPTIONAL_FEATURES = ['float32-filterable', 'float32-blendable'] as const;
+/**
+ * Features the engine uses when they are there: filtering and blending RGBA32F targets
+ * (`fboPrecision: 'high'`), and timestamp queries for the perf HUD's GPU columns, which cost
+ * nothing while the HUD is off.
+ */
+export const WEBGPU_OPTIONAL_FEATURES = ['float32-filterable', 'float32-blendable', 'timestamp-query'] as const;
 
 /** Waits between attempts at a new device after a loss; the last one repeats. */
 export const WEBGPU_RETRY_DELAYS_MS = [0, 250, 1000, 5000] as const;

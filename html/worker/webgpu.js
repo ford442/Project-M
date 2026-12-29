@@ -2,7 +2,7 @@
 // Edit the .ts, then run `npm run build:html` (CI: npm run check:html-build).
 function createWorkerWebGpu(deps) {
     const DEVICE_KEY = /* @__PURE__ */ Symbol.for('projectm.webgpuDevice');
-    const OPTIONAL_FEATURES = ['float32-filterable', 'float32-blendable'];
+    const OPTIONAL_FEATURES = ['float32-filterable', 'float32-blendable', 'timestamp-query'];
     const RETRY_DELAYS_MS = [0, 250, 1e3, 5e3];
     const ADAPTER_OPTIONS = [{}, { powerPreference: 'low-power' }, { powerPreference: 'high-performance' }];
     let released = false;

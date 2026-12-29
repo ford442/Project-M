@@ -1,6 +1,7 @@
 #include "Renderer/Device/Wgpu/WgpuContext.hpp"
 
 #include <Logging.hpp>
+#include <PerfTimers.hpp>
 
 #include <algorithm>
 #include <cstring>
@@ -189,7 +190,7 @@ auto WgpuContext::Create(WGPUInstance hostInstance, WGPUDevice hostDevice) -> st
     wgpu::Limits limits;
     adapter.GetLimits(&limits);
     std::vector<wgpu::FeatureName> features;
-    for (const auto feature : {wgpu::FeatureName::Float32Filterable, wgpu::FeatureName::Float32Blendable})
+    for (const auto feature : {wgpu::FeatureName::Float32Filterable, wgpu::FeatureName::Float32Blendable, wgpu::FeatureName::TimestampQuery})
     {
         if (adapter.HasFeature(feature))
         {
@@ -245,6 +246,7 @@ WgpuContext::WgpuContext(wgpu::Instance instance, wgpu::Device device, std::shar
     , m_device(std::move(device))
     , m_queue(m_device.GetQueue())
 {
+    m_timing.available = m_device.HasFeature(wgpu::FeatureName::TimestampQuery);
 }
 
 // ---- Commands -----------------------------------------------------------------------------
@@ -264,7 +266,10 @@ auto WgpuContext::Encoder() -> const wgpu::CommandEncoder&
 
 auto WgpuContext::BeginPass(IPassOwner& owner, const wgpu::RenderPassDescriptor& descriptor) -> wgpu::RenderPassEncoder
 {
-    const auto pass = Encoder().BeginRenderPass(&descriptor);
+    wgpu::RenderPassDescriptor timed = descriptor;
+    wgpu::PassTimestampWrites writes;
+    TimePass(timed, writes);
+    const auto pass = Encoder().BeginRenderPass(&timed);
     m_passOwner = &owner;
     return pass;
 }
@@ -340,6 +345,130 @@ void WgpuContext::Wait(const wgpu::Future& future, const bool& done)
         }
     }
 #endif
+}
+
+// ---- GPU timing ---------------------------------------------------------------------------
+
+void WgpuContext::BeginTimedFrame()
+{
+    if (!m_timing.available || Lost())
+    {
+        return;
+    }
+    if (m_timing.queries == nullptr)
+    {
+        wgpu::QuerySetDescriptor queries;
+        queries.type = wgpu::QueryType::Timestamp;
+        queries.count = Timing::MaxPasses * 2;
+        m_timing.queries = m_device.CreateQuerySet(&queries);
+        wgpu::BufferDescriptor resolved;
+        resolved.size = uint64_t{queries.count} * sizeof(uint64_t);
+        resolved.usage = wgpu::BufferUsage::QueryResolve | wgpu::BufferUsage::CopySrc;
+        m_timing.resolved = m_device.CreateBuffer(&resolved);
+    }
+    m_timing.open = true;
+    m_timing.untimed = 0;
+    m_timing.stages.clear();
+}
+
+void WgpuContext::TimePass(wgpu::RenderPassDescriptor& descriptor, wgpu::PassTimestampWrites& writes)
+{
+    if (!m_timing.open)
+    {
+        return;
+    }
+    const auto pass = static_cast<uint32_t>(m_timing.stages.size());
+    if (pass >= Timing::MaxPasses)
+    {
+        m_timing.untimed++;
+        return;
+    }
+    const auto stage = static_cast<size_t>(Perf::CurrentGpuStage());
+    m_timing.stages.push_back(static_cast<uint8_t>(stage < GpuFrameTimes::Stages ? stage : 0));
+    writes.querySet = m_timing.queries;
+    writes.beginningOfPassWriteIndex = pass * 2;
+    writes.endOfPassWriteIndex = pass * 2 + 1;
+    descriptor.timestampWrites = &writes;
+}
+
+void WgpuContext::EndTimedFrame()
+{
+    if (!m_timing.open)
+    {
+        return;
+    }
+    m_timing.open = false;
+    const uint64_t frame = ++m_timing.frames;
+    const auto passes = static_cast<uint32_t>(m_timing.stages.size());
+    if (passes == 0 || Lost())
+    {
+        return;
+    }
+
+    // A frame is skipped while every buffer is still on its way back: results are averaged, so a gap costs nothing.
+    std::shared_ptr<Timing::Read> read;
+    for (auto& candidate : m_timing.reads)
+    {
+        if (candidate == nullptr)
+        {
+            candidate = std::make_shared<Timing::Read>();
+            wgpu::BufferDescriptor descriptor;
+            descriptor.size = uint64_t{Timing::MaxPasses} * 2 * sizeof(uint64_t);
+            descriptor.usage = wgpu::BufferUsage::MapRead | wgpu::BufferUsage::CopyDst;
+            candidate->buffer = m_device.CreateBuffer(&descriptor);
+        }
+        if (!candidate->busy)
+        {
+            read = candidate;
+            break;
+        }
+    }
+    if (read == nullptr)
+    {
+        Submit();
+        return;
+    }
+
+    const uint64_t bytes = uint64_t{passes} * 2 * sizeof(uint64_t);
+    const auto& encoder = Encoder();
+    encoder.ResolveQuerySet(m_timing.queries, 0, passes * 2, m_timing.resolved, 0);
+    encoder.CopyBufferToBuffer(m_timing.resolved, 0, read->buffer, 0, bytes);
+    Submit();
+
+    read->busy = true;
+    read->frame = frame;
+    read->untimed = m_timing.untimed;
+    read->stages = m_timing.stages;
+    read->buffer.MapAsync(
+        wgpu::MapMode::Read, 0, bytes, kCallbackMode,
+        [read, bytes, result = m_timing.result](wgpu::MapAsyncStatus status, wgpu::StringView) {
+            read->busy = false;
+            if (status != wgpu::MapAsyncStatus::Success)
+            {
+                return;
+            }
+            const auto* stamps = static_cast<const uint64_t*>(read->buffer.GetConstMappedRange(0, bytes));
+            // Results can come back out of order after a skipped map; an older one never replaces a newer one.
+            if (stamps != nullptr && read->frame > result->frame)
+            {
+                GpuFrameTimes times;
+                times.frame = read->frame;
+                times.untimedPasses = read->untimed;
+                times.totalMs = 0.0;
+                for (size_t pass = 0; pass < read->stages.size(); pass++)
+                {
+                    const uint64_t begin = stamps[pass * 2];
+                    const uint64_t end = stamps[pass * 2 + 1];
+                    // Timestamps are not guaranteed to increase; such a pass counts as nothing.
+                    const double ms = end > begin ? static_cast<double>(end - begin) / 1.0e6 : 0.0;
+                    times.stageMs.at(read->stages[pass]) += ms;
+                    times.totalMs += ms;
+                    times.passes++;
+                }
+                *result = times;
+            }
+            read->buffer.Unmap();
+        });
 }
 
 // ---- Textures and samplers -----------------------------------------------------------------
@@ -1032,6 +1161,8 @@ void WgpuContext::DrawBlit(TextureRecord& source, const Rect& sourceRect, const 
 
     const auto covered = Normalized(destinationRect);
     const auto visible = Intersection(covered, bounds);
+    wgpu::PassTimestampWrites writes;
+    TimePass(passDescriptor, writes);
     const auto pass = Encoder().BeginRenderPass(&passDescriptor);
     pass.SetPipeline(pipeline.pipeline);
     pass.SetBindGroup(0, group);
@@ -1138,6 +1269,8 @@ void WgpuContext::ClearArea(TextureRecord& target, const Rect& area, const std::
     wgpu::RenderPassDescriptor passDescriptor;
     passDescriptor.colorAttachmentCount = 1;
     passDescriptor.colorAttachments = &attachment;
+    wgpu::PassTimestampWrites writes;
+    TimePass(passDescriptor, writes);
     const auto pass = Encoder().BeginRenderPass(&passDescriptor);
     pass.SetPipeline(pipeline.pipeline);
     pass.SetBindGroup(0, group);

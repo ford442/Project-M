@@ -231,7 +231,8 @@ Defines the stable **C API** used by all language bindings and frontends. Header
   renders it at a given time on a virtual clock, shaders compiled synchronously, so two runs with the
   same seed, presets, audio and frame times give the same pixels (`src/tools/projectm-render` drives it)
 - `render_webgpu.h` — fork extension, `ENABLE_WEBGPU` builds only: a WebGPU context, instances that draw
-  with it (`projectm_create_webgpu()`), its render targets and `projectm_webgpu_present()`. See
+  with it (`projectm_create_webgpu()`), its render targets, `projectm_webgpu_present()` and GPU times per
+  stage from timestamp queries (`projectm_webgpu_gpu_timing_*()`). See
   `docs/RENDER_DEVICE.md` "The WebGPU backend"
 - `live_input.h` — fork extension: live textures a host feeds by name
   (`projectm_texture_slot_register/update/unregister()`, sampled as `sampler_<name>`, updated in
@@ -710,11 +711,11 @@ GitHub Actions workflows are in `.github/workflows/`:
 - `build_linux.yml` — Ubuntu 22.04/24.04 matrix (shared/static × stl/boost filesystem), runs unit tests and C++ interface test; an `openmp` job runs the unit suite with `ENABLE_OPENMP=ON`, a `float-feedback` job runs it with `ENABLE_HDR_RENDERING=ON` (16-bit feedback by default) and compares every preset's brightness in both precisions (`scripts/check_feedback_precision.py`)
 - `build_windows.yml` — Visual Studio / Ninja builds with vcpkg
 - `build_osx.yml` — macOS shared/static builds, with/without framework
-- `build_emscripten.yml` — Emscripten WASM build, its browser tests, and the same for the `webgpu` flavor (`tests/wasm-smoke/webgpu.mjs` against the WebGL 2 bundle's pictures, `tests/wasm-smoke/gpu_switch.mjs` for `?gpu=`)
+- `build_emscripten.yml` — Emscripten WASM build, its browser tests, and the same for the `webgpu` flavor (`tests/wasm-smoke/webgpu.mjs` against the WebGL 2 bundle's pictures, `tests/wasm-smoke/gpu_switch.mjs` for `?gpu=`, `tests/wasm-smoke/benchmark_page.mjs` for the benchmark page on both backends)
 - `build_android.yml` — Android NDK build (arm64-v8a, armeabi-v7a, x86_64)
 - `upstream_sync_reminder.yml` — monthly upstream drift report + tracking issue (see [`docs/UPSTREAM_SYNC.md`](docs/UPSTREAM_SYNC.md))
 - `cpp_format_gate.yml`, `host_layer_gate.yml`, `web_host_tests.yml`, `web_lint_gate.yml` — the format/seam/globals checks, the browser host-layer tests and ESLint + Prettier + typecheck; none has a `paths:` filter, so they can be required checks
-- `graphics_perf_bench.yml` — real-GPU frame-budget benchmark; **manual dispatch only**. It needs a self-hosted runner labelled `gpu` and none is registered (a job whose label matches no runner queues and is cancelled after 24 hours, so the nightly schedule was removed; restore it when a runner exists). The only record in `benchmark-results/` is software GL, so no hardware baseline exists (see `docs/GRAPHICS_BENCHMARK_HARNESS.md`)
+- `graphics_perf_bench.yml` — real-GPU frame-budget benchmark; **manual dispatch only**. Real-GPU numbers come from `html/projectm-benchmark.html` instead, which anyone can open: it writes a record for `benchmark-results/devices/` (`docs/GRAPHICS_BENCHMARK_HARNESS.md` "The benchmark page"; none is committed yet). It needs a self-hosted runner labelled `gpu` and none is registered (a job whose label matches no runner queues and is cancelled after 24 hours, so the nightly schedule was removed; restore it when a runner exists). The only record in `benchmark-results/` is software GL, so no hardware baseline exists (see `docs/GRAPHICS_BENCHMARK_HARNESS.md`)
 - `nightly_preset_screenshots.yml` — captures `presets/custom/` in headless Chromium; the job **fails on any capture failure not listed in `tests/wasm-smoke/known_capture_failures.txt`** (and on a listed preset that now captures fine), judged by `scripts/check_capture_report.mjs`. That ledger only shrinks: repair the preset and delete its line in the same change, never add a line to make the nightly green
 - `fuzz_smoke.yml` — the six `tests/fuzz/` libFuzzer targets for 60 s each with ASan + UBSan on every push/PR, after replaying the regression corpus; no `paths:` filter, so it can be a required check. `fuzz_nightly.yml` runs each one for 30 min (fork mode, corpus cached across runs) and uploads findings as artifacts. See `docs/FUZZING.md`
 - `wgsl_corpus.yml` — the WGSL shader path: generator tests, `scripts/check_wgsl_corpus.sh` (transpile + pinned naga over the three corpora) and `tests/webgpu/wgsl_parity.mjs` (Tint compile + WebGPU vs WebGL 2 pixel diff on SwiftShader; gating for `presets/tests` + `presets/custom`, report-only for `presets/weeks`); no `paths:` filter. See `docs/adr/0002-wgsl-shader-path.md`

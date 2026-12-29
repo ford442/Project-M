@@ -203,6 +203,58 @@ PROJECTM_EXPORT bool projectm_webgpu_present(projectm_webgpu_context_handle cont
 PROJECTM_EXPORT bool projectm_webgpu_present_hdr(projectm_webgpu_context_handle context, uint32_t target, struct WGPUTextureImpl* texture,
                                                  bool display_p3, bool premultiplied_alpha, float peak);
 
+/**
+ * @brief Whether the context can time the GPU: its device has WebGPU's "timestamp-query" feature.
+ *
+ * A context that creates its own device asks for the feature where the adapter has it. A host that
+ * passes its device (or stores one on the canvas) has to request it itself.
+ *
+ * @param context The context.
+ * @return true if projectm_webgpu_gpu_timing_begin_frame() measures anything.
+ * @since 4.2.0
+ */
+PROJECTM_EXPORT bool projectm_webgpu_gpu_timing_available(projectm_webgpu_context_handle context);
+
+/**
+ * @brief Starts timing the render passes that follow, on every instance of the context.
+ *
+ * Call it before rendering a frame and projectm_webgpu_gpu_timing_end_frame() after presenting it.
+ * Each pass counts for the GPU stage it was opened in (projectM-4/projectm_perf.h); stages are
+ * only tracked while perf timers are enabled and a stage callback is set, and all passes count as
+ * PROJECTM_PERF_GPU_STAGE_OTHER otherwise. Does nothing without the feature.
+ *
+ * @param context The context.
+ * @since 4.2.0
+ */
+PROJECTM_EXPORT void projectm_webgpu_gpu_timing_begin_frame(projectm_webgpu_context_handle context);
+
+/**
+ * @brief Ends the frame projectm_webgpu_gpu_timing_begin_frame() started and reads its times back.
+ *
+ * Submits the commands recorded so far. The result arrives one or more frames later.
+ *
+ * @param context The context.
+ * @since 4.2.0
+ */
+PROJECTM_EXPORT void projectm_webgpu_gpu_timing_end_frame(projectm_webgpu_context_handle context);
+
+/**
+ * @brief The GPU time of the last frame whose result arrived.
+ *
+ * Only render passes are timed (WebGPU writes timestamps nowhere else), so copies between passes
+ * are not included. Browsers round timestamps, Chrome to 100 microseconds: average many frames.
+ *
+ * @param context The context.
+ * @param total_ms Receives the sum of the stages in milliseconds, -1 before the first result. May be NULL.
+ * @param stage_ms Receives the milliseconds per stage, indexed by projectm_perf_gpu_stage. May be NULL.
+ * @param stage_count The number of elements of @p stage_ms; at most PROJECTM_PERF_GPU_STAGE_COUNT are written.
+ * @return The number of the frame the times belong to, counted from 1 over the timed frames, or 0
+ *         before the first result. A value that did not change is the same result again.
+ * @since 4.2.0
+ */
+PROJECTM_EXPORT uint64_t projectm_webgpu_gpu_timing_result(projectm_webgpu_context_handle context, double* total_ms, double* stage_ms,
+                                                           size_t stage_count);
+
 #ifdef __EMSCRIPTEN__
 
 /**

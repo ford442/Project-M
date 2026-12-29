@@ -164,6 +164,33 @@ EM_JS(double, js_perf_gpu_get_last_ms, (), {
 });
 // clang-format on
 
+#ifdef PROJECTM_WEBGPU
+// The webgpu flavor's GPU stage times (projectm_webgpu_gpu_timing_result()), stored where
+// js_perf_report_frame() reads them; the total goes to it as an argument. `frame` is 0 before the
+// first result, and one that did not change is the result of an earlier frame again.
+// RenderHostFrame() calls this and reports the frame in the same breath, so one slot
+// serves every host of the Module.
+// clang-format off
+EM_JS(void, js_perf_gpu_set_result, (
+    double frame, double otherMs, double warpMs, double blurMs, double shapesMs,
+    double copyMs, double compositeMs, double presentMs
+), {
+    if (!Module.__pmPerfGpuStageKeys) {
+        Module.__pmPerfGpuStageKeys = [
+            'gpuOtherMs', 'gpuWarpMs', 'gpuBlurMs', 'gpuShapesMs', 'gpuCopyMs', 'gpuCompositeMs', 'gpuPresentMs',
+        ];
+    }
+    const previous = Module.__pmPerfGpuWgpu;
+    Module.__pmPerfGpuWgpu = frame > 0 ? {
+        ext: true,
+        frame: frame,
+        lastStageMs: [otherMs, warpMs, blurMs, shapesMs, copyMs, compositeMs, presentMs],
+        fresh: !previous || previous.frame !== frame,
+    } : null;
+});
+// clang-format on
+#endif
+
 // libprojectM's GPU stage callback (projectm_perf_set_gpu_stage_callback()).
 // Installed by set_perf_hud(); libprojectM only calls it while perf timers are
 // enabled, so it costs nothing otherwise.
@@ -217,7 +244,7 @@ EM_JS(void, js_perf_report_frame, (
     // The GPU readings belong to the context current now (this host's); the
     // handler runs after the frame, when another host's may be.
     const gpu = (Module.__pmPerfGpuByCtx && typeof GLctx !== 'undefined' && GLctx)
-        ? Module.__pmPerfGpuByCtx.get(GLctx) : null;
+        ? Module.__pmPerfGpuByCtx.get(GLctx) : (Module.__pmPerfGpuWgpu || null);
     const gpuStages = {};
     (Module.__pmPerfGpuStageKeys || []).forEach((key, index) => {
         gpuStages[key] = (gpu && gpu.ext) ? gpu.lastStageMs[index] : -1;

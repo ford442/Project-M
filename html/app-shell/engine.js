@@ -116,6 +116,11 @@ export function buildContextOptions({
             },
         });
     }
+    // ?maxDpr= (or its stored value) only ever lowers the ratio: a screen below the cap keeps
+    // following the window, zoom changes included.
+    if (params.maxDpr > 0 && (windowRef.devicePixelRatio || 1) > params.maxDpr) {
+        config.devicePixelRatio = params.maxDpr;
+    }
     return { ...config, ...overrides };
 }
 

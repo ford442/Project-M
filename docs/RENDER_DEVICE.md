@@ -528,6 +528,16 @@ scripts/fetch_dawn.sh ~/dawn-install
 cmake -S . -B build -DENABLE_WEBGPU=ON -DCMAKE_PREFIX_PATH=$HOME/dawn-install
 ```
 
+**GPU timing.** `WgpuContext` can time a frame's render passes with timestamp queries where the
+device has the `timestamp-query` feature (its own device asks for it; a host's has to):
+`BeginTimedFrame()` makes `BeginPass()` and the context's own blit and clear passes write two
+timestamps each into a query set of 256 passes, and `EndTimedFrame()` resolves it, submits and maps
+the copy. The result (`FrameTimes()`: milliseconds per `Perf::GpuStage`, by the stage each pass was
+opened in) arrives a frame or more later; a frame is skipped while all four read buffers are still
+out. It is on the context and not on `IRenderDevice`, like presenting: a host brackets its frame with
+`projectm_webgpu_gpu_timing_begin_frame()` / `_end_frame()`, and GL hosts keep their own timer
+queries. Copies between passes are not timed. See [`PERFORMANCE.md` "GPU timing"](PERFORMANCE.md#gpu-timing).
+
 Everything the engine has for it is under `#ifdef PROJECTM_WEBGPU`, so a build without the option is
 what it was. A host creates a context and instances on it with `projectM-4/render_webgpu.h`;
 `projectm_create()` still makes GL instances, and both kinds can live in one process.

@@ -5,7 +5,7 @@ const logger = createLogger('webgpu');
 export const WEBGPU_DEVICE_KEY = /* @__PURE__ */ Symbol.for('projectm.webgpuDevice');
 export const WEBGPU_LOST_EVENT = 'projectm-webgpu-lost';
 export const WEBGPU_RESTORED_EVENT = 'projectm-webgpu-restored';
-export const WEBGPU_OPTIONAL_FEATURES = ['float32-filterable', 'float32-blendable'];
+export const WEBGPU_OPTIONAL_FEATURES = ['float32-filterable', 'float32-blendable', 'timestamp-query'];
 export const WEBGPU_RETRY_DELAYS_MS = [0, 250, 1e3, 5e3];
 const ADAPTER_OPTIONS = [{}, { powerPreference: 'low-power' }, { powerPreference: 'high-performance' }];
 function pageGpu() {

@@ -128,6 +128,24 @@ struct HdrOutput {
 };
 
 /**
+ * @brief How long the GPU spent in the render passes of one frame, measured with timestamp queries.
+ *
+ * Only passes are timed: WebGPU writes timestamps at the start and the end of a pass and nowhere
+ * else, so copies between passes are not in it. Each pass counts for the GPU stage
+ * (Perf::CurrentGpuStage()) it was opened in. Browsers round timestamps (Chrome to 100 microseconds),
+ * so one frame's numbers are coarse: average over many.
+ */
+struct GpuFrameTimes {
+    static constexpr size_t Stages = 7; //!< Perf::GpuStage's values.
+
+    uint64_t frame{};                     //!< Counts measured frames; 0 while there is no result.
+    double totalMs{-1.0};                 //!< The sum of stageMs, -1 without a result.
+    std::array<double, Stages> stageMs{}; //!< By Perf::GpuStage.
+    uint32_t passes{};                    //!< Passes measured.
+    uint32_t untimedPasses{};             //!< Passes past the query set's size, which were not.
+};
+
+/**
  * @brief Whoever has a render pass open in the pending commands. The context ends it when other
  *        commands have to go in between; the owner opens it again, loading its contents.
  */
@@ -208,6 +226,26 @@ public:
     auto CurrentSubmission() const -> uint64_t
     {
         return m_submission;
+    }
+
+    // ---- GPU timing --------------------------------------------------------------------
+
+    /// Whether the device has the "timestamp-query" feature. Without it the calls below do nothing.
+    auto TimingAvailable() const -> bool
+    {
+        return m_timing.available;
+    }
+
+    /// Starts timing the passes that follow, up to EndTimedFrame().
+    void BeginTimedFrame();
+
+    /// Submits, and reads the frame's timestamps back. The result arrives a frame or more later.
+    void EndTimedFrame();
+
+    /// The last frame whose timestamps came back.
+    auto FrameTimes() const -> const GpuFrameTimes&
+    {
+        return *m_timing.result;
     }
 
     // ---- Textures and samplers ----------------------------------------------------------
@@ -352,6 +390,33 @@ private:
     void DrawBlit(TextureRecord& source, const Rect& sourceRect, const wgpu::TextureView& view, wgpu::TextureFormat format, UtilityShader shader,
                   const Rect& destinationRect, const Rect& bounds, FilterMode filter, wgpu::LoadOp load, const std::array<float, 4>& hdr = {});
 
+    /// Adds timestamp writes to a pass of a timed frame. @a writes has to outlive the BeginRenderPass() call.
+    void TimePass(wgpu::RenderPassDescriptor& descriptor, wgpu::PassTimestampWrites& writes);
+
+    struct Timing {
+        static constexpr uint32_t MaxPasses = 256;
+        static constexpr size_t ReadBuffers = 4;
+
+        /// One frame's timestamps on their way back.
+        struct Read {
+            wgpu::Buffer buffer;
+            bool busy{false};
+            uint64_t frame{};
+            uint32_t untimed{};
+            std::vector<uint8_t> stages; //!< The stage of each pass.
+        };
+
+        bool available{false};
+        bool open{false};
+        uint64_t frames{};
+        uint32_t untimed{};
+        std::vector<uint8_t> stages; //!< Of the open frame's passes, in order.
+        wgpu::QuerySet queries;
+        wgpu::Buffer resolved;
+        std::array<std::shared_ptr<Read>, ReadBuffers> reads;
+        std::shared_ptr<GpuFrameTimes> result{std::make_shared<GpuFrameTimes>()};
+    };
+
     std::shared_ptr<Status> m_status; //!< First, so last to go: the device's error callback points to it.
     wgpu::Instance m_instance;
     wgpu::Device m_device;
@@ -359,6 +424,7 @@ private:
 
     wgpu::CommandEncoder m_encoder;
     IPassOwner* m_passOwner{nullptr};
+    Timing m_timing;
     uint64_t m_submission{1};
     uint64_t m_nextSerial{1};
     uint32_t m_nextId{1}; //!< One sequence for every kind of handle.

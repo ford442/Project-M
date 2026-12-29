@@ -17,7 +17,7 @@ function createWorkerWebGpu(deps: {
     release: () => void;
 } {
     const DEVICE_KEY = Symbol.for('projectm.webgpuDevice');
-    const OPTIONAL_FEATURES = ['float32-filterable', 'float32-blendable'];
+    const OPTIONAL_FEATURES = ['float32-filterable', 'float32-blendable', 'timestamp-query'];
     const RETRY_DELAYS_MS = [0, 250, 1000, 5000];
     const ADAPTER_OPTIONS = [{}, { powerPreference: 'low-power' }, { powerPreference: 'high-performance' }] as const;
 

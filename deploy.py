@@ -102,6 +102,7 @@ DEPLOY_HTML_GLOBS: list = [
     "html/projectm*.1ink",  # projectm_panel2.1ink, projectm.1ink, etc.
     "html/projectm-core.html",
     "html/embed-demo.html",
+    "html/projectm-benchmark.html",  # the device benchmark (docs/GRAPHICS_BENCHMARK_HARNESS.md "The benchmark page")
     "html/audio-capture.html",  # tab/system audio capture popup (projectm-display-capture.js)
     "html/projectm-remote.html",  # floating remote (the shell's openRemote action; tests/web/deploy-pages.test.mjs)
     "html/.htaccess",  # encoding, types, caching, legacy-glue redirect (docs/adr/0001-wasm-and-media-hosting.md)

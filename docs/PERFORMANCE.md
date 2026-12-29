@@ -46,6 +46,17 @@ extension, when available (`js_perf_gpu_begin_frame` / `js_perf_gpu_enter_stage`
 (usually 1–2 frames later); if the extension isn't available (e.g. on some mobile browsers), every
 GPU field is reported as `-1` ("n/a" in the HUD).
 
+**On WebGPU** (`?gpu=webgpu`) the same fields come from timestamp queries, where the adapter has
+the `timestamp-query` feature (the page asks for it with the device, `WEBGPU_OPTIONAL_FEATURES` in
+`html/projectm-webgpu.ts`). WebGPU writes a timestamp at the start and at the end of a render pass
+and nowhere else, so each pass counts for the stage it was opened in, and copies between passes are
+not measured: `gpuMs` is the sum of the passes, a little less than what WebGL 2's timer reports for
+the same frame. Chrome rounds the timestamps to 100 microseconds, so a single frame's stages are
+coarse; average a run (the benchmark page does). The frame's query set is resolved after the
+present and read back one or more frames later (`WgpuContext::BeginTimedFrame()` /
+`EndTimedFrame()`, `projectm_webgpu_gpu_timing_*()` in `render_webgpu.h`); nothing is recorded while
+the HUD is off.
+
 **Per stage, not just per frame.** `TIME_ELAPSED` queries cannot nest — only one may be
 active per context — so the frame is cut into consecutive segments, one query each.
 libprojectM announces every change of GPU stage through `projectm_perf_set_gpu_stage_callback()`

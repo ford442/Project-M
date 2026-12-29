@@ -120,13 +120,14 @@ test.afterEach(() => test.mock.restoreAll());
 for (const [name, hold] of Object.entries(HOLDERS)) {
     test(`${name}: the device is on the canvas before the engine is created, with what the engine can use`, async () => {
         const gpu = fakeGpu({
-            features: ['float32-filterable', 'timestamp-query', 'float32-blendable'],
+            // One the engine has no use for: it is not asked for.
+            features: ['float32-filterable', 'texture-compression-bc', 'timestamp-query', 'float32-blendable'],
             limits: { maxTextureDimension2D: 16384 },
         });
         const { canvas, release } = await hold(gpu, 2);
         assert.equal(canvas[WEBGPU_DEVICE_KEY], gpu.devices[0]);
         assert.equal(gpu.adapterOptions[0].powerPreference, 'high-performance');
-        assert.deepEqual([...gpu.devices[0].descriptor.requiredFeatures], ['float32-filterable', 'float32-blendable']);
+        assert.deepEqual([...gpu.devices[0].descriptor.requiredFeatures], ['float32-filterable', 'float32-blendable', 'timestamp-query']);
         assert.equal(gpu.devices[0].descriptor.requiredLimits.maxTextureDimension2D, 16384);
         release();
     });

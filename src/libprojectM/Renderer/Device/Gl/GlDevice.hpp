@@ -120,6 +120,7 @@ private:
         RasterState raster;
         DepthStencilState depthStencil;
         std::array<bool, 4> colorMask{true, true, true, true}; //!< Applied to every draw buffer.
+        bool shaderPointSize{false};                           //!< GL_PROGRAM_POINT_SIZE (desktop GL only).
     };
 
     /**

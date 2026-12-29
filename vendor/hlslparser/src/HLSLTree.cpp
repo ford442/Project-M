@@ -743,7 +743,11 @@ void HLSLTree::EnumerateMatrixCtorsNeeded(std::vector<matrixCtor> & matrixCtors)
 
         virtual void VisitConstructorExpression(HLSLConstructorExpression * node)
         {
-            if (IsMatrixType(node->expressionType.baseType))
+            // float3x3(m) of another matrix is a cast, which GLSL's own constructor does. As one of the
+            // elements it would have been dropped, leaving a zero matrix.
+            const bool castsMatrix = node->argument != NULL && node->argument->nextExpression == NULL &&
+                                     IsMatrixType(node->argument->expressionType.baseType);
+            if (IsMatrixType(node->expressionType.baseType) && !castsMatrix)
             {
                 matrixCtor ctor = matrixCtorBuilder(node->expressionType, node->argument);
 

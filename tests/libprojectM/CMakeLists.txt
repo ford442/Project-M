@@ -87,6 +87,7 @@ add_executable(projectM-unittest
         TransitionAllocationTest.cpp
         BeatLockedSwitchTest.cpp
         ShaderCacheTest.cpp
+        ShaderGeneratorTest.cpp
         ShaderPassTest.cpp
         ShaderTranspileCacheTest.cpp
         TestDevice.cpp

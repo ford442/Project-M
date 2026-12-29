@@ -96,6 +96,11 @@ void CodeWriter::Write(const char* format, ...)
     va_end(args);      
 }
 
+void CodeWriter::WriteText(const std::string& text)
+{
+    m_buffer += text;
+}
+
 void CodeWriter::WriteLine(int indent, const char* format, ...)
 {
     va_list args;

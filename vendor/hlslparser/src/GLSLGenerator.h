@@ -96,6 +96,10 @@ private:
 	void OutputDeclarationBody( const HLSLType& type, const char* name );
     void OutputDeclaration(const HLSLType& type, const char* name);
     void OutputDeclarationAssignment(HLSLDeclaration* declaration);
+    void OutputArrayInitializer(const HLSLType& type, HLSLExpression* values);
+
+    /** The GLSL expression of a type's zero, or nothing for a type that has none (samplers, very large arrays). */
+    std::string ZeroValue(const HLSLType& type, int depth = 0);
     void OutputCast(const HLSLType& type);
 
     void OutputSetOutAttribute(const char* semantic, const char* resultName);
@@ -176,6 +180,7 @@ private:
     std::vector<matrixCtor> matrixCtors;
     std::map<matrixCtor,std::string> matrixCtorsId;
     std::vector<HLSLDeclaration*> globalVarsAssignments;
+    size_t m_zeroValueLength = 0; // Characters written for the zero values of this shader's variables.
 
 };
 

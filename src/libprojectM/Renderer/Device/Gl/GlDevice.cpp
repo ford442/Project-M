@@ -82,9 +82,47 @@ auto CreateStage(GLenum type, const std::string& source) -> GLuint
     return shader;
 }
 
+/**
+ * @brief Tells GL that the rows of an upload follow each other without padding, while it lives.
+ *
+ * By default GL reads rows from addresses that are multiples of four. Rows of three (or one, or two)
+ * bytes per pixel are not, unless the width happens to fit, and the image came out skewed.
+ */
+class ScopedTightRows
+{
+public:
+    ScopedTightRows(const TextureDesc& desc, const GlTextureFormat& format, const void* data)
+    {
+        const int channels = format.format == GL_RGB ? 3 : format.format == GL_RG ? 2 : 1;
+        // Anything but these is a multiple of four bytes per pixel, or has no client data.
+        if (data == nullptr || format.type != GL_UNSIGNED_BYTE || (format.format != GL_RGB && format.format != GL_RG && format.format != GL_RED) ||
+            desc.width * channels % 4 == 0)
+        {
+            return;
+        }
+        glGetIntegerv(GL_UNPACK_ALIGNMENT, &m_previous);
+        glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+    }
+
+    ~ScopedTightRows()
+    {
+        if (m_previous != 0)
+        {
+            glPixelStorei(GL_UNPACK_ALIGNMENT, m_previous);
+        }
+    }
+
+    ScopedTightRows(const ScopedTightRows&) = delete;
+    auto operator=(const ScopedTightRows&) -> ScopedTightRows& = delete;
+
+private:
+    GLint m_previous{0}; //!< 0: nothing was changed.
+};
+
 void TexImage(GLenum target, const TextureDesc& desc, const void* data)
 {
     const auto format = ToGl(desc.format, desc.dataOrder);
+    const ScopedTightRows tightRows(desc, format, data);
     switch (desc.target)
     {
         case TextureTarget::Texture2D:
@@ -99,6 +137,7 @@ void TexImage(GLenum target, const TextureDesc& desc, const void* data)
 void TexSubImage(GLenum target, const TextureDesc& desc, const void* data)
 {
     const auto format = ToGl(desc.format, desc.dataOrder);
+    const ScopedTightRows tightRows(desc, format, data);
     switch (desc.target)
     {
         case TextureTarget::Texture2D:

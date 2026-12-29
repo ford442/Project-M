@@ -2298,7 +2298,8 @@ std::string WGSLGenerator::MatrixConstructor(const HLSLType& type, HLSLExpressio
     for (HLSLExpression* argument = arguments; argument != nullptr; argument = argument->nextExpression, argumentIndex++)
     {
         const HLSLBaseType argumentType = argument->expressionType.baseType;
-        if (!IsNumericScalarOrVector(argumentType))
+        const bool isMatrix = IsMatrixType(argumentType);
+        if (!isMatrix && !IsNumericScalarOrVector(argumentType))
         {
             Error("Unsupported matrix constructor argument");
             return "";
@@ -2317,7 +2318,17 @@ std::string WGSLGenerator::MatrixConstructor(const HLSLType& type, HLSLExpressio
             {
                 break;
             }
-            std::string component = IsScalarType(argumentType) ? parameter : parameter + "." + kSwizzle[i];
+            std::string component;
+            if (isMatrix)
+            {
+                // Read row by row, as HLSL lists the elements of a matrix argument.
+                const int argumentColumns = baseTypeDescriptions[argumentType].height;
+                component = parameter + "[" + std::to_string(i % argumentColumns) + "][" + std::to_string(i / argumentColumns) + "]";
+            }
+            else
+            {
+                component = IsScalarType(argumentType) ? parameter : parameter + "." + kSwizzle[i];
+            }
             if (!isFloat)
             {
                 component = "f32(" + component + ")";

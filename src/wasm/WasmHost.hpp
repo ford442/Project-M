@@ -91,6 +91,8 @@ struct EngineSettings {
     std::optional<bool> flashLimitEnabled;                      //!< set_flash_limit_enabled().
     std::optional<float> flashLimitThreshold;                   //!< set_flash_limit_threshold().
     int feedbackPrecision = PROJECTM_FEEDBACK_AUTO;             //!< set_feedback_precision(): 0, 8 or 16.
+    std::optional<int> lineMode;                                //!< set_line_mode().
+    std::optional<float> lineScale;                             //!< set_line_scale().
 };
 
 // =============================================================================

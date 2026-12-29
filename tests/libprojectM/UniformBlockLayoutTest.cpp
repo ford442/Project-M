@@ -95,6 +95,10 @@ auto ExpectedBlocks() -> std::map<std::string, ExpectedBlock>
         blocks[S::BlockName] = {sizeof(S), S::Slot, {{"vertex_transformation", PM_MEMBER(S, vertexTransformation)}, {"length_multiplier", PM_MEMBER(S, lengthMultiplier)}, {"minimum_length", PM_MEMBER(S, minimumLength)}}};
     }
     {
+        using S = Renderer::LineUniforms;
+        blocks[S::BlockName] = {sizeof(S), S::Slot, {{"line_canvas", PM_MEMBER(S, canvas)}, {"line_shape", PM_MEMBER(S, shape)}, {"line_motion", PM_MEMBER(S, motion)}, {"line_color", PM_MEMBER(S, color)}}};
+    }
+    {
         using S = Renderer::WarpUniforms;
         blocks[S::BlockName] = {sizeof(S), S::Slot, {{"vertex_transformation", PM_MEMBER(S, vertexTransformation)}, {"aspect", PM_MEMBER(S, aspect)}, {"warpFactors", PM_MEMBER(S, warpFactors)}, {"texelOffset", PM_MEMBER(S, texelOffset)}, {"warpTime", PM_MEMBER(S, warpTime)}, {"warpScaleInverse", PM_MEMBER(S, warpScaleInverse)}, {"decay", PM_MEMBER(S, decay)}, {"u_flipMainTex", PM_MEMBER(S, flipMainTex)}, {"ditherAmplitude", PM_MEMBER(S, ditherAmplitude)}}};
     }
@@ -283,6 +287,10 @@ protected:
         projectm_set_texture_search_paths(instance, searchPaths, 1);
         projectm_load_preset_data(instance, kPresetWithEverything, false);
         render(4);
+        // The motion vectors have another program for each line mode.
+        projectm_set_line_mode(instance, PROJECTM_LINES_CLASSIC);
+        render(2);
+        projectm_set_line_mode(instance, PROJECTM_LINES_SMOOTH);
         // A soft cut to the same preset again: the transition shader.
         projectm_load_preset_data(instance, kPresetWithEverything, true);
         render(4);

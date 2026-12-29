@@ -26,7 +26,7 @@ import {
 } from '../projectm-render-worker-host.js';
 import { checkInit } from '../projectm-init-errors.js';
 import { resolveLocationParams } from '../projectm-params.js';
-import { CONTEXT_CONFIG_FLAGS, createConfiguredHost, resolveFeedbackPrecision, resolveFlashLimit, resolveWasmContextConfig } from '../projectm-context-config.js';
+import { CONTEXT_CONFIG_FLAGS, createConfiguredHost, resolveFeedbackPrecision, resolveFlashLimit, resolveLineSettings, resolveWasmContextConfig } from '../projectm-context-config.js';
 import { DEFAULT_HOST, destroyHost } from '../generated/projectm-wasm-api.js';
 import { holdWebGpuDevice } from '../projectm-webgpu.js';
 import { canvasForBackend, chooseWebGpuBundle, reportGpuFallback, requestedGpu } from './gpu.js';
@@ -553,6 +553,7 @@ async function startRenderWorker(request, { backend, wasmScriptUrl, wasmVersion,
         renderPathOverrides: renderPathOverridesFor(options),
         flashLimit: resolveFlashLimit(options),
         feedbackPrecision: resolveFeedbackPrecision(options),
+        lines: resolveLineSettings(options),
         // The manifest's export list lets transport.supports() answer for the
         // worker's module instead of assuming every call exists.
         wasmExports: versionPaths?.api ?? null,

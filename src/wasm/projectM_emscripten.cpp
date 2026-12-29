@@ -252,6 +252,14 @@ static void ReapplyEngineSettings(WasmHost& host)
     {
         projectm_set_flash_limit_enabled(pm, *settings.flashLimitEnabled);
     }
+    if (settings.lineMode)
+    {
+        projectm_set_line_mode(pm, *settings.lineMode);
+    }
+    if (settings.lineScale)
+    {
+        projectm_set_line_scale(pm, *settings.lineScale);
+    }
     ReapplyLiveInput(host);
     ReapplyQualityTierLimits(host);
 }

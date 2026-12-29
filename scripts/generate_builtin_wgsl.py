@@ -63,6 +63,10 @@ VARYING_LOCATIONS = {
     "vTexCoord": 0,
     "frag_COLOR": 8,
     "fragment_color": 8,
+    "line_ends": 0,
+    "line_neighbors": 1,
+    "line_color_from": 2,
+    "line_color_to": 3,
 }
 
 # Fragment outputs that do not say layout(location = n) are output 0.
@@ -159,6 +163,15 @@ def shader_list():
     shaders.append(("MeshVertex", "vert", raw_string(meshes, "MeshVertexShader")))
     shaders.append(("MeshFlatFragment", "frag", raw_string(meshes, "MeshFlatFragmentShader")))
 
+    # LineRenderer::CompileShader(): a vertex shader's own part follows the shared one.
+    lines = LIB / "Renderer" / "LineRenderer.cpp"
+    line_block = raw_string(lines, "LineUniformBlock")
+    line_vertex = line_block + raw_string(lines, "LineVertexCommon")
+    shaders.append(("LineVertex", "vert", line_vertex + raw_string(lines, "LineVertexMain")))
+    motion_vectors = LIB / "MilkdropPreset" / "MotionVectors.cpp"
+    shaders.append(("LineMotionVectorVertex", "vert", line_vertex + raw_string(motion_vectors, "MotionVectorVertexMain")))
+    shaders.append(("LineFragment", "frag", line_block + raw_string(lines, "LineFragmentMain")))
+
     shaders.append(("CompositorVertex", "vert", raw_string(compositor, "kCompositorVertexShader")))
     shaders.append(("CompositorFragment", "frag", raw_string(compositor, "kCompositorFragmentShader")))
     return shaders
@@ -212,12 +225,12 @@ def to_vulkan_glsl(name, stage, glsl):
     direction = "in" if stage == "frag" else "out"
 
     def varying(match):
-        variable = match.group(2)
+        variable = match.group(3)
         if variable not in VARYING_LOCATIONS:
             raise TranslationError(f"{name}: varying {variable} has no location; add it to VARYING_LOCATIONS")
-        return f"layout(location = {VARYING_LOCATIONS[variable]}) {direction} {match.group(1)} {variable};"
+        return f"layout(location = {VARYING_LOCATIONS[variable]}) {match.group(1) or ''}{direction} {match.group(2)} {variable};"
 
-    code = re.sub(rf"^\s*{direction}\s+(\w+)\s+(\w+)\s*;", varying, code, flags=re.M)
+    code = re.sub(rf"^\s*(flat\s+)?{direction}\s+(\w+)\s+(\w+)\s*;", varying, code, flags=re.M)
     if stage == "frag":
         code = re.sub(r"^\s*out\s+(vec4)\s+(\w+)\s*;", r"layout(location = 0) out \1 \2;", code, flags=re.M)
     else:

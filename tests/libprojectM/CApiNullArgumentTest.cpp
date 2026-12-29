@@ -85,6 +85,10 @@ TEST(CApiNullArgument, NullHandleReturnsFallbacks)
     EXPECT_FALSE(projectm_set_feedback_precision(nullptr, 16));
     EXPECT_EQ(projectm_get_feedback_precision(nullptr), 0);
     EXPECT_FALSE(projectm_get_feedback_stats(nullptr, nullptr));
+    EXPECT_FALSE(projectm_set_line_mode(nullptr, PROJECTM_LINES_CLASSIC));
+    EXPECT_EQ(projectm_get_line_mode(nullptr), PROJECTM_LINES_SMOOTH);
+    projectm_set_line_scale(nullptr, 2.0f);
+    EXPECT_EQ(projectm_get_line_scale(nullptr), 1.0f);
     projectm_set_raymarch_resolution_scale(nullptr, 0.5f);
     EXPECT_FLOAT_EQ(projectm_get_raymarch_resolution_scale(nullptr), 0.0f);
     projectm_set_texel_offset(nullptr, 0, 0);

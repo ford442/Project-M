@@ -178,6 +178,8 @@ check:html-build` fails when it is stale.
 | `?capture` | bool | `false` | — | main + worker | Keep a readable back buffer (`preserveDrawingBuffer`) and skip non-deterministic network I/O. `window.__projectMCaptureMode` does the same. |
 | `?fboPrecision` | `high` / `byte` / `half` | — | — | main + worker | Dual-FBO format. Unset: `half`, or the profile’s. |
 | `?feedback` | `8` / `16` / `auto` | — | — | main + worker | Bits per channel of the presets’ feedback loop: `16` is half float (trails fade to black, no banding), for twice the memory. `auto` is the build’s default, 8. Unset: `auto`, or the profile’s. |
+| `?lines` | `smooth` / `classic` | — | — | main + worker | How waves, shape outlines, motion vectors and dots are drawn: `smooth` is anti-aliased and as wide as the canvas asks for, `classic` is one pixel wide on every canvas (to compare with, for one release). Unset: `smooth`. |
+| `?lineScale` | float ≥ 0.25, ≤ 8 | `1` | — | main + worker | Widens or thins smooth lines and dots. |
 | `?depth` | bool | `false` | — | main + worker | Depth + stencil attachment on the canvas (off by default). |
 | `?gpu` | `webgl` / `webgpu` / `auto` | `webgl` | `gpu` | main + worker | Graphics API, which picks the bundle: `webgl`, `webgpu`, or `auto` (WebGPU where the browser has an adapter). Without WebGPU, or without a WebGPU build of this version, both draw with WebGL 2. |
 | `?hdr` | bool | `false` | — | main + worker | HDR output, with `gpu=webgpu` only: a 16-bit float Display P3 canvas whose highlights go above SDR white, where the display and the browser have it. |

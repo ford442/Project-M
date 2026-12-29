@@ -224,6 +224,20 @@ test('?feedback= sets the feedback precision, and leaves it to the profile when 
     assert.equal(attributes('profile=quality&feedback=8').feedbackPrecision, 8);
 });
 
+test('?lines= and ?lineScale= are passed on when they are there, with or without a profile', () => {
+    const attributes = (/** @type {string} */ query) => resolveContextAttributes(resolved(query), {});
+    for (const query of ['', 'profile=quality', 'lines=wide&lineScale=0']) {
+        assert.equal('lines' in attributes(query), false, query);
+        assert.equal('lineScale' in attributes(query), false, query);
+    }
+    assert.equal(attributes('lines=classic').lines, 'classic');
+    assert.equal(attributes('lines=smooth').lines, 'smooth');
+    assert.equal(attributes('lineScale=1').lineScale, 1);
+    const profiled = attributes('profile=battery&lines=classic&lineScale=0.5');
+    assert.equal(profiled.lines, 'classic');
+    assert.equal(profiled.lineScale, 0.5);
+});
+
 test('?hdr=1 asks for HDR output, with or without a profile', () => {
     const attributes = (/** @type {string} */ search) => resolveContextAttributes(resolved(search), {});
     assert.equal('hdrOutput' in attributes(''), false);

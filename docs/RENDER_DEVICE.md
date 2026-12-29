@@ -30,6 +30,7 @@ targets, uniforms, constant vertex attributes and the host's GL state. Phase D i
 | `src/libprojectM/Renderer/Device/DeviceTypes.hpp` | Handles, enums and descriptors: `TextureDesc`, `PipelineDesc`, `RenderPassDesc`, `StateSnapshot`, `ResourceState`, ... No GL. |
 | `Renderer/Device/RenderDevice.hpp/.cpp` | `IRenderDevice`, `ICommandList`, `Device::Current()`, `ScopedDevice`, `Device::Commands()`. |
 | `Renderer/Device/ResourceStateTracker.hpp/.cpp` | The validation layer (see [Validation](#validation-feedback-hazards)). |
+| `Renderer/LineRenderer.hpp/.cpp` | Lines and dots as instanced quads: every wave, shape outline and, with its shaders, the motion vectors. |
 | `Renderer/Device/Gl/GlEnums.hpp/.cpp` | Device enums to `GL_*`. The only place a `GL_*` constant appears for the renderer. |
 | `Renderer/Device/Gl/GlDevice.hpp/.cpp` | The GL backend: `GlDevice` (resources, programs, pipelines, queries). |
 | `Renderer/Device/Gl/GlCommandList.cpp` | The GL backend's `GlCommandList` (render passes, state, draws, copies), declared in `GlDevice.hpp`. |
@@ -198,7 +199,8 @@ bind group entry). `Renderer/UniformBlocks.hpp` lists them:
 | `_milkdrop_frame` | 0 | `MilkdropFrameUniforms` | preset warp and composite shaders |
 | `_pm_transform` | 1 | `TransformUniforms` | textured and untextured draws: shapes, waves, borders, filters, darken center, video echo |
 | `_pm_copy` | 1 | `CopyUniforms` | `CopyTexture`'s shader path (both stages) |
-| `_pm_motion_vectors` | 1 | `MotionVectorUniforms` | motion vectors |
+| `_pm_motion_vectors` | 1 | `MotionVectorUniforms` | motion vectors with `lines=classic` |
+| `_pm_line` | 1 | `LineUniforms` | `LineRenderer` and the motion vectors drawn with it (both stages) |
 | `_pm_warp` | 1 | `WarpUniforms` | the warp mesh's vertex shader (default and preset warp) and the default warp fragment shader (`u_flipMainTex`) |
 | `_pm_blur` | 1 | `BlurUniforms` | both blur programs (`_c0`..`_c3`, `_c5`, `_c6`, `flipVertical`) |
 | `_pm_transition` | 1 | `TransitionUniforms` | the transition shader header (the old uniform names are its members) |
@@ -567,7 +569,8 @@ both devices.
   zeros: use `frame_readback.h`.
 - *Per-pixel code on the GPU.* That is Phase E. The evaluator runs it on the CPU and the mesh is
   uploaded, as with `PROJECTM_PER_PIXEL_EVAL=cpu`.
-- *Smooth lines, dithering*: ignored.
+- *Smooth lines, dithering*: ignored. Only `lines=classic` asks for smooth lines; `Renderer/LineRenderer`
+  draws lines and dots as quads that look the same on every device ([EMSCRIPTEN.md](EMSCRIPTEN.md#lines)).
 
 **The built-in shaders** have one source, the GLSL files. `scripts/generate_builtin_wgsl.py` writes
 their WGSL with a pinned naga, and `wgsl_corpus.yml` fails if the committed files are not what it
@@ -589,9 +592,6 @@ scripts/check_wgpu_parity.py build/src/tools/projectm-render/projectm-render \
 It renders each preset with `projectm-render --device gl` and `--device wgpu` and compares the frames
 at three times. Its header lists what it does to make Mesa's two rasterizers follow the same rules, so
 that a difference is projectM's.
-
-**Still GL only:** desktop GL ignores `gl_PointSize` (nothing enables `GL_PROGRAM_POINT_SIZE`), so thick
-dots are one pixel there and two on GLES, WebGL and WebGPU.
 
 ## The seam gate
 

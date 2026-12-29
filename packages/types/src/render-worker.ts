@@ -93,6 +93,14 @@ export interface RenderWorkerInitMessage {
      * leaves the build's default.
      */
     feedbackPrecision?: FeedbackPrecisionBits;
+    /** `set_line_mode()` and `set_line_scale()`, applied before the engine's first frame. */
+    lines?: LineSettings;
+}
+
+/** `set_line_mode()`'s argument (0 smooth, 1 classic) and `set_line_scale()`'s; an absent one is not set. */
+export interface LineSettings {
+    mode?: 0 | 1;
+    scale?: number;
 }
 
 /** `set_feedback_precision()`'s argument: bits per channel, or 0 for the build's default. */

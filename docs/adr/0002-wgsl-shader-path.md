@@ -194,21 +194,22 @@ rasterizer with llvmpipe, which draws the GL side of the whole-frame check. Two 
 differ by more than the tolerance before projectM does anything.
 
 **Whole-frame parity** (`scripts/check_wgpu_parity.py`, 256x192, seed 1, frames 1, 8 and 15, WebGPU against
-GL ES 3.2, all four channels). Measured on 2026-12-25 with Mesa 25.2.8:
+GL ES 3.2, all four channels). Measured on 2026-12-29 with Mesa 25.2.8, after lines and dots became quads (#428); in
+brackets the numbers of 2026-12-25, when each API's own line and point primitives drew them:
 
 | Corpus | Presets | Every pixel within 1/255 | At most 1% of the pixels over 1/255 | Gate |
 |---|---|---|---|---|
-| `presets/tests` + `presets/custom` | 95 | 67 | 94 | fails CI |
-| `presets/weeks/wof` | 17 | 4 | 17 | reports |
-| `presets/weeks` | 420 | 44 | 157 | reports |
+| `presets/tests` (with `ext`) + `presets/custom` | 101 (95) | 93 (67) | 101 (94) | fails CI |
+| `presets/weeks/wof` | 17 | 16 (4) | 17 | reports |
+| `presets/weeks` | 422 (420) | 238 (44) | 390 (157) | reports |
 
 The issue asked for 1/255 in every pixel. The gate allows 1% of the pixels more because presets feed their
 frame back: one rounding step in a pixel of frame 1 is moved, scaled and sharpened by every later frame. The
 measure for how much of that is rounding is GL against itself: two GL runs, of which only one has llvmpipe's 8-bit
 shortcut for bilinear filtering, agree within the same tolerance on **29** of the 426 `presets/weeks`,
-9 of them exactly. The one preset in the ledger, `milk013`, differs by at most 5/255 in 1.7% of the pixels here
-and by 9/255 in 9% between the two GL runs. Six more `presets/weeks` cannot be compared, because GL rejects one of
-their shaders (section 4) and shows the fallback.
+9 of them exactly (2026-12-25). The ledger is empty since #428: `milk013`, the one preset in it, is within 1/255 in
+every pixel. Four more `presets/weeks` cannot be compared, because GL rejects one of their shaders (section 4) and
+shows the fallback.
 
 Soft transitions are not in it. Eight of their shaders turn a 31-bit random number into a position or angle
 with `mod(x * 0.001, 0.6)`, where a float's step is as large as the result; `WgpuDeviceParityTest` compares the

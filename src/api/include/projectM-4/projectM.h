@@ -36,6 +36,7 @@
 #include "projectM-4/offline_render.h"
 #include "projectM-4/parameters.h"
 #include "projectM-4/feedback_precision.h"
+#include "projectM-4/line_rendering.h"
 #include "projectM-4/preset_extensions.h"
 #include "projectM-4/preset_prepare.h"
 #include "projectM-4/render_opengl.h"

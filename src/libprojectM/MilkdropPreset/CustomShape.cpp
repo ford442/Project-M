@@ -91,8 +91,8 @@ void CustomShape::Draw()
         const int sides = Utils::SaturatingToInt(*m_perFrameContext.sides, 3, 100);
 
         // Additive Drawing or Overwrite
-        const auto blend = Utils::ExpressionIsTrue(*m_perFrameContext.additive) ? Renderer::Device::BlendState::AdditiveAlpha()
-                                                                                : Renderer::Device::BlendState::Alpha();
+        const bool additive = Utils::ExpressionIsTrue(*m_perFrameContext.additive);
+        const auto blend = additive ? Renderer::Device::BlendState::AdditiveAlpha() : Renderer::Device::BlendState::Alpha();
 
         auto& vertexData = m_fillMesh.Vertices();
         auto& colorData = m_fillMesh.Colors();
@@ -195,70 +195,88 @@ void CustomShape::Draw()
 
         if (*m_perFrameContext.border_a > 0.0001f)
         {
-            m_outlineMesh.Indices().Resize(sides);
-            m_outlineMesh.Indices().MakeContinuous();
-
-            auto& points = m_outlineMesh.Vertices();
-
-            for (int i = 0; i < sides; i++)
+            const Renderer::Color borderColor(static_cast<float>(*m_perFrameContext.border_r),
+                                              static_cast<float>(*m_perFrameContext.border_g),
+                                              static_cast<float>(*m_perFrameContext.border_b),
+                                              static_cast<float>(*m_perFrameContext.border_a));
+            if (m_presetState.renderContext.lineMode == Renderer::LineMode::Classic)
             {
-                points[i] = m_fillMesh.Vertex(i + 1);
+                DrawClassicOutline(sides, borderColor, blend);
             }
-
-            m_outlineMesh.SetConstantColor({static_cast<float>(*m_perFrameContext.border_r),
-                                            static_cast<float>(*m_perFrameContext.border_g),
-                                            static_cast<float>(*m_perFrameContext.border_b),
-                                            static_cast<float>(*m_perFrameContext.border_a)});
-
-            auto shader = m_presetState.untexturedShader.lock();
-            auto outline = m_outlineMesh.Pipeline(*shader, blend);
-            outline.raster.lineSmooth = true;
-            Renderer::Device::SetPipeline(outline);
-            m_uniforms.Write(Renderer::TransformUniforms{PresetState::orthogonalProjection, 1.0f});
-
-            const auto iterations = m_thickOutline ? 4 : 1;
-
-            // Need to use +/- 1.0 here instead of 2.0 used in Milkdrop to achieve the same rendering result.
-            const auto incrementX = 1.0f / static_cast<float>(m_presetState.renderContext.viewportSizeX);
-            const auto incrementY = 1.0f / static_cast<float>(m_presetState.renderContext.viewportSizeY);
-
-            // If thick outline is used, draw the shape four times with slight offsets
-            // (top left, top right, bottom right, bottom left).
-            for (auto iteration = 0; iteration < iterations; iteration++)
+            else
             {
-                switch (iteration)
-                {
-                    case 0:
-                        break;
-
-                    case 1:
-                        for (auto j = 0; j < sides; j++)
-                        {
-                            points[j].SetX(points[j].X() + incrementX);
-                        }
-                        break;
-
-                    case 2:
-                        for (auto j = 0; j < sides; j++)
-                        {
-                            points[j].SetY(points[j].Y() + incrementY);
-                        }
-                        break;
-
-                    case 3:
-                        for (auto j = 0; j < sides; j++)
-                        {
-                            points[j].SetX(points[j].X() - incrementX);
-                        }
-                        break;
-                    default:
-                        break;
-                }
-
-                m_outlineMesh.Update();
-                m_outlineMesh.Draw();
+                using Renderer::LineStyle;
+                m_lines.Begin(m_presetState.renderContext, m_thickOutline ? LineStyle::Thick(LineStyle::Passes::HalfPixelOffsets, additive)
+                                                                          : LineStyle::Thin(additive));
+                // Without the center of the fan.
+                m_lines.AddStrip(m_fillMesh.Vertices().Get().data() + 1, static_cast<size_t>(sides), &borderColor, true, true);
+                m_lines.Draw();
             }
         }
+    }
+}
+
+void CustomShape::DrawClassicOutline(int sides, const Renderer::Color& color, const Renderer::Device::BlendState& blend)
+{
+    m_outlineMesh.Indices().Resize(sides);
+    m_outlineMesh.Indices().MakeContinuous();
+
+    auto& points = m_outlineMesh.Vertices();
+
+    for (int i = 0; i < sides; i++)
+    {
+        points[i] = m_fillMesh.Vertex(i + 1);
+    }
+
+    m_outlineMesh.SetConstantColor(color);
+
+    auto shader = m_presetState.untexturedShader.lock();
+    auto outline = m_outlineMesh.Pipeline(*shader, blend);
+    outline.raster.lineSmooth = true;
+    Renderer::Device::SetPipeline(outline);
+    m_uniforms.Write(Renderer::TransformUniforms{PresetState::orthogonalProjection, 1.0f});
+
+    const auto iterations = m_thickOutline ? 4 : 1;
+
+    // Need to use +/- 1.0 here instead of 2.0 used in Milkdrop to achieve the same rendering result.
+    const auto incrementX = 1.0f / static_cast<float>(m_presetState.renderContext.viewportSizeX);
+    const auto incrementY = 1.0f / static_cast<float>(m_presetState.renderContext.viewportSizeY);
+
+    // If thick outline is used, draw the shape four times with slight offsets
+    // (top left, top right, bottom right, bottom left).
+    for (auto iteration = 0; iteration < iterations; iteration++)
+    {
+        switch (iteration)
+        {
+            case 0:
+                break;
+
+            case 1:
+                for (auto j = 0; j < sides; j++)
+                {
+                    points[j].SetX(points[j].X() + incrementX);
+                }
+                break;
+
+            case 2:
+                for (auto j = 0; j < sides; j++)
+                {
+                    points[j].SetY(points[j].Y() + incrementY);
+                }
+                break;
+
+            case 3:
+                for (auto j = 0; j < sides; j++)
+                {
+                    points[j].SetX(points[j].X() - incrementX);
+                }
+                break;
+            default:
+                break;
+        }
+
+        m_outlineMesh.Update();
+        m_outlineMesh.Draw();
     }
 }
 

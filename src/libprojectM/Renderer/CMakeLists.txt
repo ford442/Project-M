@@ -68,6 +68,8 @@ add_library(Renderer OBJECT
         Framebuffer.cpp
         Framebuffer.hpp
         IdleTextures.hpp
+        LineRenderer.cpp
+        LineRenderer.hpp
         Mesh.cpp
         Mesh.hpp
         MilkdropNoise.cpp

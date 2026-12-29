@@ -147,6 +147,10 @@ symbol's doc text is not an API change and needs nothing.
 | `setFeedbackPrecision` | `set_feedback_precision` | Bits per channel of the presets' feedback loop: 8, 16 or 0 (auto, the default: 8). From the next preset on. `false` for any other value. See [EMSCRIPTEN.md](EMSCRIPTEN.md#feedback-precision) |
 | `getFeedbackPrecision` | `get_feedback_precision` | The setting: 0, 8 or 16 |
 | `getFeedbackBits` | `get_feedback_bits` | What the current preset has: 8 or 16 (8 where the device cannot render to a float format, or the preset asks for it) |
+| `setLineMode` | `set_line_mode` | How waves, shape outlines, motion vectors and dots are drawn: 0 smooth (the default), 1 classic. From the next frame on. `false` for any other value. See [EMSCRIPTEN.md](EMSCRIPTEN.md#lines) |
+| `getLineMode` | `get_line_mode` | |
+| `setLineScale` | `set_line_scale` | Widens or thins smooth lines and dots: 0.25 to 8, default 1 |
+| `getLineScale` | `get_line_scale` | |
 | `setFlashLimitEnabled` | `set_flash_limit_enabled` | Temporal flash limiter, off by default. See [FLASH_LIMITER.md](FLASH_LIMITER.md) |
 | `getFlashLimitEnabled` | `get_flash_limit_enabled` | |
 | `setFlashLimitThreshold` | `set_flash_limit_threshold` | Luminance span the presented frames may cover within ~⅓ s (default 0.06) |

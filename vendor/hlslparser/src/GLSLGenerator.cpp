@@ -30,6 +30,12 @@ static const HLSLType kUintType(HLSLBaseType_Uint);
 static const HLSLType kIntType(HLSLBaseType_Int);
 static const HLSLType kBoolType(HLSLBaseType_Bool);
 
+// Variables past these limits keep GLSL's undefined value: a preset may declare any number of arrays
+// of any size, and GLSL has no short way to write a zero one.
+static const int kMaxZeroedElements = 256;
+static const size_t kMaxZeroValueLength = 16384;   // Characters for one variable,
+static const size_t kMaxZeroValuesLength = 262144; // and for a whole shader.
+
 // These are reserved words in GLSL that aren't reserved in HLSL.
 const char* GLSLGenerator::s_reservedWord[] =
     {
@@ -158,6 +164,7 @@ bool GLSLGenerator::Generate(HLSLTree* tree, Target target, Version version, con
     m_options   = options;
 
     globalVarsAssignments.clear();
+    m_zeroValueLength = 0;
 
     ChooseUniqueName("matrix_row", m_matrixRowFunction, sizeof(m_matrixRowFunction));
     ChooseUniqueName("matrix_ctor", m_matrixCtorFunction, sizeof(m_matrixCtorFunction));
@@ -2047,7 +2054,8 @@ void GLSLGenerator::OutputEntryCaller(HLSLFunction* entryFunction)
     for(HLSLDeclaration *declaration : globalVarsAssignments)
     {
         m_writer.BeginLine(1, declaration->fileName, declaration->line);
-        OutputDeclarationBody( declaration->type, GetSafeIdentifierName( declaration->name ) );
+        // The name alone: "samples[5] = ..." would assign the element after the last one.
+        m_writer.Write("%s", GetSafeIdentifierName(declaration->name));
 
         OutputDeclarationAssignment(declaration);
         m_writer.EndLine(";");
@@ -2132,10 +2140,125 @@ void GLSLGenerator::OutputDeclaration(HLSLDeclaration* declaration, const bool s
                 globalVarsAssignments.push_back(declaration);
             }
         }
+        else if (!(declaration->type.flags & HLSLTypeFlag_Uniform))
+        {
+            // GLSL leaves a variable without an initializer undefined, and the value then depends on
+            // the driver and on what ran before. fxc gives presets 0, and so does WGSL.
+            const std::string zero = ZeroValue(declaration->type);
+            if (!zero.empty() && m_zeroValueLength + zero.size() <= kMaxZeroValuesLength)
+            {
+                m_zeroValueLength += zero.size();
+                m_writer.WriteText(" = " + zero);
+            }
+        }
 
 		lastDecl = declaration;
 		declaration = declaration->nextDeclaration;
 	}
+}
+
+std::string GLSLGenerator::ZeroValue(const HLSLType& type, int depth)
+{
+    if (type.array)
+    {
+        // The size must be known here, and the text it takes must stay reasonable.
+        int size = 0;
+        if (type.arraySize == NULL || !m_tree->GetExpressionValue(type.arraySize, size) || size < 1 || size > kMaxZeroedElements)
+        {
+            return std::string();
+        }
+        HLSLType elementType = type;
+        elementType.array = false;
+        elementType.arraySize = NULL;
+        const std::string element = ZeroValue(elementType, depth);
+        if (element.empty() || element.size() * size > kMaxZeroValueLength)
+        {
+            return std::string();
+        }
+        std::string text = std::string(GetTypeName(elementType)) + "[" + std::to_string(size) + "](";
+        for (int i = 0; i < size; i++)
+        {
+            text += (i > 0 ? ", " : "") + element;
+        }
+        return text + ")";
+    }
+    if (type.baseType == HLSLBaseType_UserDefined)
+    {
+        const HLSLStruct* structure = depth < 8 ? FindStruct(m_tree->GetRoot(), type.typeName) : NULL;
+        if (structure == NULL || structure->field == NULL)
+        {
+            return std::string();
+        }
+        std::string text = std::string(GetTypeName(type)) + "(";
+        for (const HLSLStructField* field = structure->field; field != NULL; field = field->nextField)
+        {
+            const std::string value = ZeroValue(field->type, depth + 1);
+            if (value.empty() || text.size() + value.size() > kMaxZeroValueLength)
+            {
+                return std::string();
+            }
+            text += (field != structure->field ? ", " : "") + value;
+        }
+        return text + ")";
+    }
+    if (type.baseType < HLSLBaseType_FirstNumeric || type.baseType > HLSLBaseType_LastNumeric)
+    {
+        return std::string(); // Samplers and textures.
+    }
+    return std::string(GetTypeName(type)) + "(0)";
+}
+
+void GLSLGenerator::OutputArrayInitializer(const HLSLType& type, HLSLExpression* values)
+{
+    HLSLType elementType = type;
+    elementType.array = false;
+    elementType.arraySize = NULL;
+    const BaseTypeDescription& element = baseTypeDescriptions[elementType.baseType];
+    const int elementComponents = element.numComponents * element.height;
+
+    int listed = 0;
+    int listedComponents = 0;
+    for (HLSLExpression* value = values; value != NULL; value = value->nextExpression)
+    {
+        const BaseTypeDescription& description = baseTypeDescriptions[value->expressionType.baseType];
+        listed++;
+        listedComponents += std::max(1, description.numComponents * description.height);
+    }
+    int size = 0;
+    if (type.arraySize == NULL || !m_tree->GetExpressionValue(type.arraySize, size))
+    {
+        size = listed;
+    }
+
+    m_writer.Write("%s[%d](", GetTypeName(elementType), size);
+    if (listed > size && IsVectorType(elementType.baseType) && listedComponents == size * elementComponents)
+    {
+        // float4 a[2] = { 1, 2, 3, 4, 5, 6, 7, 8 }: HLSL fills the elements from a flat list of
+        // components (as WGSLGenerator::Initializer() does).
+        HLSLExpression* value = values;
+        for (int i = 0; i < size; i++)
+        {
+            m_writer.Write("%s%s(", i > 0 ? ", " : "", GetTypeName(elementType));
+            for (int filled = 0; value != NULL && filled < elementComponents; value = value->nextExpression)
+            {
+                m_writer.Write(filled > 0 ? ", " : "");
+                OutputExpression(value);
+                const BaseTypeDescription& description = baseTypeDescriptions[value->expressionType.baseType];
+                filled += std::max(1, description.numComponents * description.height);
+            }
+            m_writer.Write(")");
+        }
+    }
+    else
+    {
+        // GLSL ES converts nothing implicitly, so an int among floats needs the cast.
+        for (HLSLExpression* value = values; value != NULL; value = value->nextExpression)
+        {
+            m_writer.Write(value != values ? ", " : "");
+            OutputExpression(value, &elementType);
+        }
+    }
+    m_writer.Write(")");
 }
 
 void GLSLGenerator::OutputDeclarationAssignment(HLSLDeclaration* declaration)
@@ -2143,9 +2266,7 @@ void GLSLGenerator::OutputDeclarationAssignment(HLSLDeclaration* declaration)
    m_writer.Write( " = " );
    if( declaration->type.array )
    {
-       m_writer.Write( "%s[]( ", GetTypeName( declaration->type ) );
-       OutputExpressionList( declaration->assignment );
-       m_writer.Write( " )" );
+       OutputArrayInitializer(declaration->type, declaration->assignment);
    }
    else
    {
@@ -2345,6 +2466,13 @@ void GLSLGenerator::OutputMatrixCtors() {
 
         const BaseTypeDescription& ctorTypeDesc = baseTypeDescriptions[ctor.matrixType];
         std::vector<std::string> args(ctorTypeDesc.numComponents * ctorTypeDesc.height, "0");
+        // Element n of HLSL's row by row list, in GLSL's column by column one. Any further ones are dropped.
+        const auto setElement = [&](int number, const std::string& value) {
+            if (number < static_cast<int>(args.size()))
+            {
+                args[(number % ctorTypeDesc.height) * ctorTypeDesc.numComponents + number / ctorTypeDesc.height] = value;
+            }
+        };
         int argNumIn = 0;
         int argNumOut = 0;
         for(HLSLBaseType argType : ctor.argumentTypes)
@@ -2354,10 +2482,7 @@ void GLSLGenerator::OutputMatrixCtors() {
 
             if (IsScalarType(argType))
             {
-                int index = (argNumOut % ctorTypeDesc.height) * (ctorTypeDesc.numComponents) +
-                            (argNumOut / ctorTypeDesc.height);
-                args[index] = arg;
-                argNumOut++;
+                setElement(argNumOut++, arg);
             }
             else if (IsVectorType(argType))
             {
@@ -2366,10 +2491,16 @@ void GLSLGenerator::OutputMatrixCtors() {
                 {
                     std::string argVect = arg + ".";
                     argVect += "xyzw"[dim];
-                    int index = (argNumOut % ctorTypeDesc.height) * (ctorTypeDesc.numComponents) +
-                                (argNumOut / ctorTypeDesc.height);
-                    args[index] = argVect;
-                    argNumOut++;
+                    setElement(argNumOut++, argVect);
+                }
+            }
+            else if (IsMatrixType(argType))
+            {
+                // HLSL reads a matrix argument row by row, as it lists the elements.
+                const BaseTypeDescription& argTypeDesc = baseTypeDescriptions[argType];
+                for (int element = 0; element < argTypeDesc.numComponents * argTypeDesc.height; element++)
+                {
+                    setElement(argNumOut++, arg + "[" + std::to_string(element % argTypeDesc.height) + "][" + std::to_string(element / argTypeDesc.height) + "]");
                 }
             }
 

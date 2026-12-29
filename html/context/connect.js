@@ -15,6 +15,7 @@ import {
     applyEngineSettings,
     applyInitialFeedbackPrecision,
     applyInitialFlashLimit,
+    applyInitialLineSettings,
     applyQualityTierCeiling,
     followGovernorRenderScale,
     installPlaybackHooks,
@@ -88,6 +89,7 @@ export function connectEngine(host, transport, signal) {
     installPlaybackHooks({ transport, context, canvas: context.canvas, documentRef, windowRef }).forEach((d) => own(d));
     applyInitialFlashLimit(transport, options);
     applyInitialFeedbackPrecision(transport, options);
+    applyInitialLineSettings(transport, options);
     applyQualityTierCeiling(transport, options);
     const { snapshot, caps } = readContextNegotiation(transport, contextConfigFor(options));
     setContextSnapshot(context, snapshot, caps);

@@ -223,6 +223,32 @@ void CustomWaveform::Draw(const PerFrameContext& presetPerFrameContext)
 
     SmoothWave(points, colors);
 
+    if (m_presetState.renderContext.lineMode == Renderer::LineMode::Classic)
+    {
+        DrawClassic();
+        return;
+    }
+
+    using Renderer::LineStyle;
+    const auto* vertices = m_mesh.Vertices().Get().data();
+    const auto* vertexColors = m_mesh.Colors().Get().data();
+    const size_t vertexCount = m_mesh.Indices().Size();
+    if (m_useDots)
+    {
+        m_lines.Begin(m_presetState.renderContext, LineStyle::Dots(m_drawThick ? 2.0f : 1.0f, m_additive));
+        m_lines.AddDots(vertices, vertexCount, vertexColors, false);
+    }
+    else
+    {
+        m_lines.Begin(m_presetState.renderContext, m_drawThick ? LineStyle::Thick(LineStyle::Passes::HalfPixelOffsets, m_additive)
+                                                               : LineStyle::Thin(m_additive));
+        m_lines.AddStrip(vertices, vertexCount, vertexColors, false, false);
+    }
+    m_lines.Draw();
+}
+
+void CustomWaveform::DrawClassic()
+{
     // Additive wave drawing (vice overwrite)
     auto shader = m_presetState.untexturedShader.lock();
     Renderer::Device::SetPipeline(m_mesh.Pipeline(*shader, m_additive ? Renderer::Device::BlendState::AdditiveAlpha()
@@ -233,7 +259,7 @@ void CustomWaveform::Draw(const PerFrameContext& presetPerFrameContext)
 
     // Need to use +/- 1.0 here instead of 2.0 used in Milkdrop to achieve the same rendering result.
     auto incrementX = 1.0f / static_cast<float>(m_presetState.renderContext.viewportSizeX);
-    auto incrementY = 1.0f / static_cast<float>(m_presetState.renderContext.viewportSizeX);
+    auto incrementY = 1.0f / static_cast<float>(m_presetState.renderContext.viewportSizeY);
 
     size_t smoothedVertexCount = m_mesh.Indices().Size();
 

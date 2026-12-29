@@ -36,6 +36,8 @@ public:
 
     void BeginLine(int indent, const char* fileName = NULL, int lineNumber = -1);
     M4_PRINTF_ATTR(2, 3) void Write(const char* format, ...);
+    /** Appends text of any length as it is. Write() formats into a buffer and cuts what does not fit. */
+    void WriteText(const std::string& text);
     void EndLine(const char* text = NULL);
 
     M4_PRINTF_ATTR(3, 4) void WriteLine(int indent, const char* format, ...);

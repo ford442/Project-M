@@ -13,6 +13,7 @@ set(INCLUDE_FILES
         ${CMAKE_SOURCE_DIR}/src/api/include/projectM-4/debug.h
         ${CMAKE_SOURCE_DIR}/src/api/include/projectM-4/feedback_precision.h
         ${CMAKE_SOURCE_DIR}/src/api/include/projectM-4/frame_readback.h
+        ${CMAKE_SOURCE_DIR}/src/api/include/projectM-4/line_rendering.h
         ${CMAKE_SOURCE_DIR}/src/api/include/projectM-4/live_input.h
         ${CMAKE_SOURCE_DIR}/src/api/include/projectM-4/memory.h
         ${CMAKE_SOURCE_DIR}/src/api/include/projectM-4/parameters.h
@@ -58,6 +59,7 @@ add_executable(projectM-unittest
         HLSLParserTest.cpp
         HLSLModuloTest.cpp
         IdleTexturesTest.cpp
+        LineRenderingTest.cpp
         LiveInputTest.cpp
         LoggingTest.cpp
         MeshLayersTest.cpp
@@ -87,6 +89,7 @@ add_executable(projectM-unittest
         TransitionAllocationTest.cpp
         BeatLockedSwitchTest.cpp
         ShaderCacheTest.cpp
+        ShaderGeneratorTest.cpp
         ShaderPassTest.cpp
         ShaderTranspileCacheTest.cpp
         TestDevice.cpp
@@ -162,7 +165,7 @@ endif()
 if(ENABLE_WEBGPU)
     add_test(NAME WgpuDeviceSuites
             COMMAND projectM-unittest
-            --gtest_filter=RenderDeviceTest.*:FlashLimiterTest.*:FrameReadbackTest.*:PerfGpuStageRenderTest.*:ShaderPassTest.*:TransitionLooks*:FeedbackBuffers*:FeedbackPrecision*:MeshLayers*:RaymarchPass*:ParticleSystem*)
+            --gtest_filter=RenderDeviceTest.*:FlashLimiterTest.*:FrameReadbackTest.*:PerfGpuStageRenderTest.*:ShaderPassTest.*:TransitionLooks*:FeedbackBuffers*:FeedbackPrecision*:MeshLayers*:RaymarchPass*:ParticleSystem*:ShaderGenerator*:LineRendering*)
     # The device's own tests, most of which compare it with the GL one.
     if(XVFB_RUN_EXECUTABLE AND NOT DEFINED ENV{DISPLAY})
         add_test(NAME WgpuDevice COMMAND ${XVFB_RUN_EXECUTABLE} -a $<TARGET_FILE:projectM-unittest> --gtest_filter=Wgpu*)

@@ -29,6 +29,7 @@ import type {
     CcallReturnType,
     FeedbackPrecisionBits,
     FlashLimitSettings,
+    LineSettings,
     PcmRingWriter,
     PerfFrameStats,
     RenderPathOverrides,
@@ -81,6 +82,8 @@ export interface SetupRenderWorkerOptions {
     flashLimit?: FlashLimitSettings | null | undefined;
     /** set_feedback_precision(), applied in the worker before the engine's first preset. */
     feedbackPrecision?: FeedbackPrecisionBits | null | undefined;
+    /** set_line_mode() and set_line_scale(), applied in the worker before the engine's first frame. */
+    lines?: LineSettings | null | undefined;
     onReady?: (() => void) | undefined;
     onUnsupported?: ((reason: string) => void) | undefined;
     /**
@@ -118,6 +121,7 @@ export function setupRenderWorker({
     renderPathOverrides,
     flashLimit = null,
     feedbackPrecision = null,
+    lines = null,
     onReady,
     onUnsupported,
     onInitError,
@@ -351,6 +355,7 @@ export function setupRenderWorker({
             ...(renderPathOverrides !== undefined ? { renderPathOverrides } : {}),
             ...(flashLimit ? { flashLimit } : {}),
             ...(feedbackPrecision !== null ? { feedbackPrecision } : {}),
+            ...(lines ? { lines } : {}),
         },
         [offscreen]
     );

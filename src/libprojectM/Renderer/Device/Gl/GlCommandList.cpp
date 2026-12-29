@@ -342,6 +342,14 @@ void GlCommandList::Apply(const PipelineDesc& desc)
     {
         raster.lineSmooth ? glEnable(GL_LINE_SMOOTH) : glDisable(GL_LINE_SMOOTH);
     }
+    // Desktop GL ignores the vertex shader's gl_PointSize unless told otherwise; GL ES, WebGL and
+    // WebGPU's emulation always use it. Off with any other topology, as a host expects it.
+    const bool drawsPoints = desc.topology == PrimitiveType::Points;
+    if (!known || m_applied.shaderPointSize != drawsPoints)
+    {
+        drawsPoints ? glEnable(GL_PROGRAM_POINT_SIZE) : glDisable(GL_PROGRAM_POINT_SIZE);
+        m_applied.shaderPointSize = drawsPoints;
+    }
 #endif
     m_applied.raster.lineSmooth = raster.lineSmooth;
 

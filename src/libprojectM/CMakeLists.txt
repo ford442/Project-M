@@ -27,6 +27,7 @@ set(PROJECTM_C_API_SOURCES
         CApiPerf.cpp
         CApiPresetExtensions.cpp
         CApiFeedbackPrecision.cpp
+        CApiLineRendering.cpp
         CApiPresetPrepare.cpp
         CApiRhythm.cpp
         CApiTextureReload.cpp

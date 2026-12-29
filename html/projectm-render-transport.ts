@@ -47,6 +47,7 @@ import type { CreateImageBitmapFn } from './projectm-render-worker-textures.js';
 import type {
     FeedbackPrecisionBits,
     FlashLimitSettings,
+    LineSettings,
     RenderPathOverrides,
     RenderWorkerHandle,
     RenderWorkerStatsMessage,
@@ -524,6 +525,8 @@ export interface SelectRenderTopologyOptions {
     flashLimit?: FlashLimitSettings | null | undefined;
     /** Applied in the worker before the engine's first preset. */
     feedbackPrecision?: FeedbackPrecisionBits | null | undefined;
+    /** Applied in the worker before the engine's first frame. */
+    lines?: LineSettings | null | undefined;
     /** See createWorkerTransport(). */
     wasmExports?: Iterable<string> | null | undefined;
     onFallback?: ((reason: string) => void) | undefined;
@@ -568,6 +571,7 @@ export function selectRenderTopology({
     renderPathOverrides,
     flashLimit = null,
     feedbackPrecision = null,
+    lines = null,
     wasmExports = null,
     onFallback,
     onError,
@@ -624,6 +628,7 @@ export function selectRenderTopology({
             renderPathOverrides,
             flashLimit,
             feedbackPrecision,
+            lines,
             onReady: () => settle(handle ? createWorkerTransport(handle, { exports: wasmExports }) : null),
             onUnsupported: (reason) => {
                 onFallback?.(reason);

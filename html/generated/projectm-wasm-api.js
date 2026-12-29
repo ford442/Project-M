@@ -110,6 +110,10 @@ export const WASM_API_SYMBOLS = {
     getGovernorBlurCap: 'get_governor_blur_cap',
     setFeedbackPrecision: 'set_feedback_precision',
     getFeedbackPrecision: 'get_feedback_precision',
+    setLineMode: 'set_line_mode',
+    getLineMode: 'get_line_mode',
+    setLineScale: 'set_line_scale',
+    getLineScale: 'get_line_scale',
     getFeedbackBits: 'get_feedback_bits',
     isPresetReady: 'is_preset_ready',
     getRenderedFrameCount: 'get_rendered_frame_count',
@@ -303,6 +307,10 @@ export const WASM_API_SIGNATURES = {
     getGovernorBlurCap: { symbol: 'get_governor_blur_cap', returnType: 'number', argTypes: [], paramTypes: [], hostSymbol: 'pm_get_governor_blur_cap', hostMode: 'prepend' },
     setFeedbackPrecision: { symbol: 'set_feedback_precision', returnType: 'boolean', argTypes: ['number'], paramTypes: ['number'], hostSymbol: 'pm_set_feedback_precision', hostMode: 'prepend' },
     getFeedbackPrecision: { symbol: 'get_feedback_precision', returnType: 'number', argTypes: [], paramTypes: [], hostSymbol: 'pm_get_feedback_precision', hostMode: 'prepend' },
+    setLineMode: { symbol: 'set_line_mode', returnType: 'boolean', argTypes: ['number'], paramTypes: ['number'], hostSymbol: 'pm_set_line_mode', hostMode: 'prepend' },
+    getLineMode: { symbol: 'get_line_mode', returnType: 'number', argTypes: [], paramTypes: [], hostSymbol: 'pm_get_line_mode', hostMode: 'prepend' },
+    setLineScale: { symbol: 'set_line_scale', returnType: null, argTypes: ['number'], paramTypes: ['number'], hostSymbol: 'pm_set_line_scale', hostMode: 'prepend' },
+    getLineScale: { symbol: 'get_line_scale', returnType: 'number', argTypes: [], paramTypes: [], hostSymbol: 'pm_get_line_scale', hostMode: 'prepend' },
     getFeedbackBits: { symbol: 'get_feedback_bits', returnType: 'number', argTypes: [], paramTypes: [], hostSymbol: 'pm_get_feedback_bits', hostMode: 'prepend' },
     isPresetReady: { symbol: 'is_preset_ready', returnType: 'number', argTypes: ['number'], paramTypes: ['number'], hostSymbol: 'pm_is_preset_ready', hostMode: 'prepend' },
     getRenderedFrameCount: { symbol: 'get_rendered_frame_count', returnType: 'number', argTypes: [], paramTypes: [], hostSymbol: 'pm_get_rendered_frame_count', hostMode: 'prepend' },
@@ -469,6 +477,10 @@ export const HOST_SYMBOLS = new Map([
     ['get_governor_blur_cap', ['pm_get_governor_blur_cap', 'prepend']],
     ['set_feedback_precision', ['pm_set_feedback_precision', 'prepend']],
     ['get_feedback_precision', ['pm_get_feedback_precision', 'prepend']],
+    ['set_line_mode', ['pm_set_line_mode', 'prepend']],
+    ['get_line_mode', ['pm_get_line_mode', 'prepend']],
+    ['set_line_scale', ['pm_set_line_scale', 'prepend']],
+    ['get_line_scale', ['pm_get_line_scale', 'prepend']],
     ['get_feedback_bits', ['pm_get_feedback_bits', 'prepend']],
     ['is_preset_ready', ['pm_is_preset_ready', 'prepend']],
     ['get_rendered_frame_count', ['pm_get_rendered_frame_count', 'prepend']],
@@ -1087,6 +1099,26 @@ export function getFeedbackPrecision(module) {
     return module._get_feedback_precision();
 }
 
+/** How waves, shape outlines, motion vectors and dots are drawn: 0 smooth (anti-aliased, as wide as the canvas asks for), 1 classic (one pixel on every canvas) (see docs/EMSCRIPTEN.md Lines) */
+export function setLineMode(module, mode) {
+    return !!module._set_line_mode(mode);
+}
+
+/** The value of set_line_mode (0 by default) */
+export function getLineMode(module) {
+    return module._get_line_mode();
+}
+
+/** Widens or thins smooth lines and dots, 0.25 to 8 */
+export function setLineScale(module, scale) {
+    module._set_line_scale(scale);
+}
+
+/** The factor of set_line_scale (1 by default) */
+export function getLineScale(module) {
+    return module._get_line_scale();
+}
+
 /** Bits per channel the running preset's feedback loop uses (8 or 16, 0 before the first preset) */
 export function getFeedbackBits(module) {
     return module._get_feedback_bits();
@@ -1633,6 +1665,10 @@ export function createHostApi(module, host) {
         getGovernorBlurCap: () => getGovernorBlurCap(view),
         setFeedbackPrecision: (bits) => setFeedbackPrecision(view, bits),
         getFeedbackPrecision: () => getFeedbackPrecision(view),
+        setLineMode: (mode) => setLineMode(view, mode),
+        getLineMode: () => getLineMode(view),
+        setLineScale: (scale) => setLineScale(view, scale),
+        getLineScale: () => getLineScale(view),
         getFeedbackBits: () => getFeedbackBits(view),
         isPresetReady: (minFramesSinceReady) => isPresetReady(view, minFramesSinceReady),
         getRenderedFrameCount: () => getRenderedFrameCount(view),
@@ -1784,6 +1820,10 @@ export const PUBLIC_WASM_API = [
     getGovernorBlurCap,
     setFeedbackPrecision,
     getFeedbackPrecision,
+    setLineMode,
+    getLineMode,
+    setLineScale,
+    getLineScale,
     getFeedbackBits,
     getGlslGeneratorVersion,
     pmHandleContextLoss,

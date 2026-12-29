@@ -531,6 +531,21 @@ public:
     auto FeedbackPrecision() const -> int32_t;
 
     /**
+     * @brief Sets how waves, shape outlines, motion vectors and dots are drawn, from the next frame on.
+     */
+    void SetLineMode(Renderer::LineMode mode);
+
+    auto LineMode() const -> Renderer::LineMode;
+
+    /**
+     * @brief Widens or thins every line and dot (Renderer::LineRenderer::Scale()), from the next frame on.
+     * @param scale The factor, limited to 0.25..8. Ignored if it is not a finite number.
+     */
+    void SetLineScale(float scale);
+
+    auto LineScale() const -> float;
+
+    /**
      * @brief Whether the render device can draw into the 16-bit float format. Needs its context current.
      */
     auto FloatFeedbackSupported() -> bool;
@@ -800,6 +815,8 @@ private:
 
     int32_t m_feedbackPrecision{0};        //!< See SetFeedbackPrecision().
     int32_t m_maxFeedbackBuffers{4};       //!< See SetMaxFeedbackBuffers().
+    Renderer::LineMode m_lineMode{};       //!< See SetLineMode().
+    float m_lineScale{1.0f};               //!< See SetLineScale().
     float m_raymarchResolutionScale{1.0f}; //!< See SetRaymarchResolutionScale().
 
     // Governor blur-texture resolution scale (see SetBlurResolutionScale()). 1.0 = uncapped.

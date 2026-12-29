@@ -153,6 +153,14 @@ export type ProjectMModule = EmscriptenModule & {
     _pm_set_feedback_precision?: (host: HostHandle, bits: number) => boolean;
     _get_feedback_precision: () => number;
     _pm_get_feedback_precision?: (host: HostHandle) => number;
+    _set_line_mode: (mode: number) => boolean;
+    _pm_set_line_mode?: (host: HostHandle, mode: number) => boolean;
+    _get_line_mode: () => number;
+    _pm_get_line_mode?: (host: HostHandle) => number;
+    _set_line_scale: (scale: number) => void;
+    _pm_set_line_scale?: (host: HostHandle, scale: number) => void;
+    _get_line_scale: () => number;
+    _pm_get_line_scale?: (host: HostHandle) => number;
     _get_feedback_bits: () => number;
     _pm_get_feedback_bits?: (host: HostHandle) => number;
     _is_preset_ready: (minFramesSinceReady: number) => number;
@@ -400,6 +408,10 @@ export declare const WASM_API_SYMBOLS: {
     readonly getGovernorBlurCap: 'get_governor_blur_cap';
     readonly setFeedbackPrecision: 'set_feedback_precision';
     readonly getFeedbackPrecision: 'get_feedback_precision';
+    readonly setLineMode: 'set_line_mode';
+    readonly getLineMode: 'get_line_mode';
+    readonly setLineScale: 'set_line_scale';
+    readonly getLineScale: 'get_line_scale';
     readonly getFeedbackBits: 'get_feedback_bits';
     readonly isPresetReady: 'is_preset_ready';
     readonly getRenderedFrameCount: 'get_rendered_frame_count';
@@ -669,6 +681,14 @@ export interface WasmApiCalls {
     setFeedbackPrecision(bits: number): boolean;
     /** The value of set_feedback_precision (0 by default) */
     getFeedbackPrecision(): number;
+    /** How waves, shape outlines, motion vectors and dots are drawn: 0 smooth (anti-aliased, as wide as the canvas asks for), 1 classic (one pixel on every canvas) (see docs/EMSCRIPTEN.md Lines) */
+    setLineMode(mode: number): boolean;
+    /** The value of set_line_mode (0 by default) */
+    getLineMode(): number;
+    /** Widens or thins smooth lines and dots, 0.25 to 8 */
+    setLineScale(scale: number): void;
+    /** The factor of set_line_scale (1 by default) */
+    getLineScale(): number;
     /** Bits per channel the running preset's feedback loop uses (8 or 16, 0 before the first preset) */
     getFeedbackBits(): number;
     /** Whether preset shaders are ready */
@@ -1166,6 +1186,18 @@ export declare function setFeedbackPrecision(module: ProjectMModule, bits: numbe
 /** The value of set_feedback_precision (0 by default) */
 export declare function getFeedbackPrecision(module: ProjectMModule): number;
 
+/** How waves, shape outlines, motion vectors and dots are drawn: 0 smooth (anti-aliased, as wide as the canvas asks for), 1 classic (one pixel on every canvas) (see docs/EMSCRIPTEN.md Lines) */
+export declare function setLineMode(module: ProjectMModule, mode: number): boolean;
+
+/** The value of set_line_mode (0 by default) */
+export declare function getLineMode(module: ProjectMModule): number;
+
+/** Widens or thins smooth lines and dots, 0.25 to 8 */
+export declare function setLineScale(module: ProjectMModule, scale: number): void;
+
+/** The factor of set_line_scale (1 by default) */
+export declare function getLineScale(module: ProjectMModule): number;
+
 /** Bits per channel the running preset's feedback loop uses (8 or 16, 0 before the first preset) */
 export declare function getFeedbackBits(module: ProjectMModule): number;
 
@@ -1574,6 +1606,14 @@ export interface HostApi {
     setFeedbackPrecision(bits: number): boolean;
     /** The value of set_feedback_precision (0 by default) */
     getFeedbackPrecision(): number;
+    /** How waves, shape outlines, motion vectors and dots are drawn: 0 smooth (anti-aliased, as wide as the canvas asks for), 1 classic (one pixel on every canvas) (see docs/EMSCRIPTEN.md Lines) */
+    setLineMode(mode: number): boolean;
+    /** The value of set_line_mode (0 by default) */
+    getLineMode(): number;
+    /** Widens or thins smooth lines and dots, 0.25 to 8 */
+    setLineScale(scale: number): void;
+    /** The factor of set_line_scale (1 by default) */
+    getLineScale(): number;
     /** Bits per channel the running preset's feedback loop uses (8 or 16, 0 before the first preset) */
     getFeedbackBits(): number;
     /** Whether preset shaders are ready */
@@ -1814,6 +1854,10 @@ export declare const PUBLIC_WASM_API: readonly [
     typeof getGovernorBlurCap,
     typeof setFeedbackPrecision,
     typeof getFeedbackPrecision,
+    typeof setLineMode,
+    typeof getLineMode,
+    typeof setLineScale,
+    typeof getLineScale,
     typeof getFeedbackBits,
     typeof getGlslGeneratorVersion,
     typeof pmHandleContextLoss,

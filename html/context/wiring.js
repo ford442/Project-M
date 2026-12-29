@@ -16,7 +16,7 @@ import { setQualityGovernorEnabled, setTargetFps } from '../projectm-fps-governo
 import { installTransportPcmWriter, installTransportPresetWriter } from '../projectm-render-transport.js';
 import { INIT_CONTEXT_LOST } from '../projectm-init-errors.js';
 import { setMeshQuality } from '../projectm-mesh-quality.js';
-import { qualityTierCeilingFor, resolveFeedbackPrecision, resolveFlashLimit } from '../projectm-context-config.js';
+import { qualityTierCeilingFor, resolveFeedbackPrecision, resolveFlashLimit, resolveLineSettings } from '../projectm-context-config.js';
 
 /**
  * @typedef {import('@projectm/types/context').ProjectMResolvedContextOptions} ProjectMResolvedContextOptions
@@ -106,6 +106,27 @@ export function applyInitialFeedbackPrecision(transport, options) {
     const bits = resolveFeedbackPrecision(options);
     if (bits !== null && transport.topology === 'main' && transport.supports('setFeedbackPrecision')) {
         transport.callVoid('setFeedbackPrecision', bits);
+    }
+}
+
+/**
+ * How lines are drawn, before the engine's first frame. The worker applied it from
+ * its init message already. Nothing when the options say nothing, or on a bundle
+ * without the exports.
+ *
+ * @param {RenderTransport} transport
+ * @param {Partial<ProjectMResolvedContextOptions>} options
+ */
+export function applyInitialLineSettings(transport, options) {
+    const lines = resolveLineSettings(options);
+    if (!lines || transport.topology !== 'main' || !transport.supports('setLineMode')) {
+        return;
+    }
+    if (lines.mode !== undefined) {
+        transport.callVoid('setLineMode', lines.mode);
+    }
+    if (lines.scale !== undefined) {
+        transport.callVoid('setLineScale', lines.scale);
     }
 }
 

@@ -33,6 +33,7 @@ export function setupRenderWorker({
     renderPathOverrides,
     flashLimit = null,
     feedbackPrecision = null,
+    lines = null,
     onReady,
     onUnsupported,
     onInitError,
@@ -223,6 +224,7 @@ export function setupRenderWorker({
             ...(renderPathOverrides !== void 0 ? { renderPathOverrides } : {}),
             ...(flashLimit ? { flashLimit } : {}),
             ...(feedbackPrecision !== null ? { feedbackPrecision } : {}),
+            ...(lines ? { lines } : {}),
         },
         [offscreen]
     );

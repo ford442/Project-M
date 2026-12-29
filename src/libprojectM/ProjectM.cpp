@@ -1311,6 +1311,29 @@ auto ProjectM::FeedbackPrecision() const -> int32_t
     return m_feedbackPrecision;
 }
 
+void ProjectM::SetLineMode(Renderer::LineMode mode)
+{
+    m_lineMode = mode;
+}
+
+auto ProjectM::LineMode() const -> Renderer::LineMode
+{
+    return m_lineMode;
+}
+
+void ProjectM::SetLineScale(float scale)
+{
+    if (std::isfinite(scale))
+    {
+        m_lineScale = std::clamp(scale, 0.25f, 8.0f);
+    }
+}
+
+auto ProjectM::LineScale() const -> float
+{
+    return m_lineScale;
+}
+
 auto ProjectM::FloatFeedbackSupported() -> bool
 {
     const ScopedEngineContext engineScope(*m_engineContext);
@@ -1437,6 +1460,8 @@ auto ProjectM::GetRenderContext() -> Renderer::RenderContext
                              ? Renderer::FeedbackFormat::RGBA16F
                              : Renderer::FeedbackFormat::RGBA8;
     ctx.maxFeedbackBuffers = m_maxFeedbackBuffers;
+    ctx.lineMode = m_lineMode;
+    ctx.lineScale = m_lineScale;
     ctx.raymarchResolutionScale = m_raymarchResolutionScale;
 
     ctx.texelOffsetX = m_texelOffsetX;

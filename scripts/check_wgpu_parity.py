@@ -22,9 +22,8 @@ follow the same rules, so what is left is what projectM does differently:
   - glsl_zero_init: shader variables start at zero, as they do in WGSL and WebGL;
   - PROJECTM_PER_PIXEL_EVAL=cpu: the WebGPU device has no GPU per-pixel path (ADR 0002, Phase E).
 
-A preset with a shader that GLSL ES rejects and WGSL takes (`sample` as a name, a flat initializer of
-a float4 array, a function without a return) shows projectM's fallback shader on GL. It cannot be
-compared, and is counted as such.
+A preset with a shader that GLSL ES rejects and WGSL takes (`sample` as a name, a function without a
+return) shows projectM's fallback shader on GL. It cannot be compared, and is counted as such.
 
 Transitions are compared by WgpuDeviceParityTest: many of their shaders depend on how a compiler
 rounds (see there), which no whole-frame tolerance can tell from an error.

@@ -1739,3 +1739,104 @@ TEST_F(RenderDeviceTest, VertexInputsFeedThePipelinesLayout)
     m_device->DestroyTexture(texture);
     EXPECT_EQ(Errors(), 0u);
 }
+
+TEST_F(RenderDeviceTest, ImagesOfThreeChannelsLoadAtAnyWidth)
+{
+    // GL reads rows from multiples of four bytes unless told otherwise: at a width of 5, every row but
+    // the first came from the wrong place.
+    constexpr int height = 3;
+    for (const int width : {4, 5, 6, 7})
+    {
+        std::vector<uint8_t> image;
+        for (int i = 0; i < width * height; i++)
+        {
+            image.insert(image.end(), {static_cast<uint8_t>(10 + i), static_cast<uint8_t>(100 + i), static_cast<uint8_t>(200 + i)});
+        }
+        Device::TextureDesc desc;
+        desc.width = width;
+        desc.height = height;
+        desc.format = Device::TextureFormat::RGB8;
+        desc.sampling = Device::TextureSampling{Device::FilterMode::Nearest, Device::WrapMode::ClampToEdge};
+        const auto created = m_device->CreateTexture(desc, image.data());
+        const auto written = m_device->CreateTexture(desc, nullptr);
+        m_device->WriteTexture(written, desc, image.data());
+        for (const auto texture : {created, written})
+        {
+            const auto target = CreateTarget(texture);
+            std::vector<uint8_t> pixels(static_cast<size_t>(width) * height * 4);
+            m_device->Commands().ReadPixels(target, Device::AttachmentPoint::Color0, {0, 0, width, height}, pixels.data());
+            for (int i = 0; i < width * height; i++)
+            {
+                ASSERT_EQ(pixels[i * 4], 10 + i) << "width " << width << ", texel " << i;
+                ASSERT_EQ(pixels[i * 4 + 1], 100 + i) << "width " << width << ", texel " << i;
+                ASSERT_EQ(pixels[i * 4 + 2], 200 + i) << "width " << width << ", texel " << i;
+            }
+            m_device->DestroyRenderTarget(target);
+            m_device->DestroyTexture(texture);
+        }
+    }
+    EndFrame();
+    EXPECT_EQ(Errors(), 0u);
+}
+
+TEST_F(GlDeviceTest, UploadsKeepTheHostsRowAlignment)
+{
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 8);
+    const std::array<uint8_t, 15> image{};
+    Device::TextureDesc desc;
+    desc.width = 5;
+    desc.height = 1;
+    desc.format = Device::TextureFormat::RGB8;
+    const auto texture = m_device->CreateTexture(desc, image.data());
+    GLint alignment{};
+    glGetIntegerv(GL_UNPACK_ALIGNMENT, &alignment);
+    EXPECT_EQ(alignment, 8);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+    m_device->DestroyTexture(texture);
+    EXPECT_EQ(Errors(), 0u);
+}
+
+TEST_F(GlDeviceTest, PointsHaveTheSizeTheirShaderSets)
+{
+    // Desktop GL ignored gl_PointSize, so a preset's thick dots were one pixel there and two in browsers.
+    libprojectM::Renderer::Shader shader;
+    shader.CompileProgram(Module("layout(location = 0) in vec2 position;\n"
+                                 "void main() { gl_Position = vec4(position, 0.0, 1.0); gl_PointSize = 3.0; }\n",
+                                 "out vec4 color;\n"
+                                 "void main() { color = vec4(1.0); }\n",
+                                 "", ""));
+    const auto texture = CreateColorTexture();
+    const auto target = CreateTarget(texture);
+    const std::array<float, 2> center{1.0f / kWidth, 1.0f / kHeight}; // The middle of a pixel.
+    Device::VertexInputDesc inputDesc;
+    inputDesc.vertexBuffers[0] = m_device->CreateBuffer({Device::BufferKind::Vertex, sizeof(center), Device::BufferUsage::StaticDraw}, center.data());
+    const auto input = m_device->CreateVertexInput(inputDesc);
+    Device::PipelineDesc pipeline;
+    pipeline.shader = shader.Handle();
+    pipeline.topology = Device::PrimitiveType::Points;
+    pipeline.vertexLayout.AddBuffer(0, 2, 2 * sizeof(float));
+
+    auto& commands = m_device->Commands();
+    commands.BeginRenderPass(ClearPass(target, {0.0f, 0.0f, 0.0f, 0.0f}));
+    Device::SetPipeline(*m_device, pipeline);
+    commands.SetVertexInput(input);
+    commands.Draw(0, 1);
+    commands.EndRenderPass();
+    const auto pixels = ReadTarget(target);
+    int lit = 0;
+    for (size_t i = 0; i < pixels.size(); i += 4)
+    {
+        lit += pixels[i] != 0 ? 1 : 0;
+    }
+    EXPECT_EQ(lit, 9);
+
+    EndFrame();
+#ifndef USE_GLES
+    EXPECT_FALSE(glIsEnabled(GL_PROGRAM_POINT_SIZE)) << "a host gets the default back";
+#endif
+    m_device->DestroyVertexInput(input);
+    m_device->DestroyBuffer(inputDesc.vertexBuffers[0]);
+    m_device->DestroyRenderTarget(target);
+    m_device->DestroyTexture(texture);
+    EXPECT_EQ(Errors(), 0u);
+}

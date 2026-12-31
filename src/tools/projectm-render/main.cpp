@@ -3,9 +3,12 @@
  * @brief projectm-render: renders a preset over an audio file, headless, frame by frame.
  *
  * Decodes FLAC, WAV or MP3 with dr_libs, creates a surfaceless EGL context (or, with
- * --device wgpu, a WebGPU device), and drives projectm_render_offline_frame() on a virtual clock. Writes raw RGBA frames (for ffmpeg) and/or
- * prints a hash of every pixel, so two runs can be compared. See docs/OFFLINE_RENDER.md.
+ * --device wgpu, a WebGPU device), and drives projectm_render_offline_frame() on a virtual clock. Writes raw RGBA frames,
+ * makes an MP4 with the installed ffmpeg, and/or prints a hash of every pixel, so two runs can be compared.
+ * See docs/OFFLINE_RENDER.md.
  */
+
+#include "FfmpegPipe.hpp"
 
 #define DR_FLAC_IMPLEMENTATION
 #include <dr_flac.h>
@@ -46,6 +49,7 @@ struct Options
     std::string thenPreset;
     std::string audio;
     std::string output;
+    std::string mp4;
     std::string texturePath;
     std::string device{"gl"};
     int width{1280};
@@ -78,10 +82,10 @@ void PrintUsage()
                  "  --then FILE.milk   soft-cut to this preset halfway through (a quarter of the\n"
                  "                     duration long), to render a transition\n"
                  "  --output FILE      write raw RGBA frames, bottom row first ('-' for stdout)\n"
+                 "  --mp4 FILE         encode the frames and the audio with the installed ffmpeg (H.264 and AAC)\n"
                  "  --hash             print a hash of all frames\n"
                  "  --log              print the engine's warnings and errors to stderr\n"
-                 "Example: projectm-render --preset a.milk --audio song.flac --output - |\n"
-                 "  ffmpeg -f rawvideo -pix_fmt rgba -s 1280x720 -r 60 -i - -vf vflip out.mp4\n");
+                 "Example: projectm-render --preset a.milk --audio song.flac --mp4 out.mp4\n");
 }
 
 auto ParseOptions(int argc, char** argv, Options& options) -> bool
@@ -120,6 +124,10 @@ auto ParseOptions(int argc, char** argv, Options& options) -> bool
         else if (arg == "--output")
         {
             options.output = value;
+        }
+        else if (arg == "--mp4")
+        {
+            options.mp4 = value;
         }
         else if (arg == "--texture-path")
         {
@@ -183,9 +191,14 @@ auto ParseOptions(int argc, char** argv, Options& options) -> bool
     {
         return false;
     }
-    if (options.output.empty() && !options.hash)
+    if (options.output.empty() && options.mp4.empty() && !options.hash)
     {
-        std::fprintf(stderr, "projectm-render: nothing to do, pass --output and/or --hash\n");
+        std::fprintf(stderr, "projectm-render: nothing to do, pass --mp4, --output and/or --hash\n");
+        return false;
+    }
+    if (!options.mp4.empty() && (options.width % 2 != 0 || options.height % 2 != 0))
+    {
+        std::fprintf(stderr, "projectm-render: --mp4 needs an even width and height\n");
         return false;
     }
     return true;
@@ -623,6 +636,13 @@ int main(int argc, char** argv)
         }
     }
 
+    FfmpegPipe ffmpeg;
+    if (!options.mp4.empty() && !ffmpeg.Start({options.mp4, options.audio, options.width, options.height, options.fps, frameCount}))
+    {
+        projectm_destroy(instance);
+        return 1;
+    }
+
     Fnv1a hash;
     std::vector<unsigned char> pixels(static_cast<size_t>(options.width) * options.height * 4);
     int result = 0;
@@ -661,6 +681,15 @@ int main(int argc, char** argv)
             result = 1;
             break;
         }
+        if (!options.mp4.empty() && !ffmpeg.Write(pixels.data(), pixels.size()))
+        {
+            result = 1;
+            break;
+        }
+    }
+    if (!options.mp4.empty() && !ffmpeg.Finish(result == 0))
+    {
+        result = 1;
     }
 
     if (output != nullptr && output != stdout)

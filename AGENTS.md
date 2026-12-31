@@ -125,7 +125,9 @@ Keep the repo root source-focused. Policy for binary/build artifacts:
   `scripts/sync_wasm_link_common.sh` writes (checked by
   `scripts/verify_wasm_link_common.sh` and `npm run check:wasm-dts`), and the
   `.js` emitted from each of html/'s TypeScript modules (`npm run build:html`,
-  checked by `npm run check:html-build`). Never hand-edit either; regenerate.
+  checked by `npm run check:html-build`), and `html/vendor/mediabunny.js`, the video muxer bundled
+  from the pinned `mediabunny` devDependency by the same command (`scripts/build_mediabunny.mjs`).
+  Never hand-edit any of them; regenerate.
 - Everything else under version control should be source, docs, small text/config
   fixtures, or `.gitkeep` placeholders (e.g. `benchmark-results/.gitkeep`).
 
@@ -196,7 +198,7 @@ sudo cmake --build . --target install
 | `ENABLE_HDR_RENDERING` | `OFF` | Make 16-bit float (`RGBA16F`) the *default* precision of the presets' feedback loop. The precision itself is a run-time setting in every build: `projectm_set_feedback_precision()`, `?feedback=16`, `projectm-render --feedback 16` (docs/EMSCRIPTEN.md "Feedback precision"). It is not HDR output; that is `projectm_webgpu_present_hdr()`. `ENABLE_HDR_P3` and `ENABLE_SRGB_FRAMEBUFFER` were removed: they never worked, and CMake warns about them. |
 | `ENABLE_FUZZING` | `OFF` | Build the libFuzzer targets in `tests/fuzz/` (`fuzz_preset_parser`, `fuzz_hlsl_transpile`, `fuzz_eval_compile`, `fuzz_shader_passes`, `fuzz_preset_ext`, `fuzz_gltf_mesh`). Clang only; `cmake/FuzzingFlags.cmake` instruments **every** target with ASan + UBSan and forces `ENABLE_SYSTEM_PROJECTM_EVAL=OFF`. Without it, `BUILD_TESTING` builds the same harnesses as plain replay binaries for the `FuzzRegression.*` ctests. See `docs/FUZZING.md`. |
 | `ENABLE_HOST_KIT` | `OFF` | Build `projectm-host-kit` (`src/host-kit/`) and its tests (`tests/host-kit/`): audio adapters, frame output and transport sync for applications that embed projectM. CI turns it on for Linux, Windows and macOS. See `docs/HOST_KIT.md`. |
-| `ENABLE_RENDER_TOOL` | `OFF` | Build `projectm-render` (`src/tools/projectm-render`), the headless EGL offline renderer: preset + FLAC/WAV/MP3 in, raw RGBA frames and/or a pixel hash out. Linux/BSD only; CI's Linux matrix turns it on. See `docs/OFFLINE_RENDER.md`. |
+| `ENABLE_RENDER_TOOL` | `OFF` | Build `projectm-render` (`src/tools/projectm-render`), the headless EGL offline renderer: preset + FLAC/WAV/MP3 in, raw RGBA frames, an MP4 (through the installed ffmpeg) and/or a pixel hash out. Linux/BSD only; CI's Linux matrix turns it on. See `docs/OFFLINE_RENDER.md`. |
 | `ENABLE_WGSL_EMIT` | `ON` (`OFF` for Emscripten) | Build `WGSLGenerator` (HLSL preset shaders to WGSL, the WebGPU backend's Phase C) and define `PROJECTM_WGSL_EMIT`, which enables `ShaderTranspiler::TranspileToWgsl()`, the `WgslGenerator`/`PresetCompatWgsl` tests and WGSL generation in the shader fuzz targets. Off in the Emscripten build so the WebGL 2 bundle does not carry it; the `webgpu` flavor turns it on. See `docs/adr/0002-wgsl-shader-path.md`. |
 | `ENABLE_WEBGPU` | `OFF` | Build the WebGPU render device (`Renderer/Device/Wgpu/`) next to the GL one, define `PROJECTM_WEBGPU` and install `render_webgpu.h`. Native builds need Dawn: `scripts/fetch_dawn.sh <prefix>`, then `-DCMAKE_PREFIX_PATH=<prefix>`. With Emscripten it is emdawnwebgpu, and `scripts/build_wasm.sh --flavor webgpu` sets it. Every engine-side line for it is under `#ifdef PROJECTM_WEBGPU`, so builds without it do not change. See `docs/RENDER_DEVICE.md` "The WebGPU backend". |
 | `ENABLE_VERBOSE_LOGGING` | `OFF` | Compile `TRACE`/`DEBUG` log levels into release builds (hurts performance). |

@@ -10,6 +10,8 @@ endif()
 find_package(OpenGL REQUIRED COMPONENTS EGL)
 
 add_executable(projectm-render
+        FfmpegPipe.cpp
+        FfmpegPipe.hpp
         main.cpp
         )
 

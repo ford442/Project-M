@@ -46,6 +46,8 @@ Recording and sharing (#430)
   disk. Links name, and pages opened with one read, only this site, the public preset library and the link's `presetApi`. New
   URL parameters `replay`, `seed`, `song`, `songAt`, `flashLimit` and `qvars`; new WASM export `set_next_preset_seed`; new
   worker message `preset-switched`. See `docs/HOST_LAYER.md` "Replay links".
+- **`projectm-render --mp4 out.mp4`** encodes the render and its song with the installed ffmpeg (not bundled). See
+  `docs/OFFLINE_RENDER.md`.
 - **Fix: the preset name on the page** follows the presets the engine switches to by itself. With the engine in the render
   worker, the default, nobody told the page, and it kept showing the previous name.
 - **Fix: keyboard shortcuts** no longer fire while typing in a field or with Ctrl, Cmd or Alt held (Ctrl+L locked the preset).

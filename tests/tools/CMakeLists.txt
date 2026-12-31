@@ -11,6 +11,16 @@ add_test(NAME ProjectmRenderDeterministic
         -P ${CMAKE_CURRENT_SOURCE_DIR}/RenderTwice.cmake
         )
 
+# --mp4 gives ffmpeg every frame, and fails cleanly without it.
+add_test(NAME ProjectmRenderMp4
+        COMMAND ${CMAKE_COMMAND}
+        -DRENDER=$<TARGET_FILE:projectm-render>
+        -DPRESET=${PROJECTM_SOURCE_DIR}/presets/tests/300-beatdetect-bassmidtreb.milk
+        -DAUDIO=${CMAKE_CURRENT_SOURCE_DIR}/data/beat-10s.flac
+        -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/mp4
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/RenderMp4.cmake
+        )
+
 # Render passes (B1.5): every draw in a pass, no copies inside one, over presets/tests.
 add_test(NAME RenderPassValidation
         COMMAND ${CMAKE_COMMAND}

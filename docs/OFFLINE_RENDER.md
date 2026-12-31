@@ -44,8 +44,16 @@ thread, each on its own GL context, with different seeds.
 cmake -S . -B build -DENABLE_RENDER_TOOL=ON && cmake --build build
 build/src/tools/projectm-render/projectm-render \
     --preset presets/tests/300-beatdetect-bassmidtreb.milk \
-    --audio song.flac --seed 1 --output - |
-  ffmpeg -f rawvideo -pix_fmt rgba -s 1280x720 -r 60 -i - -i song.flac -vf vflip out.mp4
+    --audio song.flac --seed 1 --mp4 out.mp4
+```
+
+`--mp4` runs the installed `ffmpeg` (or the program `$FFMPEG` names) and pipes it the frames: H.264 (libx264,
+CRF 18, BT.709) with the song as AAC. projectM does not ship ffmpeg, and without it the option fails with a
+message. For another codec or other settings, pipe the raw frames yourself:
+
+```sh
+projectm-render --preset a.milk --audio song.flac --output - |
+  ffmpeg -f rawvideo -pix_fmt rgba -s 1280x720 -r 60 -i - -i song.flac -vf vflip out.webm
 ```
 
 | Option | Default | |
@@ -61,6 +69,7 @@ build/src/tools/projectm-render/projectm-render \
 | `--line-scale N` | 1 | Widens or thins smooth lines and dots, 0.25 to 8. |
 | `--texture-path DIR` | none | Where presets find their textures. |
 | `--device gl\|wgpu` | `gl` | `wgpu` renders with the WebGPU device, on Dawn, and needs a Vulkan driver instead of EGL. `ENABLE_WEBGPU` builds only ([`RENDER_DEVICE.md`](RENDER_DEVICE.md#the-webgpu-backend)). |
+| `--mp4 FILE` | none | An MP4 of the frames and the audio, made by the installed ffmpeg. Width and height must be even. An existing file is replaced. |
 | `--output FILE` | none | Raw RGBA frames, bottom row first (hence `vflip`); `-` for stdout. |
 | `--hash` | off | Prints `frames N fnv1a64 H` over every pixel (to stderr when frames go to stdout). |
 | `--log` | off | Prints the engine's warnings and errors to stderr as `projectm: [warn] ...`. |
@@ -74,3 +83,8 @@ A GLES build (`ENABLE_GLES`) asks for OpenGL ES 3.2, otherwise OpenGL 3.3 core.
 silent render gives the same hash, which shows that the hash covers audio-driven pixels. The
 fixture is synthetic: a decaying 110 Hz kick every half second and a 660 Hz tone in the first
 quarter of each second. `build_linux.yml` builds the tool and runs that test.
+`ProjectmRenderMp4` counts the bytes `--mp4` sends with a stand-in for ffmpeg, checks that a missing or
+failing ffmpeg is a failed run, and reads the real file back where ffmpeg and ffprobe are installed.
+
+In a browser, the page's Export Video does the same job
+([`HOST_LAYER.md`](HOST_LAYER.md#exporting-a-video)).

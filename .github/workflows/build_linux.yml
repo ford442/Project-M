@@ -43,6 +43,7 @@ jobs:
           sudo rm -f /etc/apt/sources.list.d/microsoft-prod.*
           sudo apt-get update
           sudo apt-get install  --yes --no-install-recommends \
+            ffmpeg \
             libgl1-mesa-dev \
             libegl-dev \
             libegl-mesa0 \

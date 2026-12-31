@@ -3,7 +3,7 @@
 // top-level state of its own beyond the one factory it publishes on `self`.
 //
 // The engine-to-host relays: the globalThis hooks the C++ side calls (governor
-// render scale, perf HUD frames, rhythm events), forwarded to the host.
+// render scale, perf HUD frames, rhythm events, preset switches), forwarded to the host.
 
 /**
  * @typedef {object} EngineHookDeps
@@ -27,6 +27,7 @@ function installWorkerEngineHooks(deps) {
      * @property {(stats: PerfFrameStats) => void} [pmOnPerfFrame]
      * @property {(...args: unknown[]) => void} [pmSetPerfHudEnabled]
      * @property {(event: RhythmEvent) => void} [pmOnRhythmEvent]
+     * @property {(vfsPath: string) => void} [updatePresetDisplay]
      */
 
     /** `self`, with the engine hooks this worker publishes on it. */
@@ -120,6 +121,13 @@ function installWorkerEngineHooks(deps) {
         postToHost({ type: 'rhythm-event', event: { ...event } });
     };
     hookScope.pmOnRhythmEvent = onRhythmEvent;
+
+    // The engine names each preset it switches to through this global (js_update_preset_name in
+    // src/wasm/WasmJsBindings.cpp). On the page that is html/projectm-presets.js's; a worker has
+    // no page, so it is relayed. One engine per worker: the glue passes no handle.
+    /** @param {string} vfsPath */
+    const onPresetSwitched = (vfsPath) => postToHost({ type: 'preset-switched', vfsPath });
+    hookScope.updatePresetDisplay = onPresetSwitched;
 
     return { flushPerfFrames };
 }

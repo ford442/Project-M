@@ -41,6 +41,7 @@ import { exposeAudioPlayerGlobals, patchBroadcastChannel } from './projectm-lega
 import { setupPresetPicker } from './projectm-preset-picker.js';
 import { resolveLocationParams, setLocationQueryParam } from './projectm-params.js';
 import { updatePresetDisplay } from './projectm-presets.js';
+import { presetNameOf, presetSwitched } from './projectm-scene.js';
 import { startTransitionWhenReady } from './projectm-transitions.js';
 import { loadWasmBuildsManifest } from './projectm-wasm-manifest.js';
 import { getSelectableWasmVersions } from './projectm-wasm-version.js';
@@ -65,6 +66,7 @@ import {
     REMOTE_WINDOW_NAME,
 } from './projectm-remote-protocol.js';
 import { createCommandRegistry } from './projectm-commands.js';
+import { createClipHandlers } from './app-shell/clips.js';
 import { createPerformanceHandlers } from './app-shell/commands.js';
 import { createLogger } from './projectm-log.js';
 
@@ -137,8 +139,9 @@ export function boot(documentRef, options = {}) {
         transparent: profile.transparency && params.transparent,
         startupPresetsLoaded: false,
         // What the engine does not report back, kept for the remote (and the command handlers).
-        flashLimit: false,
+        flashLimit: params.flashLimit,
         switchOnBars: params.switchOn === 'bars',
+        recording: false,
         /** @type {Record<string, number>} */
         qValues: {},
     };
@@ -205,7 +208,14 @@ export function boot(documentRef, options = {}) {
     owned.add(() => audioPlayer.dispose());
     // song-loader's openModPlayer lookup (and console users) read these off window.
     owned.add(exposeAudioPlayerGlobals(audioPlayer));
-    owned.add(claimGlobal(windowRef, 'updatePresetDisplay', updatePresetDisplay));
+    // The engine names every preset it switches to: a main-thread one through this
+    // global, the render worker's through the transport (see attemptInit()).
+    const onPresetSwitched = (/** @type {string} */ name, /** @type {object} */ options = {}) => {
+        if (name.includes('/')) presetSwitched(name);
+        updatePresetDisplay(name, { label: presetNameOf(name), ...options });
+        clips.refreshLinkButton();
+    };
+    owned.add(claimGlobal(windowRef, 'updatePresetDisplay', onPresetSwitched));
 
     // ---- presets
     const { randomRemote, loadStartupPresets, weeksPreset } = createShellPresets({
@@ -371,6 +381,19 @@ export function boot(documentRef, options = {}) {
             switchBars: params.switchBars,
         })
     );
+    const clips = createClipHandlers({
+        state,
+        params,
+        getContext: () => pmContext,
+        getPresetName: () => windowRef.currentPresetName,
+        showStatus: (message, tone, ms) => ui.showStatus(message, tone, ms),
+        onChange: () => remoteListener?.notifyStateChanged(),
+        documentRef,
+        windowRef,
+    });
+    owned.add(() => clips.dispose());
+    clips.refreshLinkButton();
+    Object.assign(handlers, clips.handlers);
     // Next / previous / find need the preset library; a page without one does not offer them.
     if (!presetPicker) {
         delete handlers.nextPreset;
@@ -378,7 +401,7 @@ export function boot(documentRef, options = {}) {
         delete handlers.findPreset;
     }
     commands.bind(handlers);
-    /** What `data-pm-action` buttons call: the registry's argument-less commands. */
+    /** What `data-pm-action` buttons call: the registry's commands that need no argument. */
     const actions = commands.actions();
     if (profile.transparency)
         owned.add(claimGlobal(windowRef, 'toggleTransparencyMode', actions.toggleTransparencyMode));
@@ -416,6 +439,7 @@ export function boot(documentRef, options = {}) {
                 locked: state.locked,
                 flashLimit: state.flashLimit,
                 switchOnBars: state.switchOnBars,
+                recording: state.recording,
                 values: { ...state.qValues },
             }),
             windowRef,
@@ -502,10 +526,13 @@ export function boot(documentRef, options = {}) {
         }
         if (owned.disposed || pmContext !== context) return;
         wireStartedContext(context, engineDeps);
+        context.own(context.transport?.onPresetSwitched(onPresetSwitched) ?? (() => {}));
         ui.hideSplash();
         await wireLiveTexture(context, engineDeps).catch((error) => logger.warn(`?liveTex=1 could not start:`, error));
         if (owned.disposed || pmContext !== context) return;
-        await loadStartupPresets();
+        const isCurrent = () => !owned.disposed && pmContext === context;
+        if (params.replay && (await clips.openLink(context, isCurrent))) return;
+        if (isCurrent()) await loadStartupPresets();
     }
 
     function init() {

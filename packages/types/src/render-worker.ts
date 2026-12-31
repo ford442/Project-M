@@ -158,6 +158,8 @@ export interface RenderWorkerPresetMessage extends RenderWorkerEngineScoped {
      * add_preset_file.
      */
     mode: 'load' | 'load-hard' | 'add';
+    /** `set_next_preset_seed()`, set right before the load. Ignored by a bundle without it. */
+    seed?: number;
 }
 
 /**
@@ -597,6 +599,15 @@ export interface RenderWorkerRhythmEventMessage {
 }
 
 /**
+ * Worker → host: the preset the engine has just switched to, by its path in the
+ * worker's VFS, whoever asked for it (the page, or the engine's own playlist).
+ */
+export interface RenderWorkerPresetSwitchedMessage {
+    type: 'preset-switched';
+    vfsPath: string;
+}
+
+/**
  * Worker → host: the answer to a {@link RenderWorkerCaptureFrameMessage}. Either
  * `width`/`height`/`pixels`/`frameIndex` (RGBA8, top row first; `pixels` is
  * transferred) or `error`.
@@ -626,6 +637,7 @@ export type RenderWorkerMessage =
     | RenderWorkerPerfFramesMessage
     | RenderWorkerPerfHudMessage
     | RenderWorkerRhythmEventMessage
+    | RenderWorkerPresetSwitchedMessage
     | RenderWorkerFrameCapturedMessage
     | RenderWorkerShutdownCompleteMessage;
 
@@ -676,6 +688,8 @@ export interface RenderWorkerHandle {
      * unsubscribe function.
      */
     onRhythmEvent(listener: (event: RhythmEvent) => void): () => void;
+    /** Subscribes to the engine's preset switches (their VFS paths). Returns the unsubscribe function. */
+    onPresetSwitched(listener: (vfsPath: string) => void): () => void;
     /**
      * The most recent `stats` message, or null before the first one. Lets a
      * late subscriber (the FBO-format banner) read state the worker already
@@ -691,7 +705,7 @@ export interface RenderWorkerHandle {
     postResize(width: number, height: number): void;
     postPcm(buffer: Float32Array, channels: number): void;
     /** Writes `bytes` into the worker module's VFS at `vfsPath`, then acts on it. */
-    postPreset(vfsPath: string, bytes: Uint8Array, mode?: 'load' | 'load-hard' | 'add'): void;
+    postPreset(vfsPath: string, bytes: Uint8Array, mode?: 'load' | 'load-hard' | 'add', seed?: number): void;
     /** Turns the worker engine's flash limiter on or off (`set-flash-limit`). */
     postFlashLimit(enabled: boolean, threshold?: number): void;
     /**

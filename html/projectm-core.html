@@ -451,6 +451,32 @@ canvas.emscripten {
   height: 15vh;
 }
 
+/* Record Clip, Save Image, Copy Link, Export Video (app-shell/clips.js) */
+#capture-bar {
+  position: fixed;
+  top: 19vh;
+  right: 2vh;
+  z-index: 3301;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  transition: opacity 0.3s ease;
+}
+#capture-bar button {
+  min-height: 34px;
+  padding: 7px 14px;
+  background-color: rgba(30, 58, 95, 0.85);
+  color: #e0f2fe;
+  border: 1px solid #3b82f6;
+  border-radius: 6px;
+  font: 12px/1.3 Inter, system-ui, sans-serif;
+  cursor: pointer;
+}
+#capture-bar button:hover { background-color: #2563eb; }
+#capture-bar button:focus-visible { outline: 2px solid #93c5fd; outline-offset: 2px; }
+#capture-bar button.engaged { background-color: #b91c1c; border-color: #f87171; }
+#capture-bar button[aria-disabled="true"] { opacity: 0.5; cursor: not-allowed; }
+
 @media (prefers-reduced-motion: no-preference) {
   .panel-container::after  { animation: bezel-spin 18s linear infinite; }
   .led--audio              { animation: led-heartbeat 1.2s ease-in-out infinite; }
@@ -512,6 +538,13 @@ canvas.emscripten {
 <button data-pm-action="showPanel" id="show-btn" class="hidden">Show Controls</button>
 <button type="button" id="open-remote-btn" data-pm-action="openRemote" title="Open floating remote control">Remote</button>
 <button type="button" id="transparencyBtn" data-pm-action="toggleTransparencyMode" title="Toggle glass-layer transparency (near-black pixels become see-through)">Glass Layer</button>
+
+<!-- Take something out: a clip, a picture -->
+<div id="capture-bar">
+  <button type="button" data-pm-action="recordClip" aria-pressed="false" title="Record what is playing into a video file">Record Clip</button>
+  <button type="button" data-pm-action="saveImage" title="Save this frame as a PNG">Save Image</button>
+  <button type="button" data-pm-action="copyLink" title="Copy a link to this preset and song">Copy Link</button>
+</div>
 
 <!-- Preset Display -->
 <div id="audio-player-status" style="position:fixed;bottom:5vh;left:450px;z-index:3299;font-family:'Lucida Console',monospace;font-size:13px;color:rgba(180,220,255,0.85);pointer-events:none;white-space:nowrap;text-shadow:1px 1px 2px rgba(0,0,0,0.85);">Audio Player</div>

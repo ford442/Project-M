@@ -34,14 +34,20 @@ export type RemoteProtocolVersion = 1;
 export type RemoteChannelName = 'projectm-remote-channel';
 
 /** How the remote groups its controls, in this order. */
-export type RemoteCommandGroup = 'preset' | 'view' | 'audio' | 'panel' | 'effects' | 'rhythm' | 'performance';
+export type RemoteCommandGroup =
+    'preset' | 'view' | 'capture' | 'audio' | 'panel' | 'effects' | 'rhythm' | 'performance';
 
 /** The value a command takes, and so the control the remote draws for it. */
 export type RemoteCommandArg =
     /** A slider. The remote sends the value as a number within `min..max`. */
     | { kind: 'number'; min: number; max: number; step: number }
     /** A text box with the command's label as its button. The remote sends the text. */
-    | { kind: 'text'; placeholder: string };
+    | { kind: 'text'; placeholder: string }
+    /**
+     * A list to pick from, with the command's label as its button. The remote sends
+     * the picked option's value. Run without one (a panel button, a key), the page asks.
+     */
+    | { kind: 'choice'; options: { value: number; label: string }[] };
 
 /** What a CMD carries to a command with an `arg`. */
 export type RemoteCommandValue = number | string;
@@ -71,7 +77,7 @@ export interface RemoteCommandDescriptor {
 }
 
 /** The boolean members of {@link RemoteState} a command can toggle. */
-export type RemoteToggleKey = 'locked' | 'flashLimit' | 'switchOnBars';
+export type RemoteToggleKey = 'locked' | 'flashLimit' | 'switchOnBars' | 'recording';
 
 /** The visualizer's state the remote shows. */
 export interface RemoteState {
@@ -80,6 +86,8 @@ export interface RemoteState {
     flashLimit: boolean;
     /** Presets switch on bars of the music rather than on the timer (docs/AUDIO_PIPELINE.md). */
     switchOnBars: boolean;
+    /** A clip is being recorded (docs/HOST_LAYER.md "Recording a clip"). Absent from a page that predates it. */
+    recording?: boolean;
     /** The last value each slider command set, by command id; a slider with no entry is unset. */
     values: Record<string, number>;
     /** The preset on screen, from the page's `pm:preset-loaded` event; null before the first. */

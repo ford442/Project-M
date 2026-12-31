@@ -53,7 +53,7 @@ export const SHELL_PROFILES = Object.freeze({
         wasmPicker: false,
         keyboard: false,
         presetFailedToast: true,
-        chromeIds: [],
+        chromeIds: ['capture-bar'],
     },
     panel2: {
         name: 'panel2',
@@ -70,7 +70,14 @@ export const SHELL_PROFILES = Object.freeze({
         wasmPicker: true,
         keyboard: true,
         presetFailedToast: false,
-        chromeIds: ['logo-left', 'logo-right', 'preset-name', 'audio-player-status', 'wasm-bundle-picker'],
+        chromeIds: [
+            'logo-left',
+            'logo-right',
+            'preset-name',
+            'audio-player-status',
+            'wasm-bundle-picker',
+            'capture-bar',
+        ],
     },
 });
 

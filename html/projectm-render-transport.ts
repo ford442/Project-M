@@ -172,7 +172,7 @@ export function createModuleTransport(
             feedPcm({ module, host }, buffer, { channels });
         },
 
-        writePreset(vfsPath, bytes, mode = 'load') {
+        writePreset(vfsPath, bytes, mode = 'load', seed) {
             const fs = module.FS;
             if (!fs) {
                 throw new Error('Module.FS not available');
@@ -186,6 +186,9 @@ export function createModuleTransport(
                 // Already there; the write below reports anything real.
             }
             fs.writeFile(vfsPath, bytes);
+            if (seed !== undefined && mode !== 'add' && this.supports('setNextPresetSeed')) {
+                wasmApi.setNextPresetSeed(engine, seed);
+            }
             if (mode === 'add') {
                 wasmApi.addPresetFile(engine, vfsPath);
             } else if (mode === 'load-hard') {
@@ -255,6 +258,10 @@ export function createModuleTransport(
                 globalThis,
                 scope
             );
+        },
+
+        onPresetSwitched() {
+            return () => {};
         },
 
         contextSnapshot() {
@@ -360,8 +367,8 @@ export function createWorkerTransport(
             handle.feedPcm(buffer, channels);
         },
 
-        writePreset(vfsPath, bytes, mode = 'load') {
-            handle.postPreset(vfsPath, bytes, mode);
+        writePreset(vfsPath, bytes, mode = 'load', seed) {
+            handle.postPreset(vfsPath, bytes, mode, seed);
         },
 
         resize(width, height) {
@@ -412,6 +419,10 @@ export function createWorkerTransport(
             return handle.onRhythmEvent(listener);
         },
 
+        onPresetSwitched(listener) {
+            return handle.onPresetSwitched(listener);
+        },
+
         contextSnapshot() {
             return handle.contextSnapshot();
         },
@@ -457,8 +468,8 @@ export function installTransportPresetWriter(transport: RenderTransport): () => 
     return claimGlobal(
         globalThis,
         'projectMWritePreset',
-        (vfsPath: string, bytes: Uint8Array, mode: 'load' | 'load-hard' | 'add' = 'load') =>
-            transport.writePreset(vfsPath, bytes, mode)
+        (vfsPath: string, bytes: Uint8Array, mode: 'load' | 'load-hard' | 'add' = 'load', seed?: number) =>
+            transport.writePreset(vfsPath, bytes, mode, seed)
     );
 }
 

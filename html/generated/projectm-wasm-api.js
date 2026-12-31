@@ -163,6 +163,7 @@ export const WASM_API_SYMBOLS = {
     setDeterministicSeed: 'set_deterministic_seed',
     pmSetHostDeterministicSeed: 'pm_set_host_deterministic_seed',
     isDeterministicSeed: 'is_deterministic_seed',
+    setNextPresetSeed: 'set_next_preset_seed',
     setDeterministicClock: 'set_deterministic_clock',
     pmSetHostDeterministicClock: 'pm_set_host_deterministic_clock',
     isDeterministicClock: 'is_deterministic_clock',
@@ -360,6 +361,7 @@ export const WASM_API_SIGNATURES = {
     setDeterministicSeed: { symbol: 'set_deterministic_seed', returnType: null, argTypes: ['number', 'number'], paramTypes: ['boolean', 'number'], hostSymbol: null, hostMode: null },
     pmSetHostDeterministicSeed: { symbol: 'pm_set_host_deterministic_seed', returnType: null, argTypes: ['number', 'number', 'number'], paramTypes: ['number', 'boolean', 'number'], hostSymbol: null, hostMode: null },
     isDeterministicSeed: { symbol: 'is_deterministic_seed', returnType: 'boolean', argTypes: [], paramTypes: [], hostSymbol: 'pm_is_deterministic_seed', hostMode: 'prepend' },
+    setNextPresetSeed: { symbol: 'set_next_preset_seed', returnType: null, argTypes: ['number'], paramTypes: ['number'], hostSymbol: 'pm_set_next_preset_seed', hostMode: 'prepend' },
     setDeterministicClock: { symbol: 'set_deterministic_clock', returnType: null, argTypes: ['number', 'number'], paramTypes: ['boolean', 'number'], hostSymbol: null, hostMode: null },
     pmSetHostDeterministicClock: { symbol: 'pm_set_host_deterministic_clock', returnType: null, argTypes: ['number', 'number', 'number'], paramTypes: ['number', 'boolean', 'number'], hostSymbol: null, hostMode: null },
     isDeterministicClock: { symbol: 'is_deterministic_clock', returnType: 'boolean', argTypes: [], paramTypes: [], hostSymbol: 'pm_is_deterministic_clock', hostMode: 'prepend' },
@@ -520,6 +522,7 @@ export const HOST_SYMBOLS = new Map([
     ['transition_set_duration', ['pm_transition_set_duration', 'prepend']],
     ['transition_get_duration', ['pm_transition_get_duration', 'prepend']],
     ['is_deterministic_seed', ['pm_is_deterministic_seed', 'prepend']],
+    ['set_next_preset_seed', ['pm_set_next_preset_seed', 'prepend']],
     ['is_deterministic_clock', ['pm_is_deterministic_clock', 'prepend']],
     ['deterministic_now_ms', ['pm_deterministic_now_ms', 'prepend']],
     ['deterministic_frame_index', ['pm_deterministic_frame_index', 'prepend']],
@@ -1364,6 +1367,11 @@ export function isDeterministicSeed(module) {
     return !!module._is_deterministic_seed();
 }
 
+/** Draw the random values of the next preset this host loads (rand_preset, rand(), random textures) from this seed, so loading it again with the seed starts the same scene. One load only, whatever loads next: call it right before load_preset_file */
+export function setNextPresetSeed(module, seed) {
+    module._set_next_preset_seed(seed);
+}
+
 /** Drive every engine in this Module from a virtual clock where frame N happens at N/fps: the live ones and every one created afterwards (golden-image capture only, never perf runs). One engine only: pm_set_host_deterministic_clock */
 export function setDeterministicClock(module, enabled, fps) {
     module._set_deterministic_clock(enabled ? 1 : 0, fps);
@@ -1708,6 +1716,7 @@ export function createHostApi(module, host) {
         transitionGetDuration: () => transitionGetDuration(view),
         setHostDeterministicSeed: (enabled, seed) => pmSetHostDeterministicSeed(view, host, enabled, seed),
         isDeterministicSeed: () => isDeterministicSeed(view),
+        setNextPresetSeed: (seed) => setNextPresetSeed(view, seed),
         setHostDeterministicClock: (enabled, fps) => pmSetHostDeterministicClock(view, host, enabled, fps),
         isDeterministicClock: () => isDeterministicClock(view),
         deterministicNowMs: () => deterministicNowMs(view),
@@ -1846,6 +1855,7 @@ export const PUBLIC_WASM_API = [
     setDeterministicSeed,
     pmSetHostDeterministicSeed,
     isDeterministicSeed,
+    setNextPresetSeed,
     setDeterministicClock,
     pmSetHostDeterministicClock,
     isDeterministicClock,

@@ -49,7 +49,7 @@ const logger = createLogger('app-shell-ui');
  * @property {() => void} showPanel
  * @property {() => void} updateLayout Positions #contain1 / #circle for the current mode.
  * @property {() => void} hideSplash
- * @property {(message: string, tone?: 'error' | 'warn', ms?: number) => void} showStatus
+ * @property {(message: string, tone?: 'error' | 'warn' | 'info', ms?: number) => void} showStatus
  * @property {(locked: boolean) => void} setLocked
  * @property {(bezel: boolean) => void} setBezel
  * @property {(enabled: boolean) => void} setTransparency
@@ -72,9 +72,20 @@ const logger = createLogger('app-shell-ui');
  */
 
 const STATUS_TONES = {
+    info: { background: 'rgba(15, 23, 42, 0.92)', color: '#e2e8f0', border: '1px solid rgba(100,116,139,0.6)' },
     error: { background: 'rgba(127, 29, 29, 0.92)', color: '#fecaca', border: '1px solid rgba(248,113,113,0.5)' },
     warn: { background: 'rgba(120, 53, 15, 0.92)', color: '#fde68a', border: '1px solid rgba(245,158,11,0.5)' },
 };
+
+/**
+ * Whether a key goes into a field rather than to the page.
+ *
+ * @param {EventTarget | null} target
+ */
+function isTyping(target) {
+    const element = /** @type {HTMLElement | null} */ (target);
+    return !!element && (element.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(element.tagName ?? ''));
+}
 
 /**
  * @param {Document} documentRef
@@ -188,7 +199,10 @@ export function setupShellUi(documentRef, options) {
     const setChromeOpacity = (opacity) => {
         for (const id of chromeIds) {
             const el = byId(id);
-            if (el) el.style.opacity = opacity;
+            if (!el) continue;
+            el.style.opacity = opacity;
+            // Buttons that cannot be seen must not take clicks or focus.
+            el.inert = opacity === '0';
         }
     };
     function hidePanel() {
@@ -281,7 +295,7 @@ export function setupShellUi(documentRef, options) {
     });
     /**
      * @param {string} message
-     * @param {'error' | 'warn'} [tone]
+     * @param {'error' | 'warn' | 'info'} [tone]
      * @param {number} [ms] 0 keeps it up.
      */
     function showStatus(message, tone = 'warn', ms = 0) {
@@ -330,6 +344,8 @@ export function setupShellUi(documentRef, options) {
     if (keyboard) {
         owned.listen(documentRef, 'keydown', (event) => {
             const e = /** @type {KeyboardEvent} */ (event);
+            // A browser shortcut (Ctrl+R, Cmd+L), or typing in a field, is not ours.
+            if (e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target)) return;
             const key = (e.key ?? '').toLowerCase();
             const id = shortcuts?.(key);
             if (!id) return;

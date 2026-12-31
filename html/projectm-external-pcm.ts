@@ -238,7 +238,33 @@ export function resetExternalPcmStateForTests(): void {
     transportClaims.length = 0;
     renderTransport = null;
     pendingExternalPCM.length = 0;
+    pcmTaps.clear();
+    lastFedAt = Number.NEGATIVE_INFINITY;
     resetIngressState();
+}
+
+/** Hears every chunk that reached the engine: what a clip recording mixes in (projectm-clip-audio.ts). */
+export type ExternalPcmTap = (
+    buffer: Float32Array,
+    channels: number,
+    sampleRate: number | undefined,
+    samplesPerChannel: number
+) => void;
+
+const pcmTaps = new Set<ExternalPcmTap>();
+let lastFedAt = Number.NEGATIVE_INFINITY;
+
+/** @returns Removes the tap. Idempotent. */
+export function addExternalPcmTap(tap: ExternalPcmTap): () => void {
+    pcmTaps.add(tap);
+    return () => {
+        pcmTaps.delete(tap);
+    };
+}
+
+/** Whether an external player fed the engine in the last `withinMs` milliseconds. */
+export function externalPcmActive(withinMs = 1000): boolean {
+    return performance.now() - lastFedAt <= withinMs;
 }
 
 /** How many receivers are open. For tests and leak diagnostics. */
@@ -365,6 +391,14 @@ export function feedPCMToModule(buffer: unknown, channels = 2, sampleRate?: numb
 
     pcmStats.chunksFed += 1;
     pcmStats.framesFed += payload.samplesPerChannel;
+    lastFedAt = performance.now();
+    for (const tap of pcmTaps) {
+        try {
+            tap(payload.buffer, payload.channels, payload.sampleRate, payload.samplesPerChannel);
+        } catch (error) {
+            logger.warn('PCM tap failed:', error);
+        }
+    }
     return true;
 }
 

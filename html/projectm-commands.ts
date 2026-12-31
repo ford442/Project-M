@@ -99,6 +99,35 @@ export const SHELL_COMMANDS: readonly CommandMeta[] = [
     },
     { id: 'toggleTransparencyMode', label: 'Glass Layer', group: 'view', needsGesture: false, remote: true },
     {
+        id: 'recordClip',
+        label: 'Record Clip',
+        group: 'capture',
+        needsGesture: false,
+        remote: true,
+        toggles: 'recording',
+        shortcut: 'r',
+        arg: {
+            kind: 'choice',
+            options: [
+                { value: 15, label: '15 s' },
+                { value: 30, label: '30 s' },
+                { value: 60, label: '60 s' },
+                { value: 0, label: 'Until stopped' },
+            ],
+        },
+    },
+    {
+        id: 'copyLink',
+        label: 'Copy Link',
+        group: 'capture',
+        // The clipboard is only writable from a click or key on this page.
+        needsGesture: true,
+        gestureHint: 'copy the link',
+        remote: true,
+        shortcut: 'c',
+    },
+    { id: 'saveImage', label: 'Save Image', group: 'capture', needsGesture: false, remote: true, shortcut: 's' },
+    {
         id: 'startChangeSong',
         label: 'Change Song',
         group: 'audio',
@@ -187,7 +216,7 @@ export interface CommandRegistry {
     run(id: string, arg?: unknown): Promise<CommandOutcome>;
     /** The id of the command a key runs (lowercase `KeyboardEvent.key`). */
     shortcutFor(key: string): string | undefined;
-    /** The argument-less bound commands as `data-pm-action` callbacks. */
+    /** The bound commands that run without an argument, as `data-pm-action` callbacks. */
     actions(): Record<string, () => void>;
     /** Called after each run finishes, whoever started it; for state a remote shows. Returns the unsubscribe. */
     onRan(listener: (id: string, outcome: CommandOutcome) => void): () => void;
@@ -272,7 +301,8 @@ export function createCommandRegistry(table: readonly CommandMeta[] = SHELL_COMM
         actions() {
             const actions: Record<string, () => void> = {};
             for (const [id] of handlers) {
-                if (metaById.get(id)?.arg) continue;
+                const arg = metaById.get(id)?.arg;
+                if (arg && arg.kind !== 'choice') continue;
                 actions[id] = () => {
                     void run(id);
                 };
@@ -290,7 +320,8 @@ const INVALID = Symbol('invalid command argument');
 
 /**
  * A command's argument as its descriptor allows it: a number clamped into
- * range, or trimmed non-empty text; undefined for a command without one.
+ * range, trimmed non-empty text, or one of the choices; undefined for a command
+ * without one, and for a choice left to the page.
  */
 function checkArg(meta: CommandMeta, arg: unknown): RemoteCommandValue | undefined | typeof INVALID {
     const spec = meta.arg;
@@ -298,6 +329,10 @@ function checkArg(meta: CommandMeta, arg: unknown): RemoteCommandValue | undefin
     if (spec.kind === 'number') {
         if (typeof arg !== 'number' || !Number.isFinite(arg)) return INVALID;
         return Math.min(spec.max, Math.max(spec.min, arg));
+    }
+    if (spec.kind === 'choice') {
+        if (arg === undefined) return undefined;
+        return spec.options.some((option) => option.value === arg) ? (arg as number) : INVALID;
     }
     if (typeof arg !== 'string') return INVALID;
     const text = arg.trim();

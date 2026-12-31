@@ -123,6 +123,7 @@ void pm_transition_set_duration(uintptr_t host, float seconds);
 float pm_transition_get_duration(uintptr_t host);
 void pm_set_host_deterministic_seed(uintptr_t host, bool enabled, uint32_t seed);
 bool pm_is_deterministic_seed(uintptr_t host);
+void pm_set_next_preset_seed(uintptr_t host, uint32_t seed);
 void pm_set_host_deterministic_clock(uintptr_t host, bool enabled, double fps);
 bool pm_is_deterministic_clock(uintptr_t host);
 double pm_deterministic_now_ms(uintptr_t host);
@@ -1845,6 +1846,20 @@ EMSCRIPTEN_KEEPALIVE
 bool is_deterministic_seed()
 {
     return pm_is_deterministic_seed(ActiveHostHandle());
+}
+
+// Draw the random values of the next preset this host loads (rand_preset, rand(), random textures) from this seed, so loading it again with the seed starts the same scene. One load only, whatever loads next: call it right before load_preset_file
+EMSCRIPTEN_KEEPALIVE
+void pm_set_next_preset_seed(uintptr_t host, uint32_t seed)
+{
+    WithHost(host, "pm_set_next_preset_seed", [&](WasmHost& h) { WasmApi::set_next_preset_seed(h, seed); });
+}
+
+// Compat shim: pm_set_next_preset_seed() on the host set_active_host() selected.
+EMSCRIPTEN_KEEPALIVE
+void set_next_preset_seed(uint32_t seed)
+{
+    pm_set_next_preset_seed(ActiveHostHandle(), seed);
 }
 
 // Drive every engine in this Module from a virtual clock where frame N happens at N/fps: the live ones and every one created afterwards (golden-image capture only, never perf runs). One engine only: pm_set_host_deterministic_clock

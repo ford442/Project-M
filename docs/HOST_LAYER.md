@@ -99,7 +99,9 @@ is `html/projectm-remote-listener.ts`, the remote page's is
   none is a button (a pressed one when it `toggles` a boolean of the state), a
   `number` is a slider, a `text` is a box with the command's label as its button.
   The visualizer checks the argument against the descriptor (a number is clamped
-  into range, text is trimmed and bounded) before a handler sees it. A slider
+  into range, text is trimmed and bounded, a `choice` is one of its options)
+  before a handler sees it. A `choice` is a list with a button; it may also be run
+  without a value, and then the page asks. A slider
   sends at most one value every `REMOTE_SLIDER_INTERVAL_MS`, plus the last.
 - **Performance controls.** `html/app-shell/commands.js` binds Next / Previous /
   Find Preset (the preset picker's list and `filterPresets()`; absent without the
@@ -131,10 +133,76 @@ BroadcastChannel is same-browser only. A remote on another device would need a
 signaling service, which is a hosting decision (`docs/adr/0001-wasm-and-media-hosting.md`)
 and is not part of this protocol.
 
+## Recording a clip
+
+*Record Clip* (`R`) and *Save Image* (`S`) are commands of the registry, so the
+capture bar, the keyboard and the remote all run the same two handlers
+(`html/app-shell/clips.js`). Everything stays in the browser: the result is a
+`Blob` the person downloads or hands to the system share sheet.
+
+- **On demand.** `projectm-recorder.ts`, `projectm-clip-audio.ts` and
+  `app-shell/clips-ui.js` are imported the first time somebody records. Only
+  `app-shell/clips.js` is part of the page's start.
+- **The picture is a copy.** Each frame of the engine's canvas is drawn onto a
+  plain canvas of fixed size (even sides, 1920 at most), and that canvas's
+  `captureStream()` goes into the `MediaRecorder`. Chromium can capture the
+  engine's canvas itself, the render worker's placeholder included, but that
+  canvas changes size with the quality governor, the window and fullscreen, and
+  an H.264 MP4 cannot. The copy also covers odd sizes and the Glass Layer
+  (recorded over black).
+- **The sound** is tapped from the worklet node, or from the chunks an external
+  player posts (`addExternalPcmTap()`), through a
+  `MediaStreamAudioDestinationNode`. A media element from another site without
+  CORS plays but gives Web Audio only silence; `clipAudioSource()` reports
+  `'blocked'` and the page offers a clip without sound.
+- **The format** is the first of `CLIP_MIME_TYPES` the browser can write: MP4 with
+  H.264 and AAC, else WebM.
+- **Length** is 15, 30 or 60 seconds, or until stopped (`MAX_CLIP_SECONDS` at most,
+  because the file is held in memory). Running the command again stops it.
+- **Testing.** `tests/wasm-smoke/record_clip.mjs` records a song whose noise bursts
+  turn the picture white, in Chromium, with the engine in the worker and on the
+  main thread, resizes the canvas half way, and reads the file back: the flashes
+  must be within 50 ms of the bursts. Firefox and Safari are not covered by CI.
+
+## Replay links
+
+The `copyLink` command copies an address that opens the scene on screen: the
+preset, the random seed it started with, the song and where in it, and the visual
+settings. It is the same scene, not the same pixels, because live frames are paced
+by the machine that draws them, and the message after copying says so. For the same
+pixels every time, render a file instead.
+
+- **What is on screen** is the engine's word. It names every preset it switches to
+  through `updatePresetDisplay(path)`: a main-thread engine calls the page's global,
+  and the render worker relays it (`preset-switched`, `transport.onPresetSwitched()`).
+  `projectm-scene.js` keeps what the loaders know about that path: the URL it was
+  fetched from (`notePresetUrl()`, called next to every fetch) and the seed of the load.
+- **The seed** goes with the load: `transport.writePreset(path, bytes, mode, seed)`, or
+  `set_next_preset_seed()` right before `load_preset_file()`. The engine applies it when
+  that preset is activated, not when it was asked for, and goes back to its free stream
+  afterwards. A preset the engine's own playlist picked has no seed, and neither has its link.
+- **The parameters** are `replay`, `seed`, `song`, `songAt`, `flashLimit` and `qvars` in the
+  table below, plus the visual parameters the page was opened with. `buildQuery()` writes
+  them and refuses a value that `resolveParams()` would not read back.
+- **Sites.** A link names, and a page opened with one reads, presets and songs only from the
+  page's own site, the public preset library (`PRESET_LIBRARY_ORIGINS`) and the `presetApi`
+  it carries: `linkableUrl()`, one rule for both sides. A preset without such an address (a
+  file from the person's disk, a preset in the bundle) disables the button, whose tooltip says
+  why. A song without one is left out, and the message says so.
+- **Opening one** loads the preset instead of the startup presets, or falls back to them with a
+  message. The song waits behind a *Play from m:ss* button: browsers do not start sound without
+  a click.
+- **On demand.** `app-shell/replay.js` is fetched by the first Copy Link, or by a page opened
+  with `?replay=`.
+- **Testing.** `tests/wasm-smoke/replay_link.mjs` copies a link on the real page and opens it
+  again, with the engine in the worker and on the main thread. Its preset shows nothing but
+  random values, so the colour has to match.
+
 ## URL parameters and settings
 
 Every URL parameter (and the localStorage key that backs it) is declared once,
-in `html/projectm-params.ts` (`PARAM_DEFS`): its key, type, default, storage
+in `html/projectm-param-defs.ts` (`PARAM_DEFS`, imported through
+`html/projectm-params.ts`): its key, type, default, storage
 key, the topologies it applies to (`main` = the main-thread engine, `worker` =
 the OffscreenCanvas render worker) and a doc line. The rules:
 
@@ -210,6 +278,12 @@ check:html-build` fails when it is stale.
 | `?mode` | string | — | — | main | `weeks_on_fire` points the page at the weeks corpora. |
 | `?presetApi` | string | — | — | main | Preset API base URL. Beats `window.PROJECTM_PRESET_API_BASE` and the `apiBase` localStorage key. |
 | `?localPresets` | bool | `false` | — | main | Local preset drop target and the preset dev panel. |
+| `?replay` | string | — | — | main + worker | URL of the preset to start with instead of the startup presets, absolute or relative to the page. Only this site, the public preset library and `presetApi` are read. |
+| `?seed` | int ≥ 0, ≤ 4294967295 | `0` | — | main + worker | The random seed `replay` starts from. |
+| `?song` | string | — | — | main | URL of a song to offer with a play button (browsers do not start sound without a click). The same sites as `replay`. |
+| `?songAt` | float ≥ 0, ≤ 86400 | `0` | — | main | Where in `song` to start, in seconds. |
+| `?flashLimit` | bool | `false` | — | main + worker | Start with the flash limiter on (docs/FLASH_LIMITER.md). |
+| `?qvars` | string `^[1-8]:(0\|1\|0\.\d{1,4})(,[1-8]:(0\|1\|0\.\d{1,4})){0,7}$` | — | — | main + worker | Performance sliders to start with: `1:0.5,3:0.25` sets q1 and q3. |
 | `?debugSender` | bool (bare `?key` is on) | `false` | — | main | Show the PCM test-sender panel off localhost. |
 | `?audioTest` | bool | `false` | — | main | Synthetic audio test panel. |
 | `?experimental` | bool | `false` | — | main | The experimental bridge (docs/EXPERIMENTAL_PRESET_HOOKS.md). |
@@ -285,10 +359,11 @@ The rule:
   the external-PCM protocol (`projectm-pcm-bridge.ts`,
   `projectm-external-pcm.ts`, `projectm-pcm-test-sender.ts`, all against
   `@projectm/types/external-pcm`) and the settings registry
-  (`projectm-params.ts`), and the floating remote's protocol and both its pages
+  (`projectm-params.ts` and its table, `projectm-param-defs.ts`), and the floating remote's protocol and both its pages
   (`projectm-remote-protocol.ts`, `projectm-remote-listener.ts`,
   `projectm-remote.ts`, against `@projectm/types/remote`) and the command
-  registry they run through (`projectm-commands.ts`).
+  registry they run through (`projectm-commands.ts`), and the clip recorder with
+  its sound (`projectm-recorder.ts`, `projectm-clip-audio.ts`).
   `tests/web/html-ts-build.test.mjs` fails when a `.ts`
   module is missing from this list. They are held to
   `tsconfig.strict.json` (`strict`, `exactOptionalPropertyTypes`,

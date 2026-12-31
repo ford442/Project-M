@@ -13,6 +13,7 @@
 import { claimGlobal } from './projectm-globals.js';
 import { paramsFrom } from './projectm-params.js';
 import { parseDirectoryListing } from './projectm-directory-listing.js';
+import { notePresetUrl } from './projectm-scene.js';
 import { createLogger } from './projectm-log.js';
 
 const logger = createLogger('weeks-on-fire');
@@ -320,7 +321,10 @@ export function createWeeksPresetLoader({
                 }
                 const url = all[Math.floor(random() * all.length)];
                 const name = fileName(url);
-                writePreset(`/presets/weeks_pick_${Date.now()}.milk`, await fetchBytes(url), 'load-hard');
+                const bytes = await fetchBytes(url);
+                const vfsPath = `/presets/weeks_pick_${Date.now()}.milk`;
+                notePresetUrl(vfsPath, url, fileName(url));
+                writePreset(vfsPath, bytes, 'load-hard');
                 onPresetLoaded?.(name);
                 return name;
             } catch (error) {
@@ -351,7 +355,9 @@ export function createWeeksPresetLoader({
                 try {
                     const bytes = await fetchBytes(url);
                     const first = seeded.length === 0;
-                    writePreset(`/presets/weeks_${slot}.milk`, bytes, first ? 'load' : 'add');
+                    const vfsPath = `/presets/weeks_${slot}.milk`;
+                    notePresetUrl(vfsPath, url, fileName(url));
+                    writePreset(vfsPath, bytes, first ? 'load' : 'add');
                     seeded.push(fileName(url));
                     if (first) {
                         onPresetLoaded?.(fileName(url));

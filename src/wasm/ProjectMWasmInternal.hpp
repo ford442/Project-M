@@ -94,6 +94,8 @@ projectm_handle CreateHostEngine(const WasmHost& host);
 
 // Puts a freshly created engine on the host's virtual clock, if enabled.
 void ApplyDeterministicClock(WasmHost& host);
+// The engine's random stream back to the host's own seed, or to none.
+void RestoreHostSeed(WasmHost& host);
 
 // ---- Engine lifecycle (defined in projectM_emscripten.cpp) ------------------
 // InitHost() brings up a host's WebGL context, engine and playlist (init(),

@@ -147,6 +147,7 @@ symbol's doc text is not an API change and needs nothing.
 | `setFeedbackPrecision` | `set_feedback_precision` | Bits per channel of the presets' feedback loop: 8, 16 or 0 (auto, the default: 8). From the next preset on. `false` for any other value. See [EMSCRIPTEN.md](EMSCRIPTEN.md#feedback-precision) |
 | `getFeedbackPrecision` | `get_feedback_precision` | The setting: 0, 8 or 16 |
 | `getFeedbackBits` | `get_feedback_bits` | What the current preset has: 8 or 16 (8 where the device cannot render to a float format, or the preset asks for it) |
+| `setNextPresetSeed` | `set_next_preset_seed` | The random seed of the next preset this host loads, for that load only: `rand_preset`, `rand()` and random textures come out the same each time. Call it right before `load_preset_file` |
 | `setLineMode` | `set_line_mode` | How waves, shape outlines, motion vectors and dots are drawn: 0 smooth (the default), 1 classic. From the next frame on. `false` for any other value. See [EMSCRIPTEN.md](EMSCRIPTEN.md#lines) |
 | `getLineMode` | `get_line_mode` | |
 | `setLineScale` | `set_line_scale` | Widens or thins smooth lines and dots: 0.25 to 8, default 1 |

@@ -3,13 +3,14 @@
 // The shell's preset sources: the preset API (random + the startup batch),
 // the render-worker byte writer, and weeks-on-fire's scanned list.
 
-import { addPresetFile, loadPresetFile } from '../generated/projectm-wasm-api.js';
+import { addPresetFile } from '../generated/projectm-wasm-api.js';
 import {
     getConfiguredPresetApiBase,
     loadRandomApiPreset,
     loadStartupApiPresets,
     updatePresetDisplay,
 } from '../projectm-presets.js';
+import { loadSeededPreset, seedPresetLoad } from '../projectm-scene.js';
 import { bundleScansAssets } from '../projectm-textures.js';
 import { startTransitionWhenReady } from '../projectm-transitions.js';
 import { startWeeksOnFire } from '../projectm-weeks-on-fire.js';
@@ -48,12 +49,24 @@ export function createShellPresets({ profile, windowRef, storage, state, weeksOn
      * @returns {((vfsPath: string, bytes: Uint8Array) => void) | undefined}
      */
     function presetWriterFor(mode) {
-        if (getModule()?.FS) return undefined;
-        const transport = getContext()?.transport;
-        if (transport?.writePreset) {
-            return (vfsPath, bytes) => transport.writePreset?.(vfsPath, bytes, mode);
-        }
-        return undefined;
+        if (getModule()?.FS || !getContext()?.transport?.writePreset) return undefined;
+        return (vfsPath, bytes) => write(vfsPath, bytes, mode);
+    }
+
+    /**
+     * Writes a preset, and loads it with a seed of its own (for Copy Link).
+     *
+     * @param {string} vfsPath
+     * @param {Uint8Array} bytes
+     * @param {'load' | 'load-hard' | 'add'} mode
+     */
+    function write(vfsPath, bytes, mode) {
+        getContext()?.transport?.writePreset(
+            vfsPath,
+            bytes,
+            mode,
+            mode === 'add' ? undefined : seedPresetLoad(vfsPath)
+        );
     }
 
     async function loadRandomPresetFromRemote() {
@@ -88,7 +101,7 @@ export function createShellPresets({ profile, windowRef, storage, state, weeksOn
                 logger.log(`Weeks on fire: preset playlist seeded by the WASM bundle`);
             } else if (context) {
                 weeksLoader = startWeeksOnFire({
-                    writePreset: (vfsPath, bytes, mode) => context.transport?.writePreset?.(vfsPath, bytes, mode),
+                    writePreset: write,
                     onPresetLoaded: updatePresetDisplay,
                     playSong: () => import('../projectm-song-loader.js').then((mod) => mod.playRandomCatalogSong()),
                 });
@@ -110,7 +123,7 @@ export function createShellPresets({ profile, windowRef, storage, state, weeksOn
         );
         if (startup.length === 0 || !getContext()) return;
         if (module?.FS) {
-            loadPresetFile(module, startup[0].vfsPath);
+            loadSeededPreset(module, startup[0].vfsPath);
             updatePresetDisplay(startup[0].filename);
             for (const entry of startup.slice(1)) addPresetFile(module, entry.vfsPath);
             return;
@@ -120,7 +133,7 @@ export function createShellPresets({ profile, windowRef, storage, state, weeksOn
             const pmContext = getContext();
             if (!bytes || !pmContext) return;
             if (index === 0) {
-                pmContext.transport?.writePreset?.(vfsPath, bytes);
+                write(vfsPath, bytes, 'load');
                 updatePresetDisplay(startup[0].filename);
             } else {
                 pmContext.addPreset(vfsPath, bytes);

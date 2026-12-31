@@ -1,4 +1,5 @@
 import { loadPresetFile } from './generated/projectm-wasm-api.js';
+import { loadSeededPreset, notePresetUrl } from './projectm-scene.js';
 import { resolveLocationParams } from './projectm-params.js';
 import { createLogger } from './projectm-log.js';
 
@@ -39,6 +40,7 @@ const logger = createLogger('presets');
  * @property {string} [selector]
  * @property {string} [prefix]
  * @property {string} [text]
+ * @property {string} [label] The name to show, when `name` is a VFS path that does not say it.
  */
 
 export const DEFAULT_PRESET_API_BASE = 'https://storage.noahcohn.com';
@@ -55,10 +57,11 @@ export function updatePresetDisplay(name, {
     selector = '#preset-name',
     prefix = 'Preset: ',
     /** Optional .milk source text for experimental metadata / host bridges. */
-    text = undefined
+    text = undefined,
+    label = undefined
 } = {}) {
     if (!name) return;
-    const basename = String(name).split('/').pop();
+    const basename = label ?? String(name).split('/').pop();
     // eslint-disable-next-line no-restricted-syntax -- owned page slot (OWNED_GLOBALS in scripts/check_host_globals.sh): one value per page, rewritten per switch
     windowRef.currentPresetName = basename;
     // Track the full VFS path (when available) so a WebGL context-loss recovery
@@ -311,6 +314,7 @@ export async function fetchApiPreset({
                 ? vfsPathForPreset(data)
                 : `/presets/api_${data.dir || dir || 'any'}_${safePresetName(data.filename)}`;
 
+            notePresetUrl(vfsPath, data.url, data.filename);
             // `writeBytes` is how the render-worker topology gets presets: the
             // VFS is in the worker, so the caller supplies the write instead of
             // this function reaching for a module that is not on this thread.
@@ -426,7 +430,7 @@ export async function loadRandomApiPreset({
             writeBytes,
             writeMode: 'load'
         });
-        if (!writer && module) loadPresetFile(module, result.vfsPath);
+        if (!writer && module) loadSeededPreset(module, result.vfsPath);
         if (startTransitionWhenReady) {
             startTransitionWhenReady({ module });
         }
@@ -539,6 +543,7 @@ export async function loadPresetFromUrl(url, {
     const { filename, vfsPath: defaultPath } = presetUrlTarget(url);
     const resolvedPath = vfsPath || defaultPath;
 
+    notePresetUrl(resolvedPath, url);
     module.FS.writeFile(resolvedPath, bytes);
     loadPresetFile(module, resolvedPath);
 

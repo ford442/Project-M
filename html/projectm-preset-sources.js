@@ -7,6 +7,9 @@
 // (projectm-preset-cache.js) and the loader (projectm-preset-library.js),
 // which both take a resolver and default to this one.
 
+/** The public preset library: what a replay link may name besides the page's own site (projectm-scene.js). */
+export const PRESET_LIBRARY_ORIGINS = Object.freeze(['https://storage.noahcohn.com', 'https://glsl.1ink.us']);
+
 /**
  * @param {string} [base] The entry's collection; anything else means `custom_milk_fixed`.
  * @returns {string[]} Candidate URL bases, tried in order.

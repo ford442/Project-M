@@ -145,6 +145,7 @@ PROJECTM_WASM_EXPORTED_FUNCTIONS=(
     _transition_get_duration
     _set_deterministic_seed
     _is_deterministic_seed
+    _set_next_preset_seed
     _set_deterministic_clock
     _is_deterministic_clock
     _deterministic_now_ms
@@ -286,6 +287,7 @@ PROJECTM_WASM_EXPORTED_FUNCTIONS=(
     _pm_transition_get_duration
     _pm_set_host_deterministic_seed
     _pm_is_deterministic_seed
+    _pm_set_next_preset_seed
     _pm_set_host_deterministic_clock
     _pm_is_deterministic_clock
     _pm_deterministic_now_ms

@@ -35,6 +35,21 @@ whose registration commit comes after it on `main`: "in the tree when that bundl
 
 ## Unreleased (after 040; the next bundle is not cut)
 
+Recording and sharing (#430)
+- **Record Clip and Save Image.** Two new commands, on the pages' new capture bar, the keyboard (`R`, `S`) and the remote.
+  A clip is 15, 30 or 60 seconds or until stopped, with the page's sound, as MP4 where the browser can write it and WebM
+  elsewhere; then preview, Download and, where the browser has it, Share. Nothing is uploaded. If a radio stream does not
+  let the browser record its sound, the page says so and offers a silent clip. See `docs/HOST_LAYER.md` "Recording a clip".
+- **Copy Link.** Copies an address that opens the same scene: preset, random seed, song and position, flash limiter,
+  sliders and the visual URL parameters. The motion will not match frame for frame, and the page says so. On the capture bar,
+  the keyboard (`C`) and the remote. The button is disabled, with the reason, for a preset that only exists on the person's
+  disk. Links name, and pages opened with one read, only this site, the public preset library and the link's `presetApi`. New
+  URL parameters `replay`, `seed`, `song`, `songAt`, `flashLimit` and `qvars`; new WASM export `set_next_preset_seed`; new
+  worker message `preset-switched`. See `docs/HOST_LAYER.md` "Replay links".
+- **Fix: the preset name on the page** follows the presets the engine switches to by itself. With the engine in the render
+  worker, the default, nobody told the page, and it kept showing the previous name.
+- **Fix: keyboard shortcuts** no longer fire while typing in a field or with Ctrl, Cmd or Alt held (Ctrl+L locked the preset).
+
 Engine and C API
 - **GPU times on WebGPU** (#429 Phase 0). With `?gpu=webgpu` the perf HUD's GPU column and its stage rows
   were empty. They are now filled from timestamp queries where the adapter has `timestamp-query`: each render pass counts

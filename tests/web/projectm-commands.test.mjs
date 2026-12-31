@@ -27,7 +27,9 @@ test('the command table has unique ids and shortcuts, and every gesture command 
     assert.equal(new Set(shortcuts).size, shortcuts.length);
     for (const command of SHELL_COMMANDS) {
         if (command.remote && command.needsGesture) assert.ok(command.gestureHint, `${command.id} needs a gestureHint`);
-        if (command.toggles) assert.equal(command.arg, undefined, `${command.id} is a toggle, not a value`);
+        if (command.toggles) {
+            assert.ok(!command.arg || command.arg.kind === 'choice', `${command.id} is a toggle, not a value`);
+        }
     }
     assert.equal(REMOTE_Q_COUNT, 8);
     for (let i = 1; i <= REMOTE_Q_COUNT; i += 1) {
@@ -38,12 +40,21 @@ test('the command table has unique ids and shortcuts, and every gesture command 
     assert.throws(() => createCommandRegistry([SHELL_COMMANDS[0], SHELL_COMMANDS[0]]), /listed twice/);
 });
 
-test('the keyboard shortcuts are the ones the panel always had', () => {
+test('the keyboard shortcuts are the ones the panel always had, and the capture commands', () => {
     const registry = createCommandRegistry();
     registry.bind(Object.fromEntries(SHELL_COMMANDS.map((command) => [command.id, () => {}])));
     assert.deepEqual(
-        [' ', 'l', 'h', 'a', 'escape', 'x'].map((key) => registry.shortcutFor(key)),
-        ['randomPreset', 'lockPreset', 'hidePanel', 'cycleAudioPlayer', 'closeAudioPlayer', undefined]
+        [' ', 'l', 'h', 'a', 'escape', 'r', 's', 'x'].map((key) => registry.shortcutFor(key)),
+        [
+            'randomPreset',
+            'lockPreset',
+            'hidePanel',
+            'cycleAudioPlayer',
+            'closeAudioPlayer',
+            'recordClip',
+            'saveImage',
+            undefined,
+        ]
     );
 });
 
@@ -95,6 +106,17 @@ test('actions() are the argument-less commands as callbacks that go through run(
     assert.deepEqual(ran, ['randomPreset'], 'the action started synchronously');
     await Promise.resolve();
     assert.deepEqual(seen, ['randomPreset'], 'and went through the registry');
+});
+
+test('a choice may be left to the page: it is a button action, and takes only its own options', async () => {
+    const registry = createCommandRegistry();
+    const ran = [];
+    registry.bind({ recordClip: (seconds) => ran.push(seconds) });
+    registry.actions().recordClip();
+    assert.deepEqual(await registry.run('recordClip', 30), { status: 'done' });
+    assert.equal((await registry.run('recordClip', 31)).status, 'rejected');
+    assert.equal((await registry.run('recordClip', '30')).status, 'rejected');
+    assert.deepEqual(ran, [undefined, 30]);
 });
 
 // ---- run ---------------------------------------------------------------------------------

@@ -92,7 +92,10 @@ class ProjectMAudioWorkletProcessor extends AudioWorkletProcessor {
                 this.numChannels = this.mainChannelData ? this.mainChannelData.length : 0;
                 this.totalSamples = (this.mainChannelData && this.mainChannelData[0])
                                   ? this.mainChannelData[0].length : 0;
-                this.playhead = data.startPlaying ? 0 : -1; // Reset or keep paused
+                // From the start or `startFrame` (a position past the end wraps, as looping would); -1 keeps it paused.
+                this.playhead = data.startPlaying
+                    ? Math.max(0, Math.floor(data.startFrame) || 0) % (this.totalSamples || 1)
+                    : -1;
                 this.looping = data.loop !== undefined ? data.loop : true;
                 this.isPlaying = data.startPlaying || false;
                 this.fallbackFrames = 0;
@@ -108,6 +111,12 @@ class ProjectMAudioWorkletProcessor extends AudioWorkletProcessor {
                 } else {
                     console.log('[pm:audio-processor] Cannot start playback, no audio buffer loaded.');
                 }
+            } else if (data.type === 'getPlayhead') {
+                this.port.postMessage({
+                    type: 'playhead',
+                    requestId: data.requestId,
+                    seconds: this.isPlaying ? this.playhead / sampleRate : null,
+                });
             } else if (data.type === 'setLoop') {
                 this.looping = data.loop;
                 console.log('[pm:audio-processor] Loop set to: ' + this.looping);

@@ -197,6 +197,7 @@ struct WasmHost {
     // that pins one engine's clock or seed must not pin its sibling's.
     bool deterministicClock = false;
     double msPerFrame = 1000.0 / 60.0;
+    std::optional<uint32_t> nextPresetSeed;    //!< set_next_preset_seed(): taken by the next preset load.
     std::optional<uint32_t> deterministicSeed; //!< pm_set_host_deterministic_seed() (or the Module-wide set_deterministic_seed()); the engine is created with it.
     uint32_t deterministicFrameIndex = 0;
     double virtualNowMs = 0.0;

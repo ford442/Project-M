@@ -68,6 +68,8 @@ function buildPage(env, profile) {
     el('div', { id: 'knob' }, panel);
     el('span', { className: 'led led--beat' }, panel);
     el('button', { id: 'show-btn', className: 'hidden', dataset: { pmAction: 'showPanel' } });
+    const capture = el('div', { id: 'capture-bar' });
+    buttons.record = el('button', { dataset: { pmAction: 'recordClip' } }, capture);
     el('div', { id: 'stat' });
     el('div', { id: 'preset-name' });
     el('img', { id: 'splash1' });
@@ -430,6 +432,11 @@ test('panel2: keyboard shortcuts, no persisted lock, and the WASM version picker
         env.document.dispatch('keydown', { key: 'L', preventDefault() {} });
         assert.ok(!buttons.lock.classList.contains('engaged'), 'L again unlocks');
 
+        // A browser shortcut, or typing in a field, is not the page's.
+        env.document.dispatch('keydown', { key: 'l', ctrlKey: true, preventDefault() {} });
+        env.document.dispatch('keydown', { key: 'l', target: { tagName: 'INPUT' }, preventDefault() {} });
+        assert.ok(!buttons.lock.classList.contains('engaged'));
+
         const select = env.document.getElementById('wasmVersionSelect');
         assert.ok(select.children.length > 0, 'the picker lists the selectable builds');
         assert.ok(select.children.some((option) => /\(active\)$/.test(option.textContent)), 'the active build is marked');
@@ -437,7 +444,11 @@ test('panel2: keyboard shortcuts, no persisted lock, and the WASM version picker
         click(env, buttons.hide);
         await new Promise((resolve) => setTimeout(resolve, 300));
         assert.equal(env.document.getElementById('panel-container').style.display, 'none');
+        const capture = env.document.getElementById('capture-bar');
+        assert.equal(capture.inert, true, 'hidden buttons take no clicks');
         click(env, env.document.getElementById('show-btn'));
+        await tick(30);
+        assert.equal(capture.inert, false);
         assert.equal(env.document.getElementById('panel-container').style.display, 'block');
     });
 });
@@ -751,6 +762,29 @@ test('panel2: a page without the preset library does not offer next, previous or
         assert.ok(offered.includes('randomPreset') && offered.includes('q1'));
         for (const id of ['nextPreset', 'previousPreset', 'findPreset']) assert.ok(!offered.includes(id), `${id} needs the library`);
         assert.equal(shell.commands.has('nextPreset'), false);
+    });
+});
+
+test('core: ?replay= opens the linked preset instead of the startup presets', async () => {
+    const milk = async (url) =>
+        String(url).endsWith('.milk')
+            ? { ok: true, status: 200, arrayBuffer: async () => new ArrayBuffer(2) }
+            : { ok: false, status: 404, json: async () => ({}), text: async () => '' };
+    const beforeBoot = () => {
+        globalThis.fetch = milk;
+    };
+    const search = '?replay=/p/a.milk&seed=3&flashLimit=1';
+    const module = makeFakeModule();
+    module.FS = { writeFile() {}, mkdirTree() {} };
+    const bootOptions = { contextOptions: { sharedModule: module } };
+    await withShell({ profile: 'core', search, beforeBoot, bootOptions }, async ({ env, shell }) => {
+        await shell.ready;
+        assert.equal(module.calls.filter(({ name }) => /load_preset_file_hard/.test(name)).length, 1);
+        const { updatePresetDisplay } = env.window;
+        updatePresetDisplay('/presets/url_a.milk');
+        assert.equal(env.window.currentPresetName, 'a.milk');
+        const flash = module.calls.filter(({ name }) => /set_flash_limit_enabled/.test(name));
+        assert.deepEqual(flash.at(-1)?.args.map(Number).at(-1), 1);
     });
 });
 

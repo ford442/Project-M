@@ -31,8 +31,10 @@ export interface ClipAudio {
 
 /** How far ahead of now the first external chunk is scheduled: enough to ride out message jitter. */
 const EXTERNAL_LEAD_SEC = 0.02;
-/** An external stream this far ahead of the clock has drifted (or its player was seeked) and is re-anchored. */
+/** An external stream this far ahead of the clock came late in a burst (or its player was seeked): it starts over. */
 const EXTERNAL_MAX_AHEAD_SEC = 0.25;
+/** A context the browser lets run does so well within this; one it does not may never say so. */
+const RESUME_TIMEOUT_MS = 1000;
 
 const workletNode = (): AudioNode | null => globalThis.projectMWorkletNode_Global_Cpp ?? null;
 
@@ -44,12 +46,12 @@ export function clipAudioSource(): ClipAudioSource {
 }
 
 /**
- * Opens the clip's audio track, or returns null when there is nothing to record
- * or this browser cannot make one.
+ * Opens the clip's audio track. Null when there is nothing to record, or this
+ * browser cannot make one or will not let it run (no click yet).
  */
-export function openClipAudio({
+export async function openClipAudio({
     audioContextCtor = globalThis.AudioContext,
-}: { audioContextCtor?: typeof AudioContext | undefined } = {}): ClipAudio | null {
+}: { audioContextCtor?: typeof AudioContext | undefined } = {}): Promise<ClipAudio | null> {
     if (clipAudioSource() !== 'available') return null;
     const shared = getAudioContext();
     const node = workletNode();
@@ -62,7 +64,14 @@ export function openClipAudio({
         if (typeof audioContextCtor !== 'function') return null;
         context = new audioContextCtor();
         owned = true;
-        context.resume().catch((error: unknown) => logger.warn('AudioContext.resume() failed:', error));
+        await Promise.race([
+            context.resume().catch((error: unknown) => logger.warn('AudioContext.resume() failed:', error)),
+            new Promise((resolve) => setTimeout(resolve, RESUME_TIMEOUT_MS)),
+        ]);
+        if (context.state !== 'running') {
+            void context.close();
+            return null;
+        }
     }
 
     const destination = context.createMediaStreamDestination();
@@ -97,6 +106,7 @@ export function openClipAudio({
 /** Plays interleaved chunks into `destination`, each starting where the one before it ended. */
 function createScheduler(context: AudioContext, destination: AudioNode) {
     let nextTime = 0;
+    const scheduled = new Set<AudioBufferSourceNode>();
     return (samples: Float32Array, channels: number, sampleRate: number | undefined, frames: number): void => {
         if (frames <= 0) return;
         const rate = sampleRate && sampleRate >= 8000 && sampleRate <= 96000 ? sampleRate : context.sampleRate;
@@ -106,8 +116,15 @@ function createScheduler(context: AudioContext, destination: AudioNode) {
             for (let i = 0; i < frames; i += 1) data[i] = samples[i * channels + channel] ?? 0;
         }
         const now = context.currentTime;
-        if (nextTime < now || nextTime > now + EXTERNAL_MAX_AHEAD_SEC) nextTime = now + EXTERNAL_LEAD_SEC;
+        if (nextTime < now || nextTime > now + EXTERNAL_MAX_AHEAD_SEC) {
+            // What is still to play would sound together with what comes now.
+            for (const late of scheduled) late.stop();
+            scheduled.clear();
+            nextTime = now + EXTERNAL_LEAD_SEC;
+        }
         const source = context.createBufferSource();
+        scheduled.add(source);
+        source.onended = () => scheduled.delete(source);
         source.buffer = buffer;
         source.connect(destination);
         source.start(nextTime);

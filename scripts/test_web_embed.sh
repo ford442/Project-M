@@ -67,8 +67,9 @@ fi
 # every version. packages/** is excluded for the same reason: the package test
 # imports the minified bundle, and letting a 44 kB generated artifact into the
 # "all files" row would make the floor measure the bundler. And
-# html/flac-player/vendor/** is third-party (the Buffer polyfill the FLAC
-# player shell loads): ~150 functions nobody here writes or tests. scripts/**
+# html/vendor/** (the video muxer) and html/flac-player/vendor/** (the Buffer
+# polyfill the FLAC player shell loads) are third-party: hundreds of functions
+# nobody here writes or tests. scripts/**
 # is build and audit tooling that a few tests import; it is not the host layer
 # the floor is about (re-measured without it on 2026-10-29: 91.31 / 83.97 / 79.46).
 # Raised 2026-11-13 (ABI v2, #352: tests/web/wasm-api-host-v2.test.mjs drives
@@ -93,6 +94,7 @@ node --experimental-test-coverage \
     --test-coverage-exclude='packages/**' \
     --test-coverage-exclude='scripts/**' \
     --test-coverage-exclude='html/flac-player/vendor/**' \
+    --test-coverage-exclude='html/vendor/**' \
     --test-coverage-lines="$COVERAGE_LINES_MIN" \
     --test-coverage-branches="$COVERAGE_BRANCHES_MIN" \
     --test-coverage-functions="$COVERAGE_FUNCTIONS_MIN" \
@@ -113,6 +115,7 @@ loaded_modules="$(sed -n 's|^SF:||p' "$LCOV_FILE" | sed "s|^$PROJECT_ROOT/||" | 
 all_modules="$(find html -name '*.js' \
     -not -path 'html/flac-decode/*' \
     -not -path 'html/node_modules/*' \
+    -not -path 'html/vendor/*' \
     -not -name 'bundle.*.js' | sort)"
 untested_modules="$(comm -23 <(echo "$all_modules") <(echo "$loaded_modules"))"
 expected_untested="$(grep -v '^[[:space:]]*#' "$UNTESTED_LEDGER" | grep -v '^[[:space:]]*$' | sort -u)"

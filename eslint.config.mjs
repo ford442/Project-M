@@ -104,6 +104,7 @@ export default tseslint.config(
             'html/flac-decode/example/**',
             'html/flac-player/bundle.*.js',
             'html/flac-player/vendor/**',
+            'html/vendor/**',
             // Generated from cmake/WasmApiManifest.cmake; checked by check:api.
             'html/generated/**',
             // Emitted from html/'s .ts modules (npm run check:html-build).

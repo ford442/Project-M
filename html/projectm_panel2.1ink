@@ -195,6 +195,18 @@ body.has-lock .led--lock { background: #f59e0b; box-shadow: 0 0 7px 2px rgba(245
 #capture-bar button.engaged { background-color: #b91c1c; border-color: #f87171; }
 #capture-bar button[aria-disabled="true"] { opacity: 0.5; cursor: not-allowed; }
 
+/* What the page has to say: a refusal, "link copied" (showStatus) */
+#stat {
+  position: fixed;
+  top: 2vh;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: 80vw;
+  z-index: 3302;
+  font: 13px/1.4 Inter, system-ui, sans-serif;
+  display: none;
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .panel-container::after { animation: bezel-spin 18s linear infinite; }
   .led--audio { animation: led-heartbeat 1.2s ease-in-out infinite; }
@@ -254,6 +266,7 @@ body.has-lock .led--lock { background: #f59e0b; box-shadow: 0 0 7px 2px rgba(245
   <button type="button" data-pm-action="recordClip" aria-pressed="false" title="Record what is playing into a video file (R)">Record Clip</button>
   <button type="button" data-pm-action="saveImage" title="Save this frame as a PNG (S)">Save Image</button>
   <button type="button" data-pm-action="copyLink" title="Copy a link to this preset and song (C)">Copy Link</button>
+  <button type="button" data-pm-action="exportVideo" title="Make a video file of a song, frame by frame, at any size">Export Video</button>
 </div>
 
 <label id="wasm-bundle-picker" title="Reload with a different projectM WASM build">
@@ -262,6 +275,7 @@ body.has-lock .led--lock { background: #f59e0b; box-shadow: 0 0 7px 2px rgba(245
 </label>
 <div id="audio-player-status">Audio Player</div>
 <div id="preset-name">Preset: --</div>
+<div id="stat" role="status"></div>
 
 <!-- Hidden data -->
 <div hidden id="shut">2</div>

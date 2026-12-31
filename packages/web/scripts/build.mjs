@@ -68,6 +68,14 @@ const URL_ASSET_RE = /new\s+URL\(\s*['"](\.{0,2}\/?[^'":]+\.js)['"]\s*,\s*import
 const IMPORT_SCRIPTS_RE = /importScripts\(([^)]*(?:\([^)]*\)[^)]*)*)\)/g;
 const RELATIVE_JS_LITERAL_RE = /['"](\.{1,2}\/[^'":]+\.js)['"]/g;
 
+// One of them is an ES module with imports of its own (the video export's frame loop, which its
+// classic worker import()s): it ships as one self-contained file.
+const MODULE_RE = /^(?:import|export)\b/m;
+
+// The video export and its muxer are a file of their own for the IIFE too, which cannot split:
+// a page that never exports must not carry them. The specifier the context import()s it by.
+const EXPORTER = './projectm-export.js';
+
 async function exists(path) {
   try {
     await access(path);
@@ -86,15 +94,49 @@ const posix = (path) => path.split('\\').join('/');
  * are all seen exactly as the bundle step will see them. Also returns the
  * URL-loaded assets those modules reference (see URL_ASSET_RE).
  *
- * @returns {Promise<{ modules: string[], urlAssets: string[] }>} Paths relative to html/.
+ * @returns {Promise<{ modules: string[], urlAssets: string[], moduleAssets: string[] }>} Paths relative to
+ *   html/. `moduleAssets` are the URL-loaded assets that are ES modules.
  */
 async function computeClosure() {
+  const urlAssets = new Set();
+  const modules = new Set(await importGraph(ENTRY, urlAssets));
+  // Set iteration visits entries added during the loop: that is the recursion.
+  const moduleAssets = new Set();
+  for (const asset of urlAssets) {
+    const contents = await readFile(join(htmlRoot, asset), 'utf8').catch(() => {
+      throw new Error(`new URL('${asset}', import.meta.url) points at a file html/ does not have`);
+    });
+    if (MODULE_RE.test(contents)) {
+      moduleAssets.add(asset);
+      for (const module of await importGraph(asset, urlAssets)) modules.add(module);
+    }
+    for (const call of contents.matchAll(IMPORT_SCRIPTS_RE)) {
+      for (const literal of call[1].matchAll(RELATIVE_JS_LITERAL_RE)) {
+        const part = posix(relative(htmlRoot, resolve(dirname(join(htmlRoot, asset)), literal[1])));
+        if (!(await exists(join(htmlRoot, part)))) {
+          throw new Error(`${asset} importScripts('${literal[1]}'), a file html/ does not have`);
+        }
+        urlAssets.add(part);
+      }
+    }
+  }
+  for (const asset of urlAssets) modules.add(asset);
+  return { modules: [...modules].sort(), urlAssets: [...urlAssets].sort(), moduleAssets: [...moduleAssets].sort() };
+}
+
+/**
+ * The modules `entry` reaches by import. Adds the assets they load by URL to `urlAssets`.
+ *
+ * @param {string} entry relative to html/
+ * @param {Set<string>} urlAssets
+ * @returns {Promise<string[]>}
+ */
+async function importGraph(entry, urlAssets) {
   const require = createRequire(import.meta.url);
   /** @type {typeof import('esbuild')} */
   const esbuild = require('esbuild');
-  const urlAssets = new Set();
   const result = await esbuild.build({
-    entryPoints: [join(htmlRoot, ENTRY)],
+    entryPoints: [join(htmlRoot, entry)],
     absWorkingDir: htmlRoot,
     bundle: true,
     write: false,
@@ -119,28 +161,9 @@ async function computeClosure() {
       },
     ],
   });
-  const modules = Object.keys(result.metafile.inputs)
+  return Object.keys(result.metafile.inputs)
     .map(posix)
     .filter((rel) => !rel.startsWith('..') && !rel.includes('node_modules/'));
-  for (const asset of urlAssets) {
-    if (!(await exists(join(htmlRoot, asset)))) {
-      throw new Error(`new URL('${asset}', import.meta.url) points at a file html/ does not have`);
-    }
-  }
-  // Set iteration visits entries added during the loop: that is the recursion.
-  for (const asset of urlAssets) {
-    const contents = await readFile(join(htmlRoot, asset), 'utf8');
-    for (const call of contents.matchAll(IMPORT_SCRIPTS_RE)) {
-      for (const literal of call[1].matchAll(RELATIVE_JS_LITERAL_RE)) {
-        const part = posix(relative(htmlRoot, resolve(dirname(join(htmlRoot, asset)), literal[1])));
-        if (!(await exists(join(htmlRoot, part)))) {
-          throw new Error(`${asset} importScripts('${literal[1]}'), a file html/ does not have`);
-        }
-        urlAssets.add(part);
-      }
-    }
-  }
-  return { modules: [...new Set([...modules, ...urlAssets])].sort(), urlAssets: [...urlAssets].sort() };
 }
 
 /**
@@ -232,7 +255,8 @@ async function emitDeclarations(staged) {
   if (result.status !== 0) {
     throw new Error(`tsc declaration emit failed (exit ${result.status})`);
   }
-  for (const rel of staged.filter((file) => file.endsWith('.d.ts'))) {
+  // Nothing public refers to the vendored muxer's, which name a package the tarball does not depend on.
+  for (const rel of staged.filter((file) => file.endsWith('.d.ts') && !file.startsWith('vendor/'))) {
     const dest = join(distRoot, 'types', 'staging', rel);
     await mkdir(dirname(dest), { recursive: true });
     await copyFile(join(stagingRoot, rel), dest);
@@ -253,7 +277,7 @@ async function vendor() {
   await rm(stagingRoot, { recursive: true, force: true });
   await mkdir(stagingRoot, { recursive: true });
 
-  const { modules, urlAssets } = await computeClosure();
+  const { modules, urlAssets, moduleAssets } = await computeClosure();
   const loadedByUrl = new Set(urlAssets);
   const copied = new Set();
   for (const rel of modules) {
@@ -275,7 +299,7 @@ async function vendor() {
     await stageFile(join(typesRoot, name), stagedRel);
     copied.add(stagedRel);
   }
-  return { modules, urlAssets, copied: [...copied].sort() };
+  return { modules, urlAssets, moduleAssets, copied: [...copied].sort() };
 }
 
 /**
@@ -286,7 +310,7 @@ async function vendor() {
  * the ESM build keeps it, and the IIFE build substitutes the classic-script
  * equivalent via `define` + a banner, since `import.meta` does not exist there.
  */
-async function bundle() {
+async function bundle(moduleAssets) {
   const require = createRequire(import.meta.url);
   /** @type {typeof import('esbuild')} */
   const esbuild = require('esbuild');
@@ -321,6 +345,8 @@ async function bundle() {
       'projectm-web': join(stagingRoot, 'projectm-element.js'),
       context: join(stagingRoot, 'projectm-context.js'),
       'wasm-version': join(stagingRoot, 'projectm-wasm-version.js'),
+      // Under its own name: the IIFE import()s it by that.
+      'projectm-export': join(stagingRoot, 'projectm-export.js'),
       'wasm-api': join(stagingRoot, 'generated', 'projectm-wasm-api.js'),
       // Framework wrappers. `react` is external — it is the consumer's copy, and
       // bundling a second React is the classic way to break hooks.
@@ -349,6 +375,14 @@ async function bundle() {
     outfile: join(distRoot, 'projectm-web.iife.js'),
     format: 'iife',
     globalName: 'projectM',
+    plugins: [
+      {
+        name: 'exporter-stays-out',
+        setup(build) {
+          build.onResolve({ filter: /\/projectm-export\.js$/ }, () => ({ path: EXPORTER, external: true }));
+        },
+      },
+    ],
     define: { 'import.meta.url': '__projectmScriptUrl' },
     banner: {
       js:
@@ -356,6 +390,15 @@ async function bundle() {
         + '||(typeof location!=="undefined"?location.href:"");',
     },
   });
+
+  for (const asset of moduleAssets) {
+    await esbuild.build({
+      ...shared,
+      entryPoints: [join(stagingRoot, asset)],
+      outfile: join(distRoot, asset),
+      format: 'esm',
+    });
+  }
 
   return { esm, iife };
 }
@@ -366,7 +409,7 @@ function byteSize(meta, file) {
 }
 
 async function main() {
-  const { modules, urlAssets, copied } = await vendor();
+  const { modules, urlAssets, moduleAssets, copied } = await vendor();
   console.log(`Vendored ${copied.length} file(s) into staging/ from ${modules.length} module(s).`);
 
   await rm(distRoot, { recursive: true, force: true });
@@ -375,13 +418,13 @@ async function main() {
   await emitDeclarations(copied);
   console.log('Emitted dist/types/**/*.d.ts from the staged closure.');
 
-  const { esm } = await bundle();
+  const { esm } = await bundle(moduleAssets);
 
   // Files loaded by URL (the classic render worker, the AudioWorklet
   // processor) resolve against the module URL that loads them, i.e. against
   // dist/. They are copied as they are, at the same relative path, and never
   // folded into a bundle: they run in their own global scope.
-  for (const asset of urlAssets) {
+  for (const asset of urlAssets.filter((file) => !moduleAssets.includes(file))) {
     await mkdir(dirname(join(distRoot, asset)), { recursive: true });
     await copyFile(join(stagingRoot, asset), join(distRoot, asset));
   }

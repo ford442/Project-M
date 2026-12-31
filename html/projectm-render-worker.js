@@ -86,6 +86,7 @@ importScripts(
     './worker/capture.js',
     './worker/live-texture.js',
     './worker/message-handlers.js',
+    './worker/module-options.js',
     './worker/stats.js',
     './worker/webgpu.js'
 );
@@ -255,40 +256,7 @@ async function init(msg) {
     try {
         Module = await createModule({
             canvas: msg.canvas,
-            // The wrapper's main() calls init() the moment the module loads,
-            // and init() needs the canvas registered below — which cannot
-            // happen until the module object exists. So boot it inert and run
-            // init() ourselves, exactly as ProjectMContext does on the main
-            // thread.
-            noInitialRun: true,
-            // Where the pthread pool Workers load their copy of the glue from.
-            //
-            // Emscripten derives that URL from the running script's own
-            // location, which inside this classic worker is html/, not the
-            // directory we importScripts()'d the glue from. Every pool worker
-            // then re-loaded *this* script, none joined the pool, and
-            // createModule() waited forever for a pool that could not fill —
-            // the silent boot hang that kept this topology opt-in. The glue
-            // honours this override via src/wasm/pthread_script_url.pre.js.
-            mainScriptUrlOrBlob: msg.scriptSrc,
-            // Smoke wrapper embeds projectm-v.030-thread.wasm; deploy renames to
-            // projectm-v.<ver>-thread.*. Remap from the loaded script URL so pm/
-            // does not 404 to the UTF-16 HTML ErrorDocument.
-            locateFile(path, prefix = '') {
-                const smoke = 'projectm-v.030-thread';
-                const match = /projectm-v\.[0-9a-z]+-thread/.exec(msg.scriptSrc || '');
-                const target = match ? match[0] : null;
-                let remapped = path;
-                if (target && target !== smoke && typeof path === 'string' && path.includes(smoke)) {
-                    remapped = path.split(smoke).join(target);
-                }
-                if (msg.scriptSrc) {
-                    try {
-                        return new URL(remapped, msg.scriptSrc).href;
-                    } catch (_) {}
-                }
-                return `${prefix || ''}${remapped}`;
-            },
+            ...self.workerModuleOptions(msg.scriptSrc),
         });
     } catch (error) {
         postToHost({ type: 'init-error', code: -1, message: `module init failed: ${String(error)}` });

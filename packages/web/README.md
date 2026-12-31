@@ -322,6 +322,39 @@ The `.wasm`/glue artifacts are still **not** in the tarball — fetch them with
 - `loadPresetFile(file)`
 - `nextPreset()`
 
+## Clips and video files
+
+A `ProjectMContext` (`await viz.ready()`, or `createProjectMContext()`) makes files of what it shows, in the
+browser. Nothing is uploaded, and the code for it loads on first use.
+
+```js
+const context = await viz.ready();
+
+// Live: what is on screen and playing, as MP4 or WebM. `null` audio records no sound.
+const recording = await context.recordClip({ seconds: 15 });
+const clip = await recording.finished; // { blob, extension, mimeType, seconds, hasAudio }; or recording.stop()
+
+// Frame by frame: every frame, whatever the device can draw live.
+const { exportFormats } = await import('@projectm/web/export');
+const size = { width: 1920, height: 1080, fps: 60 };
+const [format] = await exportFormats(size); // what this device can encode, the most portable first
+const video = await context.exportVideo({
+  ...size,
+  format,
+  seconds: 30,
+  audio: await (await fetch('/song.mp3')).arrayBuffer(), // or an AudioBuffer
+  onProgress: ({ frame, frames, secondsLeft }) => console.log(frame, frames, secondsLeft),
+  signal: controller.signal, // an AbortSignal cancels it
+});
+video.blob; // or pass `file`, a FileSystemFileHandle, to write to disk as it goes (no length limit)
+```
+
+`exportVideo()` renders the preset on screen, or `presets` that change every `switchBars` bars, in a worker with
+an engine of its own, so it needs `VideoEncoder` and WebGL 2 on `OffscreenCanvas`. The files it loads
+(`dist/projectm-export-*.js`, `dist/worker/`) must sit next to the bundle. In the script-tag build, call
+`context.exportVideo()` the same way; `dist/projectm-export.js` is a module next to it. How it works and its
+limits: [docs/HOST_LAYER.md](../../docs/HOST_LAYER.md#exporting-a-video).
+
 ## Limitations
 
 - **Up to two engines per Module (v1 cap)**: host state now lives in a per-instance `WasmHost`, so two visualizers (A/B, compare-two-presets) can share one Module — boot it with `bootProjectMSharedModule()` and pass each `ProjectMContext` / `<project-m-visualizer>` a `sharedModule` (see [`html/embed-multi-same-module.html`](../../html/embed-multi-same-module.html)). `create_host()` past `max_host_count()` (2) returns 0. Audio (the Web Audio worklet / analyser) is still process-global, so the second engine is visual-only unless the host routes PCM to it. For more than two engines or full isolation, use **one cross-origin-isolated iframe per visualizer** (a fixed **256 MiB** heap per Module — see [docs/EMSCRIPTEN.md](../../docs/EMSCRIPTEN.md#multi-instance-host-state)).

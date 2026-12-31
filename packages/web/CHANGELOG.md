@@ -26,6 +26,11 @@ Add an entry under "Unreleased" with the change that causes it.
   worker topology `meshQuality=auto` now means "low below 8 cores", as on the main thread (it was below 4).
 
 ### Added
+- **`context.recordClip()` and `context.exportVideo()`** (#430): a live clip of the visualizer with its sound, and a
+  frame-exact MP4 or WebM of a song at any size, both made in the browser. Types in `@projectm/types/clip` and
+  `@projectm/types/export`. The new entry `@projectm/web/export` has `exportFormats()` and `decodeSong()`. The package now also
+  ships `dist/projectm-export*.js` and `dist/worker/module-options.js`; the muxer (Mediabunny, MPL-2.0) is inside
+  `projectm-export-run.js` and loads with the first export only.
 - **Types for `@projectm/web/render-worker`.** The export now carries `types`: the render worker's wire
   protocol (`RenderWorkerHostMessage`, `RenderWorkerMessage`), for embedders that build their own host for
   the classic worker script. The module itself still exports nothing.

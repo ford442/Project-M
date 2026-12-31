@@ -88,13 +88,14 @@ export async function startClip(options) {
         throw new ClipError('unsupported', 'This browser cannot record video.');
     }
     const picture = openCopy(options.canvas, fps, documentRef);
-    const audio = options.audio === false ? null : openClipAudio();
+    let audio = null;
     const release = () => {
         picture.dispose();
         audio?.dispose();
     };
     let recorder;
     try {
+        if (options.audio !== false) audio = await openClipAudio();
         const mimeType = pickClipMimeType(audio !== null);
         if (!mimeType) throw new ClipError('unsupported', 'This browser cannot record video with sound.');
         recorder = new MediaRecorder(

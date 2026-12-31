@@ -33,5 +33,5 @@
     "lib": ["ES2022", "DOM"]
   },
   "include": ["projectm-*.ts", "context/*.ts"],
-  "exclude": ["projectm-render-worker.ts"]
+  "exclude": ["projectm-export-worker.ts", "projectm-render-worker.ts"]
 }

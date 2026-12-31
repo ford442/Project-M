@@ -245,6 +245,7 @@ test('loadPresetFile writes through the transport and records the preset', async
     const context = new ProjectMContext({ canvas: makeCanvas('file'), documentRef: makeDocument() });
     const written = [];
     context.transport = {
+        supports: () => true,
         writePreset: (vfsPath, bytes, mode) => written.push({ vfsPath, length: bytes.length, mode }),
     };
     const file = {

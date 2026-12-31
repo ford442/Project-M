@@ -434,8 +434,9 @@ test('panel2: keyboard shortcuts, no persisted lock, and the WASM version picker
 
         // A browser shortcut, or typing in a field, is not the page's.
         env.document.dispatch('keydown', { key: 'l', ctrlKey: true, preventDefault() {} });
+        assert.ok(!buttons.lock.classList.contains('engaged'), 'Ctrl+L is the browser’s');
         env.document.dispatch('keydown', { key: 'l', target: { tagName: 'INPUT' }, preventDefault() {} });
-        assert.ok(!buttons.lock.classList.contains('engaged'));
+        assert.ok(!buttons.lock.classList.contains('engaged'), 'an L typed in a field is text');
 
         const select = env.document.getElementById('wasmVersionSelect');
         assert.ok(select.children.length > 0, 'the picker lists the selectable builds');

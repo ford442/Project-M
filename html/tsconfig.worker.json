@@ -33,5 +33,5 @@
     "skipLibCheck": true,
     "lib": ["ES2022", "WebWorker"]
   },
-  "include": ["projectm-render-worker.ts", "worker/**/*.js", "worker/**/*.ts"]
+  "include": ["projectm-render-worker.ts", "projectm-export-worker.ts", "worker/**/*.js", "worker/**/*.ts"]
 }

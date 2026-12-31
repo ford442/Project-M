@@ -6,7 +6,7 @@
 // beats) and the beat/bar/section events `ProjectMContext.on()` delivers.
 
 import { createAbortError } from './boot.js';
-import { notePresetUrl } from '../projectm-scene.js';
+import { notePresetFile, notePresetUrl, seedFor } from '../projectm-scene.js';
 import { fetchPresetBytes, loadLocalPresetFile, loadPresetFromUrl, presetUrlTarget, updatePresetDisplay } from '../projectm-presets.js';
 
 /**
@@ -48,7 +48,7 @@ export async function loadPresetUrlInto(url, { transport, engine, isCurrent, win
     const bytes = await fetchPresetBytes(url, { signal, isCurrent });
     const { filename, vfsPath } = presetUrlTarget(url);
     notePresetUrl(vfsPath, url);
-    transport.writePreset(vfsPath, bytes);
+    transport.writePreset(vfsPath, bytes, 'load', seedFor(transport, vfsPath));
     updatePresetDisplay(vfsPath, { windowRef });
     return { url, vfsPath, filename };
 }
@@ -68,7 +68,8 @@ export async function loadPresetFileInto(file, { transport, engine, isCurrent, d
         throw createAbortError(`Preset load aborted: ${file.name}`);
     }
     const vfsPath = `/presets/local_${file.name.replace(/[^A-Za-z0-9._-]/g, '_')}`;
-    transport.writePreset(vfsPath, bytes);
+    notePresetFile(vfsPath, file.name, bytes);
+    transport.writePreset(vfsPath, bytes, 'load', seedFor(transport, vfsPath));
     let text;
     try {
         text = new TextDecoder().decode(bytes);

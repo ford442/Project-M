@@ -33,7 +33,7 @@ const WORKER_SOURCE = readFileSync(WORKER_PATH, 'utf8');
 // The parts the entry importScripts() from html/worker/ (classic scripts in the
 // same worker scope). The fake importScripts() evaluates them in the vm context
 // under their real paths, so they run - and are covered - like the entry.
-const WORKER_PARTS = ['engine-hooks.js', 'pcm-ring.js', 'capture.js', 'live-texture.js', 'message-handlers.js', 'stats.js', 'webgpu.js'].map((name) => {
+const WORKER_PARTS = ['engine-hooks.js', 'pcm-ring.js', 'capture.js', 'live-texture.js', 'message-handlers.js', 'module-options.js', 'stats.js', 'webgpu.js'].map((name) => {
     const path = fileURLToPath(new URL(`../../html/worker/${name}`, import.meta.url));
     return { url: `./worker/${name}`, path, source: readFileSync(path, 'utf8') };
 });

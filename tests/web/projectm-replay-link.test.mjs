@@ -19,6 +19,7 @@ import {
     presetNameOf,
     presetSwitched,
     resetSceneForTests,
+    seedFor,
     seedPresetLoad,
     unlinkableReason,
 } from '../../html/projectm-scene.js';
@@ -114,7 +115,7 @@ test('the link carries the preset, its seed and the visual settings, and drops t
     show('/presets/a.milk', 'https://projectm.test/app/a%20b.milk', 9);
     const { url, note } = await buildReplayLink({
         params: resolveParams('aa=1&renderWorker=0&lineScale=2', null),
-        state: { flashLimit: true, transparent: true, qValues: { q1: 0.5, q3: 0.33333 } },
+        state: { flashLimit: true, transparent: true, switchOnBars: true, qValues: { q1: 0.5, q3: 0.33333 } },
         windowRef: page(),
     });
     const link = new URL(url);
@@ -125,6 +126,7 @@ test('the link carries the preset, its seed and the visual settings, and drops t
         aa: '1',
         lineScale: '2',
         transparent: '1',
+        switchOn: 'bars',
         flashLimit: '1',
         qvars: '1:0.5,3:0.3333',
     });
@@ -133,12 +135,56 @@ test('the link carries the preset, its seed and the visual settings, and drops t
     await assert.rejects(buildReplayLink({ params: resolveParams('', null), state: quiet, windowRef: page() }), /disk/);
 });
 
+test('the link says what the page does now, not what it was opened with', async () => {
+    show('/presets/a.milk', 'https://projectm.test/a.milk');
+    const query = async (search, state) => {
+        const params = resolveParams(search, null);
+        const { url } = await buildReplayLink({ params, state: { ...quiet, ...state }, windowRef: page() });
+        return new URL(url).searchParams;
+    };
+    // The remote went from bars to the timer, which is the default and needs no word.
+    assert.equal((await query('switchOn=bars', { switchOnBars: false })).get('switchOn'), null);
+    assert.equal((await query('switchOn=section', { switchOnBars: false })).get('switchOn'), 'section');
+    assert.equal((await query('mode=weeks_on_fire', {})).get('mode'), 'weeks_on_fire');
+});
+
+test('two presets with one file name, and one loaded twice, keep their own address and seed', () => {
+    show('/presets/url_shared.milk', 'https://projectm.test/a/shared.milk', 1);
+    // The next one is on its way under the same path; the picture is still the first.
+    notePresetUrl('/presets/url_shared.milk', 'https://projectm.test/b/shared.milk');
+    seedPresetLoad('/presets/url_shared.milk', 2);
+    assert.deepEqual([currentScene().url, currentScene().seed], ['https://projectm.test/a/shared.milk', 1]);
+    presetSwitched('/presets/url_shared.milk');
+    assert.deepEqual([currentScene().url, currentScene().seed], ['https://projectm.test/b/shared.milk', 2]);
+
+    // Loaded again before the first switch was announced: the last word is the last load's.
+    seedPresetLoad('/presets/c.milk', 3);
+    seedPresetLoad('/presets/c.milk', 4);
+    presetSwitched('/presets/c.milk');
+    presetSwitched('/presets/c.milk');
+    assert.equal(currentScene().seed, 4);
+    presetSwitched('/presets/c.milk');
+    assert.equal(currentScene().seed, null, 'a switch nobody loaded has no seed');
+});
+
+test('a bundle that cannot seed a load leaves the seed unknown', () => {
+    assert.equal(seedFor({ supports: () => false }, '/presets/d.milk'), undefined);
+    presetSwitched('/presets/d.milk');
+    assert.equal(currentScene().seed, null);
+    assert.equal(seedFor({ supports: (name) => name === 'setNextPresetSeed' }, '/presets/d.milk', 6), 6);
+});
+
 test('a page on another preset API names it in the link', async () => {
     show('/presets/a.milk', 'https://api.test/a.milk');
     const windowRef = page({ PROJECTM_PRESET_API_BASE: 'https://api.test/v1' });
     const { url } = await buildReplayLink({ params: resolveParams('', null), state: quiet, windowRef });
     const query = Object.fromEntries(new URL(url).searchParams);
-    assert.deepEqual(query, { replay: 'https://api.test/a.milk', presetApi: 'https://api.test/v1' });
+    assert.deepEqual(query, {
+        replay: 'https://api.test/a.milk',
+        presetApi: 'https://api.test/v1',
+        aa: '0',
+        transparent: '0',
+    });
 });
 
 /** The shared worklet, answering position requests with `seconds` (or not at all). */
@@ -198,7 +244,7 @@ test('the song goes into the link with its position, unless it is not on the web
 });
 
 /** Runs openReplay() on a fake context; `fetched` answers its one request. */
-async function open(search, { ok = true, current = () => true, setEvalVar = async () => true } = {}) {
+async function open(search, { ok = true, current = () => true, setEvalVar = async () => true, works = true } = {}) {
     const log = [];
     const savedFetch = globalThis.fetch;
     globalThis.fetch = async (url) => {
@@ -209,7 +255,14 @@ async function open(search, { ok = true, current = () => true, setEvalVar = asyn
     try {
         const opened = await openReplay({
             context: {
-                transport: { writePreset: (path, bytes, mode, seed) => log.push([path, bytes.byteLength, mode, seed]) },
+                transport: {
+                    supports: () => true,
+                    writePreset: (path, bytes, mode, seed) => {
+                        log.push([path, bytes.byteLength, mode, seed]);
+                        if (works) presetSwitched(path);
+                    },
+                    call: async (name) => Number(name === 'presetSwitchFailed' && !works),
+                },
                 setEvalVar,
             },
             params: resolveParams(search, null),
@@ -236,7 +289,6 @@ test('opening a link loads the preset with its seed, sets the sliders and offers
         ['song', 'my song.flac', 61],
     ]);
     assert.deepEqual(state.qValues, { q1: 0.5 });
-    presetSwitched('/presets/url_a_20b.milk');
     assert.deepEqual([currentScene().url, currentScene().seed], ['https://projectm.test/p/a%20b.milk', 9]);
     assert.equal(presetNameOf('/presets/url_a_20b.milk'), 'a b.milk');
 });
@@ -251,6 +303,10 @@ test('a link that cannot be opened says so and leaves the page to its usual star
     const missing = await open('replay=/a.milk', { ok: false });
     assert.equal(missing.opened, false);
     assert.match(missing.log.at(-1)[1], /could not be loaded/);
+    // Fetched, but the engine cannot run it.
+    const broken = await open('replay=/broken.milk', { works: false });
+    assert.equal(broken.opened, false);
+    assert.match(broken.log.at(-1)[1], /does not work here/);
     // The page went away while the preset was on its way: nothing is written, nobody is told.
     const gone = await open('replay=/a.milk', { current: () => false });
     assert.deepEqual([gone.opened, gone.log.length], [false, 1]);
@@ -297,7 +353,7 @@ test('Copy Link writes the clipboard, or shows the link when the browser refuses
     copy.refreshLinkButton();
     assert.deepEqual([copy.attributes['aria-disabled'], copy.attributes.title], ['false', 'Copy a link (C)']);
     await copy.handlers.copyLink();
-    const link = 'https://projectm.test/app/projectm-core.html?replay=%2Fa.milk&seed=1';
+    const link = 'https://projectm.test/app/projectm-core.html?replay=%2Fa.milk&seed=1&aa=0&transparent=0';
     assert.deepEqual(written, [link]);
     assert.match(copy.log.at(-1), /^Link copied/);
 
@@ -323,7 +379,7 @@ test('Copy Link hands the clipboard a promise while the click still counts', asy
             write: async ([item]) => items.push(await (await item.types['text/plain']).text()),
         });
         await copy.handlers.copyLink();
-        assert.match(items[0], /seed=1$/);
+        assert.match(items[0], /seed=1&/);
     } finally {
         delete globalThis.ClipboardItem;
     }

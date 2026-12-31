@@ -86,6 +86,8 @@ async function open(link, topology) {
     if (process.env.PM_DEBUG_CONSOLE) page.on('console', (message) => console.log('[browser]', message.text()));
     await page.goto(url.href);
     await page.waitForFunction(() => document.querySelector('#preset-name')?.textContent?.includes('random colour'));
+    const ran = await page.evaluate(() => window.projectMContext.getRenderTopology());
+    check(ran === topology, `asked for the ${topology} topology, got ${ran}`);
     return page;
 }
 

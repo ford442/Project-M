@@ -544,12 +544,13 @@ canvas.emscripten {
   <button type="button" data-pm-action="recordClip" aria-pressed="false" title="Record what is playing into a video file">Record Clip</button>
   <button type="button" data-pm-action="saveImage" title="Save this frame as a PNG">Save Image</button>
   <button type="button" data-pm-action="copyLink" title="Copy a link to this preset and song">Copy Link</button>
+  <button type="button" data-pm-action="exportVideo" title="Make a video file of a song, frame by frame, at any size">Export Video</button>
 </div>
 
 <!-- Preset Display -->
 <div id="audio-player-status" style="position:fixed;bottom:5vh;left:450px;z-index:3299;font-family:'Lucida Console',monospace;font-size:13px;color:rgba(180,220,255,0.85);pointer-events:none;white-space:nowrap;text-shadow:1px 1px 2px rgba(0,0,0,0.85);">Audio Player</div>
 <div id="preset-name">Preset: --</div>
-<div id="stat"></div>
+<div id="stat" role="status"></div>
 
 <section id="local-preset-dev" hidden>
   <div class="local-preset-title">Local Preset Loader</div>

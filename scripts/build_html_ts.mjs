@@ -68,7 +68,7 @@ export async function emitHtmlTsModule(tsPath) {
         const messages = await esbuild.formatMessages(result.warnings, { kind: 'warning' });
         throw new Error(`${tsPath}: esbuild warnings:\n${messages.join('\n')}`);
     }
-    if (CLASSIC_SCRIPTS.has(tsPath) && /^\s*(import|export)\b/m.test(result.code)) {
+    if (CLASSIC_SCRIPTS.has(tsPath) && /^\s*(import(?!\()|export)\b/m.test(result.code)) {
         throw new Error(
             `${tsPath} runs as a classic worker script, but its emitted .js has an import/export: use \`import type\` only`
         );

@@ -1,8 +1,9 @@
 // app-shell/clips.js
 //
-// The commands that take something out of the page: Record Clip, Save Image and
-// Copy Link. The page pays only for this file: the recorder (projectm-recorder.js),
-// the UI (clips-ui.js) and the links (replay.js) are imported when first used.
+// The commands that take something out of the page: Record Clip, Save Image, Copy
+// Link and Export Video. The page pays only for this file: the recorder
+// (projectm-recorder.js), the UI (clips-ui.js), the links (replay.js) and the
+// exporter (export-ui.js) are imported when first used.
 //
 // Nothing is uploaded. A clip is a Blob in this tab until the person downloads
 // it, or hands it to the system's share sheet.
@@ -50,6 +51,8 @@ export function createClipHandlers(deps) {
     /** @type {import('../projectm-recorder.js').ClipRecording | null} */
     let recording = null;
     let starting = false;
+    /** @type {(() => void) | undefined} */
+    let cancelExport;
     let disposed = false;
 
     const engine = () => {
@@ -59,7 +62,9 @@ export function createClipHandlers(deps) {
     };
 
     const openUi = async () => {
-        ui ??= (await loadUi()).createClipUi({ documentRef, windowRef });
+        const mod = await loadUi();
+        if (disposed) throw new CommandRefused('The page was closed.');
+        ui ??= mod.createClipUi({ documentRef, windowRef });
         return ui;
     };
 
@@ -116,6 +121,13 @@ export function createClipHandlers(deps) {
         setRecording(true);
         view.showRecording(clip);
         if (source === 'none') showStatus('Nothing is playing, so this clip has no sound.', 'warn', 4000);
+        else if (source === 'available' && !clip.hasAudio) {
+            showStatus(
+                'The browser did not let this clip have sound. Click the page, then record again.',
+                'warn',
+                6000
+            );
+        }
 
         const name = recorder.clipFileName;
         clip.finished
@@ -175,16 +187,21 @@ export function createClipHandlers(deps) {
             });
         },
         async openLink(context, isCurrent) {
-            const [replay, view] = await Promise.all([import('./replay.js'), openUi()]);
-            return replay.openReplay({
-                context,
-                params,
-                state,
-                windowRef,
-                showStatus,
-                offerSong: (...args) => view.offerSong(...args),
-                isCurrent,
-            });
+            try {
+                const [replay, view] = await Promise.all([import('./replay.js'), openUi()]);
+                return await replay.openReplay({
+                    context,
+                    params,
+                    state,
+                    windowRef,
+                    showStatus,
+                    offerSong: (...args) => view.offerSong(...args),
+                    isCurrent,
+                });
+            } catch (error) {
+                logger.warn('the link did not open:', error);
+                return false;
+            }
         },
         handlers: {
             copyLink,
@@ -205,6 +222,16 @@ export function createClipHandlers(deps) {
                 } finally {
                     starting = false;
                 }
+            },
+
+            async exportVideo() {
+                const context = engine();
+                const [mod, view] = await Promise.all([import('./export-ui.js'), openUi()]);
+                cancelExport = mod.cancelExport;
+                // Not awaited: it goes on for as long as the export does.
+                mod.openExport({ context, view, presetName: getPresetName(), showStatus, windowRef }).catch((error) => {
+                    if (!disposed) showStatus(error.message, 'error', 6000);
+                });
             },
 
             async saveImage() {
@@ -228,6 +255,7 @@ export function createClipHandlers(deps) {
             if (disposed) return;
             disposed = true;
             recording?.stop();
+            cancelExport?.();
             ui?.dispose();
         },
     };

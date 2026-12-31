@@ -29,6 +29,10 @@
       "types": "./dist/types/staging/projectm-context.d.ts",
       "default": "./dist/context.js"
     },
+    "./export": {
+      "types": "./dist/types/staging/projectm-export.d.ts",
+      "default": "./dist/projectm-export.js"
+    },
     "./wasm-version": {
       "types": "./dist/types/staging/projectm-wasm-version.d.ts",
       "default": "./dist/wasm-version.js"

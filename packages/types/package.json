@@ -6,8 +6,10 @@
   "license": "LGPL-2.1-only",
   "type": "module",
   "exports": {
+    "./clip": { "types": "./src/clip.ts" },
     "./context": { "types": "./src/context.ts" },
     "./context-fields": { "types": "./src/context-fields.ts" },
+    "./export": { "types": "./src/export.ts" },
     "./external-pcm": { "types": "./src/external-pcm.ts" },
     "./element": { "types": "./src/element.ts" },
     "./host": { "types": "./src/host.ts" },

@@ -23,8 +23,10 @@ const SKIP_DIRS = new Set(['node_modules', 'generated', 'flac-decode', 'xm-playe
  * so the emitted .js must have no import/export left (the build checks).
  */
 export const CLASSIC_SCRIPTS = new Set([
+    'projectm-export-worker.ts',
     'projectm-render-worker.ts',
     'worker/message-handlers.ts',
+    'worker/module-options.ts',
     'worker/stats.ts',
     'worker/webgpu.ts',
 ]);

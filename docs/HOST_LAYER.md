@@ -164,6 +164,49 @@ capture bar, the keyboard and the remote all run the same two handlers
   main thread, resizes the canvas half way, and reads the file back: the flashes
   must be within 50 ms of the bursts. Firefox and Safari are not covered by CI.
 
+## Exporting a video
+
+*Export Video* renders a song to a file one frame at a time, so the file has every
+frame whatever the machine can draw live. It is a command like the two above, and
+`context.exportVideo()` in the SDK.
+
+- **A second engine.** `projectm-export.ts` (the page's half) starts
+  `projectm-export-worker.ts`, a classic worker with its own engine on its own
+  `OffscreenCanvas`. `projectm-export-run.ts` is the loop it runs. Meanwhile the live
+  view keeps running at the quality governor's lowest tier, and gets its quality back
+  when the export ends. One export at a time.
+- **Frame by frame.** The engine runs on a virtual clock with a fixed seed, the
+  governor off and the page's flash limiter. For frame *n* it hears exactly the
+  samples from *n*/fps to (*n*+1)/fps, draws, and the canvas goes to the encoder with
+  that time. The same samples go into the file's sound track. Two exports of the same
+  thing on the same device draw the same pixels.
+- **The song** is decoded once, to 48 kHz. The dialog takes the song that is playing,
+  when the page can read it, or a file.
+- **A timeline.** Several presets change every *n* bars of the rhythm analyser, or at
+  120 BPM while it has no tempo yet. Each preset is ready before its first frame, so a
+  slow compile never shows up in the file.
+- **Formats** are what `VideoEncoder` and `AudioEncoder` say they can encode at that
+  size: H.264, AV1 or VP9 in MP4, and VP9, AV1 or VP8 in WebM. Mediabunny writes the containers.
+  `html/vendor/mediabunny.js` is a bundle of the parts used, made from the pinned
+  devDependency by `scripts/build_mediabunny.mjs` (part of `npm run build:html`), and
+  is loaded by the first export only.
+- **Memory.** With `showSaveFilePicker()` (Chrome and Edge) the file goes to disk as it
+  is made. Elsewhere it is kept in memory, so `exportVideo()` refuses a video whose
+  size could pass 512 MiB (`MEMORY_FILE_BYTES`); `maxSecondsInMemory()` says how long
+  that is, and a disk export has no limit. The decoded song is held as well, 23 MB a
+  minute. **The limit for three minutes at 1080p60 is 1 GB** for the whole tab: measured in
+  Chromium with software rendering, it grew steadily to about 790 MB (190 MB of it the idle page,
+  336 MB the file) and was 250 MB after the result was let go.
+- **Cancel** stops between two frames, ends the worker, which frees the engine and
+  whatever was in memory, and removes the picked file if it was new.
+- **Nothing is uploaded.** The only requests are for the site's own files, the preset
+  library, and textures a preset samples.
+- **Testing.** `tests/wasm-smoke/export_video.mjs` exports the same five seconds twice
+  in Chromium and compares the frames before encoding, counts the frames in the file,
+  checks that flashes and sounds are within 50 ms, cancels repeatedly while watching
+  the renderer's memory, and fails on a request to another site. Firefox and Safari are
+  not covered by CI. On a server, use [`projectm-render`](OFFLINE_RENDER.md).
+
 ## Replay links
 
 The `copyLink` command copies an address that opens the scene on screen: the
@@ -181,16 +224,21 @@ pixels every time, render a file instead.
   `set_next_preset_seed()` right before `load_preset_file()`. The engine applies it when
   that preset is activated, not when it was asked for, and goes back to its free stream
   afterwards. A preset the engine's own playlist picked has no seed, and neither has its link.
+  Nor has one a bundle without that export loaded (`seedFor()`).
 - **The parameters** are `replay`, `seed`, `song`, `songAt`, `flashLimit` and `qvars` in the
-  table below, plus the visual parameters the page was opened with. `buildQuery()` writes
-  them and refuses a value that `resolveParams()` would not read back.
+  table below, plus the visual parameters the page was opened with (`mode` too: weeks presets
+  sample weeks textures). `aa` and `transparent` are always there, because browsers remember
+  them and whoever opens the link would get their own. Left out on purpose: a mesh quality that
+  was not asked for, which each machine answers for itself, and a flash limiter that is off,
+  which must not switch somebody else's off. `buildQuery()` writes them and refuses a value
+  that `resolveParams()` would not read back.
 - **Sites.** A link names, and a page opened with one reads, presets and songs only from the
   page's own site, the public preset library (`PRESET_LIBRARY_ORIGINS`) and the `presetApi`
   it carries: `linkableUrl()`, one rule for both sides. A preset without such an address (a
   file from the person's disk, a preset in the bundle) disables the button, whose tooltip says
   why. A song without one is left out, and the message says so.
 - **Opening one** loads the preset instead of the startup presets, or falls back to them with a
-  message. The song waits behind a *Play from m:ss* button: browsers do not start sound without
+  message, also when the engine cannot run it (`presetSwitchFailed()`). The song waits behind a *Play from m:ss* button: browsers do not start sound without
   a click.
 - **On demand.** `app-shell/replay.js` is fetched by the first Copy Link, or by a page opened
   with `?replay=`.
@@ -363,7 +411,10 @@ The rule:
   (`projectm-remote-protocol.ts`, `projectm-remote-listener.ts`,
   `projectm-remote.ts`, against `@projectm/types/remote`) and the command
   registry they run through (`projectm-commands.ts`), and the clip recorder with
-  its sound (`projectm-recorder.ts`, `projectm-clip-audio.ts`).
+  its sound (`projectm-recorder.ts`, `projectm-clip-audio.ts`), and the video
+  exporter (`projectm-export.ts`), its frame loop (`projectm-export-run.ts`) and its
+  worker (`projectm-export-worker.ts`, with `worker/module-options.ts`, which it
+  shares with the render worker).
   `tests/web/html-ts-build.test.mjs` fails when a `.ts`
   module is missing from this list. They are held to
   `tsconfig.strict.json` (`strict`, `exactOptionalPropertyTypes`,

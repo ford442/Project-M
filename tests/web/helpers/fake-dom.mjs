@@ -47,7 +47,7 @@ export class FakeElement {
         for (const child of [...this.children]) this.removeChild(child);
         this.append(...nodes);
     }
-    focus() {}
+    focus() { this.focused = true; }
     select() {}
     /** Only an exact match on this element: enough for event delegation tests. */
     closest(selector) { return this._matchedBy?.has(selector) ? this : null; }

@@ -15,7 +15,8 @@ import {
     pickWeightedRandom,
     presetId,
 } from '../../html/projectm-preset-library.js';
-import { cachePreset } from '../../html/projectm-preset-cache.js';
+import { cachePreset, getCachedPreset } from '../../html/projectm-preset-cache.js';
+import { presetSource } from '../../html/projectm-scene.js';
 import { disposeShaderTranspileCacheHooks } from '../../html/projectm-shader-cache.js';
 import { installFakeIndexedDb, resetFakeIndexedDb } from './helpers/fake-indexeddb.mjs';
 
@@ -244,13 +245,40 @@ test('loadPresetEntry honours an explicit base list', async () => {
     assert.deepEqual(requested, ['https://example.test/presets/a.milk']);
 });
 
+test('a preset cached before its URL was kept is fetched once more, and still loads offline', async () => {
+    resetFakeIndexedDb();
+    const restoreIdb = installFakeIndexedDb();
+    try {
+        const id = presetId({ file: 'old.milk' });
+        await cachePreset(id, new Uint8Array([1]));
+        const load = (/** @type {typeof fetch} */ fetchImpl) =>
+            loadPresetEntry({ file: 'old.milk' }, {
+                module: fakeModule(),
+                updateDisplay: false,
+                startTransitionWhenReady: null,
+                bases: ['https://first.test', 'https://second.test'],
+                fetchImpl,
+            });
+        const offline = await load(async () => { throw new Error('offline'); });
+        assert.equal(presetSource(offline.vfsPath), null, 'its address is not known, so none is claimed');
+
+        const online = await load(async (url) => new Response('x', { status: String(url).includes('second') ? 200 : 404 }));
+        assert.equal(presetSource(online.vfsPath)?.url, 'https://second.test/old.milk');
+        assert.equal((await getCachedPreset(id))?.meta?.url, 'https://second.test/old.milk');
+    } finally {
+        restoreIdb();
+        resetFakeIndexedDb();
+        disposeShaderTranspileCacheHooks();
+    }
+});
+
 test('loadPresetEntry serves a cached preset without fetching, and starts the transition', async () => {
     resetFakeIndexedDb();
     const restoreIdb = installFakeIndexedDb();
     try {
         const module = fakeModule();
         const bytes = new Uint8Array([5, 6]);
-        await cachePreset(presetId({ file: 'a.milk' }), bytes);
+        await cachePreset(presetId({ file: 'a.milk' }), bytes, { url: 'https://site.test/a.milk' });
 
         /** @type {Array<Record<string, unknown>>} */
         const transitions = [];

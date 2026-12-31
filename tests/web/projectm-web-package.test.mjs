@@ -78,6 +78,7 @@ test('the render worker ships and is still a standalone classic worker', () => {
         'worker/engine-hooks.js',
         'worker/live-texture.js',
         'worker/message-handlers.js',
+        'worker/module-options.js',
         'worker/pcm-ring.js',
         'worker/stats.js',
         'worker/webgpu.js',
@@ -183,10 +184,32 @@ test('the IIFE bundle is syntactically valid and self-contained', () => {
     assert.ok(source.includes('__projectmScriptUrl'), 'missing the import.meta.url substitute');
 });
 
+test('the video exporter ships beside the bundles, and only the first export loads it', async () => {
+    const read = (file) => readFileSync(join(distRoot, file), 'utf8');
+    const worker = read('projectm-export-worker.js');
+    new vm.Script(worker, { filename: 'projectm-export-worker.js' });
+    assert.ok(worker.includes('./worker/module-options.js'));
+
+    // The frame loop and the muxer are one file, with the muxer's licence notice.
+    const run = read('projectm-export-run.js');
+    assert.doesNotMatch(run, /\bfrom\s*["']\./, 'a file the worker import()s must be self-contained');
+    assert.match(run, /Mediabunny/);
+    assert.match(run, /Mozilla Public License/);
+    assert.equal(typeof (await import(`file://${join(distRoot, 'projectm-export-run.js')}`)).renderExport, 'function');
+
+    const page = await import(`file://${join(distRoot, 'projectm-export.js')}`);
+    assert.equal(typeof page.exportFormats, 'function');
+    for (const bundle of ['context.js', 'projectm-web.js', 'projectm-web.iife.js']) {
+        assert.doesNotMatch(read(bundle), /Mp4OutputFormat|Mozilla Public License/, `${bundle} carries the muxer`);
+    }
+    assert.match(read('projectm-web.iife.js'), /import\(["']\.\/projectm-export\.js["']\)/);
+});
+
 test('generated declarations cover the public entry points', () => {
     for (const entry of [
         'types/staging/projectm-element.d.ts',
         'types/staging/projectm-context.d.ts',
+        'types/staging/projectm-export.d.ts',
         'types/staging/projectm-wasm-version.d.ts',
         'types/staging/generated/projectm-wasm-api.d.ts',
         'types/src/react.d.ts',

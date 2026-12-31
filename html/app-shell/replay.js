@@ -14,8 +14,9 @@ import {
     getConfiguredPresetApiBase,
     presetUrlTarget,
 } from '../projectm-presets.js';
+import { PARAM_DEFS } from '../projectm-param-defs.js';
 import { buildQuery } from '../projectm-params.js';
-import { currentScene, linkableUrl, notePresetUrl, seedPresetLoad, unlinkableReason } from '../projectm-scene.js';
+import { currentScene, linkableUrl, notePresetUrl, seedFor, unlinkableReason } from '../projectm-scene.js';
 import { externalPcmActive } from '../projectm-external-pcm.js';
 import { getCurrentSong, getSongPosition } from '../projectm-worklet-playback.js';
 import { REMOTE_Q_COUNT } from '../projectm-commands.js';
@@ -31,6 +32,7 @@ const logger = createLogger('app-shell/replay');
  * @typedef {object} ReplayState The part of the shell's state a link carries.
  * @property {boolean} flashLimit
  * @property {boolean} transparent
+ * @property {boolean} switchOnBars
  * @property {Record<string, number>} qValues
  */
 
@@ -41,13 +43,12 @@ const logger = createLogger('app-shell/replay');
  * @type {readonly ParamKey[]}
  */
 const VISUAL_PARAMS = Object.freeze([
-    'aa',
+    'mode',
     'feedback',
     'lines',
     'lineScale',
     'meshQuality',
     'bpm',
-    'switchOn',
     'switchBars',
     'transitionBeats',
 ]);
@@ -108,7 +109,14 @@ export async function buildReplayLink({ params, state, windowRef }) {
             values[key] = /** @type {boolean | number | string} */ (value);
         }
     }
-    if (state.transparent) values.transparent = true;
+    // Browsers remember these two, so the link always says: whoever opens it would get their own.
+    // Not the mesh quality, which is for each machine to answer, and not a flash limiter that is
+    // off, which must not switch somebody else's off.
+    values.aa = params.aa;
+    values.transparent = state.transparent;
+    // The remote switches between bars and the timer; `section` is only ever the page's own.
+    const switchOn = state.switchOnBars ? 'bars' : params.switchOn === 'bars' ? 'timer' : params.switchOn;
+    if (switchOn !== PARAM_DEFS.switchOn.default) values.switchOn = switchOn;
     if (state.flashLimit) values.flashLimit = true;
     const sliders = Object.entries(state.qValues).map(
         ([name, value]) => `${name.slice(1)}:${Number(value.toFixed(4))}`
@@ -153,13 +161,13 @@ export async function openReplay({ context, params, state, windowRef, showStatus
         showStatus('This link names a preset on a site that links do not open.', 'error', 6000);
         return false;
     }
+    const { vfsPath } = presetUrlTarget(presetUrl);
     try {
-        const { vfsPath } = presetUrlTarget(presetUrl);
         const bytes = await fetchPresetBytes(presetUrl, { isCurrent });
         notePresetUrl(vfsPath, presetUrl, fileNameOf(presetUrl));
         const seed = params.explicit.includes('seed') ? params.seed : undefined;
         if (!context.transport) return false;
-        context.transport.writePreset(vfsPath, bytes, 'load-hard', seedPresetLoad(vfsPath, seed));
+        context.transport.writePreset(vfsPath, bytes, 'load-hard', seedFor(context.transport, vfsPath, seed));
     } catch (error) {
         if (!isCurrent()) return false;
         logger.warn('could not open the linked preset:', error);
@@ -187,6 +195,29 @@ export async function openReplay({ context, params, state, windowRef, showStatus
             });
             if (!playing) showStatus('The song in this link could not be played.', 'error', 6000);
         });
+    }
+    if (await tookPreset(context, vfsPath, isCurrent)) return true;
+    if (isCurrent()) showStatus('The preset in this link does not work here.', 'error', 6000);
+    return false;
+}
+
+/**
+ * Whether the engine switched to the preset. No answer in ten seconds is not a
+ * failure: a slow machine may still be compiling it.
+ *
+ * @param {ProjectMContext} context
+ * @param {string} vfsPath
+ * @param {() => boolean} isCurrent
+ */
+async function tookPreset(context, vfsPath, isCurrent) {
+    for (let tries = 0; tries < 50 && currentScene()?.vfsPath !== vfsPath; tries += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 200));
+        if (!isCurrent()) return false;
+        try {
+            if (await context.transport?.call('presetSwitchFailed')) return false;
+        } catch {
+            return true; // A bundle that cannot tell.
+        }
     }
     return true;
 }

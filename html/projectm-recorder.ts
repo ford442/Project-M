@@ -13,9 +13,10 @@
 // an H.264 MP4 cannot: players stop at the change. The copy is also what makes odd
 // sizes, a see-through canvas (Glass Layer) and a 4K window recordable.
 
+import type { Clip, ClipOptions, ClipRecording } from '@projectm/types/clip';
 import type { ProjectMCapturedFrame } from '@projectm/types/context';
 
-import { openClipAudio } from './projectm-clip-audio.js';
+import { openClipAudio, type ClipAudio } from './projectm-clip-audio.js';
 import { createLogger } from './projectm-log.js';
 
 const logger = createLogger('recorder');
@@ -59,40 +60,7 @@ export class ClipError extends Error {
     }
 }
 
-export interface ClipOptions {
-    /** The canvas on screen (`context.canvas`). */
-    canvas: HTMLCanvasElement;
-    /** Stops by itself after this long; {@link MAX_CLIP_SECONDS} at most, and when omitted. */
-    seconds?: number | undefined;
-    fps?: number | undefined;
-    /** False records no sound. Defaults to true: whatever the visualizer is playing. */
-    audio?: boolean | undefined;
-    videoBitsPerSecond?: number | undefined;
-    documentRef?: Document | undefined;
-}
-
-export interface Clip {
-    blob: Blob;
-    /** The container without parameters: `video/mp4` or `video/webm`. */
-    mimeType: string;
-    extension: 'mp4' | 'webm';
-    /** Seconds from the first to the last recorded moment, by the wall clock. */
-    seconds: number;
-    width: number;
-    height: number;
-    hasAudio: boolean;
-}
-
-export interface ClipRecording {
-    /** Settles once the file is complete. Rejects with a {@link ClipError}. */
-    readonly finished: Promise<Clip>;
-    readonly hasAudio: boolean;
-    /** When it stops by itself, in seconds. */
-    readonly limitSeconds: number;
-    elapsedSeconds(): number;
-    /** Ends the recording and keeps it. */
-    stop(): void;
-}
+export type { Clip, ClipOptions, ClipRecording };
 
 type TypeProbe = Pick<typeof MediaRecorder, 'isTypeSupported'>;
 
@@ -178,7 +146,7 @@ export async function startClip(options: ClipOptions): Promise<ClipRecording> {
         throw new ClipError('unsupported', 'This browser cannot record video.');
     }
     const picture = openCopy(options.canvas, fps, documentRef);
-    const audio = options.audio === false ? null : openClipAudio();
+    let audio: ClipAudio | null = null;
     const release = (): void => {
         picture.dispose();
         audio?.dispose();
@@ -186,6 +154,7 @@ export async function startClip(options: ClipOptions): Promise<ClipRecording> {
 
     let recorder: MediaRecorder;
     try {
+        if (options.audio !== false) audio = await openClipAudio();
         const mimeType = pickClipMimeType(audio !== null);
         if (!mimeType) throw new ClipError('unsupported', 'This browser cannot record video with sound.');
         recorder = new MediaRecorder(

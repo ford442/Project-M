@@ -46,6 +46,7 @@ PATHS=(
     html/tsconfig.worker.json
     packages/types/src/element.ts
     scripts/build_html_ts.mjs
+    scripts/build_mediabunny.mjs
     scripts/check_wasm_api_dts.mjs
     scripts/html-ts-modules.mjs
     tests/web/html-ts-build.test.mjs
@@ -68,6 +69,10 @@ PATHS=(
     html/projectm-commands.ts
     html/projectm-clip-audio.ts
     html/projectm-recorder.ts
+    html/projectm-export.ts
+    html/projectm-export-run.ts
+    html/projectm-export-worker.ts
+    html/worker/module-options.ts
     html/projectm-param-defs.ts
     html/projectm-scene.js
     html/app-shell/replay.js
@@ -75,9 +80,12 @@ PATHS=(
     tests/web/deploy-pages.test.mjs
     tests/web/projectm-commands.test.mjs
     tests/web/projectm-recorder.test.mjs
+    tests/web/projectm-export.test.mjs
+    tests/web/app-shell-presets.test.mjs
     tests/web/projectm-replay-link.test.mjs
     tests/wasm-smoke/lib/site-server.mjs
     tests/wasm-smoke/record_clip.mjs
+    tests/wasm-smoke/export_video.mjs
     tests/wasm-smoke/replay_link.mjs
     tests/web/projectm-remote.test.mjs
     html/flac-player/boot.js

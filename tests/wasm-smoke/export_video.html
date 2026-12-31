@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>projectM video export</title>
+  <style>
+    html, body { margin: 0; background: #000; }
+    #pm-export-container { width: 320px; height: 180px; position: relative; }
+    canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  </style>
+  <script type="importmap">
+    { "imports": { "mediabunny": "/node_modules/mediabunny/dist/bundles/mediabunny.mjs" } }
+  </script>
+</head>
+<body>
+  <!--
+    ProjectMContext.exportVideo() (html/projectm-export.ts) against a real bundle,
+    driven by tests/wasm-smoke/export_video.mjs, which calls the functions below.
+    ?module=<url of projectm-v.NNN-thread.js>
+  -->
+  <div id="pm-export-container">
+    <canvas id="pm-export-main"></canvas>
+    <canvas id="pm-export-secondary"></canvas>
+  </div>
+  <script type="module">
+    import { ProjectMContext } from '../../html/projectm-context.js';
+    import { exportFormats } from '../../html/projectm-export.js';
+    import { ALL_FORMATS, AudioBufferSink, BlobSource, CanvasSink, EncodedPacketSink, Input } from 'mediabunny';
+
+    const context = new ProjectMContext({
+      canvas: document.getElementById('pm-export-main'),
+      secondaryCanvas: document.getElementById('pm-export-secondary'),
+      wasmScriptUrl: new URLSearchParams(location.search).get('module'),
+      devicePixelRatio: 1,
+    });
+
+    const RATE = 48000;
+    /** Drums at 120 BPM over noise that fades in and out: tempo, bars and every band have something to follow. */
+    function song(seconds) {
+      const samples = Math.round(seconds * RATE);
+      const channel = new Float32Array(samples);
+      let random = 1;
+      for (let i = 0; i < samples; i += 1) {
+        const t = i / RATE;
+        const beat = t % 0.5;
+        random = (Math.imul(random, 1103515245) + 12345) >>> 0;
+        const noise = random / 2 ** 31 - 1;
+        const accent = t % 2 < 0.5 ? 1 : 0.6;
+        channel[i] = accent * Math.exp(-beat * 18) * Math.sin(2 * Math.PI * 60 * t) * 0.8
+          + Math.exp(-((t + 0.25) % 0.5) * 40) * noise * 0.3;
+      }
+      return { sampleRate: RATE, numberOfChannels: 1, getChannelData: () => channel };
+    }
+
+    const BURST_EVERY = 0.7;
+    const BURST = 0.2;
+    /** Bursts of noise, after half a period of silence. */
+    function bursts(seconds) {
+      const channel = new Float32Array(Math.round(seconds * RATE));
+      for (let i = 0; i < channel.length; i += 1) {
+        if ((i / RATE + BURST_EVERY / 2) % BURST_EVERY < BURST) channel[i] = Math.random() * 1.4 - 0.7;
+      }
+      return { sampleRate: RATE, numberOfChannels: 1, getChannelData: () => channel };
+    }
+    /** When `values` ([seconds, level]) rise past `threshold` after a pause: where each burst starts. */
+    function rises(values, threshold) {
+      const times = [];
+      let lastHigh = 0;
+      for (const [time, level] of values) {
+        if (level <= threshold) continue;
+        if (time - lastHigh > 0.25) times.push(time);
+        lastHigh = time;
+      }
+      return times;
+    }
+
+    /** White while the sound is loud. */
+    const FLASH = [
+      'MILKDROP_PRESET_VERSION=201', 'PSVERSION=3', 'PSVERSION_WARP=3', 'PSVERSION_COMP=3', '[preset00]',
+      'fDecay=0', 'zoom=1', 'rot=0', 'warp=0', 'wave_a=0', 'ob_size=0', 'ib_size=0',
+      'per_frame_1=q1 = above(bass, 0.5);',
+      'comp_1=`shader_body', 'comp_2=`{', 'comp_3=`    ret = float3(q1, q1, q1);', 'comp_4=`}', '',
+    ].join('\n');
+
+    async function presets(paths) {
+      return Promise.all(paths.map(async (path, index) => {
+        if (path === 'flash') return { name: path, bytes: new TextEncoder().encode(FLASH), seed: 0 };
+        const response = await fetch(`/${path}`);
+        if (!response.ok) throw new Error(`no ${path}`);
+        return { name: path, bytes: new Uint8Array(await response.arrayBuffer()), seed: 1000 + index };
+      }));
+    }
+
+    async function read(blob) {
+      const input = new Input({ formats: ALL_FORMATS, source: new BlobSource(blob) });
+      const video = await input.getPrimaryVideoTrack();
+      const audio = await input.getPrimaryAudioTrack();
+      const times = [];
+      for await (const packet of new EncodedPacketSink(video).packets()) times.push(packet.timestamp);
+      const light = [];
+      for await (const { canvas, timestamp } of new CanvasSink(video, { width: 16, height: 16, fit: 'fill' }).canvases()) {
+        light.push([timestamp, canvas.getContext('2d').getImageData(8, 8, 1, 1).data[0]]);
+      }
+      const sound = [];
+      let samples = 0;
+      if (audio) {
+        for await (const { buffer, timestamp } of new AudioBufferSink(audio).buffers()) {
+          const data = buffer.getChannelData(0);
+          samples += data.length;
+          for (let i = 0; i < data.length; i += 1) sound.push([timestamp + i / buffer.sampleRate, Math.abs(data[i])]);
+        }
+      }
+      return {
+        size: [video.displayWidth, video.displayHeight],
+        codecs: [video.codec, audio?.codec ?? null],
+        times: times.sort((a, b) => a - b),
+        soundSeconds: audio && samples / audio.sampleRate,
+        flashes: rises(light, 128),
+        bursts: rises(sound, 0.1),
+      };
+    }
+
+    window.exportTest = {
+      context,
+      start: () => context.start().then(() => true),
+      formats: (size) => exportFormats(size),
+      async run({ paths, seconds, songSeconds = seconds, silent = false, ...options }) {
+        const progress = [];
+        const began = performance.now();
+        const { blob, ...result } = await context.exportVideo({
+          presets: await presets(paths),
+          seconds,
+          audio: silent ? null : (paths[0] === 'flash' ? bursts : song)(songSeconds),
+          onProgress: (value) => progress.push(value),
+          ...options,
+        });
+        return {
+          ...result,
+          ms: Math.round(performance.now() - began),
+          bytes: blob.size,
+          type: blob.type,
+          progress: progress.slice(-2),
+          file: await read(blob),
+        };
+      },
+      /** Starts an export and cancels it after `cancelAfterMs`; the name of the error it ends with. */
+      async cancel({ paths, seconds, cancelAfterMs, ...options }) {
+        const stop = new AbortController();
+        let started;
+        const drawing = new Promise((resolve) => (started = resolve));
+        const running = context.exportVideo({
+          presets: await presets(paths), seconds, audio: song(seconds), signal: stop.signal,
+          onProgress: started, ...options,
+        }).then(() => 'finished', (error) => `${error.name}: ${error.message}`);
+        await Promise.race([drawing, running]);
+        await new Promise((resolve) => setTimeout(resolve, cancelAfterMs));
+        const asked = performance.now();
+        stop.abort();
+        return { outcome: await running, ms: Math.round(performance.now() - asked) };
+      },
+      /** The live engine is still drawing, and its governor is back where it was. */
+      async live() {
+        const before = (await context.captureFrame()).frameIndex;
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        return {
+          frames: (await context.captureFrame()).frameIndex - before,
+          ceiling: await context.transport.call('getQualityTierCeiling'),
+        };
+      },
+    };
+  </script>
+</body>
+</html>

@@ -10,10 +10,10 @@ import {
     loadStartupApiPresets,
     updatePresetDisplay,
 } from '../projectm-presets.js';
-import { loadSeededPreset, seedPresetLoad } from '../projectm-scene.js';
+import { loadSeededPreset, seedFor } from '../projectm-scene.js';
 import { bundleScansAssets } from '../projectm-textures.js';
 import { startTransitionWhenReady } from '../projectm-transitions.js';
-import { startWeeksOnFire } from '../projectm-weeks-on-fire.js';
+import { createWeeksPresetLoader, startWeeksOnFire } from '../projectm-weeks-on-fire.js';
 import { createLogger } from '../projectm-log.js';
 
 const logger = createLogger('app-shell/presets');
@@ -38,7 +38,7 @@ export function createShellPresets({ profile, windowRef, storage, state, weeksOn
     // Weeks on fire's preset loader: set by startWeeksOnFire() once the engine is
     // up. Null in a normal session, and in weeks mode against a bundle old
     // enough to seed its own playlist.
-    /** @type {ReturnType<typeof startWeeksOnFire> | null} */
+    /** @type {Pick<ReturnType<typeof startWeeksOnFire>, 'loader'> | null} */
     let weeksLoader = null;
 
     /**
@@ -61,12 +61,8 @@ export function createShellPresets({ profile, windowRef, storage, state, weeksOn
      * @param {'load' | 'load-hard' | 'add'} mode
      */
     function write(vfsPath, bytes, mode) {
-        getContext()?.transport?.writePreset(
-            vfsPath,
-            bytes,
-            mode,
-            mode === 'add' ? undefined : seedPresetLoad(vfsPath)
-        );
+        const transport = getContext()?.transport;
+        transport?.writePreset(vfsPath, bytes, mode, mode === 'add' ? undefined : seedFor(transport, vfsPath));
     }
 
     async function loadRandomPresetFromRemote() {
@@ -92,7 +88,8 @@ export function createShellPresets({ profile, windowRef, storage, state, weeksOn
         loadRandomPresetFromRemote().catch((error) => logger.warn(`random preset failed:`, error));
     };
 
-    async function loadStartupPresets() {
+    /** @param {boolean} [replayed] A replay link has its preset on screen: only what Random and Next need. */
+    async function loadStartupPresets(replayed = false) {
         if (state.startupPresetsLoaded) return;
         state.startupPresetsLoaded = true;
         if (weeksOnFire) {
@@ -100,14 +97,18 @@ export function createShellPresets({ profile, windowRef, storage, state, weeksOn
             if (bundleScansAssets(windowRef)) {
                 logger.log(`Weeks on fire: preset playlist seeded by the WASM bundle`);
             } else if (context) {
-                weeksLoader = startWeeksOnFire({
-                    writePreset: write,
-                    onPresetLoaded: updatePresetDisplay,
-                    playSong: () => import('../projectm-song-loader.js').then((mod) => mod.playRandomCatalogSong()),
-                });
+                const options = { writePreset: write, onPresetLoaded: updatePresetDisplay };
+                weeksLoader = replayed
+                    ? { loader: createWeeksPresetLoader(options) }
+                    : startWeeksOnFire({
+                          ...options,
+                          playSong: () =>
+                              import('../projectm-song-loader.js').then((mod) => mod.playRandomCatalogSong()),
+                      });
             }
             return;
         }
+        if (replayed) return;
         const module = getModule();
         // `count` is a named option: positional `loadStartupApiPresets(5)`
         // destructured to count = 0 and quietly loaded nothing.

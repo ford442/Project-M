@@ -280,6 +280,12 @@ jobs:
         if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
         run: node tests/wasm-smoke/replay_link.mjs --module "${{ github.workspace }}/cmake-build/wasm-smoke/projectm-v.030-thread.js"
 
+      # Export Video in Chromium: the same pixels twice, every frame in the file, sound on
+      # the picture, and cancelling frees the memory (#430).
+      - name: Export a video
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
+        run: node tests/wasm-smoke/export_video.mjs --module "${{ github.workspace }}/cmake-build/wasm-smoke/projectm-v.030-thread.js"
+
       # Manual present only exists in the explicit-swap link flavor
       # (OFFSCREEN_FRAMEBUFFER; never deployed): N deterministic ticks must be N
       # commits, and its capture must go through the asynchronous pack buffer.

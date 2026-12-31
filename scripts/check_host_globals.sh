@@ -76,6 +76,7 @@ ALLOWED_FILES=(
     "html/projectm-wasm-callbacks.js"
     "html/projectm-globals.js"
     "html/projectm-render-worker.js"
+    "html/projectm-export-worker.js"
     "html/worker/engine-hooks.js"
     "html/worker/pcm-ring.js"
     "html/worker/capture.js"
@@ -200,7 +201,7 @@ done
 # Rule 6 runs over every file, the shim and the bus included: owning a slot is
 # per name, not per file.
 for file in "${FILES[@]}"; do
-    [[ "$file" == "html/projectm-render-worker.js" || "$file" == html/worker/* ]] && continue
+    [[ "$file" == "html/projectm-render-worker.js" || "$file" == "html/projectm-export-worker.js" || "$file" == html/worker/* ]] && continue
     while IFS= read -r hit; do
         [[ -z "$hit" ]] && continue
         # The shim and the bus may publish any other name (that is their job);

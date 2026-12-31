@@ -8,7 +8,8 @@ import test from 'node:test';
 
 import { CommandRefused } from '../../html/projectm-commands.js';
 import { createClipHandlers } from '../../html/app-shell/clips.js';
-import { CLIP_LENGTHS, createClipUi, formatBytes, formatClock } from '../../html/app-shell/clips-ui.js';
+import { formatBytes, formatClock } from '../../html/app-shell/cards.js';
+import { CLIP_LENGTHS, createClipUi } from '../../html/app-shell/clips-ui.js';
 import {
     connectMediaElement,
     disconnectMediaElement,
@@ -265,7 +266,11 @@ function fakeAudioContext(state = 'running') {
             const data = Array.from({ length: channels }, () => new Float32Array(length));
             return { numberOfChannels: channels, duration: length / rate, getChannelData: (c) => data[c] };
         },
-        createBufferSource: () => ({ connect() {}, start: (time) => log.push(['start', time]) }),
+        createBufferSource: () => ({
+            connect() {},
+            start: (time) => log.push(['start', time]),
+            stop: () => log.push('stop'),
+        }),
         createMediaElementSource: () => ({ connect() {}, disconnect() {} }),
     };
     return context;
@@ -273,13 +278,13 @@ function fakeAudioContext(state = 'running') {
 
 test('nothing playing gives no sound track; the worklet gives one, and lets go of it', async () => {
     assert.equal(clipAudioSource(), 'none');
-    assert.equal(openClipAudio(), null);
+    assert.equal(await openClipAudio(), null);
     const context = fakeAudioContext();
     const connected = new Set();
     const node = { context, connect: (to) => connected.add(to), disconnect: (from) => connected.delete(from) };
-    await withGlobals({ projectMAudioContext_Global_Cpp: context, projectMWorkletNode_Global_Cpp: node }, () => {
+    await withGlobals({ projectMAudioContext_Global_Cpp: context, projectMWorkletNode_Global_Cpp: node }, async () => {
         assert.equal(clipAudioSource(), 'available');
-        const audio = openClipAudio();
+        const audio = await openClipAudio();
         assert.equal(audio.track.kind, 'audio');
         assert.equal(connected.size, 1);
         audio.dispose();
@@ -290,7 +295,7 @@ test('nothing playing gives no sound track; the worklet gives one, and lets go o
     });
 });
 
-test('an external player’s chunks are recorded back to back, in a context of their own', () => {
+test('an external player’s chunks are recorded back to back, in a context of their own', async () => {
     const fed = [];
     setExternalPcmTransport({ topology: 'worker', feedPcm: (samples) => fed.push(samples.length) });
     const context = fakeAudioContext();
@@ -298,7 +303,7 @@ test('an external player’s chunks are recorded back to back, in a context of t
         const chunk = () => feedPCMToModule(new Float32Array(960), 2, 48000);
         assert.equal(chunk(), true);
         assert.equal(clipAudioSource(), 'available', 'the page has no AudioContext, but a player is feeding it');
-        const audio = openClipAudio({
+        const audio = await openClipAudio({
             audioContextCtor: function Ctor() {
                 return context;
             },
@@ -312,10 +317,20 @@ test('an external player’s chunks are recorded back to back, in a context of t
         context.currentTime = 5;
         chunk();
         assert.equal(context.log.at(-1)[1], 5.02, 'after a pause it starts from now again');
+        // Late chunks that arrive all at once: nothing sounds on top of what comes after it.
+        context.currentTime = 10;
+        // The fakes never end by themselves; a real one that has played is gone.
+        context.log.length = 0;
+        const burst = () => feedPCMToModule(new Float32Array(9600), 2, 48000);
+        for (let i = 0; i < 4; i += 1) burst();
+        assert.deepEqual(
+            context.log.map((entry) => (entry === 'stop' ? entry : Number(entry[1].toFixed(4)))),
+            ['stop', 10.02, 10.12, 10.22, 'stop', 'stop', 'stop', 10.02]
+        );
         audio.dispose();
         chunk();
         assert.deepEqual(context.log.at(-1), 'close');
-        assert.equal(fed.length, 5, 'the engine heard every chunk');
+        assert.equal(fed.length, 9, 'the engine heard every chunk');
     } finally {
         setExternalPcmTransport(null);
         resetExternalPcmStateForTests();
@@ -337,9 +352,9 @@ test('a playing element from another site without CORS is reported as blocked', 
     connectMediaElement(radio, { audioContext: context, workletNode: {} });
     try {
         assert.equal(findMutedMediaElement(page), radio);
-        await withGlobals({ location: { origin: page } }, () => {
+        await withGlobals({ location: { origin: page } }, async () => {
             assert.equal(clipAudioSource(), 'blocked');
-            assert.equal(openClipAudio(), null);
+            assert.equal(await openClipAudio(), null);
         });
         radio.paused = true;
         assert.equal(findMutedMediaElement(page), null, 'a paused one is not what is playing');
@@ -350,16 +365,33 @@ test('a playing element from another site without CORS is reported as blocked', 
     assert.equal(findMutedMediaElement(page), null, 'nor is a disconnected one');
 });
 
+test('a sound the browser does not let run is no sound', async () => {
+    setExternalPcmTransport({ topology: 'worker', feedPcm() {} });
+    const context = fakeAudioContext('suspended');
+    try {
+        feedPCMToModule(new Float32Array(960), 2, 48000);
+        const audioContextCtor = function Ctor() {
+            return context;
+        };
+        assert.equal(await openClipAudio({ audioContextCtor }), null);
+        assert.deepEqual(context.log, ['close']);
+    } finally {
+        setExternalPcmTransport(null);
+        resetExternalPcmStateForTests();
+    }
+});
+
 // ---- the commands -----------------------------------------------------------------------------
 
 /** Handlers over a fake recorder and UI. */
-function clipFixture({ silent = true, chosen = 30 } = {}) {
+function clipFixture({ silent = true, chosen = 30, hasAudio = true, onLoadUi = () => {} } = {}) {
     const log = [];
     const { document } = createFakeDocument();
     document.querySelectorAll = () => [];
     let finish;
     const recording = {
         finished: new Promise((resolve, reject) => (finish = { resolve, reject })),
+        hasAudio,
         limitSeconds: 15,
         elapsedSeconds: () => 1,
         stop: () => {
@@ -386,17 +418,20 @@ function clipFixture({ silent = true, chosen = 30 } = {}) {
             frameToPng: async () => new Blob(['png']),
             clipFileName: (name, extension) => `${name}.${extension}`,
         }),
-        loadUi: async () => ({
-            createClipUi: () => ({
-                chooseLength: async () => (log.push('choose'), chosen),
-                askSilentClip: async () => (log.push('ask'), silent),
-                showRecording: () => log.push('live'),
-                hideRecording: () => log.push('hide'),
-                showResult: (_, name) => log.push(['result', name]),
-                download: (_, name) => log.push(['download', name]),
-                dispose: () => log.push('dispose'),
-            }),
-        }),
+        loadUi: async () => (
+            onLoadUi(),
+            {
+                createClipUi: () => ({
+                    chooseLength: async () => (log.push('choose'), chosen),
+                    askSilentClip: async () => (log.push('ask'), silent),
+                    showRecording: () => log.push('live'),
+                    hideRecording: () => log.push('hide'),
+                    showResult: (_, name) => log.push(['result', name]),
+                    download: (_, name) => log.push(['download', name]),
+                    dispose: () => log.push('dispose'),
+                }),
+            }
+        ),
     });
     return { ...clips, log, state, context, finish };
 }
@@ -419,6 +454,20 @@ test('recordClip starts with the length it is given, and a second run stops it',
         assert.deepEqual(log.slice(2), ['stop', ['result', 'Swirl.mp4'], 'hide', ['change', false]]);
         assert.equal(state.recording, false);
     }));
+
+test('a clip that got no sound although something plays says so', () =>
+    whilePlaying(async () => {
+        const { handlers, log } = clipFixture({ hasAudio: false });
+        await handlers.recordClip('15');
+        assert.match(log.at(-1)[1], /did not let this clip have sound/);
+    }));
+
+test('a page that closes while the cards load gets no card', async () => {
+    let fixture;
+    fixture = clipFixture({ onLoadUi: () => fixture.dispose() });
+    await assert.rejects(fixture.handlers.recordClip(), CommandRefused);
+    assert.equal(fixture.log.includes('choose'), false);
+});
 
 test('without a length the page asks; closing the question records nothing', () =>
     whilePlaying(async () => {
@@ -557,7 +606,7 @@ test('the finished clip is previewed, downloaded, shared where the browser can, 
     });
     ui.showResult(clip, 'a.mp4');
     const link = walk(card()).find((node) => node.textContent === 'Download');
-    assert.deepEqual([link.href, link.download], ['blob:1', 'a.mp4']);
+    assert.deepEqual([link.href, link.download, link.focused], ['blob:1', 'a.mp4', true]);
     assert.ok(walk(card()).some((node) => node.textContent === '0:15 · 1920 × 1080 · MP4 · 2.0 MB · no sound'));
     press('Share');
     assert.deepEqual(shared, ['a.mp4']);

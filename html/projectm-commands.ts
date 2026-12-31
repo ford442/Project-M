@@ -128,6 +128,15 @@ export const SHELL_COMMANDS: readonly CommandMeta[] = [
     },
     { id: 'saveImage', label: 'Save Image', group: 'capture', needsGesture: false, remote: true, shortcut: 's' },
     {
+        id: 'exportVideo',
+        label: 'Export Video',
+        group: 'capture',
+        // The save dialog only opens from a click on this page.
+        needsGesture: true,
+        gestureHint: 'export a video',
+        remote: true,
+    },
+    {
         id: 'startChangeSong',
         label: 'Change Song',
         group: 'audio',

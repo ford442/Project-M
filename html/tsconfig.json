@@ -47,6 +47,8 @@
     "flac-player/preboot.js"
   ],
   "exclude": [
+    "projectm-export-worker.ts",
+    "projectm-export-worker.js",
     "projectm-render-worker.ts",
     "projectm-render-worker.js"
   ]

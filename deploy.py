@@ -96,6 +96,8 @@ DEPLOY_HTML_GLOBS: list = [
     # The page shell's parts (projectm-app-shell.js imports ./app-shell/*.js).
     "html/app-shell/*.js",
     "html/generated/*.js",
+    # Third-party code bundled for the page (the video export's muxer).
+    "html/vendor/*.js",
     # AudioWorklet processors -> worklets/ (WasmAudioBridge.cpp's addModule and
     # html/projectm-worklet-playback.js both load worklets/projectm-audio-processor.js).
     "html/worklets/*.js",

@@ -12,15 +12,18 @@
 import { loadPresetFile, setNextPresetSeed } from './generated/projectm-wasm-api.js';
 import { PRESET_LIBRARY_ORIGINS } from './projectm-preset-sources.js';
 
-/** @typedef {import('./generated/projectm-wasm-api.js').ProjectMModule} ProjectMModule */
+/**
+ * @typedef {import('./generated/projectm-wasm-api.js').ProjectMModule} ProjectMModule
+ * @typedef {{ vfsPath: string, url: string | null, seed: number | null }} Scene
+ * @typedef {{ name?: string | undefined, url?: string, bytes?: Uint8Array }} PresetFile `bytes` for one picked on this device.
+ * @typedef {PresetFile & { name: string, seed: number }} PresetSource
+ */
 
-/** @typedef {{ vfsPath: string, url: string | null, seed: number | null }} Scene */
-
-/** @type {Map<string, { url: string, name: string | undefined }>} */
+/** @type {Map<string, PresetFile>} */
 const sources = new Map();
-/** @type {{ vfsPath: string, seed: number } | null} */
+/** The last seeded load; `loads` of its path are not on screen yet. @type {{ vfsPath: string, seed: number, loads: number } | null} */
 let seeded = null;
-/** @type {{ vfsPath: string, seed: number | null } | null} */
+/** With the file it was: another load may reuse the path. @type {{ vfsPath: string, seed: number | null, source: PresetFile | undefined } | null} */
 let shown = null;
 
 /**
@@ -31,6 +34,28 @@ let shown = null;
 export function notePresetUrl(vfsPath, url, name) {
     sources.set(vfsPath, { url: new URL(url, globalThis.location?.href ?? 'http://localhost/').href, name });
 }
+
+/** @param {string} vfsPath @param {string} name @param {Uint8Array} bytes */
+export const notePresetFile = (vfsPath, name, bytes) => void sources.set(vfsPath, { name, bytes });
+
+/**
+ * What it takes to show a preset again: where its file can be read (its bytes, or a
+ * URL) and the seed it started with. Null for one the page did not load itself.
+ *
+ * @param {string | null | undefined} vfsPath
+ * @returns {PresetSource | null}
+ */
+export function presetSource(vfsPath) {
+    if (!vfsPath) return null;
+    const onScreen = shown?.vfsPath === vfsPath ? shown : null;
+    const source = onScreen?.source ?? sources.get(vfsPath);
+    if (!source) return null;
+    const seed = onScreen?.seed ?? (seeded?.vfsPath === vfsPath ? seeded.seed : 0);
+    return { ...source, name: source.name ?? vfsPath.split('/').pop() ?? vfsPath, seed };
+}
+
+/** Every preset this page has fetched or opened, by VFS path. */
+export const knownPresets = () => [...sources.keys()];
 
 /** The name to show for a VFS path that does not say it (`weeks_pick_17….milk`), if its loader gave one. */
 export const presetNameOf = (/** @type {string} */ vfsPath) => sources.get(vfsPath)?.name;
@@ -43,9 +68,19 @@ export const presetNameOf = (/** @type {string} */ vfsPath) => sources.get(vfsPa
  * @returns {number}
  */
 export function seedPresetLoad(vfsPath, seed = Math.floor(Math.random() * 2 ** 32)) {
-    seeded = { vfsPath, seed };
+    seeded = { vfsPath, seed, loads: seeded?.vfsPath === vfsPath ? seeded.loads + 1 : 1 };
     return seed;
 }
+
+/**
+ * The seed for `transport.writePreset()`; none when the bundle cannot apply it.
+ *
+ * @param {Pick<import('@projectm/types/transport').RenderTransport, 'supports'>} transport
+ * @param {string} vfsPath
+ * @param {number} [seed]
+ */
+export const seedFor = (transport, vfsPath, seed) =>
+    transport.supports('setNextPresetSeed') ? seedPresetLoad(vfsPath, seed) : undefined;
 
 /**
  * loadPresetFile() on a main-thread module, with a seed.
@@ -65,13 +100,14 @@ export function loadSeededPreset(module, vfsPath) {
  */
 export function presetSwitched(vfsPath) {
     const match = seeded?.vfsPath === vfsPath ? seeded : null;
-    if (match) seeded = null;
-    shown = { vfsPath, seed: match?.seed ?? null };
+    // Loaded twice in a row, the same path is announced twice.
+    if (match && --match.loads <= 0) seeded = null;
+    shown = { vfsPath, seed: match?.seed ?? null, source: sources.get(vfsPath) };
 }
 
 /** The preset on screen, or null before the engine has switched to one. @returns {Scene | null} */
 export function currentScene() {
-    return shown && { ...shown, url: sources.get(shown.vfsPath)?.url ?? null };
+    return shown && { vfsPath: shown.vfsPath, url: shown.source?.url ?? null, seed: shown.seed };
 }
 
 /**

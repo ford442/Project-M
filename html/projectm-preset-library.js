@@ -166,42 +166,47 @@ export async function loadPresetEntry(entry, {
     /** @param {string} base */
     const urlIn = (base) => `${base}${base.endsWith('/') ? '' : '/'}${encodeURIComponent(filename)}`;
 
-    // A record cached before its URL was kept came from the first base, if from any we can name.
-    let url = urlIn(candidateBases[0]);
+    /** @type {string | null} */
+    let url = null;
     const cached = await getCachedPreset(id).catch(() => null);
-    if (cached?.bytes) {
+    if (cached?.bytes && typeof cached.meta?.url === 'string') {
         bytes = cached.bytes;
-        if (typeof cached.meta?.url === 'string') url = cached.meta.url;
+        url = cached.meta.url;
     }
+    // A record cached before its URL was kept is fetched once more, to learn which base has it.
     if (!bytes) {
         /** @type {unknown} */
         let lastError = null;
         for (const base of candidateBases) {
             try {
-                url = urlIn(base);
-                const res = await fetchImpl(url);
+                const from = urlIn(base);
+                const res = await fetchImpl(from);
                 if (!res.ok) throw new Error(`HTTP ${res.status}`);
                 // Uint8Array, not Uint8ClampedArray: the cached path, cachePreset(),
                 // FS.writeFile() and prepareShaderCacheForLoad() all take Uint8Array.
                 bytes = new Uint8Array(await res.arrayBuffer());
+                url = from;
                 break;
             } catch (error) {
                 lastError = error;
             }
         }
+        bytes ??= cached?.bytes ?? null;
         if (!bytes) throw lastError || new Error(`Could not fetch ${filename}`);
-        cachePreset(id, bytes, {
-            file: entry.file,
-            base: entry.base || 'custom_milk_fixed',
-            label: entry.label,
-            url,
-        }).catch(() => {});
+        if (url) {
+            cachePreset(id, bytes, {
+                file: entry.file,
+                base: entry.base || 'custom_milk_fixed',
+                label: entry.label,
+                url,
+            }).catch(() => {});
+        }
     }
 
     setupShaderTranspileCacheHooks();
     setTransitionDuration(module, transitionDurationSec);
     const vfsPath = `/presets/${entry.base || 'custom'}_${safePresetName(filename)}`;
-    notePresetUrl(vfsPath, url, entry.label || filename);
+    if (url) notePresetUrl(vfsPath, url, entry.label || filename);
     module.FS.writeFile(vfsPath, bytes);
     await prepareShaderCacheForLoad(module, bytes);
     try {

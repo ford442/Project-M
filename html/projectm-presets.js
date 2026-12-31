@@ -1,5 +1,5 @@
 import { loadPresetFile } from './generated/projectm-wasm-api.js';
-import { loadSeededPreset, notePresetUrl } from './projectm-scene.js';
+import { loadSeededPreset, notePresetFile, notePresetUrl } from './projectm-scene.js';
 import { resolveLocationParams } from './projectm-params.js';
 import { createLogger } from './projectm-log.js';
 
@@ -482,7 +482,8 @@ export async function loadLocalPresetFile(file, {
     }
 
     try {
-        loadPresetFile(module, vfsPath);
+        notePresetFile(vfsPath, file.name, bytes);
+        loadSeededPreset(module, vfsPath);
     } catch (error) {
         throw new Error(`Preset parser rejected ${file.name}: ${error instanceof Error ? error.message : error}`);
     }

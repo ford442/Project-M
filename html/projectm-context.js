@@ -27,6 +27,7 @@ import { resolveContextSetup } from './context/options.js';
 import { StartGate, TeardownStack } from './context/session.js';
 import { ContextErrorReporter, connectEngine } from './context/connect.js';
 import { recordLoaded, recoverEngine } from './context/recovery.js';
+import { currentScene, presetSource } from './projectm-scene.js';
 import { DEFAULT_HOST } from './generated/projectm-wasm-api.js';
 export { CONTEXT_CONFIG_FLAGS, resolveWasmContextConfig } from './projectm-context-config.js';
 export { PRESET_SWITCH_FAILED };
@@ -285,6 +286,36 @@ export class ProjectMContext extends ProjectMContextControls {
             devicePixelSize,
             maxBackingStoreSize: this.contextCaps?.maxRenderbufferSize ?? 0,
         });
+    }
+    /**
+     * Records what is on screen, live, with whatever the page is playing. Resolves
+     * once the recorder runs; `finished` on the result has the clip.
+     */
+    async recordClip(options = {}) {
+        if (!this.ready) throw new Error('recordClip(): the context has not started');
+        const { startClip } = await import('./projectm-recorder.js');
+        return startClip({ documentRef: this.options.documentRef, ...options, canvas: this.canvas });
+    }
+    /**
+     * Renders `seconds` of a song into a video file, frame by frame at any size,
+     * on an engine of its own in a worker. The live view keeps running meanwhile,
+     * at its lowest quality tier. Nothing is uploaded. See docs/HOST_LAYER.md
+     * "Exporting a video".
+     */
+    async exportVideo(options) {
+        if (!this.ready) throw new Error('exportVideo(): the context has not started');
+        const { exportVideo } = await import('./projectm-export.js');
+        return exportVideo(
+            {
+                options: this.options,
+                baseUrl: new URL(this.options.wasmBaseUrl ?? DEFAULT_BASE_URL, globalThis.location?.href).href,
+                transport: this.transport,
+                live: replayOf(this),
+                preset: presetSource(currentScene()?.vfsPath ?? replayOf(this).preset),
+                events: this.events,
+            },
+            options
+        );
     }
     /**
      * Stops this context and releases everything it holds. A boot still in

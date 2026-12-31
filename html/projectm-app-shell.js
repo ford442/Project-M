@@ -531,8 +531,8 @@ export function boot(documentRef, options = {}) {
         await wireLiveTexture(context, engineDeps).catch((error) => logger.warn(`?liveTex=1 could not start:`, error));
         if (owned.disposed || pmContext !== context) return;
         const isCurrent = () => !owned.disposed && pmContext === context;
-        if (params.replay && (await clips.openLink(context, isCurrent))) return;
-        if (isCurrent()) await loadStartupPresets();
+        const replayed = params.replay !== null && (await clips.openLink(context, isCurrent));
+        if (isCurrent()) await loadStartupPresets(replayed);
     }
 
     function init() {

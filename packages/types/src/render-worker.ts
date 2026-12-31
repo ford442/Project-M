@@ -608,6 +608,16 @@ export interface RenderWorkerPresetSwitchedMessage {
 }
 
 /**
+ * Worker → host: an error the engine logged in the worker (`pmOnLog` in the
+ * worker's scope, level 5 and up), such as a shader that did not compile.
+ * Warnings and below stay in the worker's console.
+ */
+export interface RenderWorkerEngineErrorMessage {
+    type: 'engine-error';
+    message: string;
+}
+
+/**
  * Worker → host: the answer to a {@link RenderWorkerCaptureFrameMessage}. Either
  * `width`/`height`/`pixels`/`frameIndex` (RGBA8, top row first; `pixels` is
  * transferred) or `error`.
@@ -638,6 +648,7 @@ export type RenderWorkerMessage =
     | RenderWorkerPerfHudMessage
     | RenderWorkerRhythmEventMessage
     | RenderWorkerPresetSwitchedMessage
+    | RenderWorkerEngineErrorMessage
     | RenderWorkerFrameCapturedMessage
     | RenderWorkerShutdownCompleteMessage;
 
@@ -690,6 +701,8 @@ export interface RenderWorkerHandle {
     onRhythmEvent(listener: (event: RhythmEvent) => void): () => void;
     /** Subscribes to the engine's preset switches (their VFS paths). Returns the unsubscribe function. */
     onPresetSwitched(listener: (vfsPath: string) => void): () => void;
+    /** Subscribes to the errors the worker's engine logs. Returns the unsubscribe function. */
+    onEngineError(listener: (message: string) => void): () => void;
     /**
      * The most recent `stats` message, or null before the first one. Lets a
      * late subscriber (the FBO-format banner) read state the worker already

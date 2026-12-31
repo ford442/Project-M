@@ -28,6 +28,17 @@ cd "$PROJECT_ROOT"
 PATHS=(
     eslint.config.mjs
     html/app-shell/
+    html/projectm-mashup.ts
+    html/projectm-mashup-judge.ts
+    html/projectm-mashup-recipe.ts
+    html/projectm-mashup-session.ts
+    html/projectm-mashup-store.ts
+    scripts/check_mashup_roundtrip.mjs
+    scripts/generate_mashup_corpus.mjs
+    scripts/mashup_batch.mjs
+    tests/web/projectm-mashup.test.mjs
+    tests/web/projectm-mashup-session.test.mjs
+    tests/web/projectm-mashup-shell.test.mjs
     html/projectm-app-shell.js
     html/projectm-app-shell-ui.js
     html/projectm-audio-capture-page.js

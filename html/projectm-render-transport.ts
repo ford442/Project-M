@@ -57,6 +57,9 @@ import type {
 import type { ContextBackend } from '@projectm/types/context-fields';
 import type { RenderTransport } from '@projectm/types/transport';
 
+/** `projectm_log_level` from which a log line is an error. */
+const ENGINE_ERROR_LEVEL = 5;
+
 /** How live-texture frames become transferable bitmaps (the page's createImageBitmap). */
 export type { CreateImageBitmapFn } from './projectm-render-worker-textures.js';
 
@@ -264,6 +267,13 @@ export function createModuleTransport(
             return () => {};
         },
 
+        onEngineError(listener) {
+            // The log names no engine: see RenderTransport#onEngineError.
+            return subscribeWasmCallback('pmOnLog', ({ level, message }) => {
+                if (level >= ENGINE_ERROR_LEVEL) listener(message);
+            });
+        },
+
         contextSnapshot() {
             return typeof module._get_context_snapshot === 'function' ? Number(invoke('getContextSnapshot', [])) : null;
         },
@@ -421,6 +431,10 @@ export function createWorkerTransport(
 
         onPresetSwitched(listener) {
             return handle.onPresetSwitched(listener);
+        },
+
+        onEngineError(listener) {
+            return handle.onEngineError(listener);
         },
 
         contextSnapshot() {

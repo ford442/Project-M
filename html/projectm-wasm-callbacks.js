@@ -50,6 +50,7 @@ export const WASM_CALLBACK_NAMES = Object.freeze([
     'pmReportInitError',
     'pmHideInitError',
     'pmOnPresetSwitchFailed',
+    'pmOnLog',
 ]);
 
 /**
@@ -67,6 +68,8 @@ const POSITIONAL_FIELDS = Object.freeze({
     pmReportInitError: ['code', 'detail'],
     pmHideInitError: [],
     pmOnPresetSwitchFailed: ['preset', 'message'],
+    // About no engine: always (level, message), so it decodes as `host: null`.
+    pmOnLog: ['level', 'message'],
 });
 
 /**

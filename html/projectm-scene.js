@@ -16,7 +16,7 @@ import { PRESET_LIBRARY_ORIGINS } from './projectm-preset-sources.js';
 
 /** @typedef {{ vfsPath: string, url: string | null, seed: number | null }} Scene */
 
-/** @type {Map<string, { url: string, name: string | undefined }>} */
+/** @type {Map<string, { url: string | null, name: string | undefined }>} */
 const sources = new Map();
 /** @type {{ vfsPath: string, seed: number } | null} */
 let seeded = null;
@@ -30,6 +30,16 @@ let shown = null;
  */
 export function notePresetUrl(vfsPath, url, name) {
     sources.set(vfsPath, { url: new URL(url, globalThis.location?.href ?? 'http://localhost/').href, name });
+}
+
+/**
+ * A name for a preset that has no address: a mash-up (projectm-mashup-session.ts).
+ *
+ * @param {string} vfsPath
+ * @param {string} name
+ */
+export function notePresetName(vfsPath, name) {
+    sources.set(vfsPath, { url: null, name });
 }
 
 /** The name to show for a VFS path that does not say it (`weeks_pick_17….milk`), if its loader gave one. */

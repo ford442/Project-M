@@ -105,6 +105,7 @@ DEPLOY_HTML_GLOBS: list = [
     "html/projectm-benchmark.html",  # the device benchmark (docs/GRAPHICS_BENCHMARK_HARNESS.md "The benchmark page")
     "html/audio-capture.html",  # tab/system audio capture popup (projectm-display-capture.js)
     "html/projectm-remote.html",  # floating remote (the shell's openRemote action; tests/web/deploy-pages.test.mjs)
+    "html/mashup_corpus.json",  # which presets mash-ups are made from (scripts/generate_mashup_corpus.mjs)
     "html/.htaccess",  # encoding, types, caching, legacy-glue redirect (docs/adr/0001-wasm-and-media-hosting.md)
     # External PCM feeders co-deployed with the host (same-origin ./flac-player/).
     # Use **/* — a trailing ** matches only directories on Python 3.12+

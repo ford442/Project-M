@@ -88,20 +88,26 @@ export function customPresetApi(windowRef) {
  * @param {ResolvedParams} options.params
  * @param {ReplayState} options.state
  * @param {Window & typeof globalThis} options.windowRef
+ * @param {string | null} [options.mashup] The recipe of the mash-up on screen: it has no preset URL, the recipe is the link.
  * @returns {Promise<{ url: string, note: string }>} The link, and what the person should know about it.
  *   Rejects with a readable message when the preset cannot be linked.
  */
-export async function buildReplayLink({ params, state, windowRef }) {
+export async function buildReplayLink({ params, state, windowRef, mashup = null }) {
     const pageUrl = windowRef.location.href;
     const presetApi = customPresetApi(windowRef);
-    const reason = unlinkableReason(pageUrl, presetApi);
-    const scene = currentScene();
-    if (reason || !scene?.url) throw new Error(reason ?? 'This preset cannot be linked.');
 
     /** @type {Partial<Record<ParamKey, boolean | number | string>>} */
-    const values = { replay: shorten(scene.url, pageUrl) };
+    const values = {};
+    if (mashup) {
+        values.mashup = mashup;
+    } else {
+        const reason = unlinkableReason(pageUrl, presetApi);
+        const scene = currentScene();
+        if (reason || !scene?.url) throw new Error(reason ?? 'This preset cannot be linked.');
+        values.replay = shorten(scene.url, pageUrl);
+        if (scene.seed !== null) values.seed = scene.seed;
+    }
     if (presetApi) values.presetApi = presetApi;
-    if (scene.seed !== null) values.seed = scene.seed;
     for (const key of VISUAL_PARAMS) {
         const value = params[key];
         if (params.explicit.includes(key) && value !== null && !Array.isArray(value)) {

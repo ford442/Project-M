@@ -35,6 +35,16 @@ whose registration commit comes after it on `main`: "in the tree when that bundl
 
 ## Unreleased (after 040; the next bundle is not cut)
 
+Mash-ups (#431)
+- **New presets from the parts of the ones we have.** **Mash-up** on the pages' capture bar (`M` where a page has shortcuts,
+  and on the remote) mixes general settings, motion, waves and shapes, warp shader and composite shader from different
+  presets; **Mutate**, per-part keep and re-roll, **Evolve** on bars or sections, undo, **Keep**, **Download .milk** and a
+  `?mashup=` link. A candidate that renders black, white, flat or frozen is replaced, and the flash limiter is on while a
+  generated preset is shown. See `docs/MASHUP.md`.
+- **SDK:** `ProjectMContext.mashup()`; the render transport has `onEngineError()`, and the worker posts `engine-error`.
+- **Deploy:** `deploy.py` ships `html/mashup_corpus.json`. Regenerate it (`scripts/generate_mashup_corpus.mjs`) after
+  changing `presets/custom` or `presets/weeks`; mash-ups also need those presets on the site (`--with-presets`).
+
 Recording and sharing (#430)
 - **Record Clip and Save Image.** Two new commands, on the pages' new capture bar, the keyboard (`R`, `S`) and the remote.
   A clip is 15, 30 or 60 seconds or until stopped, with the page's sound, as MP4 where the browser can write it and WebM

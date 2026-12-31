@@ -186,6 +186,15 @@ export interface RenderTransport {
     onPresetSwitched(listener: (vfsPath: string) => void): () => void;
 
     /**
+     * Subscribes to the errors the engine logs (a shader that did not compile,
+     * an equation that did not parse), in either topology. On the main thread
+     * the log is page-wide, so a second engine's errors arrive here too.
+     * Returns the unsubscribe function. Optional so a transport written before
+     * it still type-checks.
+     */
+    onEngineError?(listener: (message: string) => void): () => void;
+
+    /**
      * Rebuild the engine on a restored WebGL context and start rendering again.
      * Resolves with `init()`'s status: `0` recovered, `5` the browser has not
      * restored the context yet (not an error), anything else an init failure.

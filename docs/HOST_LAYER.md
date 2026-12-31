@@ -198,6 +198,16 @@ pixels every time, render a file instead.
   again, with the engine in the worker and on the main thread. Its preset shows nothing but
   random values, so the colour has to match.
 
+## Mash-ups
+
+A mash-up is a generated preset: five parts (general settings, motion, waves and
+shapes, warp shader, composite shader, plus optional `[pm_ext]` layers) taken
+from different presets of the collection. The commands are `mashup` (M),
+`mutateMashup` (X), `undoMashup` (Z), `keepMashup` (K), `rerollMashup`,
+`lockMashupSlot`, `evolveMashup` and `showMashup` (the panel).
+`app-shell/mashup.js` binds them and loads the rest on the first use.
+[`MASHUP.md`](MASHUP.md) has the whole feature.
+
 ## URL parameters and settings
 
 Every URL parameter (and the localStorage key that backs it) is declared once,
@@ -279,6 +289,7 @@ check:html-build` fails when it is stale.
 | `?presetApi` | string | — | — | main | Preset API base URL. Beats `window.PROJECTM_PRESET_API_BASE` and the `apiBase` localStorage key. |
 | `?localPresets` | bool | `false` | — | main | Local preset drop target and the preset dev panel. |
 | `?replay` | string | — | — | main + worker | URL of the preset to start with instead of the startup presets, absolute or relative to the page. Only this site, the public preset library and `presetApi` are read. |
+| `?mashup` | string `^1\.[0-9a-z]{1,16}(\.[0-9a-z]{0,7}){8}(\.\d{1,3}-[0-9a-z]{1,7}){0,24}$` | — | — | main + worker | A mash-up to start with instead of the startup presets: the recipe Copy Link writes (docs/MASHUP.md). |
 | `?seed` | int ≥ 0, ≤ 4294967295 | `0` | — | main + worker | The random seed `replay` starts from. |
 | `?song` | string | — | — | main | URL of a song to offer with a play button (browsers do not start sound without a click). The same sites as `replay`. |
 | `?songAt` | float ≥ 0, ≤ 86400 | `0` | — | main | Where in `song` to start, in seconds. |
@@ -363,7 +374,9 @@ The rule:
   (`projectm-remote-protocol.ts`, `projectm-remote-listener.ts`,
   `projectm-remote.ts`, against `@projectm/types/remote`) and the command
   registry they run through (`projectm-commands.ts`), and the clip recorder with
-  its sound (`projectm-recorder.ts`, `projectm-clip-audio.ts`).
+  its sound (`projectm-recorder.ts`, `projectm-clip-audio.ts`), and mash-ups
+  (`projectm-mashup.ts`, `projectm-mashup-recipe.ts`, `projectm-mashup-judge.ts`,
+  `projectm-mashup-session.ts`, `projectm-mashup-store.ts`, `context/mashup.ts`).
   `tests/web/html-ts-build.test.mjs` fails when a `.ts`
   module is missing from this list. They are held to
   `tsconfig.strict.json` (`strict`, `exactOptionalPropertyTypes`,

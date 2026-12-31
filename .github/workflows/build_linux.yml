@@ -119,6 +119,23 @@ jobs:
         if: ${{ !cancelled() && steps.debug.outcome == 'success' }}
         run: cmake --build "${{ github.workspace }}/cmake-build" --config "Release" --parallel
 
+      # Mash-ups (docs/MASHUP.md): the manifest is current, every preset survives split ->
+      # compose with the same frames, and of 100 generated with a fixed seed at least 95
+      # pass the black/white/flat/frozen check. One matrix leg renders enough.
+      - name: Set up Node for the mash-up checks
+        if: ${{ !cancelled() && steps.release.outcome == 'success' && matrix.libs == 'shared' && matrix.fslib == 'stl' && matrix.runs-on == 'ubuntu-24.04' }}
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: '24'
+
+      - name: Mash-up round trip and pass rate
+        if: ${{ !cancelled() && steps.release.outcome == 'success' && matrix.libs == 'shared' && matrix.fslib == 'stl' && matrix.runs-on == 'ubuntu-24.04' }}
+        run: |
+          tool="${{ github.workspace }}/cmake-build/src/tools/projectm-render/Release/projectm-render"
+          node scripts/generate_mashup_corpus.mjs --check
+          node scripts/check_mashup_roundtrip.mjs "$tool"
+          node scripts/mashup_batch.mjs "$tool" --count 100 --seed 1 --min-pass 95
+
       - name: Install
         id: install
         if: ${{ !cancelled() && steps.release.outcome == 'success' }}

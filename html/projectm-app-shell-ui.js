@@ -77,6 +77,16 @@ const STATUS_TONES = {
 };
 
 /**
+ * Whether a key goes into a field rather than to the page.
+ *
+ * @param {EventTarget | null} target
+ */
+function isTyping(target) {
+    const element = /** @type {HTMLElement | null} */ (target);
+    return !!element && (element.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(element.tagName ?? ''));
+}
+
+/**
  * @param {Document} documentRef
  * @param {ShellUiOptions} options
  * @returns {ShellUi}
@@ -188,7 +198,10 @@ export function setupShellUi(documentRef, options) {
     const setChromeOpacity = (opacity) => {
         for (const id of chromeIds) {
             const el = byId(id);
-            if (el) el.style.opacity = opacity;
+            if (!el) continue;
+            el.style.opacity = opacity;
+            // Buttons that cannot be seen must not take clicks or focus.
+            el.inert = opacity === '0';
         }
     };
     function hidePanel() {
@@ -330,6 +343,8 @@ export function setupShellUi(documentRef, options) {
     if (keyboard) {
         owned.listen(documentRef, 'keydown', (event) => {
             const e = /** @type {KeyboardEvent} */ (event);
+            // A browser shortcut (Ctrl+R, Cmd+L), or typing in a field, is not ours.
+            if (e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target)) return;
             const key = (e.key ?? '').toLowerCase();
             const id = shortcuts?.(key);
             if (!id) return;

@@ -147,7 +147,20 @@ export function resetExternalPcmStateForTests() {
     transportClaims.length = 0;
     renderTransport = null;
     pendingExternalPCM.length = 0;
+    pcmTaps.clear();
+    lastFedAt = Number.NEGATIVE_INFINITY;
     resetIngressState();
+}
+const pcmTaps = /* @__PURE__ */ new Set();
+let lastFedAt = Number.NEGATIVE_INFINITY;
+export function addExternalPcmTap(tap) {
+    pcmTaps.add(tap);
+    return () => {
+        pcmTaps.delete(tap);
+    };
+}
+export function externalPcmActive(withinMs = 1e3) {
+    return performance.now() - lastFedAt <= withinMs;
 }
 export function getExternalPcmReceiverCount() {
     return receivers.length;
@@ -234,6 +247,14 @@ export function feedPCMToModule(buffer, channels = 2, sampleRate) {
     }
     pcmStats.chunksFed += 1;
     pcmStats.framesFed += payload.samplesPerChannel;
+    lastFedAt = performance.now();
+    for (const tap of pcmTaps) {
+        try {
+            tap(payload.buffer, payload.channels, payload.sampleRate, payload.samplesPerChannel);
+        } catch (error) {
+            logger.warn('PCM tap failed:', error);
+        }
+    }
     return true;
 }
 export function asExternalPcmMessage(data) {

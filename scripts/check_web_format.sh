@@ -66,9 +66,14 @@ PATHS=(
     html/projectm-remote-listener.ts
     html/projectm-remote-protocol.ts
     html/projectm-commands.ts
+    html/projectm-clip-audio.ts
+    html/projectm-recorder.ts
     packages/types/src/remote.ts
     tests/web/deploy-pages.test.mjs
     tests/web/projectm-commands.test.mjs
+    tests/web/projectm-recorder.test.mjs
+    tests/wasm-smoke/lib/site-server.mjs
+    tests/wasm-smoke/record_clip.mjs
     tests/web/projectm-remote.test.mjs
     html/flac-player/boot.js
     html/flac-player/preboot.js

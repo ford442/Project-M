@@ -65,6 +65,7 @@ import {
     REMOTE_WINDOW_NAME,
 } from './projectm-remote-protocol.js';
 import { createCommandRegistry } from './projectm-commands.js';
+import { createClipHandlers } from './app-shell/clips.js';
 import { createPerformanceHandlers } from './app-shell/commands.js';
 import { createLogger } from './projectm-log.js';
 
@@ -139,6 +140,7 @@ export function boot(documentRef, options = {}) {
         // What the engine does not report back, kept for the remote (and the command handlers).
         flashLimit: false,
         switchOnBars: params.switchOn === 'bars',
+        recording: false,
         /** @type {Record<string, number>} */
         qValues: {},
     };
@@ -371,6 +373,17 @@ export function boot(documentRef, options = {}) {
             switchBars: params.switchBars,
         })
     );
+    const clips = createClipHandlers({
+        state,
+        getContext: () => pmContext,
+        getPresetName: () => windowRef.currentPresetName,
+        showStatus: (message, tone, ms) => ui.showStatus(message, tone, ms),
+        onChange: () => remoteListener?.notifyStateChanged(),
+        documentRef,
+        windowRef,
+    });
+    owned.add(() => clips.dispose());
+    Object.assign(handlers, clips.handlers);
     // Next / previous / find need the preset library; a page without one does not offer them.
     if (!presetPicker) {
         delete handlers.nextPreset;
@@ -378,7 +391,7 @@ export function boot(documentRef, options = {}) {
         delete handlers.findPreset;
     }
     commands.bind(handlers);
-    /** What `data-pm-action` buttons call: the registry's argument-less commands. */
+    /** What `data-pm-action` buttons call: the registry's commands that need no argument. */
     const actions = commands.actions();
     if (profile.transparency)
         owned.add(claimGlobal(windowRef, 'toggleTransparencyMode', actions.toggleTransparencyMode));
@@ -416,6 +429,7 @@ export function boot(documentRef, options = {}) {
                 locked: state.locked,
                 flashLimit: state.flashLimit,
                 switchOnBars: state.switchOnBars,
+                recording: state.recording,
                 values: { ...state.qValues },
             }),
             windowRef,

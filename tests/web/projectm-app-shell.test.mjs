@@ -68,6 +68,8 @@ function buildPage(env, profile) {
     el('div', { id: 'knob' }, panel);
     el('span', { className: 'led led--beat' }, panel);
     el('button', { id: 'show-btn', className: 'hidden', dataset: { pmAction: 'showPanel' } });
+    const capture = el('div', { id: 'capture-bar' });
+    buttons.record = el('button', { dataset: { pmAction: 'recordClip' } }, capture);
     el('div', { id: 'stat' });
     el('div', { id: 'preset-name' });
     el('img', { id: 'splash1' });
@@ -430,6 +432,11 @@ test('panel2: keyboard shortcuts, no persisted lock, and the WASM version picker
         env.document.dispatch('keydown', { key: 'L', preventDefault() {} });
         assert.ok(!buttons.lock.classList.contains('engaged'), 'L again unlocks');
 
+        // A browser shortcut, or typing in a field, is not the page's.
+        env.document.dispatch('keydown', { key: 'l', ctrlKey: true, preventDefault() {} });
+        env.document.dispatch('keydown', { key: 'l', target: { tagName: 'INPUT' }, preventDefault() {} });
+        assert.ok(!buttons.lock.classList.contains('engaged'));
+
         const select = env.document.getElementById('wasmVersionSelect');
         assert.ok(select.children.length > 0, 'the picker lists the selectable builds');
         assert.ok(select.children.some((option) => /\(active\)$/.test(option.textContent)), 'the active build is marked');
@@ -437,7 +444,11 @@ test('panel2: keyboard shortcuts, no persisted lock, and the WASM version picker
         click(env, buttons.hide);
         await new Promise((resolve) => setTimeout(resolve, 300));
         assert.equal(env.document.getElementById('panel-container').style.display, 'none');
+        const capture = env.document.getElementById('capture-bar');
+        assert.equal(capture.inert, true, 'hidden buttons take no clicks');
         click(env, env.document.getElementById('show-btn'));
+        await tick(30);
+        assert.equal(capture.inert, false);
         assert.equal(env.document.getElementById('panel-container').style.display, 'block');
     });
 });

@@ -29,6 +29,7 @@ import {
 const GROUP_ORDER: readonly RemoteCommandGroup[] = [
     'preset',
     'view',
+    'capture',
     'audio',
     'effects',
     'rhythm',
@@ -229,6 +230,32 @@ export function bootRemote(documentRef: Document, options: RemoteBootOptions = {
         return row;
     };
 
+    /** A choice row: the options and a button that sends the picked one. */
+    const renderChoice = (
+        command: RemoteCommandDescriptor,
+        options: { value: number; label: string }[]
+    ): HTMLElement => {
+        const row = documentRef.createElement('div');
+        row.classList.add('full', 'text');
+        const select = documentRef.createElement('select');
+        select.dataset.command = command.id;
+        select.setAttribute('aria-label', command.label);
+        for (const { value, label } of options) {
+            const option = documentRef.createElement('option');
+            option.value = String(value);
+            option.textContent = label;
+            select.appendChild(option);
+        }
+        const button = documentRef.createElement('button');
+        button.type = 'button';
+        button.textContent = command.label;
+        if (command.toggles) button.setAttribute('aria-pressed', 'false');
+        button.addEventListener('click', () => press(command, Number(select.value || options[0]?.value)));
+        row.append(select, button);
+        buttons.set(command.id, button);
+        return row;
+    };
+
     const renderCommands = (list: RemoteCommandDescriptor[]): void => {
         commands = list;
         buttons.clear();
@@ -246,6 +273,10 @@ export function bootRemote(documentRef: Document, options: RemoteBootOptions = {
             }
             if (command.arg?.kind === 'text') {
                 controlsEl.appendChild(renderText(command, command.arg.placeholder));
+                return;
+            }
+            if (command.arg?.kind === 'choice') {
+                controlsEl.appendChild(renderChoice(command, command.arg.options));
                 return;
             }
             const button = documentRef.createElement('button');

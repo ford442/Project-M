@@ -99,7 +99,9 @@ is `html/projectm-remote-listener.ts`, the remote page's is
   none is a button (a pressed one when it `toggles` a boolean of the state), a
   `number` is a slider, a `text` is a box with the command's label as its button.
   The visualizer checks the argument against the descriptor (a number is clamped
-  into range, text is trimmed and bounded) before a handler sees it. A slider
+  into range, text is trimmed and bounded, a `choice` is one of its options)
+  before a handler sees it. A `choice` is a list with a button; it may also be run
+  without a value, and then the page asks. A slider
   sends at most one value every `REMOTE_SLIDER_INTERVAL_MS`, plus the last.
 - **Performance controls.** `html/app-shell/commands.js` binds Next / Previous /
   Find Preset (the preset picker's list and `filterPresets()`; absent without the
@@ -130,6 +132,37 @@ is `html/projectm-remote-listener.ts`, the remote page's is
 BroadcastChannel is same-browser only. A remote on another device would need a
 signaling service, which is a hosting decision (`docs/adr/0001-wasm-and-media-hosting.md`)
 and is not part of this protocol.
+
+## Recording a clip
+
+*Record Clip* (`R`) and *Save Image* (`S`) are commands of the registry, so the
+capture bar, the keyboard and the remote all run the same two handlers
+(`html/app-shell/clips.js`). Everything stays in the browser: the result is a
+`Blob` the person downloads or hands to the system share sheet.
+
+- **On demand.** `projectm-recorder.ts`, `projectm-clip-audio.ts` and
+  `app-shell/clips-ui.js` are imported the first time somebody records. Only
+  `app-shell/clips.js` is part of the page's start.
+- **The picture is a copy.** Each frame of the engine's canvas is drawn onto a
+  plain canvas of fixed size (even sides, 1920 at most), and that canvas's
+  `captureStream()` goes into the `MediaRecorder`. Chromium can capture the
+  engine's canvas itself, the render worker's placeholder included, but that
+  canvas changes size with the quality governor, the window and fullscreen, and
+  an H.264 MP4 cannot. The copy also covers odd sizes and the Glass Layer
+  (recorded over black).
+- **The sound** is tapped from the worklet node, or from the chunks an external
+  player posts (`addExternalPcmTap()`), through a
+  `MediaStreamAudioDestinationNode`. A media element from another site without
+  CORS plays but gives Web Audio only silence; `clipAudioSource()` reports
+  `'blocked'` and the page offers a clip without sound.
+- **The format** is the first of `CLIP_MIME_TYPES` the browser can write: MP4 with
+  H.264 and AAC, else WebM.
+- **Length** is 15, 30 or 60 seconds, or until stopped (`MAX_CLIP_SECONDS` at most,
+  because the file is held in memory). Running the command again stops it.
+- **Testing.** `tests/wasm-smoke/record_clip.mjs` records a song whose noise bursts
+  turn the picture white, in Chromium, with the engine in the worker and on the
+  main thread, resizes the canvas half way, and reads the file back: the flashes
+  must be within 50 ms of the bursts. Firefox and Safari are not covered by CI.
 
 ## URL parameters and settings
 
@@ -288,7 +321,8 @@ The rule:
   (`projectm-params.ts`), and the floating remote's protocol and both its pages
   (`projectm-remote-protocol.ts`, `projectm-remote-listener.ts`,
   `projectm-remote.ts`, against `@projectm/types/remote`) and the command
-  registry they run through (`projectm-commands.ts`).
+  registry they run through (`projectm-commands.ts`), and the clip recorder with
+  its sound (`projectm-recorder.ts`, `projectm-clip-audio.ts`).
   `tests/web/html-ts-build.test.mjs` fails when a `.ts`
   module is missing from this list. They are held to
   `tsconfig.strict.json` (`strict`, `exactOptionalPropertyTypes`,

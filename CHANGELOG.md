@@ -35,6 +35,13 @@ whose registration commit comes after it on `main`: "in the tree when that bundl
 
 ## Unreleased (after 040; the next bundle is not cut)
 
+Recording and sharing (#430)
+- **Record Clip and Save Image.** Two new commands, on the pages' new capture bar, the keyboard (`R`, `S`) and the remote.
+  A clip is 15, 30 or 60 seconds or until stopped, with the page's sound, as MP4 where the browser can write it and WebM
+  elsewhere; then preview, Download and, where the browser has it, Share. Nothing is uploaded. If a radio stream does not
+  let the browser record its sound, the page says so and offers a silent clip. See `docs/HOST_LAYER.md` "Recording a clip".
+- **Fix: keyboard shortcuts** no longer fire while typing in a field or with Ctrl, Cmd or Alt held (Ctrl+L locked the preset).
+
 Engine and C API
 - **GPU times on WebGPU** (#429 Phase 0). With `?gpu=webgpu` the perf HUD's GPU column and its stage rows
   were empty. They are now filled from timestamp queries where the adapter has `timestamp-query`: each render pass counts

@@ -268,6 +268,12 @@ jobs:
         if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
         run: node tests/wasm-smoke/live_input.mjs --module "${{ github.workspace }}/cmake-build/wasm-smoke/projectm-v.030-thread.js"
 
+      # Record Clip in Chromium: picture and sound into one file, a flash within 50 ms
+      # of its sound, and a canvas resize that does not break the file (#430).
+      - name: Record a clip
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
+        run: node tests/wasm-smoke/record_clip.mjs --module "${{ github.workspace }}/cmake-build/wasm-smoke/projectm-v.030-thread.js"
+
       # Manual present only exists in the explicit-swap link flavor
       # (OFFSCREEN_FRAMEBUFFER; never deployed): N deterministic ticks must be N
       # commits, and its capture must go through the asynchronous pack buffer.

@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>projectM clip recording</title>
+  <style>
+    html, body { margin: 0; background: #000; }
+    #pm-clip-container { width: 320px; height: 180px; position: relative; }
+    canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  </style>
+  <script type="importmap">
+    { "imports": { "mediabunny": "/node_modules/mediabunny/dist/bundles/mediabunny.mjs" } }
+  </script>
+</head>
+<body>
+  <!--
+    Record Clip (html/projectm-recorder.ts) against a real bundle, driven by
+    tests/wasm-smoke/record_clip.mjs.
+    ?module=<url of projectm-v.NNN-thread.js>&topology=worker|main
+
+    A song of short noise bursts plays through the page's worklet and a preset
+    turns white while it is loud. In the recorded file each burst and the flash it
+    causes have to be within 50 ms of each other, whatever the engine, the
+    capture and the encoder add. The file is read back with Mediabunny, which
+    reports each track's own timestamps.
+  -->
+  <div id="pm-clip-container">
+    <canvas id="pm-clip-main"></canvas>
+    <canvas id="pm-clip-secondary"></canvas>
+  </div>
+  <button id="start" type="button">start</button>
+  <script type="module">
+    import { ProjectMContext } from '../../html/projectm-context.js';
+    import { loadWavBytesIntoWorklet } from '../../html/projectm-worklet-playback.js';
+    import { frameToPng, startClip } from '../../html/projectm-recorder.js';
+    import { ALL_FORMATS, AudioBufferSink, BlobSource, CanvasSink, Input } from 'mediabunny';
+
+    const params = new URLSearchParams(location.search);
+    const PRESET = [
+      'MILKDROP_PRESET_VERSION=201', 'PSVERSION=3', 'PSVERSION_WARP=3', 'PSVERSION_COMP=3', '[preset00]',
+      'fDecay=0', 'zoom=1', 'rot=0', 'warp=0', 'wave_a=0', 'ob_size=0', 'ib_size=0',
+      'per_frame_1=q1 = above(bass, 0.5);',
+      'comp_1=`shader_body',
+      'comp_2=`{',
+      'comp_3=`    ret = float3(q1, q1, q1);',
+      'comp_4=`}',
+      '',
+    ].join('\n');
+
+    const RATE = 48000;
+    const BURST_EVERY = 0.7;
+    const BURST = 0.2;
+    /** Bursts of noise (every band rises at once), as a WAV file. */
+    function burstWav(seconds) {
+      const frames = Math.round(seconds * RATE);
+      const view = new DataView(new ArrayBuffer(44 + frames * 2));
+      const text = (at, value) => [...value].forEach((c, i) => view.setUint8(at + i, c.charCodeAt(0)));
+      text(0, 'RIFF'); view.setUint32(4, 36 + frames * 2, true); text(8, 'WAVEfmt ');
+      view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+      view.setUint32(24, RATE, true); view.setUint32(28, RATE * 2, true); view.setUint16(32, 2, true);
+      view.setUint16(34, 16, true); text(36, 'data'); view.setUint32(40, frames * 2, true);
+      for (let i = 0; i < frames; i += 1) {
+        const loud = (i / RATE) % BURST_EVERY < BURST;
+        view.setInt16(44 + i * 2, loud ? (Math.random() - 0.5) * 50000 : 0, true);
+      }
+      return view.buffer;
+    }
+
+    const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+    /** Times `values` ([seconds, level]) rises past `threshold` after a pause: where each burst starts. */
+    function rises(values, threshold) {
+      const times = [];
+      let lastHigh = values[0]?.[0] ?? 0; // a recording that starts inside a burst has no edge there
+      for (const [time, level] of values) {
+        if (level <= threshold) continue;
+        if (time - lastHigh > (BURST_EVERY - BURST) / 2) times.push(time);
+        lastHigh = time;
+      }
+      return times;
+    }
+
+    async function readClip(blob) {
+      const input = new Input({ formats: ALL_FORMATS, source: new BlobSource(blob) });
+      const video = await input.getPrimaryVideoTrack();
+      const audio = await input.getPrimaryAudioTrack();
+      const light = [];
+      for await (const { canvas, timestamp } of new CanvasSink(video, { width: 16, height: 16, fit: 'fill' }).canvases()) {
+        const { data } = canvas.getContext('2d').getImageData(0, 0, 16, 16);
+        light.push([timestamp, data[(8 * 16 + 8) * 4]]);
+      }
+      const sound = [];
+      if (audio) {
+        for await (const { buffer, timestamp } of new AudioBufferSink(audio).buffers()) {
+          const data = buffer.getChannelData(0);
+          const block = Math.round(buffer.sampleRate / 500); // 2 ms
+          for (let at = 0; at + block <= data.length; at += block) {
+            let peak = 0;
+            for (let i = at; i < at + block; i += 1) peak = Math.max(peak, Math.abs(data[i]));
+            sound.push([timestamp + at / buffer.sampleRate, peak]);
+          }
+        }
+      }
+      return {
+        size: [video.displayWidth, video.displayHeight],
+        codecs: [video.codec, audio?.codec ?? null],
+        frames: light.length,
+        seconds: light.length ? light[light.length - 1][0] - light[0][0] : 0,
+        flashes: rises(light, 128),
+        // How long the picture before each flash stood: the flash may have been due any time since.
+        gaps: rises(light, 128).map((time) => {
+          const at = light.findIndex(([t]) => t === time);
+          return time - light[at - 1][0];
+        }),
+        bursts: rises(sound, 0.1),
+      };
+    }
+
+    async function run() {
+      const errors = [];
+      const context = new ProjectMContext({
+        canvas: document.getElementById('pm-clip-main'),
+        secondaryCanvas: document.getElementById('pm-clip-secondary'),
+        wasmScriptUrl: params.get('module'),
+        renderTopology: params.get('topology') || 'worker',
+        devicePixelRatio: 1,
+        onError: (detail) => errors.push(detail.message),
+      });
+      await context.start();
+      await context.loadPresetFile(new File([PRESET], 'record_clip.milk'));
+      const silent = await startClip({ canvas: context.canvas, seconds: 1 });
+      const silentClip = await silent.finished;
+
+      if (!(await loadWavBytesIntoWorklet(burstWav(BURST_EVERY * 10), true, true))) throw new Error('the song did not load');
+      // The preset has compiled, and the blend from the one before it is over, once
+      // the picture goes from fully white to fully black a few times with no grey in between.
+      const deadline = performance.now() + 30000;
+      for (let switches = 0, white = false; switches < 6; ) {
+        const { data } = await context.captureFrame();
+        if (data[0] >= 5 && data[0] <= 250) switches = 0; // still blending
+        else if (data[0] > 250 !== white) {
+          white = !white;
+          switches += 1;
+        }
+        if (performance.now() > deadline) throw new Error(`the picture never followed the song: ${data.slice(0, 4)}`);
+        await sleep(20);
+      }
+      const firstFrame = (await context.captureFrame()).frameIndex;
+      const recording = await startClip({
+        canvas: context.canvas,
+        seconds: Number(params.get('seconds') || 5),
+      });
+      // The governor, a window resize and fullscreen all change the canvas's size; the clip keeps its own.
+      const container = document.getElementById('pm-clip-container');
+      await sleep(1000);
+      container.style.width = '400px';
+      container.style.height = '300px';
+      const clip = await recording.finished;
+      const resized = [context.canvas.width, context.canvas.height];
+      const last = await context.captureFrame();
+      const png = await frameToPng(last);
+      const bitmap = await createImageBitmap(png);
+      const file = await readClip(clip.blob);
+      const video = document.createElement('video');
+      video.muted = true;
+      video.src = URL.createObjectURL(clip.blob);
+      await video.play();
+      context.destroy();
+      return {
+        errors,
+        resized,
+        engineFrames: last.frameIndex - firstFrame,
+        silent: { hasAudio: silentClip.hasAudio, bytes: silentClip.blob.size, extension: silentClip.extension },
+        clip: { ...clip, blob: undefined, bytes: clip.blob.size, type: clip.blob.type },
+        png: [bitmap.width, bitmap.height, png.type],
+        file,
+      };
+    }
+
+    // An AudioContext needs a gesture; the driver clicks.
+    document.getElementById('start').addEventListener('click', () => {
+      run().then(
+        (result) => (window.__projectMClipResult = result),
+        (error) => (window.__projectMClipResult = { error: String(error?.stack || error) })
+      );
+    });
+    window.__projectMClipReady = true;
+  </script>
+</body>
+</html>

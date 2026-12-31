@@ -30,6 +30,48 @@ const logger = createLogger('audio-element-source');
 const elementSources = new WeakMap();
 
 /**
+ * The elements connected right now (connectMediaElement() without a
+ * disconnectMediaElement() since).
+ *
+ * @type {Set<HTMLMediaElement>}
+ */
+const connectedElements = new Set();
+
+/**
+ * Whether the browser gives Web Audio only silence for this element: media from
+ * another origin, loaded without CORS (no `crossorigin` attribute).
+ *
+ * @param {HTMLMediaElement} element
+ * @param {string} pageOrigin
+ * @returns {boolean}
+ */
+export function isMediaElementMuted(element, pageOrigin) {
+    if (element.srcObject || element.crossOrigin !== null) return false;
+    const url = element.currentSrc || element.src;
+    if (!url) return false;
+    try {
+        const { protocol, origin } = new URL(url, pageOrigin);
+        return /^https?:$/.test(protocol) && origin !== pageOrigin;
+    } catch {
+        return false;
+    }
+}
+
+/**
+ * The connected element that is playing something Web Audio may not read, if
+ * there is one: a radio station that sends no CORS headers, say.
+ *
+ * @param {string} [pageOrigin]
+ * @returns {HTMLMediaElement | null}
+ */
+export function findMutedMediaElement(pageOrigin = globalThis.location?.origin ?? '') {
+    for (const element of connectedElements) {
+        if (!element.paused && isMediaElementMuted(element, pageOrigin)) return element;
+    }
+    return null;
+}
+
+/**
  * @param {HTMLMediaElement | string} target Element, or a CSS selector for one.
  * @param {object} [options]
  * @param {Document} [options.documentRef]
@@ -85,6 +127,7 @@ export function connectMediaElement(target, {
     // worklet passes its input through, so connecting it to the destination —
     // which projectM's init already does — is what keeps the element audible.
     source.connect(workletNode);
+    connectedElements.add(element);
     return true;
 }
 
@@ -102,6 +145,7 @@ export function disconnectMediaElement(target, { documentRef } = {}) {
     if (!element) return false;
     const source = elementSources.get(element);
     if (!source) return false;
+    connectedElements.delete(element);
     try {
         source.disconnect();
     } catch (err) {
@@ -153,5 +197,7 @@ let releaseMediaElementHook = null;
  * @param {HTMLMediaElement | null | undefined} element
  */
 export function resetMediaElementSourcesForTests(element) {
-    if (element) elementSources.delete(element);
+    if (!element) return;
+    elementSources.delete(element);
+    connectedElements.delete(element);
 }

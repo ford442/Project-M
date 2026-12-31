@@ -684,6 +684,28 @@ test('a slider sends its value as a number argument, and its readout follows the
     viz.listener.dispose();
 });
 
+test('a choice is a list with a button that sends the picked value, pressed while it runs', async () => {
+    const bus = createBus();
+    const clock = createClock();
+    const seen = [];
+    const { listener } = createVisualizer(bus, clock, {
+        actions: createActions({ recordClip: (seconds) => seen.push(seconds) }),
+    });
+    const remote = createRemote(bus, clock);
+    const list = remote.row('recordClip').children[0];
+    assert.deepEqual(
+        list.children.map((option) => option.textContent),
+        ['15 s', '30 s', '60 s', 'Until stopped']
+    );
+    const button = remote.row('recordClip').children[1];
+    button.dispatch('click', {});
+    list.value = '60';
+    button.dispatch('click', {});
+    await settle();
+    assert.deepEqual(seen, [15, 60]);
+    listener.dispose();
+});
+
 test('a dragged slider is throttled and the last value always gets through', async () => {
     const bus = createBus();
     const clock = createClock();

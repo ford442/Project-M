@@ -169,6 +169,32 @@ body.has-lock .led--lock { background: #f59e0b; box-shadow: 0 0 7px 2px rgba(245
 }
 #show-btn:not(.hidden) { display: block; }
 
+/* Record Clip, Save Image, Copy Link, Export Video (app-shell/clips.js) */
+#capture-bar {
+  position: fixed;
+  top: 19vh;
+  right: 2vh;
+  z-index: 3301;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  transition: opacity 0.3s ease;
+}
+#capture-bar button {
+  min-height: 34px;
+  padding: 7px 14px;
+  background-color: rgba(30, 58, 95, 0.85);
+  color: #e0f2fe;
+  border: 1px solid #3b82f6;
+  border-radius: 6px;
+  font: 12px/1.3 Inter, system-ui, sans-serif;
+  cursor: pointer;
+}
+#capture-bar button:hover { background-color: #2563eb; }
+#capture-bar button:focus-visible { outline: 2px solid #93c5fd; outline-offset: 2px; }
+#capture-bar button.engaged { background-color: #b91c1c; border-color: #f87171; }
+#capture-bar button[aria-disabled="true"] { opacity: 0.5; cursor: not-allowed; }
+
 @media (prefers-reduced-motion: no-preference) {
   .panel-container::after { animation: bezel-spin 18s linear infinite; }
   .led--audio { animation: led-heartbeat 1.2s ease-in-out infinite; }
@@ -222,6 +248,12 @@ body.has-lock .led--lock { background: #f59e0b; box-shadow: 0 0 7px 2px rgba(245
 </div>
 
 <button data-pm-action="showPanel" id="show-btn" class="hidden">Show Controls</button>
+
+<!-- Take something out: a clip, a picture -->
+<div id="capture-bar">
+  <button type="button" data-pm-action="recordClip" aria-pressed="false" title="Record what is playing into a video file (R)">Record Clip</button>
+  <button type="button" data-pm-action="saveImage" title="Save this frame as a PNG (S)">Save Image</button>
+</div>
 
 <label id="wasm-bundle-picker" title="Reload with a different projectM WASM build">
   WASM

@@ -243,6 +243,7 @@ void RequestPresetPrepare(WasmHost& host, const char* path, bool hardCut, std::o
     request.path = path;
     request.hardCut = hardCut;
     request.playlistIndex = playlistIndex;
+    request.seed = std::exchange(host.nextPresetSeed, std::nullopt);
     host.presetPrepare->Post(std::move(request));
 }
 
@@ -368,7 +369,17 @@ void ActivatePreparedPreset(WasmHost& host)
         // on_preset_switch_failed(), which clears `loading` and tells the page.
         // A switch still pending from an older load is superseded, in the engine
         // and here.
+        // The preset draws its random values here. A seed for it is pinned now, not when the
+        // load was asked for: the preset on screen draws from the same stream every frame.
+        if (prepared->seed)
+        {
+            projectm_set_seed(pm, *prepared->seed);
+        }
         projectm_load_prepared_preset(pm, prepared->job.release(), !prepared->hardCut);
+        if (prepared->seed)
+        {
+            RestoreHostSeed(host);
+        }
         host.pendingSwitch = PendingPresetSwitch{prepared->hardCut, prepared->playlistIndex};
     }
     PollPendingSwitch(host);

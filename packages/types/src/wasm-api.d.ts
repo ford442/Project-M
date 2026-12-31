@@ -244,6 +244,8 @@ export type ProjectMModule = EmscriptenModule & {
     _pm_set_host_deterministic_seed: (host: HostHandle,  enabled: number, seed: number) => void;
     _is_deterministic_seed: () => boolean;
     _pm_is_deterministic_seed?: (host: HostHandle) => boolean;
+    _set_next_preset_seed: (seed: number) => void;
+    _pm_set_next_preset_seed?: (host: HostHandle, seed: number) => void;
     _set_deterministic_clock: (enabled: number, fps: number) => void;
     _pm_set_host_deterministic_clock: (host: HostHandle,  enabled: number, fps: number) => void;
     _is_deterministic_clock: () => boolean;
@@ -461,6 +463,7 @@ export declare const WASM_API_SYMBOLS: {
     readonly setDeterministicSeed: 'set_deterministic_seed';
     readonly pmSetHostDeterministicSeed: 'pm_set_host_deterministic_seed';
     readonly isDeterministicSeed: 'is_deterministic_seed';
+    readonly setNextPresetSeed: 'set_next_preset_seed';
     readonly setDeterministicClock: 'set_deterministic_clock';
     readonly pmSetHostDeterministicClock: 'pm_set_host_deterministic_clock';
     readonly isDeterministicClock: 'is_deterministic_clock';
@@ -787,6 +790,8 @@ export interface WasmApiCalls {
     pmSetHostDeterministicSeed(host: HostHandle,  enabled: boolean, seed: number): void;
     /** Whether this host's engine has a deterministic seed */
     isDeterministicSeed(): boolean;
+    /** Draw the random values of the next preset this host loads (rand_preset, rand(), random textures) from this seed, so loading it again with the seed starts the same scene. One load only, whatever loads next: call it right before load_preset_file */
+    setNextPresetSeed(seed: number): void;
     /** Drive every engine in this Module from a virtual clock where frame N happens at N/fps: the live ones and every one created afterwards (golden-image capture only, never perf runs). One engine only: pm_set_host_deterministic_clock */
     setDeterministicClock(enabled: boolean, fps: number): void;
     /** Drive this host's engine from a virtual clock where frame N happens at N/fps (golden-image capture only, never perf runs) */
@@ -1345,6 +1350,9 @@ export declare function pmSetHostDeterministicSeed(module: ProjectMModule, host:
 /** Whether this host's engine has a deterministic seed */
 export declare function isDeterministicSeed(module: ProjectMModule): boolean;
 
+/** Draw the random values of the next preset this host loads (rand_preset, rand(), random textures) from this seed, so loading it again with the seed starts the same scene. One load only, whatever loads next: call it right before load_preset_file */
+export declare function setNextPresetSeed(module: ProjectMModule, seed: number): void;
+
 /** Drive every engine in this Module from a virtual clock where frame N happens at N/fps: the live ones and every one created afterwards (golden-image capture only, never perf runs). One engine only: pm_set_host_deterministic_clock */
 export declare function setDeterministicClock(module: ProjectMModule, enabled: boolean, fps: number): void;
 
@@ -1692,6 +1700,8 @@ export interface HostApi {
     setHostDeterministicSeed(enabled: boolean, seed: number): void;
     /** Whether this host's engine has a deterministic seed */
     isDeterministicSeed(): boolean;
+    /** Draw the random values of the next preset this host loads (rand_preset, rand(), random textures) from this seed, so loading it again with the seed starts the same scene. One load only, whatever loads next: call it right before load_preset_file */
+    setNextPresetSeed(seed: number): void;
     /** Drive this host's engine from a virtual clock where frame N happens at N/fps (golden-image capture only, never perf runs) */
     setHostDeterministicClock(enabled: boolean, fps: number): void;
     /** Whether this host's virtual clock is active */
@@ -1880,6 +1890,7 @@ export declare const PUBLIC_WASM_API: readonly [
     typeof setDeterministicSeed,
     typeof pmSetHostDeterministicSeed,
     typeof isDeterministicSeed,
+    typeof setNextPresetSeed,
     typeof setDeterministicClock,
     typeof pmSetHostDeterministicClock,
     typeof isDeterministicClock,

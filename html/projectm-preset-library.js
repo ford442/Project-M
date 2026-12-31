@@ -4,7 +4,7 @@ import { getFavorites, isFavorite, toggleFavorite, presetId } from './projectm-p
 import { getCachedPreset, cachePreset } from './projectm-preset-cache.js';
 import { defaultBasesForBase } from './projectm-preset-sources.js';
 import { safePresetName, updatePresetDisplay } from './projectm-presets.js';
-import { loadPresetFile } from './generated/projectm-wasm-api.js';
+import { loadSeededPreset, notePresetUrl } from './projectm-scene.js';
 import { setTransitionDuration, startTransitionWhenReady as startTransition } from './projectm-transitions.js';
 import {
     prepareShaderCacheForLoad,
@@ -162,17 +162,24 @@ export async function loadPresetEntry(entry, {
     /** @type {Uint8Array | null} */
     let bytes = null;
 
-    const cached = await getCachedPreset(id).catch(() => null);
-    if (cached?.bytes) bytes = cached.bytes;
-
     const candidateBases = bases || defaultBasesForBase(entry.base || 'custom_milk_fixed');
+    /** @param {string} base */
+    const urlIn = (base) => `${base}${base.endsWith('/') ? '' : '/'}${encodeURIComponent(filename)}`;
+
+    // A record cached before its URL was kept came from the first base, if from any we can name.
+    let url = urlIn(candidateBases[0]);
+    const cached = await getCachedPreset(id).catch(() => null);
+    if (cached?.bytes) {
+        bytes = cached.bytes;
+        if (typeof cached.meta?.url === 'string') url = cached.meta.url;
+    }
     if (!bytes) {
         /** @type {unknown} */
         let lastError = null;
         for (const base of candidateBases) {
             try {
-                const sep = base.endsWith('/') ? '' : '/';
-                const res = await fetchImpl(`${base}${sep}${encodeURIComponent(filename)}`);
+                url = urlIn(base);
+                const res = await fetchImpl(url);
                 if (!res.ok) throw new Error(`HTTP ${res.status}`);
                 // Uint8Array, not Uint8ClampedArray: the cached path, cachePreset(),
                 // FS.writeFile() and prepareShaderCacheForLoad() all take Uint8Array.
@@ -187,16 +194,18 @@ export async function loadPresetEntry(entry, {
             file: entry.file,
             base: entry.base || 'custom_milk_fixed',
             label: entry.label,
+            url,
         }).catch(() => {});
     }
 
     setupShaderTranspileCacheHooks();
     setTransitionDuration(module, transitionDurationSec);
     const vfsPath = `/presets/${entry.base || 'custom'}_${safePresetName(filename)}`;
+    notePresetUrl(vfsPath, url, entry.label || filename);
     module.FS.writeFile(vfsPath, bytes);
     await prepareShaderCacheForLoad(module, bytes);
     try {
-        loadPresetFile(module, vfsPath);
+        loadSeededPreset(module, vfsPath);
         if (startTransitionWhenReady) {
             await startTransitionWhenReady({ module, durationSec: transitionDurationSec });
         }

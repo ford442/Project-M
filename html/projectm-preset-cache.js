@@ -122,7 +122,7 @@ export async function touchShaderCacheEntry(id) {
  * @param {object} [options]
  * @param {typeof fetch} [options.fetchImpl]
  * @param {(base: string | undefined) => string[]} [options.basesForBase]
- * @returns {Promise<Uint8Array | null>} null if every base failed.
+ * @returns {Promise<{ bytes: Uint8Array, url: string } | null>} null if every base failed.
  */
 async function fetchPresetBytes(entry, { fetchImpl = fetch, basesForBase = defaultBasesForBase } = {}) {
     const bases = basesForBase(entry.base);
@@ -132,7 +132,7 @@ async function fetchPresetBytes(entry, { fetchImpl = fetch, basesForBase = defau
             const url = `${base}${sep}${encodeURIComponent(entry.file).replace(/%2F/g, '/')}`;
             const res = await fetchImpl(url);
             if (!res.ok) continue;
-            return new Uint8Array(await res.arrayBuffer());
+            return { bytes: new Uint8Array(await res.arrayBuffer()), url };
         } catch {
             // try next base
         }
@@ -164,9 +164,10 @@ async function preloadPresetEntries(presets, {
             onProgress?.(done, presets.length, entry, 'cached');
             continue;
         }
-        const bytes = await fetchPresetBytes(entry, { fetchImpl, basesForBase });
-        if (bytes) {
-            await cachePreset(id, bytes, {
+        const fetched = await fetchPresetBytes(entry, { fetchImpl, basesForBase });
+        if (fetched) {
+            await cachePreset(id, fetched.bytes, {
+                url: fetched.url,
                 file: entry.file,
                 base: entry.base,
                 label: entry.label,
@@ -174,7 +175,7 @@ async function preloadPresetEntries(presets, {
             });
         }
         done += 1;
-        onProgress?.(done, presets.length, entry, bytes ? 'stored' : 'miss', label);
+        onProgress?.(done, presets.length, entry, fetched ? 'stored' : 'miss', label);
     }
     return done;
 }

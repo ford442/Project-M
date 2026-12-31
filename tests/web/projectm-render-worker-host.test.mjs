@@ -305,6 +305,28 @@ test('setupRenderWorker dispatches ready/unsupported/error/stats messages from t
     clearMockWorkerEnv();
 });
 
+test('preset switches reach the subscriber, and a seed travels with the load it is for', () => {
+    installMockWorkerEnv();
+    const handle = setupRenderWorker({ canvas: makeCanvas() });
+    try {
+        const names = [];
+        const unsubscribe = handle.onPresetSwitched((name) => names.push(name));
+        handle.worker.emit({ type: 'preset-switched', vfsPath: '/presets/a.milk' });
+        unsubscribe();
+        handle.worker.emit({ type: 'preset-switched', vfsPath: '/presets/b.milk' });
+        assert.deepEqual(names, ['/presets/a.milk']);
+
+        const sent = [];
+        handle.worker.postMessage = (message) => sent.push(message);
+        handle.postPreset('/presets/a.milk', new Uint8Array(1), 'load', 5);
+        handle.postPreset('/presets/b.milk', new Uint8Array(1), 'add');
+        assert.equal(sent[0].seed, 5);
+        assert.equal('seed' in sent[1], false);
+    } finally {
+        clearMockWorkerEnv();
+    }
+});
+
 test('rhythm events reach every subscriber until it unsubscribes', () => {
     installMockWorkerEnv();
     const handle = setupRenderWorker({ canvas: makeCanvas() });

@@ -24,6 +24,7 @@ function createWorkerMessageHandlers(postToHost) {
                   ? 'load_preset_file_hard'
                   : 'load_preset_file';
         try {
+            if (msg.seed !== void 0 && msg.mode !== 'add') module._set_next_preset_seed?.(msg.seed);
             module.ccall(symbol, null, ['string'], [msg.vfsPath]);
         } catch (error) {
             postToHost({ type: 'error', message: `${symbol} failed for ${msg.vfsPath}: ${String(error)}` });

@@ -77,6 +77,7 @@ export function setupRenderWorker({
     const perfFrameListeners = /* @__PURE__ */ new Set();
     const perfHudListeners = /* @__PURE__ */ new Set();
     const rhythmListeners = /* @__PURE__ */ new Set();
+    const presetListeners = /* @__PURE__ */ new Set();
     const statsListeners = /* @__PURE__ */ new Set();
     let lastStats = null;
     const notify = (listeners, value) => {
@@ -151,6 +152,9 @@ export function setupRenderWorker({
                 break;
             case 'rhythm-event':
                 notify(rhythmListeners, msg.event);
+                break;
+            case 'preset-switched':
+                notify(presetListeners, msg.vfsPath);
                 break;
             case 'pcm-ring':
                 try {
@@ -270,6 +274,9 @@ export function setupRenderWorker({
         onRhythmEvent(listener) {
             return subscribe(rhythmListeners, listener);
         },
+        onPresetSwitched(listener) {
+            return subscribe(presetListeners, listener);
+        },
         getLastStats() {
             return lastStats;
         },
@@ -309,9 +316,19 @@ export function setupRenderWorker({
          * VFS and then loaded/added there, since that filesystem is the one the
          * engine reads.
          */
-        postPreset(vfsPath, bytes, mode = 'load') {
+        postPreset(vfsPath, bytes, mode = 'load', seed) {
             const copy = new Uint8Array(bytes);
-            post({ type: 'preset', vfsPath, bytes: copy, mode, host: engineHost }, [copy.buffer]);
+            post(
+                {
+                    type: 'preset',
+                    vfsPath,
+                    bytes: copy,
+                    mode,
+                    ...(seed === void 0 ? {} : { seed }),
+                    host: engineHost,
+                },
+                [copy.buffer]
+            );
         },
         postFlashLimit(enabled, threshold) {
             post({

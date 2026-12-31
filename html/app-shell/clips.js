@@ -1,14 +1,16 @@
 // app-shell/clips.js
 //
-// The commands that take something out of the page: Record Clip and Save Image.
-// The page pays only for this file: the recorder (projectm-recorder.js) and the
-// recording UI (clips-ui.js) are imported the first time one of them runs.
+// The commands that take something out of the page: Record Clip, Save Image and
+// Copy Link. The page pays only for this file: the recorder (projectm-recorder.js),
+// the UI (clips-ui.js) and the links (replay.js) are imported when first used.
 //
 // Nothing is uploaded. A clip is a Blob in this tab until the person downloads
 // it, or hands it to the system's share sheet.
 
 import { CommandRefused } from '../projectm-commands.js';
 import { createLogger } from '../projectm-log.js';
+import { getConfiguredPresetApiBase } from '../projectm-presets.js';
+import { unlinkableReason } from '../projectm-scene.js';
 
 const logger = createLogger('app-shell/clips');
 
@@ -17,10 +19,11 @@ const logger = createLogger('app-shell/clips');
  * @typedef {import('../projectm-context.js').ProjectMContext} ProjectMContext
  *
  * @typedef {object} ClipDeps
- * @property {{ recording: boolean }} state
+ * @property {{ recording: boolean } & import('./replay.js').ReplayState} state
+ * @property {import('../projectm-params.js').ResolvedParams} params
  * @property {() => ProjectMContext | null} getContext
  * @property {() => string | undefined} getPresetName For the file name.
- * @property {(message: string, tone?: 'error' | 'warn', ms?: number) => void} showStatus
+ * @property {(message: string, tone?: 'error' | 'warn' | 'info', ms?: number) => void} showStatus
  * @property {() => void} onChange `state.recording` changed outside a command (the clip reached its length).
  * @property {Document} documentRef
  * @property {Window & typeof globalThis} windowRef
@@ -30,10 +33,15 @@ const logger = createLogger('app-shell/clips');
 
 /**
  * @param {ClipDeps} deps
- * @returns {{ handlers: Record<string, CommandHandler>, dispose: () => void }}
+ * @returns {{
+ *   handlers: Record<string, CommandHandler>,
+ *   refreshLinkButton: () => void,
+ *   openLink: (context: ProjectMContext, isCurrent: () => boolean) => Promise<boolean>,
+ *   dispose: () => void,
+ * }}
  */
 export function createClipHandlers(deps) {
-    const { state, getContext, getPresetName, showStatus, onChange, documentRef, windowRef } = deps;
+    const { state, params, getContext, getPresetName, showStatus, onChange, documentRef, windowRef } = deps;
     const loadRecorder = deps.loadRecorder ?? (() => import('../projectm-recorder.js'));
     const loadUi = deps.loadUi ?? (() => import('./clips-ui.js'));
 
@@ -126,8 +134,61 @@ export function createClipHandlers(deps) {
             });
     }
 
+    const presetApi = () => getConfiguredPresetApiBase({ windowRef });
+
+    /**
+     * Writes the link while the click still counts: a ClipboardItem takes the
+     * promise, so the clipboard is asked for before the link is ready.
+     */
+    async function copyLink() {
+        const reason = unlinkableReason(windowRef.location.href, presetApi());
+        if (reason) {
+            showStatus(reason, 'warn', 6000);
+            throw new CommandRefused(reason);
+        }
+        const link = import('./replay.js').then((mod) => mod.buildReplayLink({ params, state, windowRef }));
+        try {
+            const { clipboard } = windowRef.navigator;
+            if (typeof ClipboardItem === 'function' && clipboard?.write) {
+                const text = link.then(({ url }) => new Blob([url], { type: 'text/plain' }));
+                await clipboard.write([new ClipboardItem({ 'text/plain': text })]);
+            } else {
+                await clipboard.writeText((await link).url);
+            }
+        } catch (error) {
+            // Refused (no focus, no permission, no secure context): the person copies it.
+            logger.debug('clipboard:', error);
+            (await openUi()).showLink((await link).url);
+            return;
+        }
+        showStatus(`Link copied. ${(await link).note}`, 'info', 6000);
+    }
+
     return {
+        refreshLinkButton() {
+            const reason = unlinkableReason(windowRef.location.href, presetApi());
+            documentRef.querySelectorAll('[data-pm-action="copyLink"]').forEach((button) => {
+                button.setAttribute('aria-disabled', String(reason !== null));
+                const own = button.getAttribute('data-title') ?? button.getAttribute('title') ?? '';
+                button.setAttribute('data-title', own);
+                button.setAttribute('title', reason ?? own);
+            });
+        },
+        async openLink(context, isCurrent) {
+            const [replay, view] = await Promise.all([import('./replay.js'), openUi()]);
+            return replay.openReplay({
+                context,
+                params,
+                state,
+                windowRef,
+                showStatus,
+                offerSong: (...args) => view.offerSong(...args),
+                isCurrent,
+            });
+        },
         handlers: {
+            copyLink,
+
             async recordClip(arg) {
                 if (recording) {
                     recording.stop();

@@ -6,6 +6,7 @@
 // beats) and the beat/bar/section events `ProjectMContext.on()` delivers.
 
 import { createAbortError } from './boot.js';
+import { notePresetUrl } from '../projectm-scene.js';
 import { fetchPresetBytes, loadLocalPresetFile, loadPresetFromUrl, presetUrlTarget, updatePresetDisplay } from '../projectm-presets.js';
 
 /**
@@ -46,6 +47,7 @@ export async function loadPresetUrlInto(url, { transport, engine, isCurrent, win
     // into the VFS on the other side.
     const bytes = await fetchPresetBytes(url, { signal, isCurrent });
     const { filename, vfsPath } = presetUrlTarget(url);
+    notePresetUrl(vfsPath, url);
     transport.writePreset(vfsPath, bytes);
     updatePresetDisplay(vfsPath, { windowRef });
     return { url, vfsPath, filename };

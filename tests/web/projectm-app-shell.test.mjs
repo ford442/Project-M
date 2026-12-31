@@ -765,6 +765,29 @@ test('panel2: a page without the preset library does not offer next, previous or
     });
 });
 
+test('core: ?replay= opens the linked preset instead of the startup presets', async () => {
+    const milk = async (url) =>
+        String(url).endsWith('.milk')
+            ? { ok: true, status: 200, arrayBuffer: async () => new ArrayBuffer(2) }
+            : { ok: false, status: 404, json: async () => ({}), text: async () => '' };
+    const beforeBoot = () => {
+        globalThis.fetch = milk;
+    };
+    const search = '?replay=/p/a.milk&seed=3&flashLimit=1';
+    const module = makeFakeModule();
+    module.FS = { writeFile() {}, mkdirTree() {} };
+    const bootOptions = { contextOptions: { sharedModule: module } };
+    await withShell({ profile: 'core', search, beforeBoot, bootOptions }, async ({ env, shell }) => {
+        await shell.ready;
+        assert.equal(module.calls.filter(({ name }) => /load_preset_file_hard/.test(name)).length, 1);
+        const { updatePresetDisplay } = env.window;
+        updatePresetDisplay('/presets/url_a.milk');
+        assert.equal(env.window.currentPresetName, 'a.milk');
+        const flash = module.calls.filter(({ name }) => /set_flash_limit_enabled/.test(name));
+        assert.deepEqual(flash.at(-1)?.args.map(Number).at(-1), 1);
+    });
+});
+
 test('panel2: the keyboard and the panel run through the same registry as the remote', async () => {
     await withShell({ profile: 'panel2' }, async ({ env, shell, buttons }) => {
         const ran = [];

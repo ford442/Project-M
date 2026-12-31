@@ -55,6 +55,7 @@ struct PresetPrepareRequest {
     std::string path;                      //!< Preset path, for failure reports.
     bool hardCut = false;                  //!< Hard cut instead of a soft transition.
     std::optional<uint32_t> playlistIndex; //!< Playlist index the load was for, if any.
+    std::optional<uint32_t> seed;          //!< set_next_preset_seed(): where this preset's random values come from.
 };
 
 // A switch the engine has accepted but not made yet: with KHR_parallel_shader_compile,

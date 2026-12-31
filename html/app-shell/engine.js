@@ -178,6 +178,7 @@ export function wireStartedContext(context, deps) {
             })
         );
     }
+    if (params.flashLimit) context.setFlashLimit(true);
     flushQueuedExternalPCM();
     // The engine only reports; the page fetches. Main-thread engines get the
     // page's textures (the render worker's VFS is not reachable from here).

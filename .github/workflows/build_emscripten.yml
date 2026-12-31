@@ -274,6 +274,12 @@ jobs:
         if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
         run: node tests/wasm-smoke/record_clip.mjs --module "${{ github.workspace }}/cmake-build/wasm-smoke/projectm-v.030-thread.js"
 
+      # Copy Link on the real page: the link opens the same random colours in both
+      # topologies, the song where it was, and nothing from another site (#430).
+      - name: Copy and open a replay link
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
+        run: node tests/wasm-smoke/replay_link.mjs --module "${{ github.workspace }}/cmake-build/wasm-smoke/projectm-v.030-thread.js"
+
       # Manual present only exists in the explicit-swap link flavor
       # (OFFSCREEN_FRAMEBUFFER; never deployed): N deterministic ticks must be N
       # commits, and its capture must go through the asynchronous pack buffer.

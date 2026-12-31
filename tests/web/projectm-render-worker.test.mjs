@@ -1258,7 +1258,7 @@ test('both implementations cover every message type declared in the wire protoco
         workerToHost.slice().sort(),
         [
             'ccall-rejected', 'ccall-result', 'context-lost', 'context-recovered', 'context-restored',
-            'error', 'frame-captured', 'init-error', 'pcm-ring', 'perf-frames', 'perf-hud', 'ready', 'rhythm-event',
+            'error', 'frame-captured', 'init-error', 'pcm-ring', 'perf-frames', 'perf-hud', 'preset-switched', 'ready', 'rhythm-event',
             'shutdown-complete', 'stats', 'unsupported',
         ],
     );

@@ -420,6 +420,51 @@ function setSongLoadState(state) {
     globalThis.projectMSongLoadState = state;
 }
 
+/** @typedef {{ url: string | null }} CurrentSong `url` is null for a song that came from a file or the engine's VFS. */
+
+/** The song the worklet was last given. @type {CurrentSong | null} */
+let currentSong = null;
+let nextPlayheadRequest = 1;
+
+/** @param {CurrentSong} song */
+function setCurrentSong(song) {
+    currentSong = song;
+    if (typeof globalThis.dispatchEvent === 'function') globalThis.dispatchEvent(new CustomEvent('pm:song-changed'));
+}
+
+/** @returns {CurrentSong | null} */
+export function getCurrentSong() {
+    return currentSong;
+}
+
+/**
+ * Where the worklet is in the song, in seconds; null when it is not playing one
+ * (or does not answer, which a processor from before this message does not).
+ *
+ * @param {number} [timeoutMs]
+ * @returns {Promise<number | null>}
+ */
+export function getSongPosition(timeoutMs = 500) {
+    const port = globalThis.projectMWorkletNode_Global_Cpp?.port;
+    if (!port || !currentSong) return Promise.resolve(null);
+    const requestId = nextPlayheadRequest++;
+    return new Promise((resolve) => {
+        /** @param {number | null} seconds */
+        const settle = (seconds) => {
+            clearTimeout(timer);
+            port.removeEventListener('message', onMessage);
+            resolve(seconds);
+        };
+        /** @param {MessageEvent} event */
+        const onMessage = ({ data }) => {
+            if (data?.type === 'playhead' && data.requestId === requestId) settle(data.seconds);
+        };
+        const timer = setTimeout(() => settle(null), timeoutMs);
+        port.addEventListener('message', onMessage);
+        port.postMessage({ type: 'getPlayhead', requestId });
+    });
+}
+
 /**
  * Decode a VFS WAV path and send it to the worklet (same contract as
  * `js_load_song_into_worklet`). Used when hosts want to drive playback without
@@ -484,6 +529,7 @@ export async function loadSongIntoWorklet(filePath, loop = true, startPlaying = 
             loop,
             startPlaying,
         });
+        setCurrentSong({ url: null });
         setSongLoadState('loaded');
         return true;
     } catch (err) {
@@ -498,9 +544,10 @@ export async function loadSongIntoWorklet(filePath, loop = true, startPlaying = 
  * @param {ArrayBuffer | ArrayBufferView} wavBytes
  * @param {boolean} [loop=true]
  * @param {boolean} [startPlaying=true]
+ * @param {{ url?: string, startAt?: number }} [song] Where the bytes came from, and the second to start at.
  * @returns {Promise<boolean>}
  */
-export async function loadWavBytesIntoWorklet(wavBytes, loop = true, startPlaying = true) {
+export async function loadWavBytesIntoWorklet(wavBytes, loop = true, startPlaying = true, { url, startAt = 0 } = {}) {
     const ready = await ensureWorkletReady();
     const audioContext = getAudioContext();
     const workletNode = globalThis.projectMWorkletNode_Global_Cpp;
@@ -545,7 +592,9 @@ export async function loadWavBytesIntoWorklet(wavBytes, loop = true, startPlayin
             sampleRate: decodedBuffer.sampleRate,
             loop,
             startPlaying,
+            startFrame: Math.round(startAt * decodedBuffer.sampleRate),
         });
+        setCurrentSong({ url: url ?? null });
         setSongLoadState('loaded');
         return true;
     } catch (err) {

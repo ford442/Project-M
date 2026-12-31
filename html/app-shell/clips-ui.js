@@ -32,6 +32,10 @@ const STYLE = `
 .pm-clip-card h2 { margin: 0 0 10px; font-size: 15px; font-weight: 600; }
 .pm-clip-card p { margin: 0 0 12px; color: #cbd5e1; }
 .pm-clip-card video { display: block; width: 100%; max-height: 46vh; margin: 0 0 12px; border-radius: 8px; background: #000; }
+.pm-clip-link {
+  box-sizing: border-box; width: 100%; margin: 0 0 12px; padding: 9px 10px; border: 1px solid #475569; border-radius: 8px;
+  background: #0f172a; color: #f1f5f9; font: 13px/1.3 ui-monospace, monospace;
+}
 .pm-clip-row { display: flex; flex-wrap: wrap; gap: 8px; }
 .pm-clip-row > * {
   flex: 1 1 auto; box-sizing: border-box; min-height: 40px; padding: 9px 14px; border: 1px solid #475569;
@@ -81,6 +85,8 @@ export function formatBytes(bytes) {
  * @property {() => void} hideRecording
  * @property {(clip: Clip, fileName: string) => void} showResult
  * @property {(blob: Blob, fileName: string) => void} download
+ * @property {(name: string, seconds: number, play: () => Promise<void>) => void} offerSong A linked song, behind the click browsers want before sound.
+ * @property {(url: string) => void} showLink For a browser that does not let the page write to the clipboard.
  * @property {() => void} dispose
  */
 
@@ -285,6 +291,36 @@ export function createClipUi({ documentRef, windowRef }) {
                 video.pause?.();
                 windowRef.URL.revokeObjectURL(url);
             });
+        },
+
+        offerSong(name, seconds, play) {
+            const start = button(
+                `Play from ${formatClock(seconds)}`,
+                () => {
+                    close();
+                    void play();
+                },
+                true
+            );
+            const close = openCard('This link has a song', [
+                element('p', name),
+                row(
+                    start,
+                    button('Not now', () => close())
+                ),
+            ]);
+            start.focus();
+        },
+
+        showLink(url) {
+            const field = element('input', '', 'pm-clip-link');
+            field.type = 'text';
+            field.readOnly = true;
+            field.value = url;
+            field.setAttribute('aria-label', 'Link');
+            const close = openCard('Copy this link', [field, row(button('Close', () => close(), true))]);
+            field.focus();
+            field.select();
         },
 
         download(blob, fileName) {

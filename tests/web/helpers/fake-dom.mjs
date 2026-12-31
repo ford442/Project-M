@@ -48,6 +48,7 @@ export class FakeElement {
         this.append(...nodes);
     }
     focus() {}
+    select() {}
     /** Only an exact match on this element: enough for event delegation tests. */
     closest(selector) { return this._matchedBy?.has(selector) ? this : null; }
 

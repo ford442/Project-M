@@ -54,7 +54,8 @@ The current preset keeps rendering in between:
 | Switch | main runtime | `render_frame()` / `projectm_poll_pending_preset()` | with `KHR_parallel_shader_compile`, the switch waits until the driver reports the links complete; without it, it happens at activation |
 
 Every load goes this way. `load_preset_file()` / `load_preset_file_hard()` set the playlist
-position. `switch_preset()` and the engine's preset timer call `play_next`. The playlist's
+position; `set_next_preset_seed()` right before one of them fixes the random values that preset
+starts with (applied at the Activate step, for that preset only). `switch_preset()` and the engine's preset timer call `play_next`. The playlist's
 preset-load hook (`on_playlist_preset_load()`) turns each of these into a request.
 
 - **Latest wins.** Each host has one pending slot and one completed slot. A newer request

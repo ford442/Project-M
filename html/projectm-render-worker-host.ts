@@ -190,6 +190,7 @@ export function setupRenderWorker({
     const perfFrameListeners = new Set<(stats: PerfFrameStats) => void>();
     const perfHudListeners = new Set<(enabled: boolean) => void>();
     const rhythmListeners = new Set<(event: RhythmEvent) => void>();
+    const presetListeners = new Set<(vfsPath: string) => void>();
     const statsListeners = new Set<(stats: RenderWorkerStatsMessage) => void>();
     let lastStats: RenderWorkerStatsMessage | null = null;
 
@@ -279,6 +280,9 @@ export function setupRenderWorker({
                 break;
             case 'rhythm-event':
                 notify(rhythmListeners, msg.event);
+                break;
+            case 'preset-switched':
+                notify(presetListeners, msg.vfsPath);
                 break;
             case 'pcm-ring':
                 try {
@@ -412,6 +416,10 @@ export function setupRenderWorker({
             return subscribe(rhythmListeners, listener);
         },
 
+        onPresetSwitched(listener) {
+            return subscribe(presetListeners, listener);
+        },
+
         getLastStats() {
             return lastStats;
         },
@@ -459,10 +467,20 @@ export function setupRenderWorker({
          * VFS and then loaded/added there, since that filesystem is the one the
          * engine reads.
          */
-        postPreset(vfsPath, bytes, mode = 'load') {
+        postPreset(vfsPath, bytes, mode = 'load', seed) {
             // Transferred, so hand over a copy: callers may still own theirs.
             const copy = new Uint8Array(bytes);
-            post({ type: 'preset', vfsPath, bytes: copy, mode, host: engineHost }, [copy.buffer]);
+            post(
+                {
+                    type: 'preset',
+                    vfsPath,
+                    bytes: copy,
+                    mode,
+                    ...(seed === undefined ? {} : { seed }),
+                    host: engineHost,
+                },
+                [copy.buffer]
+            );
         },
 
         postFlashLimit(enabled, threshold) {

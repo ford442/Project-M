@@ -87,9 +87,11 @@ export interface RenderTransport {
      * Write a preset into the engine's virtual filesystem and act on it:
      * `load` crossfades to it, `load-hard` cuts, `add` only appends it to the
      * playlist. The VFS lives wherever the module does, which is why this is a
-     * transport operation and not a plain call.
+     * transport operation and not a plain call. `seed` starts a loaded preset's
+     * random values from that number (`set_next_preset_seed()`); a bundle
+     * without it (`supports('setNextPresetSeed')`) ignores the seed.
      */
-    writePreset(vfsPath: string, bytes: Uint8Array, mode?: 'load' | 'load-hard' | 'add'): void;
+    writePreset(vfsPath: string, bytes: Uint8Array, mode?: 'load' | 'load-hard' | 'add', seed?: number): void;
 
     /** Tell the engine its drawing surface changed size. */
     resize(width: number, height: number): void;
@@ -113,7 +115,12 @@ export interface RenderTransport {
      * Creates or resizes a live texture (projectM-4/live_input.h) on this
      * engine. Resolves false for a name or size the engine refuses.
      */
-    registerTexture(name: string, width: number, height: number, options?: ProjectMRegisterTextureOptions): Promise<boolean>;
+    registerTexture(
+        name: string,
+        width: number,
+        height: number,
+        options?: ProjectMRegisterTextureOptions
+    ): Promise<boolean>;
 
     /**
      * Uploads one frame into a live texture, scaled to its size (a texture that
@@ -122,7 +129,11 @@ export interface RenderTransport {
      * yet, the previous frame for that name is still on its way, or the engine
      * refused it. Only the newest frame matters, so dropping is the point.
      */
-    updateTexture(name: string, source: ProjectMLiveTextureSource, options?: ProjectMUpdateTextureOptions): Promise<boolean>;
+    updateTexture(
+        name: string,
+        source: ProjectMLiveTextureSource,
+        options?: ProjectMUpdateTextureOptions
+    ): Promise<boolean>;
 
     /** Removes a live texture. Resolves true if it existed. */
     unregisterTexture(name: string): Promise<boolean>;
@@ -165,6 +176,14 @@ export interface RenderTransport {
      * Module is filtered out. Returns the unsubscribe function.
      */
     onRhythmEvent(listener: (event: RhythmEvent) => void): () => void;
+
+    /**
+     * Subscribe to the presets the engine switches to, by VFS path, whoever
+     * asked for the switch. Worker topology only: a main-thread engine calls the
+     * page's own `updatePresetDisplay()` global, and this subscription is silent
+     * there. Returns the unsubscribe function.
+     */
+    onPresetSwitched(listener: (vfsPath: string) => void): () => void;
 
     /**
      * Rebuild the engine on a restored WebGL context and start rendering again.

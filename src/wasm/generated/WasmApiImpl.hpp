@@ -148,6 +148,7 @@ float transition_get_duration(WasmHost& host);
 void set_deterministic_seed(bool enabled, uint32_t seed);
 void set_host_deterministic_seed(WasmHost& host, bool enabled, uint32_t seed);
 bool is_deterministic_seed(WasmHost& host);
+void set_next_preset_seed(WasmHost& host, uint32_t seed);
 void set_deterministic_clock(bool enabled, double fps);
 void set_host_deterministic_clock(WasmHost& host, bool enabled, double fps);
 bool is_deterministic_clock(WasmHost& host);

@@ -130,6 +130,23 @@ void ApplyDeterministicClock(WasmHost& host)
     }
 }
 
+void RestoreHostSeed(WasmHost& host)
+{
+    auto& pm = host.appData.projectm_engine;
+    if (pm == nullptr)
+    {
+        return;
+    }
+    if (host.deterministicSeed)
+    {
+        projectm_set_seed(pm, *host.deterministicSeed);
+    }
+    else
+    {
+        projectm_clear_seed(pm);
+    }
+}
+
 namespace WasmApi {
 
 /**
@@ -141,20 +158,21 @@ namespace WasmApi {
  */
 void set_host_deterministic_seed(WasmHost& H, bool enabled, uint32_t seed)
 {
-    auto& pm = H.appData.projectm_engine;
     H.deterministicSeed = enabled ? std::optional<uint32_t>(seed) : std::nullopt;
-    if (pm == nullptr)
-    {
-        return;
-    }
-    if (enabled)
-    {
-        projectm_set_seed(pm, seed);
-    }
-    else
-    {
-        projectm_clear_seed(pm);
-    }
+    RestoreHostSeed(H);
+}
+
+/**
+ * One load's random values from a seed, on an engine that is otherwise free:
+ * a replay link's scene. Not set_host_deterministic_seed(): the preset on
+ * screen keeps drawing from the engine's stream until the next one is ready, so
+ * pinning it when the load is requested gives the next preset other numbers
+ * every time. RequestPresetPrepare() takes the seed, ActivatePreparedPreset()
+ * applies it.
+ */
+void set_next_preset_seed(WasmHost& H, uint32_t seed)
+{
+    H.nextPresetSeed = seed;
 }
 
 /**

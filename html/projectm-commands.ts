@@ -116,6 +116,16 @@ export const SHELL_COMMANDS: readonly CommandMeta[] = [
             ],
         },
     },
+    {
+        id: 'copyLink',
+        label: 'Copy Link',
+        group: 'capture',
+        // The clipboard is only writable from a click or key on this page.
+        needsGesture: true,
+        gestureHint: 'copy the link',
+        remote: true,
+        shortcut: 'c',
+    },
     { id: 'saveImage', label: 'Save Image', group: 'capture', needsGesture: false, remote: true, shortcut: 's' },
     {
         id: 'startChangeSong',

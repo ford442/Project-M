@@ -295,9 +295,10 @@ export function classifySongUrl(url) {
 /**
  * Fetch a remote audio file and decode it with the shared AudioContext worklet path.
  * @param {string} url
+ * @param {{ startAt?: number }} [options] Second to start at.
  * @returns {Promise<boolean>}
  */
-export async function loadBrowserDecodableSong(url) {
+export async function loadBrowserDecodableSong(url, { startAt = 0 } = {}) {
     const ready = await ensureWorkletReady();
     if (!ready) {
         logger.error('worklet not ready for', url);
@@ -314,7 +315,7 @@ export async function loadBrowserDecodableSong(url) {
         throw new Error(`empty response for ${url}`);
     }
 
-    const ok = await loadWavBytesIntoWorklet(bytes, true, true);
+    const ok = await loadWavBytesIntoWorklet(bytes, true, true, { url, startAt });
     if (ok) {
         logger.log('playing via worklet:', url);
     }

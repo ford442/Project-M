@@ -64,7 +64,7 @@ export function createModuleTransport(module, { host = DEFAULT_HOST } = {}) {
         feedPcm(buffer, channels = 2) {
             feedPcm({ module, host }, buffer, { channels });
         },
-        writePreset(vfsPath, bytes, mode = 'load') {
+        writePreset(vfsPath, bytes, mode = 'load', seed) {
             const fs = module.FS;
             if (!fs) {
                 throw new Error('Module.FS not available');
@@ -74,6 +74,9 @@ export function createModuleTransport(module, { host = DEFAULT_HOST } = {}) {
                 if (dir && fs.mkdirTree) fs.mkdirTree(dir);
             } catch (_) {}
             fs.writeFile(vfsPath, bytes);
+            if (seed !== void 0 && mode !== 'add' && this.supports('setNextPresetSeed')) {
+                wasmApi.setNextPresetSeed(engine, seed);
+            }
             if (mode === 'add') {
                 wasmApi.addPresetFile(engine, vfsPath);
             } else if (mode === 'load-hard') {
@@ -122,6 +125,9 @@ export function createModuleTransport(module, { host = DEFAULT_HOST } = {}) {
         },
         onRhythmEvent(listener) {
             return subscribeWasmCallback('pmOnRhythmEvent', (event) => listener(event), globalThis, scope);
+        },
+        onPresetSwitched() {
+            return () => {};
         },
         contextSnapshot() {
             return typeof module._get_context_snapshot === 'function' ? Number(invoke('getContextSnapshot', [])) : null;
@@ -192,8 +198,8 @@ export function createWorkerTransport(handle, { exports = null, createImageBitma
         feedPcm(buffer, channels = 2) {
             handle.feedPcm(buffer, channels);
         },
-        writePreset(vfsPath, bytes, mode = 'load') {
-            handle.postPreset(vfsPath, bytes, mode);
+        writePreset(vfsPath, bytes, mode = 'load', seed) {
+            handle.postPreset(vfsPath, bytes, mode, seed);
         },
         resize(width, height) {
             handle.postResize(width, height);
@@ -228,6 +234,9 @@ export function createWorkerTransport(handle, { exports = null, createImageBitma
         onRhythmEvent(listener) {
             return handle.onRhythmEvent(listener);
         },
+        onPresetSwitched(listener) {
+            return handle.onPresetSwitched(listener);
+        },
         contextSnapshot() {
             return handle.contextSnapshot();
         },
@@ -247,8 +256,8 @@ export function createWorkerTransport(handle, { exports = null, createImageBitma
 }
 export const DEFAULT_RENDER_WORKER_BOOT_TIMEOUT_MS = 3e4;
 export function installTransportPresetWriter(transport) {
-    return claimGlobal(globalThis, 'projectMWritePreset', (vfsPath, bytes, mode = 'load') =>
-        transport.writePreset(vfsPath, bytes, mode)
+    return claimGlobal(globalThis, 'projectMWritePreset', (vfsPath, bytes, mode = 'load', seed) =>
+        transport.writePreset(vfsPath, bytes, mode, seed)
     );
 }
 export function installTransportPcmWriter(transport) {

@@ -28,6 +28,7 @@ import {
 
 const GROUP_ORDER: readonly RemoteCommandGroup[] = [
     'preset',
+    'mashup',
     'view',
     'capture',
     'audio',

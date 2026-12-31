@@ -14,6 +14,7 @@ import {
 } from './projectm-render-worker-host.js';
 import { subscribeWasmCallback } from './projectm-wasm-callbacks.js';
 import { createWorkerLiveTextures, defaultCreateImageBitmap } from './projectm-render-worker-textures.js';
+const ENGINE_ERROR_LEVEL = 5;
 function signatureFor(name) {
     if (!Object.prototype.hasOwnProperty.call(WASM_API_SIGNATURES, name)) {
         throw new Error(`Unknown projectM API call: ${name}`);
@@ -129,6 +130,11 @@ export function createModuleTransport(module, { host = DEFAULT_HOST } = {}) {
         onPresetSwitched() {
             return () => {};
         },
+        onEngineError(listener) {
+            return subscribeWasmCallback('pmOnLog', ({ level, message }) => {
+                if (level >= ENGINE_ERROR_LEVEL) listener(message);
+            });
+        },
         contextSnapshot() {
             return typeof module._get_context_snapshot === 'function' ? Number(invoke('getContextSnapshot', [])) : null;
         },
@@ -236,6 +242,9 @@ export function createWorkerTransport(handle, { exports = null, createImageBitma
         },
         onPresetSwitched(listener) {
             return handle.onPresetSwitched(listener);
+        },
+        onEngineError(listener) {
+            return handle.onEngineError(listener);
         },
         contextSnapshot() {
             return handle.contextSnapshot();

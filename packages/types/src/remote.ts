@@ -35,7 +35,7 @@ export type RemoteChannelName = 'projectm-remote-channel';
 
 /** How the remote groups its controls, in this order. */
 export type RemoteCommandGroup =
-    'preset' | 'view' | 'capture' | 'audio' | 'panel' | 'effects' | 'rhythm' | 'performance';
+    'preset' | 'mashup' | 'view' | 'capture' | 'audio' | 'panel' | 'effects' | 'rhythm' | 'performance';
 
 /** The value a command takes, and so the control the remote draws for it. */
 export type RemoteCommandArg =

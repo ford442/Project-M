@@ -51,6 +51,12 @@ export class CommandRefused extends Error {
 
 const slider = (min: number, max: number, step: number): RemoteCommandArg => ({ kind: 'number', min, max, step });
 
+/** The mash-up slots as a command argument: the index into SLOTS (projectm-mashup.ts). */
+const MASHUP_SLOT_OPTIONS = ['General', 'Motion', 'Waves', 'Warp', 'Composite', 'Layers'].map((label, value) => ({
+    value,
+    label,
+}));
+
 /** The q-variables a remote can drive: q1..q8, set through `projectm_eval_set` (docs/LIVE_INPUT.md). */
 export const REMOTE_Q_COUNT = 8;
 const Q_COMMANDS: CommandMeta[] = Array.from({ length: REMOTE_Q_COUNT }, (_, index) => ({
@@ -194,6 +200,44 @@ export const SHELL_COMMANDS: readonly CommandMeta[] = [
         remote: true,
         toggles: 'switchOnBars',
     },
+    { id: 'mashup', label: 'Mash-up', group: 'mashup', needsGesture: false, remote: true, shortcut: 'm' },
+    { id: 'mutateMashup', label: 'Mutate', group: 'mashup', needsGesture: false, remote: true, shortcut: 'x' },
+    { id: 'undoMashup', label: 'Undo Mash-up', group: 'mashup', needsGesture: false, remote: true, shortcut: 'z' },
+    { id: 'keepMashup', label: 'Keep Mash-up', group: 'mashup', needsGesture: false, remote: true, shortcut: 'k' },
+    {
+        id: 'rerollMashup',
+        label: 'Re-roll Part',
+        group: 'mashup',
+        needsGesture: false,
+        remote: true,
+        arg: { kind: 'choice', options: MASHUP_SLOT_OPTIONS },
+    },
+    {
+        id: 'lockMashupSlot',
+        label: 'Keep Part',
+        group: 'mashup',
+        needsGesture: false,
+        remote: true,
+        arg: { kind: 'choice', options: MASHUP_SLOT_OPTIONS },
+    },
+    {
+        id: 'evolveMashup',
+        label: 'Evolve',
+        group: 'mashup',
+        needsGesture: false,
+        remote: true,
+        arg: {
+            kind: 'choice',
+            options: [
+                { value: 0, label: 'Off' },
+                { value: 4, label: 'Every 4 bars' },
+                { value: 8, label: 'Every 8 bars' },
+                { value: 16, label: 'Every 16 bars' },
+                { value: -1, label: 'Each section' },
+            ],
+        },
+    },
+    { id: 'showMashup', label: 'Mash-up Panel', group: 'mashup', needsGesture: false, remote: true },
     ...Q_COMMANDS,
     { id: 'releaseQ', label: 'Release q1–q8', group: 'performance', needsGesture: false, remote: true },
 ];

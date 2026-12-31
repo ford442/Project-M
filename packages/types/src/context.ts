@@ -283,6 +283,30 @@ export interface ProjectMErrorDetail {
     error?: unknown;
 }
 
+/** Options of `ProjectMContext.mashup()`. */
+export interface ProjectMMashupOptions {
+    /** The same seed and collection give the same preset (before any retry). */
+    seed?: number;
+    /** A recipe from an earlier result or a `?mashup=` link: show that one. */
+    recipe?: string;
+    /** `mashup_corpus.json`. Default: next to the WASM bundle. */
+    corpusUrl?: string;
+    /** Where the collection's presets are fetched from, tried in order. */
+    presetBases?: (base: string) => string[];
+}
+
+/** A mash-up that `ProjectMContext.mashup()` showed. */
+export interface ProjectMMashup {
+    name: string;
+    seed: number;
+    /** The preset each part came from. */
+    donors: { slot: 'general' | 'motion' | 'waves' | 'warp' | 'comp' | 'ext'; base: string; file: string }[];
+    /** Pass it to `mashup({ recipe })` for the same preset; null if the collection changed. */
+    recipe: string | null;
+    /** The preset itself, as a `.milk` file. */
+    text: string;
+}
+
 export interface ProjectMPresetDetail {
     name: string;
     path?: string;

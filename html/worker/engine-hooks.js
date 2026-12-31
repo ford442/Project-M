@@ -28,6 +28,7 @@ function installWorkerEngineHooks(deps) {
      * @property {(...args: unknown[]) => void} [pmSetPerfHudEnabled]
      * @property {(event: RhythmEvent) => void} [pmOnRhythmEvent]
      * @property {(vfsPath: string) => void} [updatePresetDisplay]
+     * @property {(level: number, message: string) => void} [pmOnLog]
      */
 
     /** `self`, with the engine hooks this worker publishes on it. */
@@ -128,6 +129,15 @@ function installWorkerEngineHooks(deps) {
     /** @param {string} vfsPath */
     const onPresetSwitched = (vfsPath) => postToHost({ type: 'preset-switched', vfsPath });
     hookScope.updatePresetDisplay = onPresetSwitched;
+
+    // Errors only (projectm_log_level 5 and up): the page rejects a generated
+    // preset that logged one (projectm-mashup-session.ts). Everything is in this
+    // worker's console already.
+    /** @param {number} level @param {string} message */
+    const onEngineLog = (level, message) => {
+        if (level >= 5) postToHost({ type: 'engine-error', message: String(message) });
+    };
+    hookScope.pmOnLog = onEngineLog;
 
     return { flushPerfFrames };
 }

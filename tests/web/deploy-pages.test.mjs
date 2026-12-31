@@ -134,3 +134,10 @@ test('the check fails for a page the globs miss', () => {
     );
     assert.ok(!globs.map(globToRegExp).some((matcher) => matcher.test('html/projectm-remote.html')));
 });
+
+test('the mash-up corpus the page fetches is deployed', () => {
+    const module = readFileSync(join(htmlRoot, 'app-shell', 'mashup.js'), 'utf8');
+    assert.match(module, /new URL\('\.\.\/mashup_corpus\.json', import\.meta\.url\)/);
+    assert.ok(existsSync(join(htmlRoot, 'mashup_corpus.json')));
+    assert.ok(readDeployGlobs().some((glob) => globToRegExp(glob).test('html/mashup_corpus.json')));
+});

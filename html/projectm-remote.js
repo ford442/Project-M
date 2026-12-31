@@ -8,7 +8,7 @@ import {
     parseVisualizerToRemote,
     readRemoteTarget,
 } from './projectm-remote-protocol.js';
-const GROUP_ORDER = ['preset', 'view', 'capture', 'audio', 'effects', 'rhythm', 'performance', 'panel'];
+const GROUP_ORDER = ['preset', 'mashup', 'view', 'capture', 'audio', 'effects', 'rhythm', 'performance', 'panel'];
 export const REMOTE_SLIDER_INTERVAL_MS = 50;
 const UNSET = '—';
 const SLIDER_SETTLE_MS = 400;

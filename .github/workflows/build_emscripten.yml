@@ -280,6 +280,13 @@ jobs:
         if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
         run: node tests/wasm-smoke/replay_link.mjs --module "${{ github.workspace }}/cmake-build/wasm-smoke/projectm-v.030-thread.js"
 
+      # Mash-ups on the real page: they pass the live check and show, undo, download and
+      # link work, and ones that can only be black are rejected although the flash limiter
+      # stretches the fade from the preset before (docs/MASHUP.md).
+      - name: Mash-ups on the page
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
+        run: node tests/wasm-smoke/mashup_page.mjs --module "${{ github.workspace }}/cmake-build/wasm-smoke/projectm-v.030-thread.js"
+
       # Manual present only exists in the explicit-swap link flavor
       # (OFFSCREEN_FRAMEBUFFER; never deployed): N deterministic ticks must be N
       # commits, and its capture must go through the asynchronous pack buffer.

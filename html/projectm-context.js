@@ -60,6 +60,8 @@ export class ProjectMContext extends ProjectMContextControls {
         this.teardownStack = new TeardownStack();
         /** The container's last observed device-pixel content box (see resize()). */
         this.devicePixelSize = null;
+        /** Behind mashup(), loaded on the first call; gone after teardown. */
+        this.mashups = null;
         this.options = setup.options;
         this.canvas = setup.canvas;
         this.secondaryCanvas = setup.secondaryCanvas;
@@ -209,6 +211,7 @@ export class ProjectMContext extends ProjectMContextControls {
     teardown() {
         this.ready = false;
         this.startGate.abort();
+        this.mashups = null;
         rhythmOf(this).detach();
         replayOf(this).clear();
         setContextSnapshot(this, null);
@@ -248,6 +251,38 @@ export class ProjectMContext extends ProjectMContextControls {
                 documentRef: this.options.documentRef,
             })
         );
+    }
+    /**
+     * Shows a preset mixed from the parts of others: general settings, motion,
+     * waves and shapes, warp shader and composite shader, each from a preset of
+     * the collection. A candidate that renders black, white, flat or frozen is
+     * replaced. The flash limiter is on while the result is on screen.
+     *
+     * The collection is `corpusUrl` (mashup_corpus.json) and the preset files it
+     * names; a packaged host has to say where its copy is. See docs/MASHUP.md.
+     *
+     * @returns What is shown, with the recipe that gives it again, or null when
+     *   no candidate passed or another preset took over.
+     */
+    async mashup(options = {}) {
+        this.requireTransport();
+        if (!this.mashups) {
+            const loading = import('./context/mashup.js').then(({ createContextMashups }) =>
+                this.own(
+                    createContextMashups({
+                        context: this,
+                        options: this.options,
+                        corpusUrl: new URL('./mashup_corpus.json', this.options.wasmBaseUrl ?? DEFAULT_BASE_URL),
+                        wantedFlashLimit: () => replayOf(this).flashLimit,
+                    })
+                )
+            );
+            this.mashups = loading;
+            loading.catch(() => {
+                this.mashups = null;
+            });
+        }
+        return (await this.mashups).mashup(options);
     }
     requireTransport() {
         if (!this.transport) {

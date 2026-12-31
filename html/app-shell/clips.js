@@ -29,6 +29,7 @@ const logger = createLogger('app-shell/clips');
  * @property {Window & typeof globalThis} windowRef
  * @property {() => Promise<typeof import('../projectm-recorder.js')>} [loadRecorder] Tests replace these two.
  * @property {() => Promise<typeof import('./clips-ui.js')>} [loadUi]
+ * @property {() => string | null} [getMashupLink] The recipe of the mash-up on screen, which is linked instead of a preset.
  */
 
 /**
@@ -140,13 +141,16 @@ export function createClipHandlers(deps) {
      * Writes the link while the click still counts: a ClipboardItem takes the
      * promise, so the clipboard is asked for before the link is ready.
      */
+    const linkReason = () => (deps.getMashupLink?.() ? null : unlinkableReason(windowRef.location.href, presetApi()));
+
     async function copyLink() {
-        const reason = unlinkableReason(windowRef.location.href, presetApi());
+        const reason = linkReason();
         if (reason) {
             showStatus(reason, 'warn', 6000);
             throw new CommandRefused(reason);
         }
-        const link = import('./replay.js').then((mod) => mod.buildReplayLink({ params, state, windowRef }));
+        const mashup = deps.getMashupLink?.() ?? null;
+        const link = import('./replay.js').then((mod) => mod.buildReplayLink({ params, state, windowRef, mashup }));
         try {
             const { clipboard } = windowRef.navigator;
             if (typeof ClipboardItem === 'function' && clipboard?.write) {
@@ -166,7 +170,7 @@ export function createClipHandlers(deps) {
 
     return {
         refreshLinkButton() {
-            const reason = unlinkableReason(windowRef.location.href, presetApi());
+            const reason = linkReason();
             documentRef.querySelectorAll('[data-pm-action="copyLink"]').forEach((button) => {
                 button.setAttribute('aria-disabled', String(reason !== null));
                 const own = button.getAttribute('data-title') ?? button.getAttribute('title') ?? '';

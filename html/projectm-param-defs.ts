@@ -352,6 +352,14 @@ export const PARAM_DEFS = {
         topologies: BOTH,
         doc: 'URL of the preset to start with instead of the startup presets, absolute or relative to the page. Only this site, the public preset library and `presetApi` are read.',
     },
+    mashup: {
+        kind: 'string',
+        default: null,
+        // encodeRecipe() in projectm-mashup-recipe.ts: format, collection version, seed, six donors, locks, mutations.
+        allow: /^1\.[0-9a-z]{1,16}(\.[0-9a-z]{0,7}){8}(\.\d{1,3}-[0-9a-z]{1,7}){0,24}$/,
+        topologies: BOTH,
+        doc: 'A mash-up to start with instead of the startup presets: the recipe Copy Link writes (docs/MASHUP.md).',
+    },
     seed: {
         kind: 'int',
         default: 0,

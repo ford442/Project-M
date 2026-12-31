@@ -78,6 +78,7 @@ export function setupRenderWorker({
     const perfHudListeners = /* @__PURE__ */ new Set();
     const rhythmListeners = /* @__PURE__ */ new Set();
     const presetListeners = /* @__PURE__ */ new Set();
+    const errorListeners = /* @__PURE__ */ new Set();
     const statsListeners = /* @__PURE__ */ new Set();
     let lastStats = null;
     const notify = (listeners, value) => {
@@ -155,6 +156,9 @@ export function setupRenderWorker({
                 break;
             case 'preset-switched':
                 notify(presetListeners, msg.vfsPath);
+                break;
+            case 'engine-error':
+                notify(errorListeners, msg.message);
                 break;
             case 'pcm-ring':
                 try {
@@ -276,6 +280,9 @@ export function setupRenderWorker({
         },
         onPresetSwitched(listener) {
             return subscribe(presetListeners, listener);
+        },
+        onEngineError(listener) {
+            return subscribe(errorListeners, listener);
         },
         getLastStats() {
             return lastStats;

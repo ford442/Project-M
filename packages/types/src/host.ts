@@ -105,6 +105,15 @@ export interface PresetSwitchFailedEvent extends WasmEngineEvent {
     message: string;
 }
 
+/**
+ * `pmOnLog`: one line of the engine's log, about no engine in particular
+ * (`host` is null). `level` is a `projectm_log_level`: 5 and up are errors.
+ */
+export interface EngineLogEvent extends WasmEngineEvent {
+    level: number;
+    message: string;
+}
+
 /** Event type per callback name, for `subscribeWasmCallback()`. */
 export interface WasmCallbackEventMap {
     pmOnGovernorTierChange: GovernorTierChangeEvent;
@@ -117,6 +126,7 @@ export interface WasmCallbackEventMap {
     pmReportInitError: InitErrorEvent;
     pmHideInitError: InitSuccessEvent;
     pmOnPresetSwitchFailed: PresetSwitchFailedEvent;
+    pmOnLog: EngineLogEvent;
 }
 
 export type WasmCallbackEvent = WasmCallbackEventMap[keyof WasmCallbackEventMap];
@@ -156,6 +166,8 @@ declare global {
         pmHideInitError?: EngineCall<[]>;
         /** Preset-switch-failure hook (js_report_preset_switch_failed); ProjectMContext listens through the bus. */
         pmOnPresetSwitchFailed?: EngineCall<[preset: string, message: string]>;
+        /** Engine log lines (js_log_message in src/wasm/WasmLog.cpp); no host handle. */
+        pmOnLog?: (level: number, message: string) => void;
         /** Shared AudioContext the page creates (`ensureWorkletReady()`, projectm-worklet-playback.js). */
         projectMAudioContext_Global_Cpp?: AudioContext;
         /**

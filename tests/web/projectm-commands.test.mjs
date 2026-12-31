@@ -44,7 +44,7 @@ test('the keyboard shortcuts are the ones the panel always had, and the capture 
     const registry = createCommandRegistry();
     registry.bind(Object.fromEntries(SHELL_COMMANDS.map((command) => [command.id, () => {}])));
     assert.deepEqual(
-        [' ', 'l', 'h', 'a', 'escape', 'r', 's', 'x'].map((key) => registry.shortcutFor(key)),
+        [' ', 'l', 'h', 'a', 'escape', 'r', 's', 'm', 'x', 'z', 'k', 'q'].map((key) => registry.shortcutFor(key)),
         [
             'randomPreset',
             'lockPreset',
@@ -53,6 +53,10 @@ test('the keyboard shortcuts are the ones the panel always had, and the capture 
             'closeAudioPlayer',
             'recordClip',
             'saveImage',
+            'mashup',
+            'mutateMashup',
+            'undoMashup',
+            'keepMashup',
             undefined,
         ]
     );

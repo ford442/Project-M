@@ -28,6 +28,8 @@ import { filterPresets } from '../projectm-preset-library.js';
  * @property {boolean} weeksOnFire Weeks on Fire mode draws its presets from its own list.
  * @property {() => boolean} weeksPreset Weeks on Fire: loads a random preset from that list and returns true; false in other modes.
  * @property {number} [switchBars] Bars per preset when switching on bars.
+ * @property {() => boolean} [flashLimitForced] True while a generated preset is up: the limiter stays on for it.
+ * @property {(message: string, tone?: 'error' | 'warn' | 'info', ms?: number) => void} [showStatus]
  */
 
 /** The bars per preset a remote's "Switch on Bars" uses when the URL set none. */
@@ -85,8 +87,10 @@ export function createPerformanceHandlers(deps) {
         flashLimit() {
             const context = engine();
             const next = !state.flashLimit;
-            context.setFlashLimit(next);
+            const forced = !next && deps.flashLimitForced?.() === true;
+            context.setFlashLimit(next || forced);
             state.flashLimit = next;
+            if (forced) deps.showStatus?.('The flash limiter stays on for generated presets.', 'info', 4000);
         },
 
         switchOnBars() {

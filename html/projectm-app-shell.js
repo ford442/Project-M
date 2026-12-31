@@ -68,6 +68,7 @@ import {
 import { createCommandRegistry } from './projectm-commands.js';
 import { createClipHandlers } from './app-shell/clips.js';
 import { createPerformanceHandlers } from './app-shell/commands.js';
+import { createMashupHandlers } from './app-shell/mashup.js';
 import { createLogger } from './projectm-log.js';
 
 const logger = createLogger('app-shell');
@@ -211,7 +212,10 @@ export function boot(documentRef, options = {}) {
     // The engine names every preset it switches to: a main-thread one through this
     // global, the render worker's through the transport (see attemptInit()).
     const onPresetSwitched = (/** @type {string} */ name, /** @type {object} */ options = {}) => {
-        if (name.includes('/')) presetSwitched(name);
+        if (name.includes('/')) {
+            presetSwitched(name);
+            mashups.presetSwitched(name);
+        }
         updatePresetDisplay(name, { label: presetNameOf(name), ...options });
         clips.refreshLinkButton();
     };
@@ -379,8 +383,27 @@ export function boot(documentRef, options = {}) {
             weeksOnFire,
             weeksPreset,
             switchBars: params.switchBars,
+            flashLimitForced: () => mashups.isGenerated(),
+            showStatus: (message, tone, ms) => ui.showStatus(message, tone, ms),
         })
     );
+    const mashups = createMashupHandlers({
+        state,
+        getContext: () => pmContext,
+        blockedByLock,
+        fallback: () => {
+            if (!weeksPreset()) randomRemote();
+        },
+        showStatus: (message, tone, ms) => ui.showStatus(message, tone, ms),
+        onChange: () => {
+            clips.refreshLinkButton();
+            remoteListener?.notifyStateChanged();
+        },
+        documentRef,
+        windowRef,
+    });
+    owned.add(() => mashups.dispose());
+    Object.assign(handlers, mashups.handlers);
     const clips = createClipHandlers({
         state,
         params,
@@ -390,6 +413,7 @@ export function boot(documentRef, options = {}) {
         onChange: () => remoteListener?.notifyStateChanged(),
         documentRef,
         windowRef,
+        getMashupLink: () => mashups.linkText(),
     });
     owned.add(() => clips.dispose());
     clips.refreshLinkButton();
@@ -399,6 +423,15 @@ export function boot(documentRef, options = {}) {
         delete handlers.nextPreset;
         delete handlers.previousPreset;
         delete handlers.findPreset;
+    }
+    // Asking for another preset drops a mash-up that is still being tried.
+    for (const id of ['randomPreset', 'randomCustom', 'previousPreset', 'nextPreset', 'findPreset']) {
+        const handler = handlers[id];
+        if (!handler) continue;
+        handlers[id] = (arg) => {
+            mashups.cancel();
+            return handler(arg);
+        };
     }
     commands.bind(handlers);
     /** What `data-pm-action` buttons call: the registry's commands that need no argument. */
@@ -532,6 +565,7 @@ export function boot(documentRef, options = {}) {
         if (owned.disposed || pmContext !== context) return;
         const isCurrent = () => !owned.disposed && pmContext === context;
         if (params.replay && (await clips.openLink(context, isCurrent))) return;
+        if (params.mashup && isCurrent() && (await mashups.openLink(params.mashup))) return;
         if (isCurrent()) await loadStartupPresets();
     }
 

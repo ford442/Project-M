@@ -94,6 +94,8 @@ export class ProjectMContextControls extends RhythmControls {
         /** setTransparent(true) on an opaque canvas has been reported. */
         __privateAdd(this, _warnedOpaqueTransparency, false);
         this.module = null;
+        /** A generated preset (mashup()) is on screen: setFlashLimit() cannot turn the limiter off. */
+        this.flashLimitForced = false;
         /**
          * Opaque per-instance host handle from create_host() when this context
          * shares a Module with others (#168 Phase B). 0 means the process
@@ -217,7 +219,7 @@ export class ProjectMContextControls extends RhythmControls {
         if (this.transport) {
             __privateGet(this, _replay).recordFlashLimit(!!enabled, threshold);
         }
-        this.transport?.setFlashLimit(!!enabled, threshold);
+        this.transport?.setFlashLimit(!!enabled || this.flashLimitForced, threshold);
     }
     /**
      * The flash limiter's state for this engine, or null before start() or on a

@@ -54,7 +54,13 @@ import type { DevicePixelSize } from './context/render.js';
 import type { WebGpuHold } from './projectm-webgpu.js';
 import type { SharedModuleOptions } from './context/boot.js';
 import type { ProjectMModule } from './generated/projectm-wasm-api.js';
-import type { ProjectMContextOptions, ProjectMResolvedContextOptions } from '@projectm/types/context';
+import type {
+    ProjectMContextOptions,
+    ProjectMMashup,
+    ProjectMMashupOptions,
+    ProjectMResolvedContextOptions,
+} from '@projectm/types/context';
+import type { ContextMashups } from './context/mashup.js';
 import type { RenderTransport } from '@projectm/types/transport';
 
 // Re-exported for embedders (`@projectm/web/context`): the encoder behind the
@@ -133,6 +139,8 @@ export class ProjectMContext extends ProjectMContextControls {
     private readonly errors: ContextErrorReporter;
     /** The container's last observed device-pixel content box (see resize()). */
     private devicePixelSize: DevicePixelSize | null = null;
+    /** Behind mashup(), loaded on the first call; gone after teardown. */
+    private mashups: Promise<ContextMashups> | null = null;
 
     constructor(options: ProjectMContextOptions) {
         const setup = resolveContextSetup(options);
@@ -308,6 +316,8 @@ export class ProjectMContext extends ProjectMContextControls {
     private teardown(): void {
         this.ready = false;
         this.startGate.abort();
+        // Its session is owned (and cancelled) by the teardown stack below.
+        this.mashups = null;
         // The transport goes away with the engine; on() listeners stay registered
         // and a later start() reconnects them.
         rhythmOf(this).detach();
@@ -354,6 +364,39 @@ export class ProjectMContext extends ProjectMContextControls {
                 documentRef: this.options.documentRef,
             })
         );
+    }
+
+    /**
+     * Shows a preset mixed from the parts of others: general settings, motion,
+     * waves and shapes, warp shader and composite shader, each from a preset of
+     * the collection. A candidate that renders black, white, flat or frozen is
+     * replaced. The flash limiter is on while the result is on screen.
+     *
+     * The collection is `corpusUrl` (mashup_corpus.json) and the preset files it
+     * names; a packaged host has to say where its copy is. See docs/MASHUP.md.
+     *
+     * @returns What is shown, with the recipe that gives it again, or null when
+     *   no candidate passed or another preset took over.
+     */
+    async mashup(options: ProjectMMashupOptions = {}): Promise<ProjectMMashup | null> {
+        this.requireTransport();
+        if (!this.mashups) {
+            const loading = import('./context/mashup.js').then(({ createContextMashups }) =>
+                this.own(
+                    createContextMashups({
+                        context: this,
+                        options: this.options,
+                        corpusUrl: new URL('./mashup_corpus.json', this.options.wasmBaseUrl ?? DEFAULT_BASE_URL),
+                        wantedFlashLimit: () => replayOf(this).flashLimit,
+                    })
+                )
+            );
+            this.mashups = loading;
+            loading.catch(() => {
+                this.mashups = null;
+            });
+        }
+        return (await this.mashups).mashup(options);
     }
 
     private requireTransport(): RenderTransport {

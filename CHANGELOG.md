@@ -35,6 +35,18 @@ whose registration commit comes after it on `main`: "in the tree when that bundl
 
 ## Unreleased (after 040; the next bundle is not cut)
 
+Weeks on Fire (#435)
+- **Six new presets** in `presets/weeks/wof/`, now 23, for motifs of the series that had none: `wof_through_the_lace`
+  (a lace curtain with the sun behind it), `wof_two_chairs_one_mirror` (Rubella and Lillith face to face),
+  `wof_corridor_closing` (the building corridor), `wof_lightning_twice` (lasers draw a bullseye, lightning hits it
+  twice), `wof_daisy_bell` (the flower tandem in the daisy field) and `wof_kick_line` (cabaret under the follow spots).
+  They follow the folder's rules; its README has the scenes and the songs they go with.
+- **`?mode=weeks_on_fire` plays them.** The mode listed only the top level of `weeks_presets/`, so the presets made for the
+  series never came up. It now lists `weeks_presets/wof/` too: every other preset of the opening playlist and about half
+  of the Random picks are from there. A site without the folder works as before. The site has to be deployed with
+  `deploy.py --with-presets` for the folder to be there.
+- The preset audit in CI fails on an error in `presets/weeks/wof/`, which it did not read before.
+
 Mash-ups (#431)
 - **New presets from the parts of the ones we have.** **Mash-up** on the pages' capture bar (`M` where a page has shortcuts,
   and on the remote) mixes general settings, motion, waves and shapes, warp shader and composite shader from different

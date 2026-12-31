@@ -2,9 +2,9 @@
 // Enable with ?mode=weeks_on_fire on projectm.1ink.us (or any host that wires this module).
 //
 // The preset side lives here (createWeeksPresetLoader / startWeeksOnFire): it
-// lists the weeks_presets directory, fetches presets with fetch() and hands the
-// bytes to the page's writePreset, which is `transport.writePreset` in either
-// render topology. That used to be XMLHttpRequest inside the WASM glue
+// lists the weeks_presets directory and its wof/ folder, fetches presets with
+// fetch() and hands the bytes to the page's writePreset, which is
+// `transport.writePreset` in either render topology. That used to be XMLHttpRequest inside the WASM glue
 // (src/wasm/WasmJsBindings.cpp), which only worked with the engine on the main
 // thread. Textures come from projectm-textures.js (`#textureDir`, which
 // applyWeeksOnFireDomConfig points at weeks_textures/), songs from
@@ -25,6 +25,14 @@ export const DEFAULT_WEEKS_PATHS = {
     textures: './weeks_textures/',
     songs: './weeks_songs/',
 };
+
+/**
+ * The folder below the preset directory with the presets drawn for the series
+ * (presets/weeks/wof/ in the repository). The rest of the directory is the
+ * community corpus, more than ten times as many files, so the two are drawn
+ * from separately: see createWeeksPresetLoader().
+ */
+export const WEEKS_THEMED_DIR = 'wof/';
 
 /** Same-origin FLAC decode page used by BroadcastChannel('sng'/'file'). */
 export function resolveFlacDecoderUrl(documentRef = document) {
@@ -242,7 +250,15 @@ export function resolveWeeksPresetBase(
  */
 
 /**
- * Fetches presets from the weeks_presets directory into the engine.
+ * @typedef {object} WeeksPresetLists
+ * @property {string[]} themed The presets in WEEKS_THEMED_DIR; empty on a host without that folder.
+ * @property {string[]} community The presets in the directory itself.
+ */
+
+/**
+ * Fetches presets from the weeks_presets directory into the engine. About half
+ * of what it picks comes from the themed folder below it (WEEKS_THEMED_DIR),
+ * when the host has one.
  *
  * @param {WeeksPresetLoaderOptions} options
  */
@@ -253,9 +269,9 @@ export function createWeeksPresetLoader({
     fetchImpl = fetch,
     random = Math.random,
 }) {
-    /** @type {string[] | null} */
-    let urls = null;
-    /** @type {Promise<string[]> | null} */
+    /** @type {WeeksPresetLists | null} */
+    let lists = null;
+    /** @type {Promise<WeeksPresetLists> | null} */
     let scanning = null;
     let pickInFlight = false;
 
@@ -272,25 +288,46 @@ export function createWeeksPresetLoader({
     }
 
     /**
-     * The .milk URLs in the weeks preset directory. Scanned once; a failed scan
-     * is tried again on the next call.
+     * The themed presets, or none: a host without the folder still has the
+     * community presets. Only files inside the folder count, because a host may
+     * answer a missing directory with a redirect to an error page that is a 200.
+     * @param {string} base The preset directory.
      * @returns {Promise<string[]>}
      */
+    async function listThemed(base) {
+        const dir = `${base}${WEEKS_THEMED_DIR}`;
+        try {
+            const listing = await fetchImpl(dir);
+            if (!listing.ok) {
+                return [];
+            }
+            return parseMilkDirectoryListing(await listing.text(), listing.url || dir)
+                .filter((url) => url.startsWith(dir));
+        } catch (error) {
+            logger.warn('could not list the themed weeks presets:', error);
+            return [];
+        }
+    }
+
+    /**
+     * Both preset lists. Scanned once; a failed scan is tried again on the next call.
+     * @returns {Promise<WeeksPresetLists>}
+     */
     function scan() {
-        if (urls) {
-            return Promise.resolve(urls);
+        if (lists) {
+            return Promise.resolve(lists);
         }
         if (!scanning) {
             const base = presetBase ?? resolveWeeksPresetBase();
             scanning = (async () => {
-                const listing = await fetchImpl(base);
+                const [listing, themed] = await Promise.all([fetchImpl(base), listThemed(base)]);
                 if (!listing.ok) {
                     throw new Error(`Failed to list weeks presets (${listing.status})`);
                 }
-                const found = parseMilkDirectoryListing(await listing.text(), listing.url || base);
-                logger.log(`scanned ${found.length} presets from ${base}`);
-                urls = found;
-                return found;
+                const community = parseMilkDirectoryListing(await listing.text(), listing.url || base);
+                logger.log(`scanned ${community.length} presets and ${themed.length} themed ones from ${base}`);
+                lists = { themed, community };
+                return lists;
             })().finally(() => {
                 scanning = null;
             });
@@ -298,13 +335,19 @@ export function createWeeksPresetLoader({
         return scanning;
     }
 
+    /**
+     * Take a random URL out of `from`.
+     * @param {string[]} from
+     */
+    const draw = (from) => from.splice(Math.floor(random() * from.length), 1)[0];
+
     return {
         scan,
 
         /**
-         * Load one random weeks preset with a hard cut. A pick that is still
-         * downloading swallows further requests. Resolves the file name loaded,
-         * or null when nothing was loaded.
+         * Load one random weeks preset with a hard cut: a themed one every other
+         * time on average. A pick that is still downloading swallows further
+         * requests. Resolves the file name loaded, or null when nothing was loaded.
          * @returns {Promise<string | null>}
          */
         async loadRandom() {
@@ -314,12 +357,14 @@ export function createWeeksPresetLoader({
             }
             pickInFlight = true;
             try {
-                const all = await scan();
-                if (all.length === 0) {
+                const { themed, community } = await scan();
+                const useThemed = themed.length > 0 && (community.length === 0 || random() < 0.5);
+                const pool = (useThemed ? themed : community).slice();
+                if (pool.length === 0) {
                     logger.log('no weeks presets available.');
                     return null;
                 }
-                const url = all[Math.floor(random() * all.length)];
+                const url = draw(pool);
                 const name = fileName(url);
                 const bytes = await fetchBytes(url);
                 const vfsPath = `/presets/weeks_pick_${Date.now()}.milk`;
@@ -336,18 +381,22 @@ export function createWeeksPresetLoader({
         },
 
         /**
-         * Seed the playlist with `count` random presets, downloaded in parallel.
+         * Seed the playlist with `count` random presets, downloaded in parallel:
+         * themed and community ones in turn, themed first.
          * Whichever arrives first is loaded; the rest are added behind it.
          * Resolves the file names that made it in.
          * @param {number} [count]
          * @returns {Promise<string[]>}
          */
         async seed(count = 5) {
-            const all = await scan();
-            const pool = all.slice();
+            const found = await scan();
+            const themed = found.themed.slice();
+            const community = found.community.slice();
+            /** @type {string[]} */
             const picks = [];
-            for (let n = Math.min(count, pool.length); n > 0; n -= 1) {
-                picks.push(pool.splice(Math.floor(random() * pool.length), 1)[0]);
+            for (let n = Math.min(count, themed.length + community.length); n > 0; n -= 1) {
+                const useThemed = themed.length > 0 && (community.length === 0 || picks.length % 2 === 0);
+                picks.push(draw(useThemed ? themed : community));
             }
             /** @type {string[]} */
             const seeded = [];

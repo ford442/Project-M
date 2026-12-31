@@ -5,7 +5,8 @@ name: Preset Static Audit
 # build — only Node — so it runs on every push/PR as a quick gate:
 #
 #   * self-test locks the parser/check logic against regressions,
-#   * presets/custom/ (curated corpus) is gated: any `error` fails the job,
+#   * presets/custom/ (curated corpus) and presets/weeks/wof/ (the Weeks on Fire presets) are
+#     gated: any `error` fails the job. The audit reads one directory, not its subfolders,
 #   * presets/weeks/ (large community corpus) is advisory (report only).
 
 on:
@@ -50,6 +51,9 @@ jobs:
 
       - name: Gate curated corpus (presets/custom)
         run: node scripts/audit_presets.mjs presets/custom --fail-on error
+
+      - name: Gate Weeks on Fire presets (presets/weeks/wof)
+        run: node scripts/audit_presets.mjs presets/weeks/wof --fail-on error
 
       - name: Audit community corpus (advisory report)
         run: node scripts/audit_presets.mjs presets/weeks --fail-on none

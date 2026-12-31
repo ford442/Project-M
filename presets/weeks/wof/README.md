@@ -26,6 +26,12 @@ while the tempo is unknown. The metadata header of each file (`tags`, `tier`, `r
 | `wof_neon_pachinko.milk` | Neon pachinko | Eight balls stepping down the pins, one row per eighth note (shape 0), coins on the jackpot (wave 0) | Neon tube frame, brass pins that light when hit, three reels that land on 7 7 7 on the downbeat, a wet street below |
 | `wof_basketball_buzzer_beater.milk` | Night basketball, under the rim | A shot that drops through the net on the downbeat, strobed on the sixteenths (shape 0); the net (wave 0) | Hoop, chain-link fence and skyline; a shot clock counting beats from 23; the backboard edge goes red at zero |
 | `wof_lace_waterfall_live.milk` | Lace Waterfall in concert | Twin guitars, one per channel, arcing up to the truss (waves 0 and 1) | A lace curtain woven row by row at the top and carried down whole pixels at a time until it frays into mist; truss, crossing beams, two guitarists, flame jets, raised hands |
+| `wof_through_the_lace.milk` | Through the Lace | The scalloped hem of the curtain, moved by the waveform (wave 0) | A lace curtain in a window with the sun behind it; every hole throws its own shaft of light and the same pattern lies on the floor in perspective; the light surges on three beats of the bar and rests on the fourth |
+| `wof_two_chairs_one_mirror.milk` | Rubella and Lillith, face to face | The two profiles, left and right channel (waves 0 and 1), and their hair, combed out by the feedback (waves 2 and 3) | Two faces that share one outline, rose gold and cold blue, with the mirror between them; they trade sides every 16 beats; vanity bulbs, black lace, the town burning in the glass |
+| `wof_corridor_closing.milk` | The building corridor | The hum on the handrails, left and right channel in perspective (waves 0 and 1) | Wallpaper, doors with light under them, one tube that fails; the hall lurches forward on the kick while Rubella stands still with mug and laundry basket; the end wall arrives in six steps until E X I is at her shoulder |
+| `wof_lightning_twice.milk` | Lightning strikes the same mark twice | The bolt and its forks (waves 0 and 1), the bass line around the outer ring (wave 2), sparks (wave 3) | A warehouse with a broken skylight; eight acid-green lasers draw a bullseye on the wet floor and the bolt hits it, the same bolt twice in a bar; in every third section the bullseyes multiply |
+| `wof_daisy_bell.milk` | The flower tandem in the daisy field | Two hat ribbons, one per channel (waves 0 and 1), petals on the wind (shape 0) | Eight rows of daisies, poppies and cornflowers sliding past at golden hour; for part of every 24 beats the picture is a scratched black-and-white print in which only the bicycle's flowers, the ribbons and the petals keep their colour |
+| `wof_kick_line.milk` | Heels or No Entry, the cabaret from the stalls | The spectrum over the footlights (wave 0), tinsel on the hi-hats (wave 1), the light each shoe draws (wave 2 and shape 0) | Seven dancers in plumes who kick on the beat, right leg then left; two follow spots in the smoke, a sunburst of bulbs, footlight shells, and a marquee that says HEELS OR NO ENTRY one word per beat |
 
 ## How they are built
 
@@ -46,13 +52,13 @@ Shared structure, so all of them behave alike in a playlist:
   | `q9` | Smoothed loudness |
   | `q10`-`q12` | Preset-specific (laser sweep, spotlight position, ball phase, strobe) |
   | `q13`, `q14` | `aspecty`, `aspectx` for custom shapes: `x = 0.5 + px*q14; y = 0.5 - py*q13; rad = 2*R*q13` puts a shape at the shader's `p` with radius `R`. The first four presets do not set them. |
-  | `q15`-`q17` | More preset-specific values; the header of each file lists its own |
+  | `q15`-`q18` | More preset-specific values; the header of each file lists its own |
 
 - **No blowout.** New light enters the feedback buffer through waves and shapes, or through
   `max()` in the warp shader (the cabaret's flames), never by adding every frame. Composites end
   with a filmic shoulder (`1 - exp(-k*col)`) and `saturate()`. Once running, the mean stays
   between about 15 and 80 of 255 (Laser Serpent, neon on black, is the darkest; HOA Morning
-  After, Long Way Up and Laundry Room are the brightest), so a cut between them does not pump
+  After, Long Way Up, Through the Lace and Daisy Bell are the brightest), so a cut between them does not pump
   the brightness.
 - **Smooth transitions.** The composite paints a backdrop on its own (haze, velvet, paper, a
   court, a landscape, a room), so the first frame is a finished picture and a soft cut never blends against black.
@@ -83,6 +89,10 @@ xvfb-run -a <build-dir>/tests/libprojectM/Release/projectM-unittest --gtest_filt
 <build-dir>/src/tools/projectm-render/Release/projectm-render --preset presets/weeks/wof/wof_burning_cabaret.milk \
     --then presets/weeks/wof/wof_hoa_morning_after.milk --audio song.flac --duration 20 --output - |
   ffmpeg -f rawvideo -pix_fmt rgba -s 1280x720 -r 60 -i - -i song.flac -vf vflip qa.mp4
+# in the browser engine (scripts/build_wasm.sh first). WebGL 2 refuses names that desktop GL accepts:
+# a shader variable called `patch` passes everything above and fails here
+PROJECTM_WASM_JS=cmake-build/wasm-smoke/projectm-v.030-thread.js node tests/wasm-smoke/capture_presets.mjs \
+    --preset presets/weeks/wof/wof_laser_serpent.milk --out /tmp/wof-capture
 ```
 
 `PerPixelGpuRenderTest.WeeksOnFirePresetsRender` renders every `.milk` in this folder and fails if a preset's per-pixel code leaves the
@@ -92,8 +102,9 @@ known tempo no longer changes the picture.
 In the browser: `html/projectm-core.html?localPresets=1` (drop the `.milk` on the Local Preset
 Loader) or `?devPreset=1&devPresetUrl=...` to hot-reload one while editing
 (`docs/SIGNATURE_SERIES_WORKFLOW.md`). `deploy.py --with-presets` uploads this folder as
-`weeks_presets/wof/`. The `?mode=weeks_on_fire` page lists only the top level of
-`weeks_presets/`, so this folder is not in its random pool yet.
+`weeks_presets/wof/`, where the `?mode=weeks_on_fire` page finds it: about half of the presets that mode
+picks come from this folder and the rest from the community corpus one level up
+(`html/projectm-weeks-on-fire.js`).
 
 ## Music
 
@@ -125,6 +136,12 @@ table was written.
 | Night Basketball Court | Say Cheese (112), Hands Up (128) | Hip-hop, house, big-beat, 85-130 BPM; the ball needs a steady beat to land on it |
 | Buzzer Beater | Say Cheese (112), Hands Up (128), Which Came First (144) | Phonk, Jersey club, hip-hop; needs a steady 4/4, since one shot takes one bar |
 | Lace Waterfall, Live | Lace Waterfall (78), Open Gate (116), E X I (118), Moth Hour (132), Big City (126) | Melodic metal, twin-guitar rock |
+| Through the Lace | Through the Lace (96), Lace Waterfall (78), Twilight Time (audio) | Pastoral rock, 12-string, organ, 70-120 BPM |
+| Two Chairs, One Mirror | Two Chairs, One Mirror (72), Leave the Wedge (96), Whatever Lets Us Be (60, audio) | Torch-song waltz, cabaret duet, 60-110 BPM |
+| Corridor Closing | Hallway Hum (124), Leave the Wedge (96), Nine Percent Battery | Plain four-on-the-floor techno, deadpan basement cabaret, 65-130 BPM |
+| Lightning Strikes Twice | Lightning Strike, Hallway Hum (124), Halloween Snake Battle (170, audio) | Acid techno, storm-driven rock, 90-150 BPM |
+| Daisy Bell | Daisy Bell (92 in three, audio), Les Ondes Courtes (75, audio), First Light | Waltz, music hall, pedal steel |
+| Kick Line | Heels or No Entry (98), Glam-Sham-Poo Ultra Screech (128, audio), Say Cheese (112) | Cabaret, big band, glam rock, electro swing; needs a steady beat for the kicks |
 
 Neon Pachinko and the basketball presets have no scene of their own in the show repository; their
 pairings go by tempo and mood.

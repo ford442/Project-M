@@ -1205,7 +1205,7 @@ engine's VFS; the glue used to download them itself with `XMLHttpRequest`, scrap
 |------|-------|-------|
 | Presets | `html/projectm-presets.js`, `transport.writePreset()` | Both topologies: the render worker's `writePreset` message writes into its VFS. |
 | Textures, and the `.glb`/`.gltf` files of `[pm_ext]` mesh layers | `html/projectm-textures.js` (`loadPageTextures`) | Lists `#textureDir` (default `textures/`) and writes each of them to `/textures`. A mesh is looked up when its preset loads, so a preset loaded before the scan is done renders without it. Main-thread engines only; skipped on capture pages. |
-| Weeks on fire | `html/projectm-weeks-on-fire.js` (`startWeeksOnFire`) | Seeds 5 presets from `#weeksPresetDir`, then starts a random song through `projectm-song-loader.js`. |
+| Weeks on fire | `html/projectm-weeks-on-fire.js` (`startWeeksOnFire`) | Seeds 5 presets from `#weeksPresetDir`, themed ones from its `wof/` folder and community ones in turn, then starts a random song through `projectm-song-loader.js`. |
 | Songs | `html/projectm-song-loader.js` | Catalog from `index.json` or the directory listing; owns `#musicBtn`. |
 
 A bundle built before this change still scans on its own and installs

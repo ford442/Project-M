@@ -402,7 +402,7 @@ Third-party code that is compiled as part of the project:
 - Device changes must stay bit-identical unless they mean to change output. Check
   with the WASM goldens and `PresetCompat`, plus a before/after render of the preset
   corpora if the change touches draw order: `scripts/render_hash_corpus.sh <projectm-render> <out>`
-  on both builds, then `diff` (2152 renders, four render-path variants including transitions).
+  on both builds, then `diff` (2200 renders, four render-path variants including transitions).
 - A texture that belongs to the preset's feedback loop takes its format from `RenderContext::feedbackFormat`
   (`Renderer/FeedbackFormat.hpp`), never from a compile-time switch, and what a shader writes to one is saturated:
   an 8-bit target limits its values and a float one does not. After a change there, check that 8-bit output is

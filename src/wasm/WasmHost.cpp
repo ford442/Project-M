@@ -17,7 +17,6 @@
 #include <memory>
 #include <new>
 #include <stdexcept>
-#include <vector>
 
 namespace {
 
@@ -537,9 +536,12 @@ int debug_throw(WasmHost& /*H*/, int kind)
     }
     if (kind == 2)
     {
-        // Twice the fixed heap: no allocator can satisfy it.
-        std::vector<uint8_t> tooBig(size_t{512} * 1024 * 1024);
-        return tooBig.empty() ? 0 : 1;
+        // Twice the fixed heap: no allocator can satisfy it. A direct call to
+        // operator new, which the compiler must keep: it may drop the allocation
+        // of a new expression or a container nobody reads, and emsdk 7.0.5
+        // dropped a std::vector here, so nothing was thrown.
+        ::operator delete(::operator new(size_t{512} * 1024 * 1024));
+        return 1;
     }
     return 1;
 }

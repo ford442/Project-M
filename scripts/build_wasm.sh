@@ -135,7 +135,7 @@ fi
 
 if ! command -v em++ >/dev/null 2>&1; then
     echo "build_wasm.sh: em++ not on PATH. Activate emsdk first: source /path/to/emsdk/emsdk_env.sh" >&2
-    echo "(6.0.6 is the version CI pins; see docs/EMSCRIPTEN.md)" >&2
+    echo "(7.0.5 is the version CI pins; see docs/EMSCRIPTEN.md)" >&2
     exit 1
 fi
 

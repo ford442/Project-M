@@ -28,11 +28,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # emsdk 6.0.6: the SDK the committed goldens, omp/omp.zip and bundle 037
-        # were produced with. 3.1.53 is gone on purpose, with no canary leg: it
-        # could no longer build libomp from source (z_Linux_util.cpp "use of
-        # undeclared identifier 'PAGESIZE'"), so every run on it stopped before
-        # the smoke/golden/audio steps. Why this version: docs/EMSCRIPTEN.md
+        # emsdk 7.0.5: renders every committed golden frame byte for byte like
+        # 6.0.6, the pin before it. One SDK, no canary leg. Not 7.0.2 to 7.0.4:
+        # they warn about a Binaryen version mismatch or misreport their own
+        # version. Why this version: docs/EMSCRIPTEN.md
         # "Emscripten SDK version". Keep graphics_perf_bench.yml and
         # nightly_preset_screenshots.yml on the same pin.
         #
@@ -42,7 +41,7 @@ jobs:
         include:
           - libs: static
             fslib: stl
-            emsdk-version: 6.0.6
+            emsdk-version: 7.0.5
             runs-on: ubuntu-24.04
 
     steps:

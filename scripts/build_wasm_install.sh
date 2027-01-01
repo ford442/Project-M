@@ -37,7 +37,7 @@ ERROR: emcc not found. Activate the Emscripten SDK first, e.g.:
   source /path/to/emsdk/emsdk_env.sh
   emcc -v
 
-Recommended SDK: 6.0.6, the version CI pins (see docs/EMSCRIPTEN.md).
+Recommended SDK: 7.0.5, the version CI pins (see docs/EMSCRIPTEN.md).
 EOF
     exit 1
 fi

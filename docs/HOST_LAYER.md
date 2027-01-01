@@ -291,8 +291,9 @@ check:html-build` fails when it is stale.
 | `?replay` | string | — | — | main + worker | URL of the preset to start with instead of the startup presets, absolute or relative to the page. Only this site, the public preset library and `presetApi` are read. |
 | `?mashup` | string `^1\.[0-9a-z]{1,16}(\.[0-9a-z]{0,7}){8}(\.\d{1,3}-[0-9a-z]{1,7}){0,24}$` | — | — | main + worker | A mash-up to start with instead of the startup presets: the recipe Copy Link writes (docs/MASHUP.md). |
 | `?seed` | int ≥ 0, ≤ 4294967295 | `0` | — | main + worker | The random seed `replay` starts from. |
-| `?song` | string | — | — | main | URL of a song to offer with a play button (browsers do not start sound without a click). The same sites as `replay`. |
+| `?song` | string | — | — | main | URL of a song to offer with a play button (browsers do not start sound without a click). The same sites as `replay`. On `weeks-on-fire-kiosk.html`, the song to begin with. |
 | `?songAt` | float ≥ 0, ≤ 86400 | `0` | — | main | Where in `song` to start, in seconds. |
+| `?songTitle` | bool | `true` | — | main | `weeks-on-fire-kiosk.html` only: `0` hides the title and artist shown when a song starts. |
 | `?flashLimit` | bool | `false` | — | main + worker | Start with the flash limiter on (docs/FLASH_LIMITER.md). |
 | `?qvars` | string `^[1-8]:(0\|1\|0\.\d{1,4})(,[1-8]:(0\|1\|0\.\d{1,4})){0,7}$` | — | — | main + worker | Performance sliders to start with: `1:0.5,3:0.25` sets q1 and q3. |
 | `?debugSender` | bool (bare `?key` is on) | `false` | — | main | Show the PCM test-sender panel off localhost. |

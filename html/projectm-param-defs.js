@@ -299,7 +299,7 @@ export const PARAM_DEFS = {
         kind: 'string',
         default: null,
         topologies: MAIN,
-        doc: 'URL of a song to offer with a play button (browsers do not start sound without a click). The same sites as `replay`.',
+        doc: 'URL of a song to offer with a play button (browsers do not start sound without a click). The same sites as `replay`. On `weeks-on-fire-kiosk.html`, the song to begin with.',
     },
     songAt: {
         kind: 'float',
@@ -308,6 +308,12 @@ export const PARAM_DEFS = {
         max: 86400,
         topologies: MAIN,
         doc: 'Where in `song` to start, in seconds.',
+    },
+    songTitle: {
+        kind: 'bool',
+        default: true,
+        topologies: MAIN,
+        doc: '`weeks-on-fire-kiosk.html` only: `0` hides the title and artist shown when a song starts.',
     },
     flashLimit: {
         kind: 'bool',

@@ -36,8 +36,9 @@ const FOLDERS = {
  * @param {string} root Repository root.
  * @param {string} modulePath The bundle's .js, absolute.
  * @param {Record<string, Buffer | string>} [files] Extra files by site path (`songs/a.wav`).
+ * @param {Record<string, string>} [extraHeaders] Sent over the ones below.
  */
-export function createSiteServer(root, modulePath, files = {}) {
+export function createSiteServer(root, modulePath, files = {}, extraHeaders = {}) {
     const locate = (path) => {
         const bundle = /(?:^|\/)projectm-v\.[0-9a-z]+-thread(\.[^/]+)$/.exec(path);
         if (bundle) return join(dirname(modulePath), modulePath.split(sep).pop().replace(/\.js$/, bundle[1]));
@@ -52,6 +53,7 @@ export function createSiteServer(root, modulePath, files = {}) {
             'Cross-Origin-Embedder-Policy': 'require-corp',
             'Cross-Origin-Resource-Policy': 'same-origin',
             'Cache-Control': 'no-store',
+            ...extraHeaders,
         };
         if (Object.hasOwn(files, path)) {
             response.writeHead(200, headers).end(files[path]);

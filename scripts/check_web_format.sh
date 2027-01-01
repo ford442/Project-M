@@ -66,6 +66,8 @@ PATHS=(
     html/projectm-disposables.js
     html/projectm-embed-demo.js
     html/projectm-benchmark.js
+    html/projectm-weeks-kiosk.js
+    tests/web/projectm-weeks-kiosk.test.mjs
     html/projectm-benchmark-suite.js
     tests/web/projectm-benchmark-suite.test.mjs
     tests/web/projectm-benchmark-page.test.mjs

@@ -186,7 +186,7 @@ test('the song goes into the link with its position, unless it is not on the web
     assert.equal(listeners.size, 0);
 
     await loadWavBytesIntoWorklet(new Uint8Array(4));
-    assert.deepEqual(getCurrentSong(), { url: null });
+    assert.equal(getCurrentSong().url, null);
     const local = await make();
     assert.equal(new URL(local.url).searchParams.has('song'), false);
     assert.match(local.note, /The song is not in it/);

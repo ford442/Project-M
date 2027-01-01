@@ -381,14 +381,44 @@ export function createWeeksPresetLoader({
         },
 
         /**
+         * Switch to one of `names`, a random one of those the themed folder has,
+         * with a soft cut. Resolves its file name, or null when the host has none of them
+         * or it could not be fetched.
+         * @param {readonly string[]} names File names in WEEKS_THEMED_DIR; none means any of its presets.
+         * @returns {Promise<string | null>}
+         */
+        async loadThemed(names) {
+            try {
+                const { themed } = await scan();
+                const pool = themed.filter((url) => names.length === 0 || names.includes(fileName(url)));
+                if (pool.length === 0) {
+                    return null;
+                }
+                const url = draw(pool);
+                const name = fileName(url);
+                const bytes = await fetchBytes(url);
+                const vfsPath = `/presets/${name}`;
+                notePresetUrl(vfsPath, url, name);
+                writePreset(vfsPath, bytes, 'load');
+                onPresetLoaded?.(name);
+                return name;
+            } catch (error) {
+                logger.warn('failed to load a themed weeks preset:', error);
+                return null;
+            }
+        },
+
+        /**
          * Seed the playlist with `count` random presets, downloaded in parallel:
          * themed and community ones in turn, themed first.
          * Whichever arrives first is loaded; the rest are added behind it.
          * Resolves the file names that made it in.
          * @param {number} [count]
+         * @param {{ loadFirst?: boolean }} [options] `loadFirst: false` only adds them,
+         *   for a page that has already put a preset on screen.
          * @returns {Promise<string[]>}
          */
-        async seed(count = 5) {
+        async seed(count = 5, { loadFirst = true } = {}) {
             const found = await scan();
             const themed = found.themed.slice();
             const community = found.community.slice();
@@ -403,7 +433,7 @@ export function createWeeksPresetLoader({
             await Promise.all(picks.map(async (url, slot) => {
                 try {
                     const bytes = await fetchBytes(url);
-                    const first = seeded.length === 0;
+                    const first = loadFirst && seeded.length === 0;
                     const vfsPath = `/presets/weeks_${slot}.milk`;
                     notePresetUrl(vfsPath, url, fileName(url));
                     writePreset(vfsPath, bytes, first ? 'load' : 'add');

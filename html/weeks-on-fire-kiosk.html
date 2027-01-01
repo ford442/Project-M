@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="description" content="Weeks on Fire songs with Project M visuals, full screen." />
+  <title>Weeks on Fire — Project M</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #000; color: #fff; overflow: hidden; font-family: system-ui, sans-serif; }
+    #stage { position: fixed; inset: 0; overflow: hidden; }
+    #stage canvas { display: block; width: 100%; height: 100%; }
+    /* A playing kiosk shows the picture and nothing else. */
+    body[data-state="playing"] { cursor: none; }
+
+    #song {
+      position: fixed;
+      left: max(4vmin, env(safe-area-inset-left));
+      bottom: max(4vmin, env(safe-area-inset-bottom));
+      max-width: 80vw;
+      margin: 0;
+      pointer-events: none;
+      text-shadow: 0 1px 3px #000, 0 0 14px rgba(0, 0, 0, 0.8);
+      opacity: 0;
+      transition: opacity 1.2s ease;
+    }
+    #song.visible { opacity: 1; }
+    #song strong { display: block; font-size: clamp(20px, 4vmin, 44px); font-weight: 600; overflow-wrap: anywhere; }
+    #song span { font-size: clamp(14px, 2.2vmin, 24px); opacity: 0.85; }
+
+    #start, #open {
+      position: fixed;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      padding: 16px 30px;
+      border: 1px solid rgba(255, 255, 255, 0.55);
+      border-radius: 999px;
+      background: rgba(0, 0, 0, 0.6);
+      color: #fff;
+      font: inherit;
+      font-size: 18px;
+      text-decoration: none;
+      cursor: pointer;
+    }
+    [hidden] { display: none !important; }
+    /* projectm-audio-bootstrap.js's own "Tap to enable audio", which would cover #start. */
+    #pm-audio-unlock { display: none !important; }
+    @media (prefers-reduced-motion: reduce) { #song { transition: none; } }
+  </style>
+</head>
+<body>
+  <div id="stage"><canvas id="mcanvas"></canvas></div>
+  <p id="song" aria-live="polite"><strong></strong><span></span></p>
+  <button id="start" type="button" hidden>Tap to play</button>
+  <a id="open" target="_blank" rel="noopener" hidden>Open the visualizer</a>
+
+  <!-- Filled in by applyWeeksOnFireDomConfig() with the weeks_* folders. -->
+  <div hidden>
+    <div id="textureDir"></div>
+    <div id="songDir"></div>
+    <div id="weeksPresetDir"></div>
+    <div id="flacDecoderUrl"></div>
+  </div>
+
+  <script type="module">
+  import { bootWeeksKiosk } from './projectm-weeks-kiosk.js';
+  bootWeeksKiosk(document);
+  </script>
+</body>
+</html>

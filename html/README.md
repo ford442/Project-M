@@ -193,6 +193,9 @@ Known limits, deliberately not papered over:
   `projectm-benchmark-suite.js`): a fixed preset set on WebGL 2 and WebGPU at three canvas sizes, a
   `projectm.frame-budget/1` record to copy or download, and "Optimise for this device". See
   `docs/GRAPHICS_BENCHMARK_HARNESS.md` "The benchmark page".
+- `weeks-on-fire-kiosk.html` + `projectm-weeks-kiosk.js`: full-screen Weeks on Fire
+  player without controls, to link or embed from the Weeks on Fire site. Songs from
+  `weeks_songs/` one after another, each on a preset paired with it. See `docs/WEEKS_KIOSK.md`.
 - `embed-demo.html`: minimal third-party embed demo using
   `<project-m-visualizer>` (see `packages/web/README.md`). The custom element
   and `ProjectMContext` (`projectm-context.js`) are the intended init path for

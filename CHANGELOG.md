@@ -42,6 +42,12 @@ Toolchain
   above the WebGL 2 one (`docs/adr/0002-wgsl-shader-path.md` "Size").
 - `pm_debug_throw(host, 2)` runs out of memory again: the newer compiler had removed the allocation it relied on.
 
+Weeks on Fire kiosk
+- **New page `weeks-on-fire-kiosk.html`**: Weeks on Fire songs one after another, full screen and without controls, to link or
+  embed from the Weeks on Fire site. Each song starts on a preset made for it and shows its title for a few seconds.
+  `?song=` picks the first song and `?songTitle=0` hides the titles. Browsers want one tap before full screen, and mostly before
+  sound; an `<iframe>` needs COOP/COEP on the page around it. Deploy with `--with-presets`. See `docs/WEEKS_KIOSK.md`.
+
 Weeks on Fire (#435)
 - **Six new presets** in `presets/weeks/wof/`, now 23, for motifs of the series that had none: `wof_through_the_lace`
   (a lace curtain with the sun behind it), `wof_two_chairs_one_mirror` (Rubella and Lillith face to face),

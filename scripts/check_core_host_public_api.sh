@@ -31,6 +31,8 @@ PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 HOSTS=(
     "$PROJECT_ROOT/html/projectm-core.html"
     "$PROJECT_ROOT/html/embed-demo.html"
+    "$PROJECT_ROOT/html/weeks-on-fire-kiosk.html"
+    "$PROJECT_ROOT/html/projectm-weeks-kiosk.js"
     "$PROJECT_ROOT/html/projectm-benchmark.html"
     "$PROJECT_ROOT/html/projectm-benchmark.js"
     "$PROJECT_ROOT/html/embed-multi-iframe.html"

@@ -18,7 +18,7 @@
 // `createSongChannel()` for code that can ask for a channel explicitly, and
 // `wrapSongChannel()` for the patch.
 
-import { parseDirectoryListing } from './projectm-directory-listing.js';
+import { parseDirectoryListing, safeDecode } from './projectm-directory-listing.js';
 import { ensureWorkletReady, loadWavBytesIntoWorklet } from './projectm-worklet-playback.js';
 import {
     FLAC_PLAYER_BASE_URL,
@@ -70,42 +70,72 @@ export function parseSongDirectoryListing(html, baseUrl) {
 }
 
 /**
- * Track URLs from a folder's `index.json` (scripts/generate_songs_manifest.mjs),
+ * @typedef {object} SongTrack
+ * @property {string} url Absolute.
+ * @property {string} title From the folder's manifest, else a readable form of the file name.
+ * @property {string | null} artist Only a manifest knows it.
+ */
+
+/**
+ * A readable title for a song file without one: the name without its extension,
+ * the upload's hash prefix (`e295901e_`), with `+`, `_` and the joints of `CamelCase` as spaces.
+ * @param {string} url
+ */
+export function songTitleFromUrl(url) {
+    const file = safeDecode(url.split(/[?#]/)[0].split('/').pop() ?? '');
+    const name = file.replace(/\.[^.]+$/, '');
+    return name.replace(/^[0-9a-f]{8}_/, '').replace(/[+_]+/g, ' ').replace(/(\p{Ll})(\p{Lu})/gu, '$1 $2').trim() || name;
+}
+
+/**
+ * The tracks of a folder's `index.json` (scripts/generate_songs_manifest.mjs),
  * or null when it is missing or not a songs manifest.
+ * @param {unknown} json
+ * @param {string} baseUrl
+ * @returns {SongTrack[] | null}
+ */
+function parseSongManifestTracks(json, baseUrl) {
+    const tracks = /** @type {any} */ (json)?.tracks;
+    if (/** @type {any} */ (json)?.schema !== 1 || !Array.isArray(tracks)) {
+        return null;
+    }
+    /** @type {SongTrack[]} */
+    const songs = [];
+    for (const track of tracks) {
+        if (typeof track?.url !== 'string') continue;
+        try {
+            const { href } = new URL(track.url, baseUrl);
+            songs.push({ url: href, title: track.title || songTitleFromUrl(href), artist: track.artist || null });
+        } catch {
+            // skip malformed url
+        }
+    }
+    return songs;
+}
+
+/**
+ * Track URLs from a folder's `index.json`, or null when it is not a songs manifest.
  * @param {unknown} json
  * @param {string} baseUrl
  * @returns {string[] | null}
  */
 export function parseSongManifest(json, baseUrl) {
-    const tracks = /** @type {any} */ (json)?.tracks;
-    if (/** @type {any} */ (json)?.schema !== 1 || !Array.isArray(tracks)) {
-        return null;
-    }
-    const urls = [];
-    for (const track of tracks) {
-        if (typeof track?.url !== 'string') continue;
-        try {
-            urls.push(new URL(track.url, baseUrl).href);
-        } catch {
-            // skip malformed url
-        }
-    }
-    return urls;
+    return parseSongManifestTracks(json, baseUrl)?.map(({ url }) => url) ?? null;
 }
 
 /**
  * One song folder: its `index.json` when deployed, else the Apache listing
  * (older deploys, or a folder that still has auto-indexing).
  * @param {string} baseUrl
- * @param {typeof fetch} fetchImpl
- * @returns {Promise<string[] | null>}
+ * @param {typeof fetch} [fetchImpl]
+ * @returns {Promise<SongTrack[] | null>} Null when the folder cannot be listed.
  */
-async function scanSongFolder(baseUrl, fetchImpl) {
+export async function scanSongFolder(baseUrl, fetchImpl = fetch) {
     try {
         const response = await fetchImpl(new URL('index.json', baseUrl).href);
         if (response.ok && /json/i.test(response.headers?.get?.('content-type') || '')) {
-            const urls = parseSongManifest(await response.json(), baseUrl);
-            if (urls) return urls;
+            const songs = parseSongManifestTracks(await response.json(), baseUrl);
+            if (songs) return songs;
         }
     } catch {
         // fall back to the listing
@@ -115,7 +145,11 @@ async function scanSongFolder(baseUrl, fetchImpl) {
         logger.debug('song scan skipped', baseUrl, response.status);
         return null;
     }
-    return parseSongDirectoryListing(await response.text(), baseUrl);
+    return parseSongDirectoryListing(await response.text(), baseUrl).map((url) => ({
+        url,
+        title: songTitleFromUrl(url),
+        artist: null,
+    }));
 }
 
 /**
@@ -134,12 +168,12 @@ export async function scanSongCatalog(documentRef, fetchImpl = fetch) {
     const merged = [];
     for (const baseUrl of directories) {
         try {
-            const urls = await scanSongFolder(baseUrl, fetchImpl);
-            if (!urls) {
+            const songs = await scanSongFolder(baseUrl, fetchImpl);
+            if (!songs) {
                 continue;
             }
-            merged.push(...urls);
-            logger.log(`scanned ${urls.length} tracks from ${baseUrl}`);
+            merged.push(...songs.map(({ url }) => url));
+            logger.log(`scanned ${songs.length} tracks from ${baseUrl}`);
         } catch (error) {
             logger.debug('song scan failed for', baseUrl, error);
         }

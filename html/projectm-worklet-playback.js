@@ -420,7 +420,10 @@ function setSongLoadState(state) {
     globalThis.projectMSongLoadState = state;
 }
 
-/** @typedef {{ url: string | null }} CurrentSong `url` is null for a song that came from a file or the engine's VFS. */
+/**
+ * @typedef {{ url: string | null, duration: number }} CurrentSong `url` is null for a song that came from a file
+ *   or the engine's VFS; `duration` is in seconds.
+ */
 
 /** The song the worklet was last given. @type {CurrentSong | null} */
 let currentSong = null;
@@ -529,7 +532,7 @@ export async function loadSongIntoWorklet(filePath, loop = true, startPlaying = 
             loop,
             startPlaying,
         });
-        setCurrentSong({ url: null });
+        setCurrentSong({ url: null, duration: decodedBuffer.duration });
         setSongLoadState('loaded');
         return true;
     } catch (err) {
@@ -594,7 +597,7 @@ export async function loadWavBytesIntoWorklet(wavBytes, loop = true, startPlayin
             startPlaying,
             startFrame: Math.round(startAt * decodedBuffer.sampleRate),
         });
-        setCurrentSong({ url: url ?? null });
+        setCurrentSong({ url: url ?? null, duration: decodedBuffer.duration });
         setSongLoadState('loaded');
         return true;
     } catch (err) {

@@ -42,6 +42,21 @@ Toolchain
   above the WebGL 2 one (`docs/adr/0002-wgsl-shader-path.md` "Size").
 - `pm_debug_throw(host, 2)` runs out of memory again: the newer compiler had removed the allocation it relied on.
 
+Upstream sync, 2027-01-01 (`docs/UPSTREAM_SYNC.md`)
+- **Blur is no longer shifted.** Each blur texture was moved up and left, blur3 by 13 pixels at 1280x720, so presets that feed
+  the blur back into the image grew in one diagonal direction. Every preset that uses blur looks slightly different.
+- **More presets show their own shaders** instead of a fallback or an error: textures declared without the `sampler_` prefix,
+  samplers named through macros, random textures without a matching file, `any()`/`all()`/`saturate()` of a comparison, and
+  `for` loops with several increments.
+- **An equation that does not compile is skipped** with a warning. It used to fail the whole preset. Long equations that
+  Milkdrop wrapped in the middle of a name, number or operator are read correctly.
+- Preset numbers are read the same whatever locale the application sets (`0.95` was 0 under a German one).
+- `idle://` alone loads the idle preset.
+- One invalid audio sample (NaN or infinity) no longer stops beat detection for good.
+- Playlist: on Windows a file name that cannot be converted is skipped instead of ending the scan, and adding a folder in
+  front of played presets keeps the history right. The filter matches the file name after the last separator.
+- PKM and PVR texture files are not read any more.
+
 Weeks on Fire kiosk
 - **New page `weeks-on-fire-kiosk.html`**: Weeks on Fire songs one after another, full screen and without controls, to link or
   embed from the Weeks on Fire site. Each song starts on a preset made for it and shows its title for a few seconds.

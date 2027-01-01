@@ -57,14 +57,7 @@ std::unique_ptr<Preset> PresetFactoryManager::CreatePresetFromFile(const std::st
 {
     try
     {
-        std::string extension = "." + ParseExtension(filename);
-
-        // "idle://" without a preset name has no extension. It loads the idle preset, which is a Milkdrop preset.
-        static const std::string idleProtocol{"idle://"};
-        if (extension == "." && filename.compare(0, idleProtocol.length(), idleProtocol) == 0)
-        {
-            extension = ".milk";
-        }
+        const std::string extension = "." + ParseExtension(filename);
 
         return factory(extension).LoadPresetFromFile(filename);
     }
@@ -196,6 +189,12 @@ auto PresetFactoryManager::ParseExtension(const std::string& filename) -> std::s
     const auto start = filename.find_last_of('.');
 
     if (start == std::string::npos || start >= (filename.length() - 1)) {
+        // "idle://" without a preset name has no extension. It loads the idle preset, which is a Milkdrop preset.
+        const std::string idleProtocol{"idle://"};
+        if (filename.compare(0, idleProtocol.length(), idleProtocol) == 0)
+        {
+            return "milk";
+        }
         return "";
     }
 

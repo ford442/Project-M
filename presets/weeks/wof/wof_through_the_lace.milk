@@ -1,0 +1,213 @@
+// Weeks on Fire | lace waterfall | Through the Lace
+// tags: weeks-on-fire, lace, curtain, sunlight, god-rays, filigree, daylight, pm-rhythm, medium
+// tier: medium
+// reactivity: high
+// author: weeks-on-fire-2026-12
+// version: 1
+// project: weeks-on-fire
+// music: pastoral rock, 12-string, organ, 70-120 BPM (Through the Lace, 96 BPM; Lace Waterfall, 78 BPM)
+// Look: "Holes in the cloth, sun in the holes." A lace curtain in a window with the sun behind it.
+// The warp shader lets light into the feedback only where the cloth has a hole, and pulls every
+// frame a little away from the sun, so each hole throws its own shaft of light. The composite
+// hangs the thread in front of that, lets the wind move it, and lays the same pattern on the
+// floor in perspective, because the light knows the door.
+// Chant: the light surges on the first three beats of a bar and rests on the fourth; the sky
+// changes colour before the third one, as the song's chord does.
+// Q bridge: q1 kick envelope, q2 mid energy, q3 treble/hi-hat sparkle, q4 music clock, q5 shaft
+// decay, q6 bar phase, q7 wave y extent, q8 section look (pm_section % 3: motif in the lace), q9
+// loudness, q10 surge of the chant, q11 sky colour, q12 wind, q13/q14 shape-space scale, q15/q16
+// position of the sun.
+// Transition-friendly: cloth, sky and floor are composite, so the first frame is a sunlit window.
+MILKDROP_PRESET_VERSION=201
+PSVERSION=3
+PSVERSION_WARP=3
+PSVERSION_COMP=3
+[preset00]
+presetname=WoF - Through the Lace
+fRating=5.000000
+fGammaAdj=1.000
+fDecay=0.950
+fVideoEchoZoom=1.000
+fVideoEchoAlpha=0.000
+nVideoEchoOrientation=0
+nWaveMode=0
+bAdditiveWaves=1
+bWaveDots=0
+bWaveThick=0
+bModWaveAlphaByVolume=0
+bMaximizeWaveColor=0
+bTexWrap=0
+bDarkenCenter=0
+bRedBlueStereo=0
+bBrighten=0
+bDarken=0
+bSolarize=0
+bInvert=0
+fWaveAlpha=0.000
+fWaveScale=1.000
+fWaveSmoothing=0.750
+fWaveParam=0.000
+fModWaveAlphaStart=0.750
+fModWaveAlphaEnd=0.950
+fWarpAnimSpeed=1.000
+fWarpScale=1.000
+fZoomExponent=1.000
+fShader=0.000
+zoom=1.000
+rot=0.000
+cx=0.500
+cy=0.500
+dx=0.000
+dy=0.000
+warp=0.000
+sx=1.000
+sy=1.000
+wave_r=1.000
+wave_g=1.000
+wave_b=1.000
+wave_x=0.500
+wave_y=0.500
+ob_size=0.000
+ob_a=0.000
+ib_size=0.000
+ib_a=0.000
+nMotionVectorsX=12.000
+nMotionVectorsY=9.000
+mv_l=0.000
+mv_a=0.000
+b1n=0.000
+b1x=1.000
+b2n=0.000
+b2x=1.000
+b3n=0.000
+b3x=1.000
+wavecode_0_enabled=1
+wavecode_0_samples=300
+wavecode_0_sep=0
+wavecode_0_bSpectrum=0
+wavecode_0_bUseDots=0
+wavecode_0_bDrawThick=1
+wavecode_0_bAdditive=1
+wavecode_0_scaling=1.000
+wavecode_0_smoothing=0.450
+wavecode_0_r=1.000
+wavecode_0_g=0.700
+wavecode_0_b=0.350
+wavecode_0_a=0.500
+wave_0_per_frame1=t1=q1; t2=q3; t3=q11; t4=q12; t5=q10;
+wave_0_per_point1=s=sample*2-1; px=s*0.5; hc=abs(cos(px/0.105*3.14159));
+wave_0_per_point2=py=0.158-0.012-0.010*hc-value1*0.030*(1-s*s); x=0.5+px; y=0.5-py;
+wave_0_per_point3=r=1.0; g=0.70-0.20*t3; b=0.34+0.24*t3; a=(0.05+0.30*t5+0.18*t2)*(1-s*s*0.6);
+per_frame_init_1=mt=0; lt=0; e=0.5; sk=0; su=0; sc=0;
+per_frame_1=dt=min(max(time-lt,0),0.1); lt=time; conf=pm_rhythm_conf;
+per_frame_2=beatk=pow(1-pm_beat_phase,4)*(0.35+0.55*min(bass_att,1.2));
+per_frame_3=fallk=min(max(bass_att-0.8,0)*1.5,1);
+per_frame_4=k=conf*beatk+(1-conf)*fallk; sk=max(k,sk*0.87);
+per_frame_5=e=e+(min(vol_att,2.5)*0.5-e)*min(dt*2.0,1);
+per_frame_6=mt=mt+dt*(0.35+0.8*e);
+per_frame_7=fb=time*0.125-int(time*0.125);
+per_frame_8=q1=min(sk,1.2); q2=min(mid_att,2)*0.5;
+per_frame_9=q3=min(min(max(treb_att-0.6,0),1.5)*0.7+0.6*pm_onset_hi*conf,1.5);
+per_frame_10=q4=mt; q6=conf*pm_bar_phase+(1-conf)*fb; q7=1/aspecty; q8=pm_section%3; q9=e;
+per_frame_11=q13=aspecty; q14=aspectx;
+per_frame_12=sure=above(conf,0.5); bi=if(sure,pm_beat_index,int(time*2)); bp=if(sure,pm_beat_phase,time*2-int(time*2));
+per_frame_13=bt=bi%4; ss=if(below(bt,3),pow(1-bp,2)*(0.45+0.55*min(e+0.3,1)),0); su=max(ss,su*0.93); q10=su;
+per_frame_14=sg=if(above(bt,1),1,0); sg=if(equal(bt,1)*above(bp,0.75),1,sg); sc=sc+(sg-sc)*min(dt*5,1); q11=sc;
+per_frame_15=q12=sin(mt*0.7)*0.6+sin(mt*1.73)*0.4;
+per_frame_16=q15=0.10*sin(mt*0.11); q16=-0.125+0.02*sin(mt*0.17);
+per_frame_17=q5=0.962+0.010*min(e,1); zoom=1; rot=0;
+per_pixel_1=rot=rot+0.0012*q12*(1-rad);
+per_pixel_2=zoom=zoom+0.002*q1*rad;
+warp_1=`shader_body
+warp_2=`{
+warp_3=`    float2 p = (uv - 0.5) * aspect.xy;
+warp_4=`    float2 sun = float2(q15, q16);
+warp_5=`    float2 d = p - sun;
+warp_6=`    float2 suv = (sun + d * (0.972 - 0.006 * q1)) * aspect.zw + 0.5;
+warp_7=`    float3 c = tex2D(sampler_main, suv).xyz;
+warp_8=`    c = lerp(c, GetBlur1(suv), 0.03) * q5;
+warp_9=`    float2 sway = float2(sin(p.y * 9.0 + q4 * 1.1) * 0.006 * (0.4 + p.y + 0.3) * q12, 0.0);
+warp_10=`    float2 g = (p + sway) / 0.105;
+warp_11=`    float row = floor(g.y);
+warp_12=`    float2 f = float2(frac(g.x + 0.5 * step(0.5, frac(row * 0.5))), frac(g.y)) - 0.5;
+warp_13=`    float fr = length(f);
+warp_14=`    float hole = max(smoothstep(0.115, 0.085, fr), smoothstep(0.050, 0.030, abs(fr - 0.165)) * 0.7) * step(p.y, 0.146);
+warp_15=`    float3 warm = lerp(float3(1.0, 0.66, 0.30), float3(1.0, 0.45, 0.62), q11);
+warp_16=`    float near = exp(-dot(d, d) * 17.0);
+warp_17=`    c = max(c, warm * hole * near * (0.22 + 0.80 * q10 + 0.30 * q1));
+warp_18=`    ret = max(c - 0.0015, 0.0);
+warp_19=`}
+comp_1=`float2 lace(float2 g, float motif)
+comp_2=`{
+comp_3=`    float row = floor(g.y);
+comp_4=`    float2 f = float2(frac(g.x + 0.5 * step(0.5, frac(row * 0.5))), frac(g.y)) - 0.5;
+comp_5=`    float r = length(f);
+comp_6=`    float a = atan2(f.y, f.x);
+comp_7=`    float pet = lerp(lerp(6.0, 8.0, step(0.5, motif)), 5.0, step(1.5, motif));
+comp_8=`    float lobe = abs(cos(a * pet * 0.5));
+comp_9=`    float t = smoothstep(0.050, 0.020, abs(r - 0.300 - 0.085 * lobe));
+comp_10=`    t = max(t, smoothstep(0.034, 0.012, abs(r - 0.225 - 0.060 * lobe)));
+comp_11=`    t = max(t, smoothstep(0.036, 0.012, abs(r - 0.100)));
+comp_12=`    t = max(t, smoothstep(0.030, 0.008, abs(r - 0.030)));
+comp_13=`    t = max(t, smoothstep(0.20, 0.06, abs(sin(a * pet * 0.5)) * r * 2.6) * step(0.10, r) * step(r, 0.26) * 0.85);
+comp_14=`    t = max(t, smoothstep(0.055, 0.030, length(float2(frac(a * pet * 0.1591549 + 0.5) - 0.5, (r - 0.162) * 3.2)) - 0.14) * 0.9);
+comp_15=`    float2 m = float2(g.x + g.y, g.x - g.y) * 7.0;
+comp_16=`    float net = max(smoothstep(0.16, 0.06, abs(frac(m.x) - 0.5)), smoothstep(0.16, 0.06, abs(frac(m.y) - 0.5)));
+comp_17=`    float ground = step(0.300 + 0.085 * lobe, r);
+comp_18=`    return float2(max(t, net * ground * 0.62), max(1.0 - ground, 0.45));
+comp_19=`}
+comp_20=`shader_body
+comp_21=`{
+comp_22=`    float2 p = (uv - 0.5) * aspect.xy;
+comp_23=`    float2 sun = float2(q15, q16);
+comp_24=`    float sill = 0.158;
+comp_25=`    float fl = step(sill, p.y);
+comp_26=`    float fold = sin(p.x * 34.0 + 1.6 * sin(p.y * 5.0 + q4 * 0.6) + q12 * 0.8);
+comp_27=`    float2 sway = float2(sin(p.y * 9.0 + q4 * 1.1) * 0.006 * (p.y + 0.7) * q12 + fold * 0.0045, 0.004 * sin(p.x * 11.0 + q4 * 0.8) * q12);
+comp_28=`    float Z = 0.115 / max(p.y - 0.060, 0.02);
+comp_29=`    float2 cg = (p + sway) / 0.105;
+comp_30=`    float2 fg = float2((p.x - sun.x) * Z * 2.1 + 0.35 * (Z - 1.0) * sun.x, Z * 1.15 + 0.06 * q12) * 2.9;
+comp_31=`    float2 lc = lace(lerp(cg, fg, fl), q8);
+comp_32=`    float hem = sill - 0.012 - 0.010 * abs(cos(cg.x * 3.14159));
+comp_33=`    float on = smoothstep(hem + 0.002, hem, p.y);
+comp_34=`    float3 gold = float3(1.0, 0.70, 0.34);
+comp_35=`    float3 rose = float3(1.0, 0.50, 0.58);
+comp_36=`    float3 warm = lerp(gold, rose, q11);
+comp_37=`    float2 d = p - sun;
+comp_38=`    float r2 = dot(d, d);
+comp_39=`    float cloud = tex2D(sampler_noise_hq, p * float2(0.55, 0.9) + float2(q4 * 0.006, 0.0)).x;
+comp_40=`    float3 sky = lerp(lerp(float3(0.24, 0.42, 0.62), float3(0.32, 0.32, 0.62), q11), warm * 0.95, saturate(exp(-r2 * 9.0) + 0.30 * cloud * saturate(p.y * 3.0 + 0.6)));
+comp_41=`    sky += warm * (exp(-r2 * 70.0) * (0.95 + 0.60 * q10) + exp(-r2 * 900.0) * 2.4);
+comp_42=`    float2 tn = tex2D(sampler_noise_hq, float2(p.x * 1.7 + 0.2, 0.71)).xy;
+comp_43=`    float trees = tn.x * 0.045 + 0.010 * sin(p.x * 19.0) + 0.006 * sin(p.x * 83.0 + tn.y * 9.0) + 0.004 * sin(p.x * 211.0 + tn.x * 14.0);
+comp_44=`    sky = lerp(sky, float3(0.055, 0.085, 0.050) + warm * 0.10 * exp(-abs(p.x - sun.x) * 5.0), smoothstep(0.094, 0.099, p.y + trees));
+comp_45=`    float bar = max(smoothstep(0.0075, 0.0055, abs(abs(p.x) - 0.150)), smoothstep(0.0060, 0.0042, abs(p.y + 0.040)));
+comp_46=`    sky *= 1.0 - 0.80 * bar;
+comp_47=`    float shade = 0.62 + 0.38 * fold;
+comp_48=`    float lit = saturate(0.30 + 0.85 * exp(-r2 * 7.0));
+comp_49=`    float3 thread = lerp(float3(0.075, 0.058, 0.070), warm * float3(0.62, 0.52, 0.50), lit * 0.55) * shade;
+comp_50=`    thread += float3(1.0, 0.90, 0.78) * pow(saturate(fold), 6.0) * 0.10 * (0.4 + q3);
+comp_51=`    float3 veil = sky * lerp(0.92, 0.60, lc.y * (1.0 - 0.35 * q1)) + warm * 0.045 * shade;
+comp_52=`    float3 cur = lerp(veil, thread, lc.x);
+comp_53=`    float edge = smoothstep(0.005, 0.002, abs(p.y - hem + 0.004));
+comp_54=`    cur = lerp(cur, thread * 1.5, edge);
+comp_55=`    float3 col = lerp(sky, cur, on);
+comp_56=`    float plank = smoothstep(0.018, 0.0, abs(frac(p.x * Z * 5.0) - 0.5) - 0.482) ;
+comp_57=`    float grain = tex2D(sampler_noise_hq, float2(p.x * Z * 1.6, Z * 0.35)).x;
+comp_58=`    float3 wood = float3(0.120, 0.078, 0.052) * (0.55 + 0.75 * grain) * (1.0 - 0.45 * plank);
+comp_59=`    float tilef = exp(-pow((p.x - sun.x * 0.4) * Z * 0.62, 2.0) * 2.2) * smoothstep(0.0, 0.020, p.y - sill);
+comp_60=`    wood += wood * warm * (1.0 - lc.x) * tilef * (4.0 + 3.5 * q10) + warm * (1.0 - lc.x) * tilef * (0.12 + 0.14 * q10);
+comp_61=`    float sl = smoothstep(0.0, 0.0015, p.y - sill + 0.006) * step(p.y, sill + 0.010);
+comp_62=`    col = lerp(col, wood, fl);
+comp_63=`    col = lerp(col, float3(0.34, 0.27, 0.22) * (0.55 + 0.6 * exp(-abs(p.x - sun.x) * 4.0)), sl);
+comp_64=`    float3 rays = tex2D(sampler_main, uv).xyz * 0.95 + GetBlur1(uv) * 0.40 + GetBlur2(uv) * 0.30;
+comp_65=`    col += rays * lerp(1.0, 0.45, fl) * (0.75 + 0.35 * q2);
+comp_66=`    float dust = tex2D(sampler_noise_lq, p * 0.9 + float2(q4 * 0.004, -q4 * 0.006)).x;
+comp_67=`    col += warm * smoothstep(0.93, 1.0, dust) * lum(rays) * (0.5 + 1.4 * q3);
+comp_68=`    col = 1.0 - exp(-col * 1.24);
+comp_69=`    float l = lum(col);
+comp_70=`    col = lerp(col, col * float3(0.90, 0.94, 1.14), saturate(1.0 - l * 2.6));
+comp_71=`    col *= 1.0 - 0.50 * pow(saturate(length(p) * 1.4), 2.6);
+comp_72=`    col += (frac(sin(dot(uv + rand_frame.xy, float2(12.9898, 78.233))) * 43758.5453) - 0.5) * 0.022;
+comp_73=`    ret = saturate(col);
+comp_74=`}

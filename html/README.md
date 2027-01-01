@@ -32,7 +32,7 @@ Core behavior belongs in shared modules:
   `BroadcastChannel` so the WASM glue's `'sng'` posts are intercepted before
   the legacy `./flac/` popup sees them, falling back to that popup only when
   in-page routing fails. MOD files stay on the Audio Player button.
-- `projectm-weeks-on-fire.js`: **Weeks on Fire** demo mode (`?mode=weeks_on_fire`) — points the texture/song/preset scanners at `./weeks_textures/`, `./weeks_songs/`, and `./weeks_presets/` on the host (e.g. `projectm.1ink.us`). `startWeeksOnFire()` seeds a random playlist through `transport.writePreset` (either render topology) and starts a random song through the song loader.
+- `projectm-weeks-on-fire.js`: **Weeks on Fire** demo mode (`?mode=weeks_on_fire`) — points the texture/song/preset scanners at `./weeks_textures/`, `./weeks_songs/`, and `./weeks_presets/` on the host (e.g. `projectm.1ink.us`). `startWeeksOnFire()` seeds a random playlist (themed presets from `weeks_presets/wof/` and community ones from `weeks_presets/` in turn; Random picks half and half) through `transport.writePreset` (either render topology) and starts a random song through the song loader.
 - `projectm-textures.js`: fetches the page's `#textureDir` listing into the engine's `/textures` VFS directory (`loadPageTextures`). This used to be XMLHttpRequest inside the WASM glue.
 - `projectm-pcm-bridge.js`: the Web Audio capture bridge the in-repo FLAC/MOD player shells install (and `projectm-display-capture.js` reuses) to post PCM to the host. Lives at the html root so `tsconfig.json`'s `projectm-*.js` glob type-checks it.
 

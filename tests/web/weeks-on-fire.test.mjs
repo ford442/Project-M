@@ -215,6 +215,15 @@ const WEEKS_ROUTES = {
     [`${WEEKS_BASE}c.milk`]: 'preset c',
 };
 
+const WEEKS_THEMED = `${WEEKS_BASE}wof/`;
+const THEMED_ROUTES = {
+    ...WEEKS_ROUTES,
+    [WEEKS_BASE]: `<a href="wof/">wof/</a>${WEEKS_LISTING}`,
+    [WEEKS_THEMED]: '<pre><a href="../">../</a><a href="README.md">README.md</a><a href="wof_x.milk">x</a><a href="wof_y.milk">y</a></pre>',
+    [`${WEEKS_THEMED}wof_x.milk`]: 'preset x',
+    [`${WEEKS_THEMED}wof_y.milk`]: 'preset y',
+};
+
 /** Runs `fn` with console output muted; the loader logs and warns by design. */
 async function quiet(fn) {
     const saved = { log: console.log, warn: console.warn };
@@ -246,10 +255,69 @@ test('resolveWeeksPresetBase reads #weeksPresetDir and falls back to weeks_prese
 test('scan lists the .milk files once and caches the result', async () => {
     const fetchImpl = weeksFetch(WEEKS_ROUTES);
     const loader = createWeeksPresetLoader({ writePreset: () => {}, presetBase: WEEKS_BASE, fetchImpl });
-    const urls = await quiet(() => loader.scan());
-    assert.deepEqual(urls, [`${WEEKS_BASE}a.milk`, `${WEEKS_BASE}b%20two.milk`, `${WEEKS_BASE}c.milk`]);
+    const lists = await quiet(() => loader.scan());
+    assert.deepEqual(lists.community, [`${WEEKS_BASE}a.milk`, `${WEEKS_BASE}b%20two.milk`, `${WEEKS_BASE}c.milk`]);
+    assert.deepEqual(lists.themed, [], 'no wof/ folder on this host');
     await loader.scan();
-    assert.deepEqual(fetchImpl.requested, [WEEKS_BASE], 'a second scan does not fetch');
+    assert.deepEqual(fetchImpl.requested, [WEEKS_BASE, WEEKS_THEMED], 'a second scan does not fetch');
+});
+
+test('scan lists the themed folder next to the community presets', async () => {
+    const loader = createWeeksPresetLoader({ writePreset: () => {}, presetBase: WEEKS_BASE, fetchImpl: weeksFetch(THEMED_ROUTES) });
+    const lists = await quiet(() => loader.scan());
+    assert.deepEqual(lists.themed, [`${WEEKS_THEMED}wof_x.milk`, `${WEEKS_THEMED}wof_y.milk`]);
+    assert.equal(lists.community.length, 3, 'and the folder itself is not a preset');
+});
+
+test('an error page or a network failure in place of the themed folder leaves the community presets', async () => {
+    const serve = weeksFetch(WEEKS_ROUTES);
+    // What projectm.1ink.us does with a missing directory: a redirect to a page that answers 200.
+    const redirecting = async (url) => (url === WEEKS_THEMED
+        ? { ok: true, status: 200, url: 'https://other.example/404', text: async () => '<a href="elsewhere.milk">x</a>' }
+        : serve(url));
+    const failing = async (url) => {
+        if (url === WEEKS_THEMED) throw new TypeError('Failed to fetch');
+        return serve(url);
+    };
+    for (const fetchImpl of [redirecting, failing]) {
+        const loader = createWeeksPresetLoader({ writePreset: () => {}, presetBase: WEEKS_BASE, fetchImpl });
+        const lists = await quiet(() => loader.scan());
+        assert.deepEqual(lists.themed, []);
+        assert.equal(lists.community.length, 3);
+    }
+});
+
+test('loadRandom takes half of its picks from the themed folder', async () => {
+    const { writes, writePreset } = recorder();
+    const rolls = [];
+    const loader = createWeeksPresetLoader({
+        writePreset, presetBase: WEEKS_BASE, fetchImpl: weeksFetch(THEMED_ROUTES), random: () => rolls.shift(),
+    });
+    rolls.push(0.49, 0.99);
+    assert.equal(await quiet(() => loader.loadRandom()), 'wof_y.milk', 'a low roll is a themed preset');
+    rolls.push(0.5, 0);
+    assert.equal(await quiet(() => loader.loadRandom()), 'a.milk', 'a high one is a community preset');
+    rolls.push(0.49, 0.99);
+    assert.equal(await quiet(() => loader.loadRandom()), 'wof_y.milk', 'a pick does not use the list up');
+    assert.deepEqual(writes.map((w) => w.text), ['preset y', 'preset a', 'preset y']);
+});
+
+test('loadRandom works on a host that has only the themed presets', async () => {
+    const { writePreset } = recorder();
+    const routes = { ...THEMED_ROUTES, [WEEKS_BASE]: '<a href="wof/">wof/</a>' };
+    const loader = createWeeksPresetLoader({ writePreset, presetBase: WEEKS_BASE, fetchImpl: weeksFetch(routes), random: () => 0.9 });
+    assert.equal(await quiet(() => loader.loadRandom()), 'wof_y.milk');
+});
+
+test('seed takes themed and community presets in turn, and falls back when one list runs out', async () => {
+    const seedNames = async (count) => {
+        const { writePreset } = recorder();
+        const loader = createWeeksPresetLoader({ writePreset, presetBase: WEEKS_BASE, fetchImpl: weeksFetch(THEMED_ROUTES), random: () => 0 });
+        return quiet(() => loader.seed(count));
+    };
+    assert.deepEqual(await seedNames(1), ['wof_x.milk']);
+    assert.deepEqual(await seedNames(3), ['wof_x.milk', 'a.milk', 'wof_y.milk']);
+    assert.deepEqual((await seedNames(10)).sort(), ['a.milk', 'b two.milk', 'c.milk', 'wof_x.milk', 'wof_y.milk']);
 });
 
 test('a failed scan rejects and is tried again on the next call', async () => {
@@ -257,7 +325,7 @@ test('a failed scan rejects and is tried again on the next call', async () => {
     const loader = createWeeksPresetLoader({ writePreset: () => {}, presetBase: WEEKS_BASE, fetchImpl: weeksFetch(routes) });
     await assert.rejects(loader.scan(), /Failed to list weeks presets \(404\)/);
     Object.assign(routes, WEEKS_ROUTES);
-    assert.equal((await quiet(() => loader.scan())).length, 3);
+    assert.equal((await quiet(() => loader.scan())).community.length, 3);
 });
 
 test('loadRandom writes one preset with a hard cut and reports its name', async () => {

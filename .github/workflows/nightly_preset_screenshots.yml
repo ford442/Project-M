@@ -25,7 +25,7 @@ jobs:
         uses: emscripten-core/setup-emsdk@4528d102f7230f0e7b276855c01ea1159be0e984 # v16
         with:
           # Same pin as build_emscripten.yml (see the note on its matrix).
-          version: 6.0.6
+          version: 7.0.5
           actions-cache-folder: 'emsdk-cache'
 
       - name: Install Packages

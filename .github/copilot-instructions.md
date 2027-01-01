@@ -38,7 +38,7 @@ Key CMake options:
 
 ### Emscripten / WASM build
 
-CI uses emsdk **6.0.6** (`.github/workflows/build_emscripten.yml`; rationale in `docs/EMSCRIPTEN.md` → "Emscripten SDK version").
+CI uses emsdk **7.0.5** (`.github/workflows/build_emscripten.yml`; rationale in `docs/EMSCRIPTEN.md` → "Emscripten SDK version").
 
 ```bash
 emcmake cmake -G "Unix Makefiles" -S . -B cmake-build \

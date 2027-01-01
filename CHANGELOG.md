@@ -35,6 +35,13 @@ whose registration commit comes after it on `main`: "in the tree when that bundl
 
 ## Unreleased (after 040; the next bundle is not cut)
 
+Toolchain
+- **Emscripten SDK 7.0.5** (was 6.0.6) in CI and for every bundle build; activate it before building (`docs/EMSCRIPTEN.md`
+  "Emscripten SDK version"). All golden frames are byte-identical to the 6.0.6 build and the supported browsers are the same.
+  The WebGL 2 `.wasm` is 3.6% larger and its glue 8% smaller; the WebGPU `.wasm` is 5.5% larger, which puts that bundle 31.5%
+  above the WebGL 2 one (`docs/adr/0002-wgsl-shader-path.md` "Size").
+- `pm_debug_throw(host, 2)` runs out of memory again: the newer compiler had removed the allocation it relied on.
+
 Weeks on Fire (#435)
 - **Six new presets** in `presets/weeks/wof/`, now 23, for motifs of the series that had none: `wof_through_the_lace`
   (a lace curtain with the sun behind it), `wof_two_chairs_one_mirror` (Rubella and Lillith face to face),

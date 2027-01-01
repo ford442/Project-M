@@ -642,7 +642,7 @@ static member, or function-local) not listed, with its reason, in
 One command builds what CI tests and what `deploy.py` uploads:
 
 ```bash
-source /path/to/emsdk/emsdk_env.sh        # 6.0.6, see "Emscripten SDK version"
+source /path/to/emsdk/emsdk_env.sh        # 7.0.5, see "Emscripten SDK version"
 scripts/build_wasm.sh                     # libraries + link + checks -> cmake-build/wasm-smoke/
 scripts/build_wasm.sh --stage             # ... and stage for deploy.py (repo root + pm/)
 scripts/build_wasm.sh --flavor webgpu     # the WebGPU bundle -> cmake-build/wasm-smoke-webgpu/
@@ -746,7 +746,7 @@ path. So the bundle is built for exactly one feature set, the one every target b
 |---|---|---|---|
 | Threads + shared memory (`-pthread`) | 74 | 79 | 14.1 (iOS 14.5) |
 | Fixed-width SIMD (`-msimd128`) | 91 | 89 | 16.4 |
-| Exception handling, legacy encoding (`-fwasm-exceptions`, emsdk 6.0.6) | 95 | 100 | 15.2 |
+| Exception handling, legacy encoding (`-fwasm-exceptions`, emsdk 7.0.5) | 95 | 100 | 15.2 |
 | Bulk memory, sign-ext, non-trapping float-to-int, mutable globals | older than all of the above | | |
 
 Safari 16.4 is therefore the floor. What is deliberately **not** used:
@@ -1593,62 +1593,49 @@ screenshots until you rerun `scripts/build_wasm.sh`**.
 
 #### Emscripten SDK version
 
-**Use Emscripten SDK 6.0.6**, the version pinned by
+**Use Emscripten SDK 7.0.5**, the version pinned by
 `.github/workflows/build_emscripten.yml`, `graphics_perf_bench.yml` and
 `nightly_preset_screenshots.yml`:
 
 ```bash
 cd /path/to/emsdk
-./emsdk install 6.0.6 && ./emsdk activate 6.0.6
+./emsdk install 7.0.5 && ./emsdk activate 7.0.5
 source ./emsdk_env.sh   # required in every new shell before building
 ```
 
-Why 6.0.6 (2026-09):
+Checked on 7.0.5 against 6.0.6, the pin before it (2027-01-01, same tree, same machine, headless Chromium on SwiftShader):
 
-- It is what the product is actually built with. Bundle 037, the committed
-  golden images and the `omp/omp.zip` libomp (6.0.3) all came from 6.0.x; CI was
-  the only thing still on 3.1.53.
-- 3.1.53 could no longer run CI at all. Building `llvmorg-19.1.0` libomp from
-  source fails there (`z_Linux_util.cpp`: use of undeclared identifier
-  `PAGESIZE`), so every run stopped before the smoke, golden and audio steps.
-  That also rules out keeping 3.1.53 as a canary job.
-- Verified on 6.0.6: from-source libomp builds; wrapper links; browser smoke
-  (init, OpenMP 4 threads, cold load, dual-FBO soft cut, two instances,
-  known-bad preset) passes; all 26 goldens match at ssim 1.00000.
-- Unblocks JSPI (needs ≥ 3.1.58) and lets CI build the `-fwasm-exceptions`
-  ABI the flags now default to.
+- **Pixels: no change.** All 30 golden captures are the same file, byte for byte, from a 6.0.6 and a 7.0.5 bundle. No
+  golden was regenerated.
+- **Builds.** Release, webgpu, debug, profile, explicit-swap and `--lto` build without a source change for libc++ 23. The
+  flag snapshots in `tests/wasm-smoke/link-flags/` are unchanged, and so is the 19.25 MiB heap high-water mark.
+- **Browser floor: no change.** 7.0 raised Emscripten's default `MIN_CHROME_VERSION` to 93, `MIN_FIREFOX_VERSION` to 92 and
+  `MIN_SAFARI_VERSION` to 15.4, all below what the bundle needs already (see [Wasm feature floor](#wasm-feature-floor)).
+  Exceptions still use the legacy encoding.
+- **Size** (`.wasm` / glue, uncompressed): release 2,224,970 / 204,419 B to 2,305,981 / 187,984 B (+3.6% / -8.0%); webgpu
+  2,944,474 / 187,486 B to 3,107,337 / 172,144 B (+5.5% / -8.2%). Most of it is larger code from the newer compiler and
+  libc++, above all in the WGSL generator, and mimalloc 3.7.
+- **libomp.** CI builds it from source with the pinned SDK. `omp/omp.zip`, built with 6.0.3, still links, runs the OpenMP
+  team and passes the goldens.
+- **The compiler drops more unused allocations.** A container nobody reads can lose its `new` altogether. `pm_debug_throw(host, 2)`
+  did, and threw nothing; it calls `::operator new` directly now.
 
-An older note here said a newer SDK (5.0.4) rendered an all-black canvas for
-every preset. That does not reproduce on 6.0.6 with the current source.
+Do not use 7.0.2, 7.0.3 or 7.0.4: the first two warn about a Binaryen version mismatch, and the third reports itself as
+7.0.2 in `version.h` (Emscripten's own changelog recommends 7.0.5 instead).
 
-##### Local toolchain (checked 2026-11-13)
+##### Local toolchain
 
-**6.0.6 is the only SDK version the goldens are verified against** (all 26 at ssim 1.00000, above).
-Any other version, a newer 6.0.x included, is unverified for goldens: a golden mismatch or a changed
-bundle size on another version may be the toolchain or may be a real regression, and nothing here
-says which. Reproduce on 6.0.6 before treating it as either. `scripts/build_wasm.sh` does not check
-the SDK version; it only needs `em++` on `PATH`, so a wrong SDK builds without complaint.
+**7.0.5 is the SDK version the goldens are verified against.** On any other version, a golden mismatch or a changed
+bundle size may be the toolchain or may be a real regression, and nothing here says which. Reproduce on 7.0.5 before
+treating it as either. `scripts/build_wasm.sh` does not check the SDK version; it only needs `em++` on `PATH`, so a wrong
+SDK builds without complaint. The bundle's `.build-id` records it (`emcc=`).
 
-Run `em++ --version` after sourcing an `emsdk_env.sh` and compare it with 6.0.6 before you trust a
-build. On the primary dev machine there are several emsdk checkouts, and **none is 6.0.6**. The
-version below is what each one's `upstream/emscripten/emscripten-version.txt` reports; the
-directory name is not the version.
+Run `em++ --version` after sourcing an `emsdk_env.sh` and compare it with 7.0.5 before you trust a build. The directory
+name of a checkout is not its version: on the primary dev machine (checked 2026-11-13) `/root/emsdk-603` was 6.0.12 and
+the default `/root/emsdk` was 3.1.61, so a bare `source /root/emsdk/emsdk_env.sh` did not reproduce CI. Install 7.0.5 next
+to the others as above.
 
-| Checkout | Reports |
-|---|---|
-| `/root/emsdk` (the default `$EMSDK`) | 3.1.61 |
-| `/root/emsdk-3.1.51` | 3.1.51 |
-| `/root/emsdk-3.1.64` | 3.1.64 |
-| `/root/emsdk-603` | **6.0.12** (not 6.0.3) |
-| `/root/emsdk-609` | 6.0.9 |
-
-So a bare `source /root/emsdk/emsdk_env.sh` does **not** reproduce CI: it activates 3.1.61. To get
-6.0.6 on such a machine, install it next to the others (`./emsdk install 6.0.6 && ./emsdk activate
-6.0.6`, as above). The other 6.0.x checkouts may do for ordinary development builds, but this
-document records no golden result for them. This table describes one machine
-and goes stale; the `em++ --version` check is the durable part.
-
-Emscripten 6.0.6 does not emit a separate `projectm-v.030-thread.worker.js`;
+Emscripten does not emit a separate `projectm-v.030-thread.worker.js` (6.0.6 and 7.0.5);
 pthread workers load the main glue script.
 
 To rebuild after changing `src/wasm/` (or projectM itself), then capture:

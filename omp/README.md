@@ -55,8 +55,8 @@ not compiled with 'atomics' or 'bulk-memory' features.
 features (`bulk-memory-opt`, `call-indirect-overlong`) that an older Binaryen
 does not recognise, and `wasm-opt` aborts with `Unknown option
 '--enable-bulk-memory-opt'`. Build it with the same SDK you link with. CI
-(`.github/workflows/build_emscripten.yml`) pins emsdk 6.0.6 and rebuilds libomp
-from source rather than using this archive. That is the same SDK major as this
-archive (6.0.3), and both libraries link and pass the browser smoke test against
-the same wrapper. The earlier 3.1.53 pin could not build `llvmorg-19.1.0` libomp
+(`.github/workflows/build_emscripten.yml`) pins emsdk 7.0.5 and rebuilds libomp
+from source rather than using this archive. This archive is from an older SDK
+(6.0.3); checked 2027-01-01, it links on 7.0.5 and passes the browser smoke test
+(OpenMP team included), the host churn test and all goldens. The earlier 3.1.53 pin could not build `llvmorg-19.1.0` libomp
 at all (`z_Linux_util.cpp`: use of undeclared identifier `PAGESIZE`).

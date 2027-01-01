@@ -64,7 +64,7 @@ set(PROJECTM_WASM_PTHREAD_STACK_SIZE 524288)
 # C++ exception ABI: native Wasm exception handling (-fwasm-exceptions), for
 # every TU (libprojectM-4.a, the playlist lib, the wrapper) — the ABI is baked
 # into each object file, so libs and wrapper must agree or the link fails
-# (undefined __cpp_exception / __gxx_wasm_personality_v0). Emscripten 6.0.6
+# (undefined __cpp_exception / __gxx_wasm_personality_v0). Emscripten 7.0.5
 # emits the legacy EH encoding (try/catch, not try_table): Chrome 95, Firefox
 # 100, Safari 15.2 — below the SharedArrayBuffer floor this build already has.
 # -6.7% .wasm / -6.0% JS glue against the JS-trampoline ABI

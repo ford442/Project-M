@@ -65,7 +65,7 @@ On Linux `BUILD_TESTING=ON` also needs `libsdl2-dev`. If a system projectM-eval 
 per-pixel path out. An older clone whose `vendor/projectm-eval` still points at upstream needs
 `git submodule sync vendor/projectm-eval && git submodule update --init vendor/projectm-eval`; the configure step stops and
 says so. Dependencies, options and other platforms: [`docs/BUILDING.md`](docs/BUILDING.md), [`docs/BUILDING-cmake.md`](docs/BUILDING-cmake.md).
-The WebAssembly bundle is built with `scripts/build_wasm.sh` under Emscripten SDK **6.0.6**, the version CI pins and the only
+The WebAssembly bundle is built with `scripts/build_wasm.sh` under Emscripten SDK **7.0.5**, the version CI pins and the only
 one the golden images are verified against ([`docs/EMSCRIPTEN.md`](docs/EMSCRIPTEN.md), "Building the bundle").
 
 ## Testing

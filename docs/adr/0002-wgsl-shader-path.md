@@ -252,6 +252,10 @@ before it, 28.6% more; 3,131,411 against 2,428,830 with it, 28.9% more. GPU timi
 of `.wasm` to the WebGPU flavor and 31 bytes to the WebGL 2 one. That leaves about 26 KB under the 30% limit for
 Phases 1 to 3 of #429, which will not be enough: the limit has to be raised there, with what it buys.
 
+Measured again with the move to emsdk 7.0.5 (same units): 3,131,960 bytes against 2,429,389 on 6.0.6, 28.9% more;
+3,279,481 against 2,493,965 on 7.0.5, **31.5% more, over the 30% limit**. No engine code changed: the WGSL
+generator and `hlslparser` compile 85 KB larger in this flavor and 6 KB larger in the WebGL 2 one. Nothing enforces the limit.
+
 ## Consequences
 
 - A change to the GLSL generator's semantics now needs the same change in `WGSLGenerator.cpp`;

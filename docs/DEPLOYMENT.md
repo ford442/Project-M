@@ -87,7 +87,7 @@ it without touching any host page.
 ## Usage
 
 ```bash
-# 0. Activate Emscripten (once per shell). SDK 6.0.6, the version CI pins.
+# 0. Activate Emscripten (once per shell). SDK 7.0.5, the version CI pins.
 source /path/to/emsdk/emsdk_env.sh
 
 # 1+2. Rebuild (incremental libs + wrapper link + bundle checks) and stage

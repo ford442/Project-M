@@ -8,7 +8,8 @@
  *     when it is over, not before, with the page still in full screen;
  *   - in an <iframe> of another site it plays when that site sends COOP/COEP, and
  *     offers a link to itself when it does not.
- * Nothing may be requested from another host.
+ *   - ?song=<id> starts that song of the Weeks on Fire site's catalog, from there.
+ * Nothing may be requested from another host; the Weeks on Fire site is a stand-in.
  *
  * Usage:
  *   node tests/wasm-smoke/weeks_kiosk.mjs --module cmake-build/wasm-smoke/projectm-v.030-thread.js
@@ -95,6 +96,17 @@ const files = {
     'weeks_textures/': '',
 };
 
+/** The catalog and the one song of the Weeks on Fire site, as GitHub Pages serves them. */
+const HUB = 'https://ford442.github.io/weeks_on_fire/audio/';
+const HUB_SONG = 'Twilight Time';
+const hubFiles = {
+    'index.json': [
+        'application/json',
+        JSON.stringify({ schema: 1, tracks: [{ id: 'twilight-time', url: 'Twilight_Time.wav', title: HUB_SONG }] }),
+    ],
+    'Twilight_Time.wav': ['audio/wav', toneWav(SONG_SECONDS)],
+};
+
 const servers = [];
 async function serve(server) {
     servers.push(server);
@@ -135,9 +147,15 @@ function logState() {
 
 const browser = await launchChromium(loadPlaywright(root).chromium, 'software', {});
 
-async function open(url, label) {
+async function open(url, label, { hub = false } = {}) {
     const context = await browser.newContext({ viewport: { width: 640, height: 480 } });
     const outside = await keepLocal(context);
+    await context.route(`${HUB}**`, (route) => {
+        const file = hub ? hubFiles[route.request().url().slice(HUB.length)] : null;
+        const headers = { 'Access-Control-Allow-Origin': '*' };
+        if (!file) return route.fulfill({ status: 404, headers, body: '' });
+        return route.fulfill({ headers, contentType: file[0], body: file[1] });
+    });
     await context.addInitScript(logState);
     const page = await context.newPage();
     page.setDefaultTimeout(60_000);
@@ -199,6 +217,14 @@ async function playsThrough() {
     await close();
 }
 
+async function playsHubSong() {
+    const { page, close } = await open(`${PAGE}?song=twilight-time`, 'hub song', { hub: true });
+    await titled(page, HUB_SONG);
+    await inState(page, 'playing');
+    await close();
+    console.log('hub song: ?song=<id> plays the file of the Weeks on Fire site');
+}
+
 async function embeds() {
     const isolated = await embedder({
         'Cross-Origin-Opener-Policy': 'same-origin',
@@ -218,7 +244,7 @@ async function embeds() {
 }
 
 try {
-    await Promise.all([playsThrough(), embeds()]);
+    await Promise.all([playsThrough(), playsHubSong(), embeds()]);
 } catch (error) {
     check(false, error.stack);
 } finally {

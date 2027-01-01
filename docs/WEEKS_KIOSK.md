@@ -8,7 +8,8 @@ controls: a canvas that fills the window and, for a few seconds at the start of 
 | Production | `https://projectm.1ink.us/weeks-on-fire-kiosk.html` |
 | Staging | `https://test.1ink.us/projectm.1ink.us/weeks-on-fire-kiosk.html` |
 
-- The songs are everything playable in `weeks_songs/`, in random order, each once before any comes again.
+- The songs are everything playable in `weeks_songs/` and every song with audio on the Weeks on Fire site (see "The Weeks on
+  Fire catalog"), in random order, each once before any comes again.
 - A song starts, with a soft cut, on a preset made for it: `SONG_PRESETS` in `html/projectm-weeks-kiosk.js`, which is the
   "Pairings" table of [`presets/weeks/wof/README.md`](../presets/weeks/wof/README.md) by song. A song that is not in the
   table gets a random one of those presets. Change both together.
@@ -19,7 +20,8 @@ controls: a canvas that fills the window and, for a few seconds at the start of 
 
 | Parameter | Effect |
 |---|---|
-| `?song=/weeks_songs/name.flac` | The song to begin with. Same-site addresses only (see "Replay links" in [`HOST_LAYER.md`](HOST_LAYER.md)). |
+| `?song=daisy-bell` | The song to begin with, by its id on the Weeks on Fire site. An unknown id starts a random song. |
+| `?song=/weeks_songs/name.flac` | The same, by address. Same-site addresses only (see "Replay links" in [`HOST_LAYER.md`](HOST_LAYER.md)). |
 | `?songTitle=0` | No title and artist. |
 | `?flashLimit=1` | The flash limiter ([`FLASH_LIMITER.md`](FLASH_LIMITER.md)); worth having on a public screen. |
 
@@ -28,10 +30,13 @@ because the `weeks_textures/` files can only be given to an engine there.
 
 ## Linking and embedding
 
-**A link always works**, and is what the Weeks on Fire site should use unless it is changed as below:
+**A link always works**, and is what the Weeks on Fire site uses: its Songs page opens the kiosk in a new tab, with the song's
+id for a song that has audio and without one for a random song. An `<iframe>` was not worth what it needs of the site around
+it (below). The address and the meaning of `?song=<id>` are therefore fixed; the other half is `docs/VISUALIZER.md` in
+`ford442/weeks_on_fire`.
 
 ```html
-<a href="https://projectm.1ink.us/weeks-on-fire-kiosk.html">Watch full screen</a>
+<a href="https://projectm.1ink.us/weeks-on-fire-kiosk.html?song=daisy-bell" target="_blank" rel="noopener">Watch with visuals</a>
 ```
 
 **An `<iframe>` needs the page around it to be cross-origin isolated.** The engine uses shared memory, and browsers allow
@@ -50,6 +55,14 @@ Cross-Origin-Embedder-Policy: require-corp
 On 2026-12-31 `weeks-on-fire.1ink.us` sent neither header. Once it does, everything it loads from other sites has to
 send CORS or `Cross-Origin-Resource-Policy` headers ([`DEPLOYMENT.md`](DEPLOYMENT.md#cross-origin-isolation-coopcoep)).
 Without the headers the frame shows an "Open the visualizer" link that opens the kiosk in its own tab.
+
+## The Weeks on Fire catalog
+
+The kiosk reads `https://ford442.github.io/weeks_on_fire/audio/index.json` (`HUB_SONGS` in `html/projectm-weeks-kiosk.js`), which
+that repository generates from its songs, and plays the files beside it. It has the format below plus an `id` per track. Nothing
+has to be copied to `weeks_songs/`. GitHub Pages sends `Access-Control-Allow-Origin: *`, which the kiosk's COEP header needs;
+`weeks-on-fire.1ink.us` does not, so links from either address of the site play the files from GitHub Pages. If the list cannot
+be read within 8 seconds, the songs in `weeks_songs/` play alone. A song with the same title in both places is played once.
 
 ## What browsers do not allow
 

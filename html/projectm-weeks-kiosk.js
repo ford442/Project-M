@@ -32,6 +32,13 @@ const logger = createLogger('weeks-kiosk');
 
 /** Shown for a song whose folder does not name an artist. */
 const DEFAULT_ARTIST = 'Weeks on Fire';
+/**
+ * The songs of the Weeks on Fire site, whose Songs page links here with `?song=<id>`. Its build writes
+ * the index.json beside them. GitHub Pages lets any site read both, which this page's COEP header needs.
+ */
+const HUB_SONGS = 'https://ford442.github.io/weeks_on_fire/audio/';
+/** How long the songs here wait for that list. */
+const HUB_TIMEOUT_MS = 8000;
 /** Presets queued behind the song's own; the engine moves through them on its timer. */
 const PLAYLIST_SIZE = 8;
 
@@ -91,6 +98,13 @@ export const SONG_PRESETS = Object.freeze([
     ['atmosphericsteel', ['wof_long_way_up', 'wof_snow_on_glass']],
 ]);
 
+/** @param {string} title */
+const slugOf = (title) =>
+    title
+        .normalize('NFD')
+        .toLowerCase()
+        .replace(/[^a-z0-9]/g, '');
+
 /**
  * The preset files that go with a song; empty (any themed preset will do) when none is paired with it.
  *
@@ -98,12 +112,36 @@ export const SONG_PRESETS = Object.freeze([
  * @returns {string[]}
  */
 export function presetsForSong(title) {
-    const slug = title
-        .normalize('NFD')
-        .toLowerCase()
-        .replace(/[^a-z0-9]/g, '');
+    const slug = slugOf(title);
     const match = SONG_PRESETS.find(([key]) => (key.length > 4 ? slug.includes(key) : slug === key));
     return match ? match[1].map((name) => `${name}.milk`) : [];
+}
+
+/**
+ * The songs of both sites. One that both have counts once, as the hub's, which has the id.
+ *
+ * @param {readonly SongTrack[]} local
+ * @param {readonly SongTrack[]} hub
+ * @returns {SongTrack[]}
+ */
+export function mergeSongs(local, hub) {
+    const titles = new Set(hub.map((song) => slugOf(song.title)));
+    return [...hub, ...local.filter((song) => !titles.has(slugOf(song.title)))];
+}
+
+/**
+ * What `?song=` asks for: the id of a Weeks on Fire song (`daisy-bell`), or the address of a file
+ * that links may name.
+ *
+ * @param {string | null} value
+ * @param {string} pageUrl
+ * @returns {{ id: string } | { url: string } | null}
+ */
+export function parseSongRequest(value, pageUrl) {
+    if (!value) return null;
+    if (/^[a-z0-9-]+$/.test(value)) return { id: value };
+    const url = linkableUrl(value, pageUrl);
+    return url ? { url } : null;
 }
 
 /**
@@ -248,14 +286,17 @@ export function bootWeeksKiosk(documentRef, options = {}) {
     }
 
     async function listSongs() {
-        const songs = await scanSongFolder(resolveSongDirectory('songDir', 'weeks_songs/', documentRef));
-        return (songs ?? []).filter(({ url }) => isWorkletCatalogSong(url));
-    }
-
-    /** @returns {SongTrack | null} The `?song=` of the URL, if it may be played. */
-    function requestedSong() {
-        const url = params.song ? linkableUrl(params.song, windowRef.location.href) : null;
-        return url ? { url, title: songTitleFromUrl(url), artist: null } : null;
+        /** Either site may be down without the other. @param {Promise<SongTrack[] | null>} scan */
+        const orNone = (scan) =>
+            scan.catch((error) => {
+                logger.warn('could not list the songs:', error);
+                return null;
+            });
+        const [local, hub] = await Promise.all([
+            orNone(scanSongFolder(resolveSongDirectory('songDir', 'weeks_songs/', documentRef))),
+            orNone(scanSongFolder(HUB_SONGS, (url) => fetch(url, { signal: AbortSignal.timeout(HUB_TIMEOUT_MS) }))),
+        ]);
+        return mergeSongs(local ?? [], hub ?? []).filter(({ url }) => isWorkletCatalogSong(url));
     }
 
     /** Plays songs for as long as the page is open. @param {ProjectMContext} engine */
@@ -266,18 +307,29 @@ export function bootWeeksKiosk(documentRef, options = {}) {
         });
         /** @type {SongTrack[]} */
         let songs = [];
-        let requested = requestedSong();
-        let next = createSongQueue(songs, requested);
+        let requested = parseSongRequest(params.song, windowRef.location.href);
+        let next = createSongQueue(songs);
         let seeded = false;
         while (alive()) {
             if (songs.length === 0) {
-                songs = await listSongs().catch((error) => {
-                    logger.warn('could not list the songs:', error);
-                    return [];
-                });
-                const url = requested?.url;
-                next = createSongQueue(songs, songs.find((song) => song.url === url) ?? requested);
-                requested = null;
+                songs = await listSongs();
+                /** @type {SongTrack | null} */
+                let first = null;
+                if (requested && 'id' in requested) {
+                    const { id } = requested;
+                    first = songs.find((song) => song.id === id) ?? null;
+                    if (!first) logger.warn(`no song with the id "${id}"; starting with another`);
+                } else if (requested) {
+                    const { url } = requested;
+                    first = songs.find((song) => song.url === url) ?? {
+                        url,
+                        title: songTitleFromUrl(url),
+                        artist: null,
+                    };
+                }
+                next = createSongQueue(songs, first);
+                // An id means nothing until there is a list to find it in.
+                if (first || songs.length > 0) requested = null;
             }
             const song = next();
             const bytes = song

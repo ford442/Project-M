@@ -45,7 +45,8 @@ Toolchain
 Weeks on Fire kiosk
 - **New page `weeks-on-fire-kiosk.html`**: Weeks on Fire songs one after another, full screen and without controls, to link or
   embed from the Weeks on Fire site. Each song starts on a preset made for it and shows its title for a few seconds.
-  `?song=` picks the first song and `?songTitle=0` hides the titles. Browsers want one tap before full screen, and mostly before
+  It plays the songs in `weeks_songs/` and those of the Weeks on Fire site, whose Songs page links to it (#437).
+  `?song=` picks the first song, by its id there (`?song=daisy-bell`) or by address, and `?songTitle=0` hides the titles. Browsers want one tap before full screen, and mostly before
   sound; an `<iframe>` needs COOP/COEP on the page around it. Deploy with `--with-presets`. See `docs/WEEKS_KIOSK.md`.
 
 Weeks on Fire (#435)

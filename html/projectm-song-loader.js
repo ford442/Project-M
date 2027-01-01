@@ -74,6 +74,7 @@ export function parseSongDirectoryListing(html, baseUrl) {
  * @property {string} url Absolute.
  * @property {string} title From the folder's manifest, else a readable form of the file name.
  * @property {string | null} artist Only a manifest knows it.
+ * @property {string} [id] The song's id in the Weeks on Fire catalog, when the manifest gives one.
  */
 
 /**
@@ -105,7 +106,12 @@ function parseSongManifestTracks(json, baseUrl) {
         if (typeof track?.url !== 'string') continue;
         try {
             const { href } = new URL(track.url, baseUrl);
-            songs.push({ url: href, title: track.title || songTitleFromUrl(href), artist: track.artist || null });
+            songs.push({
+                url: href,
+                title: track.title || songTitleFromUrl(href),
+                artist: track.artist || null,
+                ...(typeof track.id === 'string' ? { id: track.id } : {}),
+            });
         } catch {
             // skip malformed url
         }

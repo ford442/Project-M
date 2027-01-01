@@ -61,6 +61,7 @@ add_executable(projectM-unittest
         HLSLModuloTest.cpp
         MilkdropShaderPreprocessTest.cpp
         EquationCompileErrorTest.cpp
+        MilkdropShaderSamplerTest.cpp
         HLSLMilkdropCompatTest.cpp
         HLSLUnusedFunctionTest.cpp
         HLSLPreprocessorTest.cpp
@@ -76,6 +77,7 @@ add_executable(projectM-unittest
         PresetCompatTest.cpp
         PCMTest.cpp
         PresetExtensionsTest.cpp
+        PresetFactoryManagerTest.cpp
         PresetFileParserTest.cpp
         PresetTransitionMultiPassTest.cpp
         PresetTransitionStressTest.cpp

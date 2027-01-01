@@ -122,7 +122,21 @@ auto Playlist::AddPath(const std::string& path, uint32_t index, bool recursive, 
         {
             currentIndex = index + presetsAdded;
         }
-        if (AddItem(entryPath.string(), currentIndex, allowDuplicates))
+
+        // On Windows, string() converts to the active code page and throws if a name has characters
+        // outside of it. Such a file can't be passed on as a narrow string: skip it, keep scanning.
+        std::string filename;
+        try
+        {
+            filename = entryPath.string();
+        }
+        catch (const std::exception&)
+        {
+            return;
+        }
+
+        // AddItem() also shifts the playback history for an inserted item.
+        if (AddItem(filename, currentIndex, allowDuplicates))
         {
             presetsAdded++;
         }
@@ -152,15 +166,6 @@ auto Playlist::AddPath(const std::string& path, uint32_t index, bool recursive, 
     if (error)
     {
         m_lastAddPathError = path + ": " + error.message();
-    }
-
-    // Increment indices of items in playback history equal or grater than the newly added index.
-    for (auto& historyItem : m_presetHistory)
-    {
-        if (historyItem >= index)
-        {
-            historyItem += presetsAdded;
-        }
     }
 
     return presetsAdded;

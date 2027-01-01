@@ -9,7 +9,14 @@ import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { bootWeeksKiosk, createSongQueue, presetsForSong, SONG_PRESETS } from '../../html/projectm-weeks-kiosk.js';
+import {
+    bootWeeksKiosk,
+    createSongQueue,
+    mergeSongs,
+    parseSongRequest,
+    presetsForSong,
+    SONG_PRESETS,
+} from '../../html/projectm-weeks-kiosk.js';
 import { scanSongFolder, songTitleFromUrl } from '../../html/projectm-song-loader.js';
 import { createWeeksPresetLoader } from '../../html/projectm-weeks-on-fire.js';
 
@@ -44,11 +51,14 @@ test('song titles are readable without a manifest', () => {
 
 test('scanSongFolder takes titles from index.json, else from the listing', async () => {
     const base = 'https://x.test/weeks_songs/';
-    const json = { schema: 1, tracks: [{ url: 'a%20b.flac', title: 'A B', artist: 'Someone' }, { url: 'c.mp3' }] };
+    const json = {
+        schema: 1,
+        tracks: [{ id: 'a-b', url: 'a%20b.flac', title: 'A B', artist: 'Someone' }, { url: 'c.mp3' }],
+    };
     const manifest = async () =>
         new Response(JSON.stringify(json), { headers: { 'content-type': 'application/json' } });
     assert.deepEqual(await scanSongFolder(base, manifest), [
-        { url: `${base}a%20b.flac`, title: 'A B', artist: 'Someone' },
+        { url: `${base}a%20b.flac`, title: 'A B', artist: 'Someone', id: 'a-b' },
         { url: `${base}c.mp3`, title: 'c', artist: null },
     ]);
     // The site answers a missing index.json with a 200 error page.
@@ -57,6 +67,21 @@ test('scanSongFolder takes titles from index.json, else from the listing', async
     assert.deepEqual(await scanSongFolder(base, listing), [
         { url: `${base}Big+City.mp3`, title: 'Big City', artist: null },
     ]);
+});
+
+test('?song= is the id of a song, or an address on this site', () => {
+    const page = 'https://x.test/weeks-on-fire-kiosk.html';
+    assert.deepEqual(parseSongRequest('daisy-bell', page), { id: 'daisy-bell' });
+    assert.deepEqual(parseSongRequest('/weeks_songs/a.flac', page), { url: 'https://x.test/weeks_songs/a.flac' });
+    assert.equal(parseSongRequest('https://elsewhere.test/a.mp3', page), null);
+    assert.equal(parseSongRequest(null, page), null);
+});
+
+test('a song both sites have is played once, as the one with the id', () => {
+    const hub = [{ id: 'daisy-bell', url: 'https://hub.test/Daisy_Bell.mp3', title: 'Daisy Bell', artist: null }];
+    const local = [song('daisy bell'), song('Exi')];
+    assert.deepEqual(mergeSongs(local, hub), [hub[0], local[1]]);
+    assert.deepEqual(mergeSongs(local, []), local);
 });
 
 test('the queue starts with the requested song, plays all of them, and never repeats one back to back', () => {

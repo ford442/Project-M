@@ -299,7 +299,7 @@ export const PARAM_DEFS = {
         kind: 'string',
         default: null,
         topologies: MAIN,
-        doc: 'URL of a song to offer with a play button (browsers do not start sound without a click). The same sites as `replay`. On `weeks-on-fire-kiosk.html`, the song to begin with.',
+        doc: 'URL of a song to offer with a play button (browsers do not start sound without a click). The same sites as `replay`. On `weeks-on-fire-kiosk.html`, the song to begin with: such a URL, or the id of a Weeks on Fire song (`daisy-bell`).',
     },
     songAt: {
         kind: 'float',

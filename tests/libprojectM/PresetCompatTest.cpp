@@ -204,6 +204,7 @@ auto TranspilePresetShader(ShaderTranspiler::ShaderType type, std::string code,
         return {};
     }
 
+    ShaderTranspiler::PrefixSamplerNames(code);
     auto samplerNames = ShaderTranspiler::GetReferencedSamplers(code);
     auto sampler3DNames = DetectSampler3DNames(code);
 

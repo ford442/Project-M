@@ -18,6 +18,76 @@ namespace libprojectM {
 namespace MilkdropPreset {
 namespace ShaderTranspiler {
 
+namespace {
+
+auto IsIdentifierCharacter(char character) -> bool
+{
+    return std::isalnum(static_cast<unsigned char>(character)) != 0 || character == '_';
+}
+
+} // namespace
+
+auto SamplerSearchCode(const std::string& program) -> std::string
+{
+    std::string code = program;
+    if (program.find("#define") != std::string::npos)
+    {
+        M4::Allocator allocator;
+        M4::HLSLTree tree(&allocator);
+        M4::HLSLParser parser(&allocator, &tree);
+        std::string expanded;
+        if (parser.ApplyPreprocessor("", program.c_str(), program.size(), expanded))
+        {
+            code.append("\n").append(expanded);
+        }
+    }
+    return Utils::StripComments(code);
+}
+
+auto FindUnprefixedSamplers(const std::string& code) -> std::set<std::string>
+{
+    const std::regex declaration(R"(\bsampler(?:2D|3D)?\s+([A-Za-z_][A-Za-z0-9_]*)\s*(?:;|=\s*sampler_state\b))");
+
+    std::set<std::string> names;
+    for (auto match = std::sregex_iterator(code.begin(), code.end(), declaration); match != std::sregex_iterator(); ++match)
+    {
+        std::string name = (*match)[1].str();
+        if (name.compare(0, 8, "sampler_") != 0)
+        {
+            names.insert(std::move(name));
+        }
+    }
+    return names;
+}
+
+void PrefixSamplerNames(std::string& program)
+{
+    const std::string stripped = Utils::StripComments(program);
+    for (const auto& name : FindUnprefixedSamplers(stripped))
+    {
+        const auto baseName = Utils::ToLower(name.length() > 3 && name.at(2) == '_' ? name.substr(3) : name);
+        if (baseName == "main" || baseName == "blur1" || baseName == "blur2" || baseName == "blur3" ||
+            std::regex_search(stripped, std::regex("#\\s*define\\s+" + name + "\\b"))) // A macro: its value is the name.
+        {
+            continue;
+        }
+
+        for (auto pos = program.find(name); pos != std::string::npos; pos = program.find(name, pos))
+        {
+            const auto end = pos + name.length();
+            // The whole identifier, and not a member or swizzle (".name").
+            if ((pos > 0 && (IsIdentifierCharacter(program.at(pos - 1)) || program.at(pos - 1) == '.')) ||
+                (end < program.length() && IsIdentifierCharacter(program.at(end))))
+            {
+                pos = end;
+                continue;
+            }
+            program.insert(pos, "sampler_");
+            pos = end + 8;
+        }
+    }
+}
+
 auto GetReferencedSamplers(const std::string& program) -> std::set<std::string>
 {
     std::set<std::string> samplerNames;
@@ -25,8 +95,8 @@ auto GetReferencedSamplers(const std::string& program) -> std::set<std::string>
     // "main" should always be present.
     samplerNames.insert("main");
 
-    // Strip comments so that commented-out sampler/texsize declarations are not matched.
-    std::string const stripped = Utils::StripComments(program);
+    // Without comments, so that commented-out sampler/texsize declarations are not matched.
+    std::string const stripped = SamplerSearchCode(program);
 
     // Search for sampler usage
     auto found = stripped.find("sampler_", 0);
@@ -395,15 +465,6 @@ void PS(float4 _vDiffuse : COLOR,
 
     program = fullSource;
 }
-
-namespace {
-
-auto IsIdentifierCharacter(char character) -> bool
-{
-    return std::isalnum(static_cast<unsigned char>(character)) != 0 || character == '_';
-}
-
-} // namespace
 
 void RemoveSamplerAndTexSizeDeclarations(std::string& program)
 {

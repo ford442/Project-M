@@ -74,9 +74,7 @@ struct PreparedMilkdropShader {
  * @brief Prediction of the descriptor TextureManager::GetRandomTexture() returns for a random texture slot.
  */
 struct PredictedRandomTexture {
-    bool resolved{false};    //!< False if no texture file matches: the descriptor will be empty.
-    bool predictable{true};  //!< False if the declaration depends on which file the random pick lands on.
-    std::string samplerName; //!< Sampler name of the descriptor.
+    bool predictable{true}; //!< False if the declaration depends on which file the random pick lands on.
 };
 
 using PredictedRandomTextures = std::map<int, PredictedRandomTexture>; //!< Predictions by random slot, shared by warp and composite.

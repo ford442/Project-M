@@ -61,6 +61,32 @@ struct ShaderOptions {
 };
 
 /**
+ * @brief The code to look for sampler names in: comments stripped, with the macro-expanded code added.
+ *
+ * A preset can name a sampler through a macro ("#define base01 sampler_fw_main"), so the name it
+ * ends up with need not be spelled in the source.
+ */
+auto SamplerSearchCode(const std::string& program) -> std::string;
+
+/**
+ * @brief The names of samplers a shader declares without the "sampler_" prefix.
+ *
+ * Milkdrop loads a texture for every sampler, whatever its name: "sampler mytexture;" uses the
+ * texture "mytexture".
+ * @param code Shader code without comments.
+ */
+auto FindUnprefixedSamplers(const std::string& code) -> std::set<std::string>;
+
+/**
+ * @brief Renames the samplers FindUnprefixedSamplers() finds to their "sampler_" name, uses included.
+ *
+ * Everything after this (texture lookup, declarations, GLSL and WGSL bindings) then only knows prefixed
+ * names. "main" and "blurN" are left alone: those textures only exist under the prefixed name.
+ * @param program The raw preset shader code. Modified in place.
+ */
+void PrefixSamplerNames(std::string& program);
+
+/**
  * @brief Searches for "sampler_*" and "texsize_*" references in a preset shader.
  * @param program The raw (unprocessed) preset shader code.
  * @return The set of referenced texture sampler names. Always contains "main".

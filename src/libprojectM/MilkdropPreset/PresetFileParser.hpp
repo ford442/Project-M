@@ -75,6 +75,9 @@ public:
      * the next line holding code does not start with a continuing operator. The line count and every
      * column up to the insertion are unchanged, so compile errors still name the author's line and column.
      *
+     * Long equations are wrapped at a fixed length, even inside a name, number or operator. Where the
+     * break can't be between two statements, the two lines are joined into one instead.
+     *
      * Shader code must use GetCode(): it is never touched.
      *
      * @param keyPrefix The key prefix for the code block to be returned.
@@ -85,7 +88,7 @@ public:
     /**
      * @brief Joins equation lines, adding ';' where a newline separates two statements (see GetEquationCode()).
      * @param lines The equation lines, without newlines.
-     * @return The joined code, each line followed by a newline.
+     * @return The joined code, each line followed by a newline unless the break was inside a token.
      */
     [[nodiscard]] static auto JoinEquationLines(const std::vector<std::string>& lines) -> std::string;
 

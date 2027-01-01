@@ -57,7 +57,14 @@ add_executable(projectM-unittest
         GltfMeshTest.cpp
         HeadlessGlContext.cpp
         HLSLParserTest.cpp
+        HLSLAlternateMultiplyTest.cpp
         HLSLModuloTest.cpp
+        MilkdropShaderPreprocessTest.cpp
+        EquationCompileErrorTest.cpp
+        MilkdropShaderSamplerTest.cpp
+        HLSLMilkdropCompatTest.cpp
+        HLSLUnusedFunctionTest.cpp
+        HLSLPreprocessorTest.cpp
         IdleTexturesTest.cpp
         LineRenderingTest.cpp
         LiveInputTest.cpp
@@ -70,6 +77,7 @@ add_executable(projectM-unittest
         PresetCompatTest.cpp
         PCMTest.cpp
         PresetExtensionsTest.cpp
+        PresetFactoryManagerTest.cpp
         PresetFileParserTest.cpp
         PresetTransitionMultiPassTest.cpp
         PresetTransitionStressTest.cpp

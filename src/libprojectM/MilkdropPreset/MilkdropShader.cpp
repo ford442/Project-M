@@ -81,13 +81,12 @@ auto IsRandomTextureName(const std::string& lowerCaseName, const std::locale& lo
            lowerCaseName.substr(0, 4) == "rand" && std::isdigit(lowerCaseName.at(4), loc) && std::isdigit(lowerCaseName.at(5), loc);
 }
 
-// Mirrors TextureManager::GetRandomTexture() against the texture file snapshot: whether it returns
-// a texture at all, and whether that texture could be a volume texture (which would change the
-// declaration depending on which file the random pick lands on).
+// Mirrors TextureManager::GetRandomTexture() against the texture file snapshot: whether the texture
+// could be a volume texture, which would change the declaration depending on which file the random
+// pick lands on. Without a matching file it is the 2D placeholder.
 auto PredictRandomTexture(const std::string& randomName, const PresetPrepareContext& context) -> PredictedRandomTexture
 {
     PredictedRandomTexture prediction;
-    prediction.samplerName = randomName;
 
     std::string const lowerCaseName = Utils::ToLower(randomName);
     std::string prefix;
@@ -102,7 +101,6 @@ auto PredictRandomTexture(const std::string& randomName, const PresetPrepareCont
         {
             continue;
         }
-        prediction.resolved = true;
         if (context.volumeTextureNames.count(file) > 0)
         {
             prediction.predictable = false;
@@ -172,6 +170,7 @@ auto MilkdropShader::AnalyzeCode(ShaderType type, const std::string& presetShade
     MilkdropShaderSource source;
     source.fragmentShaderCode = presetShaderCode;
     source.preprocessedCode = presetShaderCode;
+    ShaderTranspiler::PrefixSamplerNames(source.preprocessedCode);
 
     GetReferencedSamplers(source.preprocessedCode, source);
     PreprocessPresetShader(type, source.preprocessedCode, options);
@@ -269,18 +268,8 @@ void MilkdropShader::PrepareTranspile(ShaderType type, PreparedMilkdropShader& s
 
                 const auto& prediction = slot->second;
                 predictable = predictable && prediction.predictable;
-                if (prediction.resolved)
-                {
-                    samplerDeclarations.insert(Renderer::TextureSamplerDescriptor::SamplerDeclarationFor(prediction.samplerName, false));
-                    texSizeDeclarations.insert(Renderer::TextureSamplerDescriptor::TexSizeDeclarationFor(prediction.samplerName));
-                }
-                else
-                {
-                    // An empty descriptor contributes empty declarations. (Not insert({}):
-                    // that picks the initializer_list overload and inserts nothing.)
-                    samplerDeclarations.insert(std::string());
-                    texSizeDeclarations.insert(std::string());
-                }
+                samplerDeclarations.insert(Renderer::TextureSamplerDescriptor::SamplerDeclarationFor(name, false));
+                texSizeDeclarations.insert(Renderer::TextureSamplerDescriptor::TexSizeDeclarationFor(name));
                 continue;
             }
         }
@@ -430,8 +419,10 @@ void MilkdropShader::LoadTexturesAndCompile(PresetState& presetState)
             {
                 if (presetState.randomTextureDescriptors.find(randomSlot) != presetState.randomTextureDescriptors.end())
                 {
-                    // Use existing texture descriptor.
-                    m_textureSamplerDescriptors.push_back(presetState.randomTextureDescriptors.at(randomSlot));
+                    // The slot's texture, under the name this shader uses: the other one may have
+                    // used another prefix, e.g. "rand00" and "rand00_smalltiled".
+                    const auto& slotDescriptor = presetState.randomTextureDescriptors.at(randomSlot);
+                    m_textureSamplerDescriptors.emplace_back(slotDescriptor.Texture(), slotDescriptor.Sampler(), name, name);
                     continue;
                 }
 
@@ -938,8 +929,8 @@ void MilkdropShader::GetReferencedSamplers(const std::string& program, MilkdropS
     // "main" should always be present.
     source.samplerNames.insert("main");
 
-    // Strip comments so that commented-out sampler/texsize declarations are not matched.
-    std::string const stripped = Utils::StripComments(program);
+    // Without comments, so that commented-out sampler/texsize declarations are not matched.
+    std::string const stripped = ShaderTranspiler::SamplerSearchCode(program);
 
     // Search for sampler usage
     auto found = stripped.find("sampler_", 0);

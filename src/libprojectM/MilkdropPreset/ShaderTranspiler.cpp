@@ -18,6 +18,76 @@ namespace libprojectM {
 namespace MilkdropPreset {
 namespace ShaderTranspiler {
 
+namespace {
+
+auto IsIdentifierCharacter(char character) -> bool
+{
+    return std::isalnum(static_cast<unsigned char>(character)) != 0 || character == '_';
+}
+
+} // namespace
+
+auto SamplerSearchCode(const std::string& program) -> std::string
+{
+    std::string code = program;
+    if (program.find("#define") != std::string::npos)
+    {
+        M4::Allocator allocator;
+        M4::HLSLTree tree(&allocator);
+        M4::HLSLParser parser(&allocator, &tree);
+        std::string expanded;
+        if (parser.ApplyPreprocessor("", program.c_str(), program.size(), expanded))
+        {
+            code.append("\n").append(expanded);
+        }
+    }
+    return Utils::StripComments(code);
+}
+
+auto FindUnprefixedSamplers(const std::string& code) -> std::set<std::string>
+{
+    const std::regex declaration(R"(\bsampler(?:2D|3D)?\s+([A-Za-z_][A-Za-z0-9_]*)\s*(?:;|=\s*sampler_state\b))");
+
+    std::set<std::string> names;
+    for (auto match = std::sregex_iterator(code.begin(), code.end(), declaration); match != std::sregex_iterator(); ++match)
+    {
+        std::string name = (*match)[1].str();
+        if (name.compare(0, 8, "sampler_") != 0)
+        {
+            names.insert(std::move(name));
+        }
+    }
+    return names;
+}
+
+void PrefixSamplerNames(std::string& program)
+{
+    const std::string stripped = Utils::StripComments(program);
+    for (const auto& name : FindUnprefixedSamplers(stripped))
+    {
+        const auto baseName = Utils::ToLower(name.length() > 3 && name.at(2) == '_' ? name.substr(3) : name);
+        if (baseName == "main" || baseName == "blur1" || baseName == "blur2" || baseName == "blur3" ||
+            std::regex_search(stripped, std::regex("#\\s*define\\s+" + name + "\\b"))) // A macro: its value is the name.
+        {
+            continue;
+        }
+
+        for (auto pos = program.find(name); pos != std::string::npos; pos = program.find(name, pos))
+        {
+            const auto end = pos + name.length();
+            // The whole identifier, and not a member or swizzle (".name").
+            if ((pos > 0 && (IsIdentifierCharacter(program.at(pos - 1)) || program.at(pos - 1) == '.')) ||
+                (end < program.length() && IsIdentifierCharacter(program.at(end))))
+            {
+                pos = end;
+                continue;
+            }
+            program.insert(pos, "sampler_");
+            pos = end + 8;
+        }
+    }
+}
+
 auto GetReferencedSamplers(const std::string& program) -> std::set<std::string>
 {
     std::set<std::string> samplerNames;
@@ -25,8 +95,8 @@ auto GetReferencedSamplers(const std::string& program) -> std::set<std::string>
     // "main" should always be present.
     samplerNames.insert("main");
 
-    // Strip comments so that commented-out sampler/texsize declarations are not matched.
-    std::string const stripped = Utils::StripComments(program);
+    // Without comments, so that commented-out sampler/texsize declarations are not matched.
+    std::string const stripped = SamplerSearchCode(program);
 
     // Search for sampler usage
     auto found = stripped.find("sampler_", 0);
@@ -155,6 +225,8 @@ void PreprocessPresetShader(ShaderType type, std::string& program, const ShaderO
     found = stripped.find("sampler_state");
     while (found != std::string::npos)
     {
+        auto const samplerStatePos = found;
+
         // Now go backwards and find the assignment
         found = stripped.rfind('=', found);
         auto startPos = found;
@@ -163,9 +235,12 @@ void PreprocessPresetShader(ShaderType type, std::string& program, const ShaderO
         found = stripped.find('}', found);
         found = stripped.find(';', found);
 
-        if (found != std::string::npos)
+        // Only remove the range if it contains this sampler_state, so unrelated code never goes.
+        if (startPos != std::string::npos && found != std::string::npos && found > samplerStatePos)
         {
-            stripped.replace(startPos, found - startPos, "");
+            // From the program itself, then strip again, so positions keep mapping 1:1.
+            program.erase(startPos, found - startPos);
+            stripped = Utils::StripComments(program);
         }
         else
         {
@@ -391,14 +466,13 @@ void PS(float4 _vDiffuse : COLOR,
     program = fullSource;
 }
 
-namespace {
-
-auto IsIdentifierCharacter(char character) -> bool
+void RemoveSamplerAndTexSizeDeclarations(std::string& program)
 {
-    return std::isalnum(static_cast<unsigned char>(character)) != 0 || character == '_';
+    // Only blanks may follow the keyword: "\s" also matches a line break, so a comment ending with the
+    // word "sampler" erased the whole line of code after it.
+    Utils::EraseRegexMatches(program, "sampler", std::regex("sampler(2D|3D|)([ \\t]+|\\().*"));
+    Utils::EraseRegexMatches(program, "float4", std::regex("float4\\s+texsize_.*"));
 }
-
-} // namespace
 
 auto TexSizeBlock(const std::set<std::string>& texSizeDeclarations) -> std::string
 {
@@ -494,22 +568,7 @@ auto ParsePresetShader(M4::HLSLParser& parser,
         return false;
     }
 
-    // Remove previous shader declarations
-    // ToDo: Quite some presets declare a sampler_state{} struct to change the wrap mode.
-    //       The below code causes invalid syntax as it leaves part of the expression.
-    //       Leaving it in causes HLSLParser to add "sampler_XYZ = sampler2D( <unknown expression> );"
-    //       in the main() function, which is also bad...
-    std::smatch matches;
-    while (std::regex_search(sourcePreprocessed, matches, std::regex("sampler(2D|3D|)(\\s+|\\().*")))
-    {
-        sourcePreprocessed.replace(matches.position(), matches.length(), "");
-    }
-
-    // Remove previous texsize declarations
-    while (std::regex_search(sourcePreprocessed, matches, std::regex("float4\\s+texsize_.*")))
-    {
-        sourcePreprocessed.replace(matches.position(), matches.length(), "");
-    }
+    RemoveSamplerAndTexSizeDeclarations(sourcePreprocessed);
 
     // Now insert the given declarations on top: the texsize inputs as one uniform block, the
     // samplers as plain uniforms (bind group entries).

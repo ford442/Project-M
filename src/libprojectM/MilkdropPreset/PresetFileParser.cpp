@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <fstream>
+#include <locale>
 #include <sstream>
 #include <string_view>
 #include <vector>
@@ -210,6 +211,107 @@ auto StartsContinuation(char chr) -> bool
     return cont.find(chr) != std::string_view::npos;
 }
 
+/// A character of an identifier or a number.
+auto IsWordCharacter(char chr) -> bool
+{
+    return (chr >= 'a' && chr <= 'z') || (chr >= 'A' && chr <= 'Z') || (chr >= '0' && chr <= '9') || chr == '_' || chr == '.';
+}
+
+/// @a first and @a second are the two halves of an operator such as "==" or "+=".
+auto IsSplitOperator(char first, char second) -> bool
+{
+    constexpr std::string_view beforeEqual = "=!<>+-*/%^&|";
+    return (second == '=' && beforeEqual.find(first) != std::string_view::npos) ||
+           (first == second && (first == '&' || first == '|'));
+}
+
+/// The line starts with a word that is neither assigned to nor called, which no statement with an effect does.
+auto StartsMidExpression(const std::string& line) -> bool
+{
+    size_t pos{0};
+    while (pos < line.size() && IsWordCharacter(line[pos]))
+    {
+        ++pos;
+    }
+    pos = line.find_first_not_of(" \t\r", pos);
+    if (pos == std::string::npos || line[pos] == '(' || line[pos] == '[')
+    {
+        return false;
+    }
+    if (line[pos] == '=')
+    {
+        return pos + 1 < line.size() && line[pos + 1] == '=';
+    }
+    constexpr std::string_view compound = "+-*/%^&|";
+    return !(compound.find(line[pos]) != std::string_view::npos && pos + 1 < line.size() && line[pos + 1] == '=');
+}
+
+/**
+ * @brief Tells whether a line break is in the middle of a token.
+ *
+ * Milkdrop wraps equations at a fixed length and joins the lines without anything in between, so
+ * "above(Treb,t" can be followed by "reb_Att)". Presets that put one statement on each line have
+ * line breaks at the same places, so only breaks which can't be between two statements count.
+ * @param line The line before the break, ending in code.
+ * @param next The line after the break, starting with code.
+ * @param depth Open '(' and '[' count at the break.
+ */
+auto SplitsToken(const std::string& line, const std::string& next, int depth) -> bool
+{
+    if (IsSplitOperator(line.back(), next.front()))
+    {
+        return true;
+    }
+    if (!IsWordCharacter(line.back()) || !IsWordCharacter(next.front()))
+    {
+        return false;
+    }
+    return depth > 0 || StartsMidExpression(next);
+}
+
+/// The longest start of @a text that is a decimal number, or an empty string.
+auto NumberPrefix(const std::string& text) -> std::string
+{
+    auto const digits = [&text](size_t pos) {
+        while (pos < text.size() && text[pos] >= '0' && text[pos] <= '9')
+        {
+            ++pos;
+        }
+        return pos;
+    };
+    auto const sign = [&text](size_t pos) {
+        return pos < text.size() && (text[pos] == '+' || text[pos] == '-') ? pos + 1 : pos;
+    };
+
+    auto const start = text.find_first_not_of(" \t\r");
+    if (start == std::string::npos)
+    {
+        return {};
+    }
+    auto const integer = sign(start);
+    auto end = digits(integer);
+    auto digitCount = end - integer;
+    if (end < text.size() && text[end] == '.')
+    {
+        auto const fraction = digits(end + 1);
+        digitCount += fraction - (end + 1);
+        end = fraction;
+    }
+    if (digitCount == 0)
+    {
+        return {};
+    }
+    if (end < text.size() && (text[end] == 'e' || text[end] == 'E'))
+    {
+        auto const exponent = sign(end + 1);
+        if (digits(exponent) > exponent)
+        {
+            end = digits(exponent);
+        }
+    }
+    return text.substr(start, end - start);
+}
+
 } // namespace
 
 auto PresetFileParser::JoinEquationLines(const std::vector<std::string>& lines) -> std::string
@@ -235,6 +337,12 @@ auto PresetFileParser::JoinEquationLines(const std::vector<std::string>& lines) 
         const auto& line = lines[i];
         auto const last = info[i].lastCode;
         // Inside an open '(' or '[' the statement continues (e.g. an if() argument list over several lines).
+        bool const breakInCode = i + 1 < lines.size() && last != std::string::npos && last + 1 == line.size() && info[i + 1].firstCode == 0;
+        if (breakInCode && SplitsToken(line, lines[i + 1], info[i].depthAtEnd))
+        {
+            code.append(line);
+            continue;
+        }
         bool separate = last != std::string::npos && info[i].depthAtEnd == 0 && !EndsExpressionOpen(line[last]);
         if (separate)
         {
@@ -290,13 +398,15 @@ auto PresetFileParser::GetFloat(const std::string& key, float defaultValue) cons
     auto lowerKey = ToLower(key);
     if (m_presetValues.find(lowerKey) != m_presetValues.end())
     {
-        try
+        // Presets always use a decimal point. std::stof() would take the decimal separator of the
+        // global C locale, which the host sets, and read "0.95" as 0 in a German one.
+        const auto& text = m_presetValues.at(lowerKey);
+        float value{};
+        std::istringstream stream(NumberPrefix(text));
+        stream.imbue(std::locale::classic());
+        if (stream >> value)
         {
-            return std::stof(m_presetValues.at(lowerKey));
-        }
-        catch (std::logic_error&)
-        {
-            return defaultValue; // Not a number (or out of range): the default.
+            return value;
         }
     }
 

@@ -87,6 +87,7 @@ inline auto TranspilePresetShader(ShaderTranspiler::ShaderType type, std::string
         return true; // No override, the built-in shader is used.
     }
 
+    ShaderTranspiler::PrefixSamplerNames(code);
     auto samplerNames = ShaderTranspiler::GetReferencedSamplers(code);
     const auto sampler3DNames = Sampler3DNames(code);
 

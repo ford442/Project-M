@@ -204,6 +204,7 @@ auto TranspilePresetShader(ShaderTranspiler::ShaderType type, std::string code,
         return {};
     }
 
+    ShaderTranspiler::PrefixSamplerNames(code);
     auto samplerNames = ShaderTranspiler::GetReferencedSamplers(code);
     auto sampler3DNames = DetectSampler3DNames(code);
 
@@ -862,12 +863,24 @@ TEST(PresetCompatPreparedFixtures, BrokenShadersFallBackAsInline)
     EXPECT_EQ(broken.glsl.count(0), 0u);
     EXPECT_EQ(broken.glsl.count(1), 1u);
 
-    // An unresolved random texture leaves its sampler undeclared; the prediction must know that
-    // too (the parameterized comparison checks it matched), and the warp shader is dropped.
+}
+
+TEST(PresetCompatPreparedFixtures, UnresolvedRandomTextureKeepsTheShader)
+{
+    auto* harness = PreparedGlslHarness::Get();
+    if (harness == nullptr)
+    {
+        GTEST_SKIP() << "No OpenGL context available.";
+    }
+
+    // No file matches the random texture: its sampler gets the placeholder texture and the shader
+    // compiles, from the GLSL the preparation predicted for that.
+    const auto usedBefore = libprojectM::MilkdropPreset::MilkdropShader::PreparedGlslUseCount();
     const auto unresolved = harness->LoadPrepared(PrepareFixture("prepare-random-unresolved.milk"));
     EXPECT_TRUE(unresolved.failure.empty()) << unresolved.failure;
-    EXPECT_EQ(unresolved.glsl.count(0), 0u);
+    EXPECT_EQ(unresolved.glsl.count(0), 1u);
     EXPECT_EQ(unresolved.glsl.count(1), 1u);
+    EXPECT_EQ(libprojectM::MilkdropPreset::MilkdropShader::PreparedGlslUseCount() - usedBefore, 2u);
 }
 
 TEST(PresetCompatPreparedJobs, CachedShaderIsNotTranspiledAhead)

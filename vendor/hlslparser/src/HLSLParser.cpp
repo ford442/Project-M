@@ -447,6 +447,23 @@ const Intrinsic _intrinsic[] =
         Intrinsic( "any", HLSLBaseType_Bool, HLSLBaseType_Uint3 ),
         Intrinsic( "any", HLSLBaseType_Bool, HLSLBaseType_Uint4 ),
 
+        Intrinsic( "all", HLSLBaseType_Bool, HLSLBaseType_Float ),
+        Intrinsic( "all", HLSLBaseType_Bool, HLSLBaseType_Float2 ),
+        Intrinsic( "all", HLSLBaseType_Bool, HLSLBaseType_Float3 ),
+        Intrinsic( "all", HLSLBaseType_Bool, HLSLBaseType_Float4 ),
+        Intrinsic( "all", HLSLBaseType_Bool, HLSLBaseType_Bool ),
+        Intrinsic( "all", HLSLBaseType_Bool, HLSLBaseType_Bool2 ),
+        Intrinsic( "all", HLSLBaseType_Bool, HLSLBaseType_Bool3 ),
+        Intrinsic( "all", HLSLBaseType_Bool, HLSLBaseType_Bool4 ),
+        Intrinsic( "all", HLSLBaseType_Bool, HLSLBaseType_Int ),
+        Intrinsic( "all", HLSLBaseType_Bool, HLSLBaseType_Int2 ),
+        Intrinsic( "all", HLSLBaseType_Bool, HLSLBaseType_Int3 ),
+        Intrinsic( "all", HLSLBaseType_Bool, HLSLBaseType_Int4 ),
+        Intrinsic( "all", HLSLBaseType_Bool, HLSLBaseType_Uint ),
+        Intrinsic( "all", HLSLBaseType_Bool, HLSLBaseType_Uint2 ),
+        Intrinsic( "all", HLSLBaseType_Bool, HLSLBaseType_Uint3 ),
+        Intrinsic( "all", HLSLBaseType_Bool, HLSLBaseType_Uint4 ),
+
         INTRINSIC_FLOAT1_FUNCTION( "asin" ),
         INTRINSIC_FLOAT1_FUNCTION( "atan" ),
         INTRINSIC_FLOAT2_FUNCTION( "atan2" ),
@@ -1813,7 +1830,22 @@ bool HLSLParser::ParseStatement(HLSLStatement*& statement, const HLSLType& retur
         {
             return false;
         }
-        ParseExpression(forStatement->increment);
+        if (ParseExpression(forStatement->increment))
+        {
+            // The increment may be a comma-separated list of expressions,
+            // e.g. "i++, j++". Chain them like an expression list.
+            HLSLExpression* lastExpression = forStatement->increment;
+            while (Accept(','))
+            {
+                HLSLExpression* expression = NULL;
+                if (!ParseExpression(expression))
+                {
+                    return false;
+                }
+                lastExpression->nextExpression = expression;
+                lastExpression = expression;
+            }
+        }
         if (!Expect(')'))
         {
             return false;
@@ -2432,23 +2464,32 @@ bool HLSLParser::ParseTerminalExpression(HLSLExpression*& expression, char& need
     {
         // Check for a casting operator.
         HLSLType type;
+        bool parsedConstructor = false;
         if (AcceptType(false, type))
         {
             // This is actually a type constructor like (float2(...
             if (Accept('('))
             {
                 needsExpressionEndChar = expressionEndChar;
-                return ParsePartialConstructor(expression, type.baseType, type.typeName);
+                if (!ParsePartialConstructor(expression, type.baseType, type.typeName))
+                {
+                    return false;
+                }
+                // Continue below to also parse postfix operators, e.g. the swizzle in (float3(a, b, c).xyy * d)
+                parsedConstructor = true;
             }
-            HLSLCastingExpression* castingExpression = m_tree->AddNode<HLSLCastingExpression>(fileName, line);
-            castingExpression->type = type;
-            expression = castingExpression;
-            castingExpression->expressionType = type;
-            return Expect(')') && ParseExpression(castingExpression->expression);
+            else
+            {
+                HLSLCastingExpression* castingExpression = m_tree->AddNode<HLSLCastingExpression>(fileName, line);
+                castingExpression->type = type;
+                expression = castingExpression;
+                castingExpression->expressionType = type;
+                return Expect(')') && ParseExpression(castingExpression->expression);
+            }
         }
 
         int numArguments = 0;
-        if (!ParseExpressionList(expressionEndChar, false, expression, numArguments))
+        if (!parsedConstructor && !ParseExpressionList(expressionEndChar, false, expression, numArguments))
         {
             return false;
         }
@@ -2462,7 +2503,7 @@ bool HLSLParser::ParseTerminalExpression(HLSLExpression*& expression, char& need
             return false;
         }
 
-        if (expressionEndChar == ')')
+        if (!parsedConstructor && expressionEndChar == ')')
         {
             // Allows comma separated expression lists, HLSL compiler keeps the last one
             HLSLExpression* lastExpression = expression;
@@ -3480,9 +3521,17 @@ bool HLSLParser::ParsePreprocessorDefine()
         }
 
         // Macro value
+        bool firstValueToken = true;
         while(m_tokenizer.GetToken() != HLSLToken_EndOfLine && m_tokenizer.GetToken() != HLSLToken_EndOfStream) // EndOfStream: a NUL or the end of the source ends the line too
         {
             bool addOriginalSource = true;
+
+            // Keep the whitespace between tokens, e.g. in "float x", but not before the value.
+            if (!firstValueToken)
+            {
+                value.append(m_tokenizer.getLastPos(false), m_tokenizer.getLastPos(true) - m_tokenizer.getLastPos(false));
+            }
+            firstValueToken = false;
 
             if (m_tokenizer.GetToken() == HLSLToken_Identifier)
             {
@@ -3517,9 +3566,12 @@ bool HLSLParser::ParsePreprocessorDefine()
     else
     {
         // Macro value
+        bool firstValueToken = true;
         while(m_tokenizer.GetToken() != HLSLToken_EndOfLine && m_tokenizer.GetToken() != HLSLToken_EndOfStream) // EndOfStream: a NUL or the end of the source ends the line too
         {
-            const char * start = m_tokenizer.getLastPos(true);
+            // Keep the whitespace between tokens, e.g. in "sampler sampler_name;", but not before the value.
+            const char * start = m_tokenizer.getLastPos(firstValueToken);
+            firstValueToken = false;
 
             std::string valueAdd(start, m_tokenizer.getCurrentPos() - start);
             value.append(valueAdd);
@@ -3571,10 +3623,19 @@ bool HLSLParser::ApplyPreprocessor(const char* fileName, const char* buffer, siz
         HLSLMacro * macro = m_macros[index];
         m_tokenizer = HLSLTokenizer(fileName, macro->value, strlen(macro->value));
         std::string valueProcessed;
+        bool firstValueToken = true;
 
         while (m_tokenizer.GetToken() != HLSLToken_EndOfStream)
         {
             bool addOriginalSource = true;
+
+            // Keep the whitespace between tokens, but not before the value.
+            if (!firstValueToken)
+            {
+                valueProcessed.append(m_tokenizer.getLastPos(false), m_tokenizer.getLastPos(true) - m_tokenizer.getLastPos(false));
+            }
+            firstValueToken = false;
+
             if (m_tokenizer.GetToken() == HLSLToken_Identifier)
             {
                 HLSLMacro * matchedMacro = ProcessMacroFromIdentifier(valueProcessed, addOriginalSource);
@@ -3810,6 +3871,13 @@ HLSLMacro * HLSLParser::ProcessMacroFromIdentifier(std::string & sourcePreproces
                     // Macro name and value are identical (#define xyz xyz)
                     addOriginalSource = true;
                 }
+                else if (strchr(m_macros[i]->value, ';') != NULL)
+                {
+                    // The value is a statement or declaration, e.g. "sampler sampler_name;", which can't be
+                    // put in parentheses like an expression.
+                    sourcePreprocessed.append(m_macros[i]->value);
+                    addOriginalSource = false;
+                }
                 else
                 {
                     sourcePreprocessed.append("(");
@@ -4018,13 +4086,29 @@ bool HLSLParser::AcceptInterpolationModifier(int& flags)
         flags |= HLSLTypeFlag_NoPerspective;
         return true;
     }
-    else if (Accept("sample"))
+    else if (m_tokenizer.GetToken() == HLSLToken_Identifier &&
+             String_Equal("sample", m_tokenizer.GetIdentifier()) &&
+             NextIsIdentifier())
     {
+        // "sample" is only a modifier if a type or another modifier follows, e.g. "sample float4 x".
+        // Shader model 2/3 code (like Milkdrop presets) also uses it as a variable name: "float3 sample = ...;".
+        m_tokenizer.Next();
         flags |= HLSLTypeFlag_Sample;
         return true;
     }
 
     return false;
+}
+
+bool HLSLParser::NextIsIdentifier()
+{
+    // Peeks at the source following the current token without consuming anything.
+    const char* pos = m_tokenizer.getCurrentPos();
+    while (*pos != '\0' && IsSpaceChar(*pos))
+    {
+        pos++;
+    }
+    return *pos == '_' || isalpha(static_cast<unsigned char>(*pos));
 }
 
 

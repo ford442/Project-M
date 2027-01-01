@@ -121,6 +121,7 @@ Prefer **cherry-pick** for isolated fixes in `src/libprojectM/`. Avoid merging u
 | **Milkdrop+ (`[pm_ext]`)** | Audio textures, feedback buffers, raymarch pass, GPU particles and glTF mesh layers (#398, #417), and `vendor/cgltf` (MIT, v1.15, unmodified header; how to update it is in `vendor/cgltf/README.md`), which only the mesh layers use | Milkdrop keys only; no glTF code |
 | **OpenMP + SIMD** | `ENABLE_OPENMP`, `cmake/EmscriptenOpenMP.cmake`, wasm `-msimd128`, parallel per-pixel / PCM | Typically off / not wasm-tuned |
 | **Preset corpus** | `presets/custom/`, `presets/weeks/`, Signature Series, `docs/agents/grok/` | Upstream preset packs are separate repos |
+| **Equation lines** | `PresetFileParser::JoinEquationLines()` adds the `;` that presets with one statement per line leave out, and joins lines only where the break is inside a token | Lines joined with nothing in between, like Milkdrop |
 | **Demo UI** | B3HD panel, preset library, FLAC/MOD PCM bridge, `?audioTest=1`, featured pack | SDL test UI only in tree |
 | **Experimental** | Depth Anything / Transformers.js / glTF hooks in `projectm.1ink`, `projectm_new.1ink` (not in slim `projectm-core.html`) | Not present |
 | **AI authoring** | `scripts/audit_presets.mjs`, `kimi_*`, `toml_to_milk.mjs`, capture baselines | Not present |
@@ -243,22 +244,43 @@ directory is empty. Without the check, a stale submodule failed deep in the comp
 | 2026-12-05 | (fork change, not an upstream commit) `vendor/projectm-eval` pin `6f87e32` → `8e330d1` | **Fork divergence** | Compile-error leak fix and saturating float-to-integer conversions (`docs/FUZZING.md` "Findings so far"). Candidates to offer upstream: neither depends on the `rand()` change |
 | 2026-11-06 | `7b6b04d` VCS version only from projectM's own `.git` | **Backported** | Clean cherry-pick; `EXISTS` also matches the `.git` file of a worktree |
 | 2026-11-06 | `349b7cc` README Android TV / Google TV section | **Skipped** | End-user README; fork keeps its own docs |
+| 2027-01-01 | `65fbf384` `for` loops with several increments (`i++, x += 0.1`) | **Backported** | The WGSL generator got the same: a `loop` with a `continuing` block, since a WGSL `for` header takes one statement |
+| 2027-01-01 | `9bc0e29c` int * int keeps its type with the NaN-safe multiply, `ec898197` macro whitespace and statement macros, `23812023` unused functions left out | **Backported** | hlslparser. Unused functions are left out of the WGSL too |
+| 2027-01-01 | `6f703726` `any`/`all`/`saturate(bool)`, sampler and swizzle fixes, `5661e7bc` skip equation code that does not compile, `c8b6bc16` `sampler_state` blocks, `eae22de4` regex helper | **Backported** | Ported to `ShaderTranspiler`, which the GLSL path, the WGSL path and the prepare thread share. Skipped per-pixel code also keeps the preset off the GPU per-pixel path |
+| 2027-01-01 | `2f7787eb` samplers named through macros, `7c5281a2` samplers without the `sampler_` prefix, `8624ecc0` random textures without a matching file | **Backported** | Hand-ported. An unprefixed sampler is renamed to the prefixed name before anything else reads the code, instead of upstream's second kind of descriptor |
+| 2027-01-01 | `a2c56d27` blur textures shifted by Direct3D's half-pixel offset | **Backported** | **Changes the picture of every preset that reads a blur texture**, 373 of the 550 in `presets/`. WGSL twins regenerated |
+| 2027-01-01 | `9af66f40` `GetFloat()` independent of the C locale | **Backported** | Reads the numeric prefix first: libc++ streams refuse `0.95f`, which `std::stof()` accepted |
+| 2027-01-01 | `182a09d4` `idle://` without a preset name | **Backported** | Fixed in `ParseExtension()`, because the fork loads through `PreparePresetFromFile()` |
+| 2027-01-01 | `b4b13434` playlist filter separator, `d6f50ec9` file names that cannot be converted and history shifted twice, `a764b269` missing directory | **Backported** | The fork's `AddPath()` already used the `error_code` overloads; `a764b269` only added its test |
+| 2027-01-01 | `b491eecd` PCM samples outside the valid range, `9e26f5b5` `glGetStringi` calling convention, `50190649` PKM/PVR loaders removed, `666e0682` linking an external projectM-Eval | **Backported** | `50190649` removes image decoders reachable from untrusted texture files |
+| 2027-01-01 | `e851d9fd` / `569b46e3` equation lines joined without a line break | **Partly ported** | The fork keeps the `;` it adds between statements. Lines are now joined into one where the break is inside a name, number or operator. Upstream's map from compile errors to preset lines is not ported |
+| 2027-01-01 | `331eea5b`, `a384daee`, `656d9231`, `f8fe6cd4`, `18eaf6e0`, `245bfc98`, `90604063`, `9234df8c`, `034c6ef0` | **Already present** | Covered by the render-device seam, `ScopedTightRows`, the array initializers, the direct blur path, the classic-locale streams and `ShaderPrelude` |
+| 2027-01-01 | `f70fbfa9` / `bd0933af` 10-bit feedback | **Skipped** | The fork has `projectm_set_feedback_precision()` (8 or 16 bits) |
+| 2027-01-01 | `18296364` retry a refused shader with the NaN-safe multiply as a select | **Deferred** | For PowerVR drivers; cannot be tested here, and the fork links asynchronously |
+| 2027-01-01 | `ead911a3` 10-bit motion-vector map without half-float targets | **Deferred** | Needs an RGB10_A2 `TextureFormat` in both backends. `IRenderDevice::CanRenderTo()` is the place to ask |
+| 2027-01-01 | `f7641f26` touch waveforms | **Deferred** | A feature written in direct GL; it needs a port to the device seam |
+| 2027-01-01 | `32460074`, `1378820a`, `7e2a4534` shape batching | **Skipped** | Speed only, and the fork's `CustomShape`/`LineRenderer` differ |
+| 2027-01-01 | `296872ef`, `75553b50`, `a4af8ffc` UWP, `3b068e78` VS template, `db2b2eea` README | **Skipped** | No fork target |
 
 *Update this table after each sync review.*
 
-### Latest sync snapshot (2026-11-06)
+### Latest sync snapshot (2027-01-01)
 
 ```
 Merge-base: 2f2441413 (2026-07-15, libprojectM 4.2.0)
-Upstream master: 349b7cc (26 commits since merge-base)
-Backported: 22 (21 on 2026-10-08, 1 hand-ported, 4 with merged test/CMake conflicts; 7b6b04d on 2026-11-06); skipped: 4 (docs, PNGs, README)
+Upstream master: a764b269 (71 commits since merge-base, 45 since the last review at 349b7cc)
+Of the 45: 21 backported or ported by hand, 2 partly ported, 9 already present, 3 deferred, 10 skipped
 ```
 
-Verification on this review: Linux Debug build (gcc, `ENABLE_WERROR_RATCHET=ON`,
-vendored projectm-eval) with full `ctest` under `xvfb-run` — `projectM-unittest`,
-`PresetCompat`, `PerPixelGlslLowering`, `PerPixelGpuRender`, transitions and the playlist
-tests. `scripts/check_cpp_format.sh` clean. No local Emscripten build or WASM smoke run
-(no emsdk); CI's `build_emscripten.yml` covers GLM 1.0.3 and the GLES 3.0 loader change.
+Verification on this review: Linux Debug build (gcc, `ENABLE_WERROR_RATCHET=ON`, vendored projectm-eval)
+with the full `ctest` under `xvfb-run`, `presets/custom` included; `scripts/check_wgsl_corpus.sh` with
+naga 30.0.2 (993 modules, 0 rejected); the format, seam and globals checks; and an Emscripten 7.0.5
+release build with its link-flag check and golden images.
+
+`scripts/render_hash_corpus.sh` before and after: with the blur fix left out, 47 of the 550 presets
+render differently, all in `presets/weeks/`, and each of them logged a shader or equation error
+before. Some of those multiply the picture by a random texture (`sampler_rand00`): without texture files
+they are now black, as in upstream, where the fallback composite shader used to show the picture.
 
 ## GitHub Action
 

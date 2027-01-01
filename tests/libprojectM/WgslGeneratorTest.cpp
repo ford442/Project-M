@@ -385,6 +385,19 @@ TEST(WgslGenerator, ALiteralThatOverflowsAFloatIsAnError)
     EXPECT_EQ(error, "");
 }
 
+TEST(WgslGenerator, ForLoopRunsEveryIncrement)
+{
+    const auto shader = TranspileComposite("shader_body { float3 sum = 0; float f = 0;\n"
+                                           "for (int i = 0; i < 4; i++, f += 0.25) { if (i == 2) continue; sum += f; }\n"
+                                           "ret = sum; }");
+    const auto continuing = shader.code.find("continuing {");
+    ASSERT_NE(continuing, std::string::npos) << shader.code;
+    const auto steps = shader.code.substr(continuing, shader.code.find('}', continuing) - continuing);
+    EXPECT_TRUE(Contains(steps, "i++;")) << shader.code;
+    EXPECT_TRUE(Contains(steps, "0.25")) << shader.code;
+    EXPECT_EQ(NagaErrors(shader.code), "");
+}
+
 TEST(WgslGenerator, UnsupportedConstructsFailWithAReason)
 {
     std::string error;

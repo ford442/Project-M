@@ -1633,6 +1633,31 @@ void WGSLGenerator::EmitStatements(int indent, HLSLStatement* statement, const H
                 }
                 std::string condition = forStatement->condition != nullptr ? Expr(forStatement->condition, &kBool) : "";
                 std::string increment = forStatement->increment != nullptr ? SimpleStatement(forStatement->increment) : "";
+                if (forStatement->increment != nullptr && forStatement->increment->nextExpression != nullptr)
+                {
+                    // "i++, x += 0.1": a WGSL for header takes one statement, a continuing block any number.
+                    m_body += pad + "{\n";
+                    if (!initialization.empty())
+                    {
+                        m_body += Indent(indent + 1) + initialization + ";\n";
+                    }
+                    m_body += Indent(indent + 1) + "loop {\n";
+                    if (!condition.empty())
+                    {
+                        m_body += Indent(indent + 2) + "if (!(" + condition + ")) { break; }\n";
+                    }
+                    // A block of its own: continuing must not see (or be shadowed by) the body's variables.
+                    m_body += Indent(indent + 2) + "{\n";
+                    EmitStatements(indent + 3, forStatement->statement, returnType);
+                    m_body += Indent(indent + 2) + "}\n" + Indent(indent + 2) + "continuing {\n";
+                    for (HLSLExpression* expression = forStatement->increment; expression != nullptr; expression = expression->nextExpression)
+                    {
+                        std::string step = SimpleStatement(expression);
+                        m_body += Indent(indent + 3) + step + (!step.empty() && step.back() == '}' ? "\n" : ";\n");
+                    }
+                    m_body += Indent(indent + 2) + "}\n" + Indent(indent + 1) + "}\n" + pad + "}\n";
+                    break;
+                }
                 if ((!initialization.empty() && initialization.back() == '}') || (!increment.empty() && increment.back() == '}'))
                 {
                     Error("Multi-component swizzle assignment in a for loop header is not supported");

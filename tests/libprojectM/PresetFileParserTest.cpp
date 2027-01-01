@@ -4,6 +4,8 @@
 
 #include <projectm-eval.h>
 
+#include <locale>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -216,6 +218,28 @@ TEST(PresetFileParser, GetCodeShaderWithoutSemicolonsUnchanged)
     EXPECT_EQ(parser.GetCode("warp_nosemi_"), "shader_body\n{\n  ret = 1\n}\n");
 }
 
+TEST(PresetFileParser, EquationLinesWrappedInsideATokenAreJoined)
+{
+    // Milkdrop wraps long equations at a fixed length, wherever that is.
+    const auto join = [](const std::vector<std::string>& lines) { return PresetFileParser::JoinEquationLines(lines); };
+    EXPECT_EQ(join({"q1 = above(Treb,t", "reb_Att);", "q2=1;"}), "q1 = above(Treb,treb_Att);\nq2=1;\n");
+    EXPECT_EQ(join({"q1 = (1.2", "5 + time);"}), "q1 = (1.25 + time);\n");
+    EXPECT_EQ(join({"q1 = ti", "me*2;"}), "q1 = time*2;\n");
+    EXPECT_EQ(join({"q1 = zo", "om;"}), "q1 = zoom;\n");
+    EXPECT_EQ(join({"q1 = (q2 =", "= 3);"}), "q1 = (q2 == 3);\n");
+    EXPECT_EQ(join({"q1 +", "= 3;"}), "q1 += 3;\n");
+    EXPECT_EQ(join({"q1 = if(t", "im", "e, 1, 2);"}), "q1 = if(time, 1, 2);\n");
+}
+
+TEST(PresetFileParser, EquationLinesHoldingStatementsAreNotJoined)
+{
+    const auto join = [](const std::vector<std::string>& lines) { return PresetFileParser::JoinEquationLines(lines); };
+    EXPECT_EQ(join({"q1=1", "q2 = 2"}), "q1=1;\nq2 = 2\n");
+    EXPECT_EQ(join({"q1=1", "q2 += 2"}), "q1=1;\nq2 += 2\n");
+    EXPECT_EQ(join({"q1=1", "megabuf(1) = 2"}), "q1=1;\nmegabuf(1) = 2\n");
+    EXPECT_EQ(join({"q1=1 // one", "q2;"}), "q1=1; // one\nq2;\n");
+}
+
 /// Every equation block of a preset compiles once joined (the blocks PresetState reads).
 static void ExpectEquationsCompile(const std::string& path)
 {
@@ -285,6 +309,44 @@ TEST(PresetFileParser, GetFloatInvalid)
     ASSERT_TRUE(parser.Read(std::string(fileParserTestDataPath) + "parser-valueconversion.milk"));
 
     EXPECT_FLOAT_EQ(parser.GetFloat("fSomeWeirdStuff", 123.0f), 123.0f);
+}
+
+TEST(PresetFileParser, GetFloatReadsNumberPrefix)
+{
+    std::istringstream preset("a=0.95f\nb=  -1.5e1abc\nc=3e\nd=.25\ne=5.\nf=1,5\ng=-\nh=1e99\n");
+    PresetFileParser parser;
+    ASSERT_TRUE(parser.Read(preset));
+
+    EXPECT_FLOAT_EQ(parser.GetFloat("a", 9), 0.95f);
+    EXPECT_FLOAT_EQ(parser.GetFloat("b", 9), -15.0f);
+    EXPECT_FLOAT_EQ(parser.GetFloat("c", 9), 3.0f);
+    EXPECT_FLOAT_EQ(parser.GetFloat("d", 9), 0.25f);
+    EXPECT_FLOAT_EQ(parser.GetFloat("e", 9), 5.0f);
+    EXPECT_FLOAT_EQ(parser.GetFloat("f", 9), 1.0f);
+    EXPECT_FLOAT_EQ(parser.GetFloat("g", 9), 9.0f);
+    EXPECT_FLOAT_EQ(parser.GetFloat("h", 9), 9.0f);
+}
+
+TEST(PresetFileParser, GetFloatIgnoresTheGlobalLocale)
+{
+    struct CommaDecimal : std::numpunct<char> {
+        auto do_decimal_point() const -> char override
+        {
+            return ',';
+        }
+    };
+    struct RestoreLocale {
+        std::locale previous;
+        ~RestoreLocale()
+        {
+            std::locale::global(previous);
+        }
+    } const restore{std::locale::global(std::locale(std::locale::classic(), new CommaDecimal))};
+
+    std::istringstream preset("fDecay=0.95\n");
+    PresetFileParser parser;
+    ASSERT_TRUE(parser.Read(preset));
+    EXPECT_FLOAT_EQ(parser.GetFloat("fDecay", 9), 0.95f);
 }
 
 TEST(PresetFileParser, GetFloatDefault)
